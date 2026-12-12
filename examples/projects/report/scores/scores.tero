@@ -1,0 +1,19 @@
+type PlayerId = String;
+
+type Score = {
+  player: PlayerId,
+  points: Int,
+};
+
+type Scoreboard = {
+  scores: Array<Score>,
+};
+
+fn Scoreboard.add(scoreboard: Scoreboard, score: Score) -> Scoreboard {
+  return Scoreboard { scores: [...scoreboard.scores, score] };
+}
+
+fn Scoreboard.total(scoreboard: Scoreboard) -> Int {
+  let points = Array.map(scoreboard.scores, score => score.points);
+  return Array.sum(points);
+}

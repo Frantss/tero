@@ -1,0 +1,80 @@
+type ApiError =
+  | Rejected { invoice_id: InvoiceId, reason: String }
+  | Unreachable { url: String };
+
+fn ApiError.to_string(error: ApiError) -> String {
+  return match error {
+    Rejected { invoice_id, reason } => "rejected {invoice_id}: {reason}",
+    Unreachable { url } => "unreachable {url}",
+  };
+}
+
+handler retrying_http(pause: Duration) needs [Http, Clock, Log] -> Http {
+  get(url) { return Http.get(url); }
+  post(url, body) {
+    let first = Http.post(url, body);
+    return match first.status {
+      503i => {
+        Log.write("retrying {url}");
+        Clock.sleep(pause);
+        return Http.post(url, body);
+      },
+      _ => first,
+    };
+  }
+}
+
+fn push_invoice(invoice: Invoice) needs [Http, Log, Fail<ApiError>] -> Unit {
+  let body = encode_invoice(invoice);
+  let response = Http.post("/invoices", body);
+  match response.status {
+    200i => Log.write("pushed {invoice.id}"),
+    422i => Fail.fail(Rejected { invoice_id: invoice.id, reason: response.body }),
+    _ => Fail.fail(Unreachable { url: "/invoices" }),
+  };
+}
+
+fn sync(customer_id: CustomerId) needs [Http, Db, Log, Fail<ApiError>] -> Int {
+  let invoices = Db.invoices_for(customer_id);
+  Array.for_each(invoices, push_invoice);
+  return Array.length(invoices);
+}
+
+fn sync_outcome(customer_id: CustomerId) needs [Http, Db, Log] -> Result<Int, ApiError> {
+  let outcome = with fail_to_result<ApiError>() {
+    let count = sync(customer_id);
+    return Ok(count);
+  };
+  return outcome;
+}
+
+fn report(customer_id: CustomerId, label: String) needs [Http, Db, Log] -> Unit {
+  let outcome = sync_outcome(customer_id);
+  match outcome {
+    Ok(count) => Log.write("{label} synced {count} invoices"),
+    Err(error) => Log.write("{label} failed: {error}"),
+  };
+}
+
+fn main() -> Unit {
+  let pause = Duration.milliseconds(1i);
+  let primary = CustomerId("c_42");
+  let retried = CustomerId("c_7");
+  let rejected = CustomerId("c_9");
+  with native_clock();
+  with terminal();
+  with sqlite_db("billing.db");
+  with native_fs();
+  with scripted_http();
+  with print_log();
+  with retrying_http(pause);
+  let state = Fs.read_text("billing.db");
+  match state {
+    Ok(text) => Log.write("previous state: {text}"),
+    Err(Missing { path }) => Log.write("no previous state: {path}"),
+    Err(Failed { path, reason }) => Log.write("unreadable {path}: {reason}"),
+  };
+  report(primary, "primary");
+  report(retried, "retried");
+  report(rejected, "rejected");
+}

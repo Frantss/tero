@@ -1,0 +1,12 @@
+fn with_tax(price: Decimal) -> Decimal {
+  let taxed = price * 1.22d;
+  return Decimal.round_down(taxed, 2i);
+}
+
+fn total(product: Product) -> Decimal {
+  return with_tax(product.price);
+}
+
+fn label<T: { name: String }>(item: T) -> String {
+  return "{item.name}";
+}

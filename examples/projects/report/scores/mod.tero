@@ -1,0 +1,11 @@
+layer domain;
+
+from "std/core" import { Array, Int, String };
+
+export {
+  PlayerId,
+  Score,
+  Scoreboard,
+  Scoreboard.add,
+  Scoreboard.total,
+};

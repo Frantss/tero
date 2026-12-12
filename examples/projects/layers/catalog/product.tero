@@ -1,0 +1,11 @@
+type Sku = String;
+
+type Product = {
+  sku: Sku,
+  name: String,
+  price: Decimal,
+};
+
+fn Sku.parse(text: String) -> Sku {
+  return Sku(text);
+}

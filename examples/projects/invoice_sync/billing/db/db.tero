@@ -1,0 +1,25 @@
+effect Db {
+  invoices_for(customer: CustomerId) -> Array<Invoice>;
+}
+
+handler sqlite_db(path: String) -> Db {
+  let rows = #{
+    CustomerId("c_42"): [
+      Invoice { id: InvoiceId("inv_1"), customer: CustomerId("c_42"), total: 120.00d },
+      Invoice { id: InvoiceId("inv_2"), customer: CustomerId("c_42"), total: 80.00d },
+    ],
+    CustomerId("c_7"): [
+      Invoice { id: InvoiceId("inv_retry"), customer: CustomerId("c_7"), total: 30.00d },
+    ],
+    CustomerId("c_9"): [
+      Invoice { id: InvoiceId("inv_bad"), customer: CustomerId("c_9"), total: 10.00d },
+    ],
+  };
+
+  invoices_for(customer) {
+    return match Map.get(rows, customer) {
+      Some(invoices) => invoices,
+      None => [],
+    };
+  }
+}

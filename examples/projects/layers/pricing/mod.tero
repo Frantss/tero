@@ -1,0 +1,9 @@
+layer services;
+
+from "std/core" import { Decimal, String };
+from "/catalog" import { Product };
+
+export {
+  label,
+  total,
+};

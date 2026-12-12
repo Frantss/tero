@@ -1,0 +1,20 @@
+fn report(score: Score) needs [Console] -> Unit {
+  let player = score.player;
+  let points = score.points;
+  Console.print("{player}: {points}");
+}
+
+fn main() -> Unit {
+  let empty = Scoreboard { scores: [] };
+  let ada = Score { player: PlayerId("ada"), points: 12i };
+  let bo = Score { player: PlayerId("bo"), points: 7i };
+  let cy = Score { player: PlayerId("cy"), points: 19i };
+  let first = Scoreboard.add(empty, ada);
+  let second = Scoreboard.add(first, bo);
+  let board = Scoreboard.add(second, cy);
+  let total = Scoreboard.total(board);
+  let ranked = rank(board.scores);
+  with terminal();
+  Console.print("total {total}");
+  Array.for_each(ranked, report);
+}

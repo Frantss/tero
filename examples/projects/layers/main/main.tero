@@ -1,0 +1,19 @@
+fn report(product: Product) needs [Console] -> Unit {
+  let name = label(product);
+  let price = total(product);
+  let sku = product.sku;
+  Console.print("{name} {sku}: {price}");
+}
+
+fn main() -> Unit {
+  let apple = Product { sku: Sku.parse("A-1"), name: "apple", price: 2.50d };
+  let kiwi = Product { sku: Sku.parse("K-2"), name: "kiwi", price: 3.00d };
+  let pear = Product { sku: Sku.parse("P-3"), name: "pear", price: 1.25d };
+  let products = [apple, kiwi, pear];
+  let sorted = Array.sort(products, product => {
+    let price = total(product);
+    return Descending(price);
+  });
+  with terminal();
+  Array.for_each(sorted, report);
+}
