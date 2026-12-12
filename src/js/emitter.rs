@@ -294,7 +294,20 @@ impl Emitter<'_> {
 
     fn block_content(&mut self, target: Option<&str>, block: &Block, check_label: Option<&str>) {
         self.statements(&block.statements, check_label);
-        if let Some(target) = target {
+        let restarts = matches!(
+            block.statements.last(),
+            Some(
+                Statement::Let {
+                    value: Value::Restart { .. },
+                    ..
+                } | Statement::Run {
+                    value: Value::Restart { .. }
+                }
+            )
+        );
+        if let Some(target) = target
+            && !restarts
+        {
             let result = self.atom(&block.result);
             self.line(&format!("{target} = {result};"));
         }
