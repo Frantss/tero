@@ -5,7 +5,7 @@ mod scopes;
 use std::collections::HashMap;
 
 use crate::diagnostic::Diagnostic;
-use crate::project::{ModuleOrigin, ModulePath, SourceSet};
+use crate::project::{EntryModule, ModuleOrigin, ModulePath, SourceSet};
 use crate::source::{FileId, SourceMap};
 use crate::span::Span;
 use crate::syntax::ast;
@@ -25,6 +25,7 @@ pub struct ItemIndex {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedProgram {
     pub sources: SourceMap,
+    pub entry: EntryModule,
     pub files: Vec<ParsedFile>,
     pub modules: Vec<ModuleInfo>,
     pub definitions: Vec<Definition>,
