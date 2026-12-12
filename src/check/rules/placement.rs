@@ -367,6 +367,7 @@ mod tests {
         };
         ResolvedProgram {
             sources: SourceMap::default(),
+            entry: crate::project::EntryModule::Standalone,
             files: vec![ParsedFile {
                 id: FileId(0),
                 module: ModuleId(0),

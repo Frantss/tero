@@ -1393,6 +1393,7 @@ impl Fixture {
         ];
         ResolvedProgram {
             sources,
+            entry: crate::project::EntryModule::Standalone,
             files,
             modules,
             definitions: self.definitions.clone(),

@@ -92,6 +92,7 @@ impl Fixture {
         ];
         let program = ResolvedProgram {
             sources,
+            entry: crate::project::EntryModule::Standalone,
             files,
             modules,
             definitions: Vec::new(),
