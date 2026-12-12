@@ -1,0 +1,51 @@
+from "std/core" import { Int, Unit, String, Fail, Printable, Ok, Err, fail_to_result };
+from "host/console" import { Console, terminal };
+
+fn show<T: Printable>(value: T) -> String {
+  return "value {value}";
+}
+
+fn describe(status: Int) needs [Fail<String>] -> String {
+  let message = match status {
+    404i => Fail.fail("not found"),
+    _ => Fail.fail("failed {status}"),
+  };
+  return "status {message}";
+}
+
+fn label(status: Int) needs [Fail<String>] -> String {
+  let message = Fail.fail("no label for {status}");
+  return show(message);
+}
+
+fn attempt_describe(status: Int) -> String {
+  let outcome = with fail_to_result<String>() {
+    let text = describe(status);
+    return Ok(text);
+  };
+  return match outcome {
+    Ok(text) => text,
+    Err(error) => error,
+  };
+}
+
+fn attempt_label(status: Int) -> String {
+  let outcome = with fail_to_result<String>() {
+    let text = label(status);
+    return Ok(text);
+  };
+  return match outcome {
+    Ok(text) => text,
+    Err(error) => error,
+  };
+}
+
+fn main() -> Unit {
+  let first = attempt_describe(404i);
+  let second = attempt_describe(500i);
+  let third = attempt_label(7i);
+  with terminal();
+  Console.print(first);
+  Console.print(second);
+  Console.print(third);
+}

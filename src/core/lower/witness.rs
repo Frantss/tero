@@ -272,7 +272,7 @@ impl<'a> Lowerer<'a> {
             Type::Float => ir::Printer::Float,
             Type::Decimal => ir::Printer::Decimal,
             Type::String => ir::Printer::String,
-            Type::Unit => ir::Printer::Unit,
+            Type::Unit | Type::Never => ir::Printer::Unit,
             Type::NonZero(inner) => {
                 let inner = (**inner).clone();
                 self.printer_for(&inner)
@@ -306,7 +306,7 @@ impl<'a> Lowerer<'a> {
 
     pub(super) fn comparator_for(&mut self, value: &Type) -> ir::Comparator {
         match value {
-            Type::Int => ir::Comparator::Int,
+            Type::Int | Type::Never => ir::Comparator::Int,
             Type::Float => ir::Comparator::Float,
             Type::Decimal => ir::Comparator::Decimal,
             Type::String => ir::Comparator::String,
@@ -358,7 +358,7 @@ impl<'a> Lowerer<'a> {
 
     pub(super) fn numeric_for(&mut self, value: &Type) -> ir::Numeric {
         match value {
-            Type::Int => ir::Numeric::Int,
+            Type::Int | Type::Never => ir::Numeric::Int,
             Type::Float => ir::Numeric::Float,
             Type::Decimal => ir::Numeric::Decimal,
             Type::NonZero(inner) => {
