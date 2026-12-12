@@ -36,6 +36,7 @@ pub fn check_declarations(program: &ResolvedProgram, environment: &Environment) 
         }
     }
     check_spawn(program, environment, &mut diagnostics);
+    check_spawn_arguments(program, environment, &facts, &mut diagnostics);
     check_host_provisions(program, &facts, &mut diagnostics);
     diagnostics
 }
@@ -313,6 +314,55 @@ fn type_holds_spawn_fail(program: &ResolvedProgram, value: &Type) -> bool {
     }
 }
 
+fn check_spawn_arguments(
+    program: &ResolvedProgram,
+    environment: &Environment,
+    facts: &Facts<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for site in &facts.applications {
+        let Some(definition) = site.file.scope.values.get(&site.application.handler.name) else {
+            continue;
+        };
+        let Some(signature) = environment.handlers.get(definition) else {
+            continue;
+        };
+        if !instances::is_spawn(program, signature.provides.effect) {
+            continue;
+        }
+        let Some(TypeArgument::Type(Type::Parameter(parameter))) =
+            signature.provides.arguments.first()
+        else {
+            continue;
+        };
+        let Some(position) = signature
+            .type_parameters
+            .iter()
+            .position(|candidate| candidate == parameter)
+        else {
+            continue;
+        };
+        let Some(ast::TypeArgumentExpression::Effects(references, _)) =
+            site.application.type_arguments.get(position)
+        else {
+            continue;
+        };
+        let holds_fail = references.iter().any(|reference| {
+            site.file
+                .scope
+                .types
+                .get(&reference.name.name)
+                .is_some_and(|definition| instances::is_fail(program, *definition))
+        });
+        if holds_fail {
+            diagnostics.push(Diagnostic::new(
+                "a job can't need `Fail`; handle failures inside the job",
+                site.application.span,
+            ));
+        }
+    }
+}
+
 fn check_host_provisions(
     program: &ResolvedProgram,
     facts: &Facts<'_>,
@@ -361,8 +411,8 @@ mod tests {
     use crate::check::effects::test_support::{
         Fixture, effect, effect_declaration, effect_of, empty_effects, function_signature,
         function_type, handler_declaration, handler_signature, machine_declaration, operation,
-        operation_declaration, project_module, simple_function, std_module, type_parameter,
-        with_statement,
+        operation_declaration, project_module, simple_function, std_module, type_expression,
+        type_parameter, with_statement,
     };
     use crate::check::program::{MachineSignature, OperationSignature, TypeKind};
     use crate::check::types::{EffectInstance, EffectSet, Type, TypeArgument};
@@ -616,6 +666,67 @@ mod tests {
             "start",
             Vec::new(),
             function_signature(Vec::new(), effects, Type::Unit),
+        );
+        let messages = messages(&check(&world));
+        assert!(
+            messages
+                .contains(&"a job can't need `Fail`; handle failures inside the job".to_string())
+        );
+    }
+
+    #[test]
+    fn a_spawn_scope_type_argument_cannot_hold_fail() {
+        let mut world = world("with spawn_scope<[Fail<ApiError>]>();");
+        let parameter = crate::check::types::TypeParameterId(0);
+        let mut effects = EffectSet::default();
+        effects
+            .variables
+            .push(crate::check::types::EffectVariable::Parameter(parameter));
+        let provides = EffectInstance {
+            effect: world.spawn,
+            arguments: vec![TypeArgument::Type(Type::Parameter(parameter))],
+        };
+        let signature = crate::check::program::HandlerSignature {
+            type_parameters: vec![parameter],
+            parameters: Vec::new(),
+            effects,
+            provides,
+            native: false,
+            aborts: false,
+            has_finally: false,
+            abort_type: None,
+        };
+        let declaration =
+            handler_declaration(&mut world.fixture, "spawn_scope", "Spawn", Vec::new());
+        world.fixture.add_handler(declaration, signature);
+        let span = world.fixture.span("spawn_scope");
+        let fail_reference = ast::EffectReference {
+            name: crate::check::effects::test_support::identifier("Fail", span),
+            arguments: vec![ast::TypeArgumentExpression::Type(type_expression(
+                "ApiError", span,
+            ))],
+            span,
+        };
+        let application = ast::HandlerApplication {
+            id: world.fixture.node(),
+            handler: crate::check::effects::test_support::identifier("spawn_scope", span),
+            type_arguments: vec![ast::TypeArgumentExpression::Effects(
+                vec![fail_reference],
+                span,
+            )],
+            arguments: Vec::new(),
+            span,
+        };
+        let statement_id = world.fixture.node();
+        simple_function(
+            &mut world.fixture,
+            "run",
+            vec![ast::Statement::With(ast::WithStatement {
+                id: statement_id,
+                handler: application,
+                span,
+            })],
+            function_signature(Vec::new(), empty_effects(), Type::Unit),
         );
         let messages = messages(&check(&world));
         assert!(

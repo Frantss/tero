@@ -130,7 +130,9 @@ pub(crate) fn corrected_signature(
                 &names,
             );
             let needs = names.display_effects(&combined_needs(&signature.effects, missing));
-            let result = facts::span_text(program, declaration.result.span);
+            let result = written_or_display(program, declaration.result.span, || {
+                names.display(&signature.result)
+            });
             Some(format!(
                 "fn {}{type_parameters}({parameters}) needs {needs} -> {result}",
                 written_function_name(declaration)

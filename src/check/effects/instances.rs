@@ -235,6 +235,11 @@ pub(crate) fn substitute_argument(
     substitution: &[(TypeParameterId, TypeArgument)],
 ) -> TypeArgument {
     match argument {
+        TypeArgument::Type(Type::Parameter(parameter)) => substitution
+            .iter()
+            .find(|(id, _)| id == parameter)
+            .map(|(_, replacement)| replacement.clone())
+            .unwrap_or_else(|| argument.clone()),
         TypeArgument::Type(value) => TypeArgument::Type(substitute_type(value, substitution)),
         TypeArgument::Effects(set) => TypeArgument::Effects(substitute_effects(set, substitution)),
     }
@@ -477,6 +482,19 @@ mod tests {
         assert_eq!(substituted.instances.len(), 1);
         assert_eq!(substituted.instances[0].effect, world.http);
         assert!(substituted.variables.is_empty());
+    }
+
+    #[test]
+    fn substituting_a_parameter_with_an_effect_list_yields_an_effect_list_argument() {
+        let world = world();
+        let parameter = TypeParameterId(5);
+        let argument = TypeArgument::Type(Type::Parameter(parameter));
+        let replacement = TypeArgument::Effects(set(
+            vec![instance(world.fail, world.api_error.clone())],
+            Vec::new(),
+        ));
+        let substituted = substitute_argument(&argument, &[(parameter, replacement.clone())]);
+        assert_eq!(substituted, replacement);
     }
 
     #[test]
