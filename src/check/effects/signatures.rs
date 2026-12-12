@@ -45,16 +45,32 @@ fn type_parameters_text(program: &ResolvedProgram, parameters: &[ast::TypeParame
     }
     let written: Vec<String> = parameters
         .iter()
-        .map(|parameter| {
-            let text = facts::span_text(program, parameter.span);
-            if text.is_empty() {
-                parameter.name.name.clone()
-            } else {
-                text
-            }
-        })
+        .map(|parameter| type_parameter_text(program, parameter))
         .collect();
     format!("<{}>", written.join(", "))
+}
+
+fn type_parameter_text(program: &ResolvedProgram, parameter: &ast::TypeParameter) -> String {
+    let name = &parameter.name.name;
+    match &parameter.constraint {
+        None => name.clone(),
+        Some(ast::ConstraintExpression::Named(constraint)) => {
+            format!("{name}: {}", constraint.name)
+        }
+        Some(ast::ConstraintExpression::Shape(fields)) => {
+            let fields: Vec<String> = fields
+                .iter()
+                .map(|field| {
+                    format!(
+                        "{}: {}",
+                        field.name.name,
+                        facts::span_text(program, field.field_type.span)
+                    )
+                })
+                .collect();
+            format!("{name}: {{ {} }}", fields.join(", "))
+        }
+    }
 }
 
 fn parameters_text(
@@ -407,6 +423,72 @@ mod tests {
         assert_eq!(
             text,
             "machine counter() needs [Task, Log] -> Machine<Int, CountEvent>"
+        );
+    }
+
+    #[test]
+    fn a_type_parameter_keeps_its_constraint() {
+        let mut world = world("fn run<R: Effects>(action: () -> Unit) needs [Log] -> Unit");
+        let type_parameter_id = world.fixture.node();
+        let constraint_span = world.fixture.span("Effects");
+        let declaration = ast::FunctionDeclaration {
+            id: world.fixture.node(),
+            name: ast::QualifiedName {
+                namespace: None,
+                name: identifier("run", world.fixture.span("run")),
+                span: world.fixture.span("run"),
+            },
+            type_parameters: vec![ast::TypeParameter {
+                id: type_parameter_id,
+                name: identifier("R", world.fixture.span("R")),
+                constraint: Some(ast::ConstraintExpression::Named(identifier(
+                    "Effects",
+                    constraint_span,
+                ))),
+                span: constraint_span,
+            }],
+            parameters: vec![ast::Parameter {
+                id: world.fixture.node(),
+                pattern: crate::check::effects::test_support::binding_pattern(
+                    "action",
+                    world.fixture.span("action"),
+                ),
+                parameter_type: ast::TypeExpression {
+                    kind: ast::TypeExpressionKind::Function(ast::FunctionTypeExpression {
+                        parameters: Vec::new(),
+                        needs: None,
+                        result: Box::new(type_expression("Unit", world.fixture.span("Unit"))),
+                        span: world.fixture.span("() -> Unit"),
+                    }),
+                    span: world.fixture.span("() -> Unit"),
+                },
+                span: world.fixture.span("action"),
+            }],
+            needs: None,
+            result: type_expression("Unit", world.fixture.span("Unit")),
+            body: None,
+            span: world.fixture.whole_span(),
+        };
+        let action_type = crate::check::effects::test_support::function_type(
+            Vec::new(),
+            empty_effects(),
+            Type::Unit,
+        );
+        let defined = world.fixture.add_function(
+            declaration,
+            function_signature(vec![action_type], single(effect(world.log)), Type::Unit),
+        );
+        let missing = single(effect(world.http));
+        let text = corrected_signature(
+            &world.fixture.program,
+            &world.fixture.environment,
+            ScopeOwner::Function(defined),
+            &missing,
+        )
+        .unwrap();
+        assert_eq!(
+            text,
+            "fn run<R: Effects>(action: () -> Unit) needs [Log, Http] -> Unit"
         );
     }
 
