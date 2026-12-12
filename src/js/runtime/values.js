@@ -85,14 +85,14 @@
 
   function intAbs(value) {
     if (typeof value === "bigint") return normalizeInt(value < 0n ? -value : value);
-    return value < 0 ? intNegate(value) : value;
+    return normalizeInt(value < 0 ? -value : value);
   }
 
   function intPower(base, exponent) {
     if (exponent < 0) panic("Int.power: negative exponent");
     if (typeof base === "number" && typeof exponent === "number") {
       const result = base ** exponent;
-      if (Number.isSafeInteger(result)) return result;
+      if (Number.isSafeInteger(result)) return normalizeInt(result);
     }
     return normalizeInt(toBigInt(base) ** toBigInt(exponent));
   }
