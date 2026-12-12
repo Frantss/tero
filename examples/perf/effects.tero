@@ -14,7 +14,8 @@ fn spin(count: Int, total: Int) needs [Counter] -> Int {
     true => total,
     false => {
       let next = Counter.bump(total);
-      return spin(count - 1i, next);
+      let remaining = count - 1i;
+      return spin(remaining, next);
     },
   };
 }

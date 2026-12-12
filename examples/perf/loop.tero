@@ -4,7 +4,11 @@ from "std/core" import { Int, Unit };
 fn count_down(count: Int, total: Int) -> Int {
   return match count == 0i {
     true => total,
-    false => count_down(count - 1i, total + count),
+    false => {
+      let remaining = count - 1i;
+      let sum = total + count;
+      return count_down(remaining, sum);
+    },
   };
 }
 

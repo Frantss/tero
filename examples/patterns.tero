@@ -72,7 +72,8 @@ fn report() needs [Log] -> Unit {
   let second = Invoice { id: "inv_2", total: 80i, paid: false };
   let order = Order { customer, items: [invoice, second] };
   let Order { customer: Customer { name, ... }, items } = order;
-  Log.write("order {name} {Array.length(items)}");
+  let count = Array.length(items);
+  Log.write("order {name} {count}");
   let customer_label = label(customer);
   Log.write("label {customer_label}");
   let totals = Array.map(order.items, ({ total, ... }) => total);
