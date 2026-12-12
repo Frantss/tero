@@ -39,8 +39,10 @@ fn file_value_names(program: &ResolvedProgram, file: &ParsedFile) -> HashSet<Str
         };
         if matches!(
             definition.kind,
-            DefinitionKind::Function { .. }
-                | DefinitionKind::Handler(_)
+            DefinitionKind::Function {
+                namespace: None,
+                ..
+            } | DefinitionKind::Handler(_)
                 | DefinitionKind::HandlerGroup(_)
                 | DefinitionKind::Machine(_)
         ) {
