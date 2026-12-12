@@ -235,15 +235,16 @@ impl Emitter<'_> {
         self.indented(|emitter| {
             emitter.line("return yield* machine(");
             emitter.indented(|emitter| {
-                emitter.line(&format!("{},", emitter.local(machine.evidence.id)));
-                emitter.line("function* () {");
+                let evidence = emitter.local(machine.evidence.id);
+                emitter.line(&format!("{evidence},"));
+                emitter.line(&format!("function* ({evidence}) {{"));
                 emitter.indented(|emitter| {
                     emitter.current_parameters = Vec::new();
                     emitter.returning_block(&machine.initial);
                 });
                 emitter.line("},");
                 emitter.line(&format!(
-                    "function* ({}, {}) {{",
+                    "function* ({evidence}, {}, {}) {{",
                     emitter.local(machine.state.id),
                     emitter.local(machine.event.id)
                 ));

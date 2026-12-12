@@ -1502,8 +1502,11 @@ fn machine_factory_wraps_initial_and_transition() {
     assert!(source.contains(
         "function* $m0_counter(evidence$0) {\n  return yield* machine(\n    evidence$0,"
     ));
-    assert!(source.contains("function* () {\n      return 0;\n    },"));
-    assert!(source.contains("function* (state$1, event$2) {\n      return state$1;\n    },"));
+    assert!(source.contains("function* (evidence$0) {\n      return 0;\n    },"));
+    assert!(
+        source
+            .contains("function* (evidence$0, state$1, event$2) {\n      return state$1;\n    },")
+    );
 }
 
 #[test]

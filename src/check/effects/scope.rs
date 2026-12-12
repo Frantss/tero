@@ -591,9 +591,9 @@ mod tests {
         ResolvedRequirement {
             span,
             needs,
-            variables: scope.available_variables(),
+            variables: scope.variables.clone(),
             available: scope
-                .available_providers()
+                .own_providers()
                 .iter()
                 .map(|provider| ResolvedProvider {
                     provider: provider.clone(),
@@ -806,7 +806,7 @@ mod tests {
     }
 
     #[test]
-    fn a_lambda_infers_the_effects_it_cannot_use() {
+    fn a_lambda_infers_every_effect_it_does_not_provide() {
         let mut world = world("x");
         let handler_id = world.fixture.node();
         let span = world.fixture.span("x");
@@ -853,8 +853,9 @@ mod tests {
             providers(&lambda),
         );
         assert!(outcome.diagnostics.is_empty());
-        assert_eq!(outcome.inferred.instances.len(), 1);
-        assert_eq!(outcome.inferred.instances[0].effect, world.http);
+        assert_eq!(outcome.inferred.instances.len(), 2);
+        assert_eq!(outcome.inferred.instances[0].effect, world.log);
+        assert_eq!(outcome.inferred.instances[1].effect, world.http);
     }
 
     #[test]
