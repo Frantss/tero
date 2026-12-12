@@ -1,0 +1,6 @@
+effect Clock {
+  now() -> Instant;
+  sleep(duration: Duration) -> Unit;
+}
+
+handler native_clock() -> Clock;

@@ -1,8 +1,0 @@
-fn twice(value: Int) -> Int {
-  let value = 2
-  value
-}
-
-fn main() -> Unit {
-  ()
-}

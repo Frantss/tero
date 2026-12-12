@@ -1,18 +1,13 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 
-const USAGE: &str =
-    "usage:\n  tero build --target js <file.tero> [-o <output.js>]\n  tero run <file.tero>";
+const USAGE: &str = "usage:\n  tero build --target js <path> [-o <output.js>]\n  tero run <path>\n  tero check <path>\n<path> is a .tero file or an entry module directory";
 
 enum Request {
-    Build {
-        input: PathBuf,
-        output: Option<PathBuf>,
-    },
-    Run {
-        input: PathBuf,
-    },
+    Build { input: PathBuf, output: Option<PathBuf> },
+    Run { input: PathBuf },
+    Check { input: PathBuf },
 }
 
 fn main() -> ExitCode {
@@ -36,12 +31,9 @@ fn main() -> ExitCode {
 fn parse_request(arguments: &[String]) -> Result<Request, String> {
     match arguments.split_first() {
         Some((command, rest)) if command == "build" => parse_build(rest),
-        Some((command, rest)) if command == "run" => match rest {
-            [input] => Ok(Request::Run {
-                input: PathBuf::from(input),
-            }),
-            _ => Err("`run` takes exactly one file".to_string()),
-        },
+        Some((command, [input])) if command == "run" => Ok(Request::Run { input: PathBuf::from(input) }),
+        Some((command, [input])) if command == "check" => Ok(Request::Check { input: PathBuf::from(input) }),
+        Some((command, _)) if command == "run" || command == "check" => Err(format!("`{command}` takes exactly one path")),
         Some((command, _)) => Err(format!("unknown command `{command}`")),
         None => Err("missing command".to_string()),
     }
@@ -66,41 +58,46 @@ fn parse_build(arguments: &[String]) -> Result<Request, String> {
     if target.as_deref() != Some("js") {
         return Err("`build` needs `--target js`".to_string());
     }
-    let input = input.ok_or("`build` needs a file")?;
+    let input = input.ok_or("`build` needs a path")?;
     Ok(Request::Build { input, output })
 }
 
 fn execute(request: Request) -> Result<ExitCode, String> {
     match request {
         Request::Build { input, output } => {
-            let javascript = compile(&input)?;
+            let javascript = tero::compile_path(&input)?;
             match output {
-                Some(path) => fs::write(&path, javascript)
-                    .map_err(|error| format!("{}: {error}", path.display()))?,
+                Some(path) => fs::write(&path, javascript).map_err(|error| format!("{}: {error}", path.display()))?,
                 None => print!("{javascript}"),
             }
             Ok(ExitCode::SUCCESS)
         }
+        Request::Check { input } => {
+            tero::compile_path(&input)?;
+            Ok(ExitCode::SUCCESS)
+        }
         Request::Run { input } => {
-            let javascript = compile(&input)?;
-            run_with_bun(&javascript)
+            let javascript = tero::compile_path(&input)?;
+            run_javascript(&javascript)
         }
     }
 }
 
-fn compile(input: &Path) -> Result<String, String> {
-    let file = input.display().to_string();
-    let source = fs::read_to_string(input).map_err(|error| format!("{file}: {error}"))?;
-    tero::compile_to_js(&source, &file)
-        .map_err(|diagnostics| tero::diagnostic::render_all(&diagnostics, &file, &source))
-}
-
-fn run_with_bun(javascript: &str) -> Result<ExitCode, String> {
+fn run_javascript(javascript: &str) -> Result<ExitCode, String> {
     let path = std::env::temp_dir().join(format!("tero-{}.js", std::process::id()));
     fs::write(&path, javascript).map_err(|error| format!("{}: {error}", path.display()))?;
-    let status = Command::new("bun").arg(&path).status();
+    let status = javascript_engines()
+        .into_iter()
+        .find_map(|engine| Command::new(engine).arg(&path).status().ok());
     let _ = fs::remove_file(&path);
-    let status = status.map_err(|error| format!("cannot run bun: {error}"))?;
+    let status = status.ok_or("cannot run the program: install bun or node")?;
     let code = status.code().unwrap_or(1);
     Ok(ExitCode::from(u8::try_from(code).unwrap_or(1)))
+}
+
+fn javascript_engines() -> Vec<String> {
+    match std::env::var("TERO_JS") {
+        Ok(engine) => vec![engine],
+        Err(_) => vec!["bun".to_string(), "node".to_string()],
+    }
 }

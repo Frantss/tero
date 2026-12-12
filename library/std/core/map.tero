@@ -1,0 +1,7 @@
+fn Map.get<K: Key, V>(map: Map<K, V>, key: K) -> Option<V>;
+fn Map.has<K: Key, V>(map: Map<K, V>, key: K) -> Bool;
+fn Map.remove<K: Key, V>(map: Map<K, V>, key: K) -> Map<K, V>;
+fn Map.size<K: Key, V>(map: Map<K, V>) -> Int;
+fn Map.keys<K: Key, V>(map: Map<K, V>) -> Array<K>;
+fn Map.values<K: Key, V>(map: Map<K, V>) -> Array<V>;
+fn Map.entries<K: Key, V>(map: Map<K, V>) -> Array<Entry<K, V>>;

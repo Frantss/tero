@@ -1,7 +1,0 @@
-fn count() -> Int {
-  "three"
-}
-
-fn main() -> Unit {
-  ()
-}

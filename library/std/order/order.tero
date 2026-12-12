@@ -1,0 +1,2 @@
+type Descending<T> =
+  | Descending(T);

@@ -1,7 +1,0 @@
-fn double(value: Int) -> Int {
-  valeu * 2
-}
-
-fn main() -> Unit {
-  ()
-}

@@ -1,0 +1,13 @@
+fn Int.modulo(value: Int, divisor: NonZero<Int>) -> Int;
+fn Int.power(base: Int, exponent: Int) -> Int;
+fn Int.abs(value: Int) -> Int;
+fn Int.parse(text: String) -> Option<Int>;
+fn Float.from_int(value: Int) -> Float;
+fn Float.power(base: Float, exponent: Float) -> Float;
+fn Float.parse(text: String) -> Option<Float>;
+fn Decimal.from_int(value: Int) -> Decimal;
+fn Decimal.round_down(value: Decimal, places: Int) -> Decimal;
+fn Decimal.round_up(value: Decimal, places: Int) -> Decimal;
+fn Decimal.round_half_even(value: Decimal, places: Int) -> Decimal;
+fn Decimal.parse(text: String) -> Option<Decimal>;
+fn NonZero.of<T: Number>(value: T) -> Option<NonZero<T>>;

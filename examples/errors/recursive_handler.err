@@ -1,1 +1,0 @@
-handler `stopper` provides itself, directly or through other handlers; recursive handlers are not supported

@@ -1,7 +1,0 @@
-fn sayHello() -> Unit {
-  ()
-}
-
-fn main() -> Unit {
-  ()
-}

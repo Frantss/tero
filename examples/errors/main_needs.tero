@@ -1,3 +1,0 @@
-fn main() needs [Console] -> Unit {
-  Console.print("hi")
-}

@@ -1,0 +1,4 @@
+effect Machine<S, E> {
+  send(event: E) -> S;
+  current() -> S;
+}

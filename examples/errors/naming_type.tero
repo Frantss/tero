@@ -1,7 +1,0 @@
-type point = {
-  x: Int,
-}
-
-fn main() -> Unit {
-  ()
-}

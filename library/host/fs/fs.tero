@@ -1,0 +1,10 @@
+type FsError =
+  | Missing { path: String }
+  | Failed { path: String, reason: String };
+
+effect Fs {
+  read_text(path: String) -> Result<String, FsError>;
+  write_text(path: String, text: String) -> Result<Unit, FsError>;
+}
+
+handler native_fs() -> Fs;

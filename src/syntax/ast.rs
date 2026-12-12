@@ -1,3 +1,4 @@
+use crate::source::FileId;
 use crate::span::Span;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -10,31 +11,85 @@ pub struct Identifier {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Program {
-    pub file: String,
-    pub imports: Vec<Import>,
-    pub declarations: Vec<Declaration>,
+pub struct File {
+    pub id: FileId,
+    pub items: Vec<Item>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Item {
+    Import(Import),
+    Layer(LayerDeclaration),
+    Layers(LayersDeclaration),
+    Export(ExportDeclaration),
+    Type(TypeDeclaration),
+    TypeAlias(TypeAliasDeclaration),
+    Effect(EffectDeclaration),
+    Function(FunctionDeclaration),
+    Handler(HandlerDeclaration),
+    HandlerGroup(HandlerGroupDeclaration),
+    Machine(MachineDeclaration),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Import {
-    pub library: String,
-    pub library_span: Span,
+    pub path: String,
+    pub path_span: Span,
+    pub names: Vec<ImportName>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImportName {
+    pub name: Identifier,
+    pub alias: Option<Identifier>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayerDeclaration {
+    pub name: Identifier,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayersDeclaration {
     pub names: Vec<Identifier>,
     pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum Declaration {
-    Type(TypeDeclaration),
-    Effect(EffectDeclaration),
-    Handler(HandlerDeclaration),
-    Function(FunctionDeclaration),
+pub struct ExportDeclaration {
+    pub names: Vec<QualifiedName>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct QualifiedName {
+    pub namespace: Option<Identifier>,
+    pub name: Identifier,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypeParameter {
+    pub id: NodeId,
+    pub name: Identifier,
+    pub constraint: Option<ConstraintExpression>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ConstraintExpression {
+    Named(Identifier),
+    Shape(Vec<FieldDeclaration>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypeDeclaration {
+    pub id: NodeId,
     pub name: Identifier,
+    pub type_parameters: Vec<TypeParameter>,
     pub definition: TypeDefinition,
     pub span: Span,
 }
@@ -43,6 +98,7 @@ pub struct TypeDeclaration {
 pub enum TypeDefinition {
     Record(Vec<FieldDeclaration>),
     Sum(Vec<VariantDeclaration>),
+    Brand(TypeExpression),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -54,111 +110,239 @@ pub struct FieldDeclaration {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct VariantDeclaration {
+    pub id: NodeId,
     pub name: Identifier,
-    pub fields: Vec<FieldDeclaration>,
+    pub payload: VariantPayload,
     pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct TypeExpression {
+pub enum VariantPayload {
+    None,
+    Positional(TypeExpression),
+    Fields(Vec<FieldDeclaration>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypeAliasDeclaration {
+    pub id: NodeId,
     pub name: Identifier,
-    pub arguments: Vec<TypeExpression>,
+    pub target: AliasTarget,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum AliasTarget {
+    Effects(Vec<EffectReference>),
+    Function(FunctionTypeExpression),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypeExpression {
+    pub kind: TypeExpressionKind,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TypeExpressionKind {
+    Named {
+        name: Identifier,
+        arguments: Vec<TypeArgumentExpression>,
+    },
+    Function(FunctionTypeExpression),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TypeArgumentExpression {
+    Type(TypeExpression),
+    Effects(Vec<EffectReference>, Span),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FunctionTypeExpression {
+    pub parameters: Vec<TypeExpression>,
+    pub needs: Option<Needs>,
+    pub result: Box<TypeExpression>,
     pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct EffectReference {
     pub name: Identifier,
-    pub arguments: Vec<TypeExpression>,
+    pub arguments: Vec<TypeArgumentExpression>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Needs {
+    pub effects: Vec<EffectReference>,
     pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct EffectDeclaration {
+    pub id: NodeId,
     pub name: Identifier,
+    pub type_parameters: Vec<TypeParameter>,
     pub operations: Vec<OperationDeclaration>,
     pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct OperationDeclaration {
+    pub id: NodeId,
     pub name: Identifier,
+    pub type_parameters: Vec<TypeParameter>,
     pub parameters: Vec<Parameter>,
-    pub return_type: TypeExpression,
+    pub needs: Option<Needs>,
+    pub result: TypeExpression,
     pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Parameter {
     pub id: NodeId,
-    pub name: Identifier,
+    pub pattern: Pattern,
     pub parameter_type: TypeExpression,
     pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct HandlerDeclaration {
-    pub name: Identifier,
+pub struct FunctionDeclaration {
+    pub id: NodeId,
+    pub name: QualifiedName,
+    pub type_parameters: Vec<TypeParameter>,
     pub parameters: Vec<Parameter>,
-    pub needs: Vec<EffectReference>,
-    pub effect: EffectReference,
-    pub operations: Vec<OperationHandler>,
+    pub needs: Option<Needs>,
+    pub result: TypeExpression,
+    pub body: Option<Block>,
     pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct OperationHandler {
+pub struct HandlerDeclaration {
+    pub id: NodeId,
     pub name: Identifier,
-    pub parameters: Vec<Binder>,
+    pub type_parameters: Vec<TypeParameter>,
+    pub parameters: Vec<Parameter>,
+    pub needs: Option<Needs>,
+    pub effect: EffectReference,
+    pub body: Option<HandlerBody>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct HandlerBody {
+    pub setup: Vec<LetStatement>,
+    pub operations: Vec<OperationImplementation>,
+    pub finally: Option<FinallyBlock>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OperationImplementation {
+    pub id: NodeId,
+    pub name: Identifier,
+    pub parameters: Vec<Pattern>,
     pub body: Block,
     pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Binder {
+pub struct FinallyBlock {
     pub id: NodeId,
-    pub name: Identifier,
+    pub body: Block,
+    pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct FunctionDeclaration {
+pub struct HandlerGroupDeclaration {
+    pub id: NodeId,
     pub name: Identifier,
     pub parameters: Vec<Parameter>,
-    pub needs: Vec<EffectReference>,
-    pub return_type: TypeExpression,
+    pub handlers: Vec<HandlerApplication>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct HandlerApplication {
+    pub id: NodeId,
+    pub handler: Identifier,
+    pub type_arguments: Vec<TypeArgumentExpression>,
+    pub arguments: Vec<Expression>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MachineDeclaration {
+    pub id: NodeId,
+    pub name: Identifier,
+    pub type_parameters: Vec<TypeParameter>,
+    pub parameters: Vec<Parameter>,
+    pub needs: Option<Needs>,
+    pub machine: EffectReference,
+    pub initial: MachineOperation,
+    pub transition: MachineOperation,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MachineOperation {
+    pub id: NodeId,
+    pub name: Identifier,
+    pub parameters: Vec<Pattern>,
     pub body: Block,
     pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Block {
+    pub id: NodeId,
     pub statements: Vec<Statement>,
-    pub result: Box<Expression>,
     pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Statement {
     Let(LetStatement),
-    Provide(ProvideStatement),
-    Expression(Expression),
+    With(WithStatement),
+    Return(ReturnStatement),
+    Expression(ExpressionStatement),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LetStatement {
     pub id: NodeId,
-    pub name: Identifier,
+    pub pattern: Pattern,
+    pub annotation: Option<TypeExpression>,
     pub value: Expression,
     pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct ProvideStatement {
+pub struct WithStatement {
     pub id: NodeId,
-    pub handler: Identifier,
-    pub type_arguments: Vec<TypeExpression>,
-    pub arguments: Vec<Expression>,
+    pub handler: HandlerApplication,
     pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReturnStatement {
+    pub id: NodeId,
+    pub value: Expression,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExpressionStatement {
+    pub id: NodeId,
+    pub expression: Expression,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Body {
+    Expression(Box<Expression>),
+    Block(Block),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -170,11 +354,18 @@ pub struct Expression {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExpressionKind {
-    Integer(i64),
-    Text(Vec<TextPart>),
+    Integer(String),
+    Float(String),
+    Decimal(String),
+    String(Vec<StringPart>),
     Boolean(bool),
     Unit,
-    Name(String),
+    Name(Identifier),
+    Constructor(Identifier),
+    Qualified {
+        namespace: Identifier,
+        name: Identifier,
+    },
     Field {
         record: Box<Expression>,
         field: Identifier,
@@ -183,9 +374,16 @@ pub enum ExpressionKind {
         callee: Callee,
         arguments: Vec<Expression>,
     },
-    Construct {
-        constructor: Identifier,
+    Record {
+        name: Option<Identifier>,
         fields: Vec<FieldInitializer>,
+    },
+    Array(Vec<Element>),
+    Map(Vec<MapElement>),
+    Set(Vec<Element>),
+    Unary {
+        operator: UnaryOperator,
+        operand: Box<Expression>,
     },
     Binary {
         operator: BinaryOperator,
@@ -196,28 +394,37 @@ pub enum ExpressionKind {
         head: Box<Expression>,
         steps: Vec<PipeStep>,
     },
+    Lambda(Lambda),
     Match {
-        scrutinee: Box<Expression>,
+        scrutinees: Vec<Expression>,
         arms: Vec<MatchArm>,
     },
-    Block(Block),
+    With {
+        handlers: Vec<HandlerApplication>,
+        body: Block,
+    },
     Abort(Box<Expression>),
+    Then {
+        state: Box<Expression>,
+        action: Box<Expression>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum TextPart {
+pub enum StringPart {
     Literal(String),
     Interpolation(Expression),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Callee {
-    Function(Identifier),
-    Operation {
-        effect: Identifier,
-        operation: Identifier,
-    },
+    Name(Identifier),
     Constructor(Identifier),
+    Qualified {
+        namespace: Identifier,
+        type_arguments: Vec<TypeArgumentExpression>,
+        name: Identifier,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -229,9 +436,33 @@ pub struct PipeStep {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct FieldInitializer {
-    pub name: Identifier,
-    pub value: Expression,
+pub enum FieldInitializer {
+    Field { name: Identifier, value: Expression },
+    Spread(Expression),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Element {
+    Item(Expression),
+    Spread(Expression),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum MapElement {
+    Entry { key: Expression, value: Expression },
+    Spread(Expression),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Lambda {
+    pub parameters: Vec<Pattern>,
+    pub body: Body,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UnaryOperator {
+    Negate,
+    Not,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -240,19 +471,22 @@ pub enum BinaryOperator {
     Subtract,
     Multiply,
     Divide,
-    Remainder,
     Equal,
+    NotEqual,
     Less,
     LessEqual,
     Greater,
     GreaterEqual,
+    And,
+    Or,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MatchArm {
-    pub pattern: Pattern,
+    pub id: NodeId,
+    pub patterns: Vec<Pattern>,
     pub guard: Option<Expression>,
-    pub body: Expression,
+    pub body: Body,
     pub span: Span,
 }
 
@@ -266,24 +500,41 @@ pub struct Pattern {
 #[derive(Debug, Clone, PartialEq)]
 pub enum PatternKind {
     Wildcard,
-    Binding(String),
-    Integer(i64),
-    Text(String),
+    Binding(Identifier),
+    Integer(String),
+    Decimal(String),
+    String(String),
     Boolean(bool),
     Unit,
     Constructor {
-        constructor: Identifier,
+        name: Identifier,
+        payload: PatternPayload,
+    },
+    AnonymousRecord {
         fields: Vec<FieldPattern>,
         rest: bool,
     },
-    Positional {
-        constructor: Identifier,
-        argument: Box<Pattern>,
+    Array {
+        items: Vec<Pattern>,
+        rest: Option<ArrayRest>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum PatternPayload {
+    None,
+    Positional(Box<Pattern>),
+    Fields { fields: Vec<FieldPattern>, rest: bool },
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FieldPattern {
     pub name: Identifier,
     pub pattern: Pattern,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ArrayRest {
+    Ignore,
+    Bind(Box<Pattern>),
 }

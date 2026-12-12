@@ -1,0 +1,11 @@
+type Response = {
+  status: Int,
+  body: String,
+};
+
+effect Http {
+  get(url: String) -> Response;
+  post(url: String, body: String) -> Response;
+}
+
+handler native_http() -> Http;

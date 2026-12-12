@@ -1,32 +1,39 @@
-mod emitter;
-mod literal;
-mod names;
+use crate::core::ir::Program;
 
-use crate::core::ir::Module;
+pub const RUNTIME_FILES: [(&str, &str); 8] = [
+    ("values.js", include_str!("runtime/values.js")),
+    ("collections.js", include_str!("runtime/collections.js")),
+    ("effects.js", include_str!("runtime/effects.js")),
+    ("scheduler.js", include_str!("runtime/scheduler.js")),
+    ("tasks.js", include_str!("runtime/tasks.js")),
+    ("machines.js", include_str!("runtime/machines.js")),
+    ("host.js", include_str!("runtime/host.js")),
+    ("natives.js", include_str!("runtime/natives.js")),
+];
 
-use emitter::Emitter;
-use names::LocalNames;
-
-const RUNTIME: &str = include_str!("runtime.js");
-
-pub fn emit(module: &Module) -> String {
-    let names = LocalNames::collect(module);
-    let mut emitter = Emitter::new(&names);
-    for line in RUNTIME.trim_end().lines() {
-        emitter.line(line);
+pub fn runtime_source() -> String {
+    let mut source = String::from("const runtime = (() => {\nconst runtime = { natives: {}, handlers: {} };\n");
+    for (_, text) in RUNTIME_FILES {
+        source.push_str(text);
+        source.push('\n');
     }
-    for function in &module.functions {
-        emitter.blank_line();
-        emitter.function(function);
-    }
-    for handler in &module.handlers {
-        emitter.blank_line();
-        emitter.handler(handler);
-    }
-    emitter.blank_line();
-    emitter.line("runtime.run($function_main);");
-    emitter.finish()
+    source.push_str("return runtime;\n})();\n");
+    source
+}
+
+pub fn emit(program: &Program) -> String {
+    let _ = program;
+    todo!("emit the runtime, hoisted constants, every function, handler and machine, then runtime.run")
 }
 
 #[cfg(test)]
-mod tests;
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtime_source_wraps_every_file() {
+        let source = runtime_source();
+        assert!(source.starts_with("const runtime = (() => {"));
+        assert!(source.trim_end().ends_with("})();"));
+    }
+}

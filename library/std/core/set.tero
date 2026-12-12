@@ -1,0 +1,4 @@
+fn Set.has<T: Key>(set: Set<T>, value: T) -> Bool;
+fn Set.remove<T: Key>(set: Set<T>, value: T) -> Set<T>;
+fn Set.size<T: Key>(set: Set<T>) -> Int;
+fn Set.to_array<T: Key>(set: Set<T>) -> Array<T>;

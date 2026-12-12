@@ -1,0 +1,13 @@
+effect Fail<E> {
+  fail(error: E) -> Never;
+}
+
+handler fail_to_result<E>() -> Fail<E> {
+  fail(error) { abort(Err(error)); }
+}
+
+fn attempt<T, E, R: Effects>(action: () needs [Fail<E>, R] -> T) needs [R] -> Result<T, E> {
+  with fail_to_result<E>();
+  let value = action();
+  return Ok(value);
+}

@@ -1,8 +1,0 @@
-fn one() -> Int {
-  1
-}
-
-fn main() -> Unit {
-  one()
-  ()
-}
