@@ -527,7 +527,8 @@ impl BodyChecker<'_> {
         self.inference
             .unify_arguments(&candidate, &instance.arguments)
             .ok();
-        let needs = substitution.apply_effects(&signature.effects);
+        let mut needs = substitution.apply_effects(&signature.effects);
+        needs.instances.insert(0, instance.clone());
         self.effects.require(node, &needs, span);
         self.record_reference(
             node,
