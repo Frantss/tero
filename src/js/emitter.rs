@@ -529,7 +529,9 @@ impl Emitter<'_> {
                 self.line(&format!("const {inner} = {{ {} }};", entries.join(", ")));
             }
         }
-        if !application.aborts && !application.has_finally {
+        let closes =
+            application.has_finally || matches!(application.handler, HandlerReference::Native(_));
+        if !application.aborts && !closes {
             if let Some(target) = target {
                 self.statements(&body.statements, None);
                 let result = self.atom(&body.result);
@@ -542,7 +544,7 @@ impl Emitter<'_> {
         if let Some(target) = target {
             self.line(&format!("let {target};"));
         }
-        let completed = if application.has_finally {
+        let completed = if closes {
             Some(self.temporary("completed"))
         } else {
             None
