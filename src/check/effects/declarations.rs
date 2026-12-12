@@ -152,7 +152,11 @@ fn check_machine(
     let Some(signature) = environment.machines.get(&definition) else {
         return;
     };
-    if !declaration.initial.parameters.is_empty() || declaration.transition.parameters.len() != 2 {
+    if declaration.initial.name.name != "initial"
+        || !declaration.initial.parameters.is_empty()
+        || declaration.transition.name.name != "transition"
+        || declaration.transition.parameters.len() != 2
+    {
         diagnostics.push(Diagnostic::new(
             "a machine has exactly two operations: initial() and transition(state, event)",
             declaration.span,
