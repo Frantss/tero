@@ -176,22 +176,26 @@ fn handler_needs(
     definition: DefinitionId,
     application: &ast::HandlerApplication,
 ) -> EffectSet {
-    let Some(signature) = environment.handlers.get(&definition) else {
-        return EffectSet::default();
+    let (type_parameters, effects) = match (
+        environment.handlers.get(&definition),
+        environment.machines.get(&definition),
+    ) {
+        (Some(signature), _) => (&signature.type_parameters, &signature.effects),
+        (None, Some(signature)) => (&signature.type_parameters, &signature.effects),
+        (None, None) => return EffectSet::default(),
     };
-    if signature.type_parameters.is_empty() {
-        return signature.effects.clone();
+    if type_parameters.is_empty() {
+        return effects.clone();
     }
     let Some(arguments) = results.instantiations.get(&application.id) else {
-        return signature.effects.clone();
+        return effects.clone();
     };
-    let substitution: Vec<(TypeParameterId, TypeArgument)> = signature
-        .type_parameters
+    let substitution: Vec<(TypeParameterId, TypeArgument)> = type_parameters
         .iter()
         .copied()
         .zip(arguments.iter().cloned())
         .collect();
-    instances::substitute_effects(&signature.effects, &substitution)
+    instances::substitute_effects(effects, &substitution)
 }
 
 fn expected_order(
