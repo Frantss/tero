@@ -67,7 +67,7 @@ impl<'a> BodyChecker<'a> {
         owner: DefinitionId,
         effect_scopes: bool,
     ) -> Self {
-        let type_parameters = parameters_of(&environment.type_parameters, owner);
+        let type_parameters = parameters_of(program, &environment.type_parameters, owner);
         let mut effects = BodyEffects::default();
         effects.set_enabled(effect_scopes);
         Self {

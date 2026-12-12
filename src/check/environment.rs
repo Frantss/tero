@@ -148,12 +148,21 @@ fn declare_parameters(
 }
 
 pub(crate) fn parameters_of(
+    program: &ResolvedProgram,
     type_parameters: &[TypeParameterInfo],
     definition: DefinitionId,
 ) -> Vec<(String, TypeParameterId)> {
+    let own_count = match program.definition(definition).kind {
+        DefinitionKind::Effect(item) => match program.item(item) {
+            Item::Effect(declaration) => declaration.type_parameters.len(),
+            _ => 0,
+        },
+        _ => usize::MAX,
+    };
     type_parameters
         .iter()
         .filter(|parameter| parameter.owner == definition)
+        .take(own_count)
         .map(|parameter| (parameter.name.clone(), parameter.id))
         .collect()
 }
@@ -286,7 +295,7 @@ impl<'a> Signatures<'a> {
                 self.resolve_builtin(builtin, name, span, context, arguments)
             }
             DefinitionKind::Type(_) => {
-                let parameters = parameters_of(self.type_parameters, definition);
+                let parameters = parameters_of(self.program, self.type_parameters, definition);
                 let arguments =
                     self.resolve_type_arguments(context, arguments, &parameters, name, span);
                 Type::Named {
@@ -420,7 +429,14 @@ impl<'a> Signatures<'a> {
     ) -> TypeArgument {
         match argument {
             TypeArgumentExpression::Type(expression) => {
-                if expects_effects {
+                if let Some(variable) = self.effect_variable_argument(context, expression)
+                    && expects_effects
+                {
+                    TypeArgument::Effects(EffectSet {
+                        instances: Vec::new(),
+                        variables: vec![EffectVariable::Parameter(variable)],
+                    })
+                } else if expects_effects {
                     self.push(
                         "this type parameter takes an effect list, found a type",
                         expression.span,
@@ -443,6 +459,19 @@ impl<'a> Signatures<'a> {
                 }
             }
         }
+    }
+
+    fn effect_variable_argument(
+        &self,
+        context: &TypeContext,
+        expression: &TypeExpression,
+    ) -> Option<TypeParameterId> {
+        let TypeExpressionKind::Named { name, arguments } = &expression.kind else {
+            return None;
+        };
+        let parameter = self.parameter(context, &name.name)?;
+        (arguments.is_empty() && self.constraint(parameter) == Constraint::Effects)
+            .then_some(parameter)
     }
 
     fn resolve_effect_list(
@@ -570,7 +599,7 @@ impl<'a> Signatures<'a> {
         arguments: &[TypeArgumentExpression],
         span: Span,
     ) -> Option<EffectInstance> {
-        let parameters = parameters_of(self.type_parameters, definition);
+        let parameters = parameters_of(self.program, self.type_parameters, definition);
         let arguments = self.resolve_type_arguments(context, arguments, &parameters, name, span);
         Some(EffectInstance {
             effect: definition,
@@ -787,7 +816,7 @@ fn constraint_scope<'a>(
     };
     Some((
         parameters,
-        TypeContext::new(file, parameters_of(type_parameters, definition.id)),
+        TypeContext::new(file, parameters_of(program, type_parameters, definition.id)),
         operations,
     ))
 }
@@ -920,7 +949,7 @@ fn collect_types(
         let Item::Type(declaration) = program.item(item) else {
             continue;
         };
-        let parameters = parameters_of(signatures.type_parameters, definition.id);
+        let parameters = parameters_of(program, signatures.type_parameters, definition.id);
         let parameter_ids: Vec<TypeParameterId> = parameters.iter().map(|(_, id)| *id).collect();
         let context = TypeContext::new(item.file, parameters);
         let kind = match &declaration.definition {
@@ -995,7 +1024,7 @@ fn collect_effects(
         let Item::Effect(declaration) = program.item(item) else {
             continue;
         };
-        let parameters = parameters_of(signatures.type_parameters, definition.id);
+        let parameters = parameters_of(program, signatures.type_parameters, definition.id);
         let parameter_ids: Vec<TypeParameterId> = parameters.iter().map(|(_, id)| *id).collect();
         let context = TypeContext::new(item.file, parameters);
         let mut operations = Vec::new();
@@ -1056,7 +1085,7 @@ fn collect_functions(
         let Item::Function(declaration) = program.item(item) else {
             continue;
         };
-        let parameters = parameters_of(signatures.type_parameters, definition.id);
+        let parameters = parameters_of(program, signatures.type_parameters, definition.id);
         let parameter_ids: Vec<TypeParameterId> = parameters.iter().map(|(_, id)| *id).collect();
         let context = TypeContext::new(item.file, parameters);
         let needs = signatures.resolve_needs(&context, declaration.needs.as_ref());
@@ -1109,7 +1138,7 @@ fn check_to_string(
     let type_name = &program.definition(target).name;
     let message = format!("`{name}` must be `fn {name}(value: {type_name}) -> String`");
     let span = program.definition(definition).span;
-    let target_parameters = parameters_of(signatures.type_parameters, target);
+    let target_parameters = parameters_of(program, signatures.type_parameters, target);
     let expected_parameter = Type::Named {
         definition: target,
         arguments: Vec::new(),
@@ -1141,7 +1170,7 @@ fn collect_handlers(
         let Item::Handler(declaration) = program.item(item) else {
             continue;
         };
-        let parameters = parameters_of(signatures.type_parameters, definition.id);
+        let parameters = parameters_of(program, signatures.type_parameters, definition.id);
         let parameter_ids: Vec<TypeParameterId> = parameters.iter().map(|(_, id)| *id).collect();
         let context = TypeContext::new(item.file, parameters);
         let needs = signatures.resolve_needs(&context, declaration.needs.as_ref());
@@ -1188,7 +1217,7 @@ fn collect_groups(
         let Item::HandlerGroup(declaration) = program.item(item) else {
             continue;
         };
-        let parameters = parameters_of(signatures.type_parameters, definition.id);
+        let parameters = parameters_of(program, signatures.type_parameters, definition.id);
         let context = TypeContext::new(item.file, parameters);
         collected.handler_groups.insert(
             definition.id,
@@ -1215,7 +1244,7 @@ fn collect_machines(
         let Item::Machine(declaration) = program.item(item) else {
             continue;
         };
-        let parameters = parameters_of(signatures.type_parameters, definition.id);
+        let parameters = parameters_of(program, signatures.type_parameters, definition.id);
         let parameter_ids: Vec<TypeParameterId> = parameters.iter().map(|(_, id)| *id).collect();
         let context = TypeContext::new(item.file, parameters);
         let needs = signatures.resolve_needs(&context, declaration.needs.as_ref());
