@@ -14,7 +14,7 @@ pub fn check_irrefutable_bindings(
     let mut diagnostics = Vec::new();
     for file in &program.files {
         for item in &file.ast.items {
-            check_item(item, environment, results, &mut diagnostics);
+            check_item(item, program, environment, results, &mut diagnostics);
         }
     }
     diagnostics
@@ -22,6 +22,7 @@ pub fn check_irrefutable_bindings(
 
 fn check_item(
     item: &Item,
+    program: &ResolvedProgram,
     environment: &Environment,
     results: &BodyResults,
     diagnostics: &mut Vec<Diagnostic>,
@@ -35,39 +36,75 @@ fn check_item(
         | Item::TypeAlias(_)
         | Item::Effect(_) => {}
         Item::Function(declaration) => {
-            check_parameters(&declaration.parameters, environment, results, diagnostics);
+            check_parameters(
+                &declaration.parameters,
+                program,
+                environment,
+                results,
+                diagnostics,
+            );
             if let Some(body) = &declaration.body {
-                check_block(body, environment, results, diagnostics);
+                check_block(body, program, environment, results, diagnostics);
             }
         }
         Item::Handler(declaration) => {
-            check_parameters(&declaration.parameters, environment, results, diagnostics);
+            check_parameters(
+                &declaration.parameters,
+                program,
+                environment,
+                results,
+                diagnostics,
+            );
             let Some(body) = &declaration.body else {
                 return;
             };
             for statement in &body.setup {
                 check_pattern(&statement.pattern, environment, results, diagnostics);
-                check_expression(&statement.value, environment, results, diagnostics);
+                check_expression(&statement.value, program, environment, results, diagnostics);
             }
             for operation in &body.operations {
-                check_patterns(&operation.parameters, environment, results, diagnostics);
-                check_block(&operation.body, environment, results, diagnostics);
+                check_patterns(
+                    &operation.parameters,
+                    program,
+                    environment,
+                    results,
+                    diagnostics,
+                );
+                check_block(&operation.body, program, environment, results, diagnostics);
             }
             if let Some(finally) = &body.finally {
-                check_block(&finally.body, environment, results, diagnostics);
+                check_block(&finally.body, program, environment, results, diagnostics);
             }
         }
         Item::HandlerGroup(declaration) => {
-            check_parameters(&declaration.parameters, environment, results, diagnostics);
+            check_parameters(
+                &declaration.parameters,
+                program,
+                environment,
+                results,
+                diagnostics,
+            );
             for application in &declaration.handlers {
-                check_handler_application(application, environment, results, diagnostics);
+                check_handler_application(application, program, environment, results, diagnostics);
             }
         }
         Item::Machine(declaration) => {
-            check_parameters(&declaration.parameters, environment, results, diagnostics);
+            check_parameters(
+                &declaration.parameters,
+                program,
+                environment,
+                results,
+                diagnostics,
+            );
             for operation in [&declaration.initial, &declaration.transition] {
-                check_patterns(&operation.parameters, environment, results, diagnostics);
-                check_block(&operation.body, environment, results, diagnostics);
+                check_patterns(
+                    &operation.parameters,
+                    program,
+                    environment,
+                    results,
+                    diagnostics,
+                );
+                check_block(&operation.body, program, environment, results, diagnostics);
             }
         }
     }
@@ -75,24 +112,64 @@ fn check_item(
 
 fn check_parameters(
     parameters: &[Parameter],
+    program: &ResolvedProgram,
     environment: &Environment,
     results: &BodyResults,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     for parameter in parameters {
+        check_named_record_parameter(&parameter.pattern, program, environment, diagnostics);
         check_pattern(&parameter.pattern, environment, results, diagnostics);
     }
 }
 
 fn check_patterns(
     patterns: &[Pattern],
+    program: &ResolvedProgram,
     environment: &Environment,
     results: &BodyResults,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     for pattern in patterns {
+        check_named_record_parameter(pattern, program, environment, diagnostics);
         check_pattern(pattern, environment, results, diagnostics);
     }
+}
+
+fn check_named_record_parameter(
+    pattern: &Pattern,
+    program: &ResolvedProgram,
+    environment: &Environment,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let PatternKind::Constructor {
+        name,
+        payload: PatternPayload::Fields { fields, .. },
+    } = &pattern.kind
+    else {
+        return;
+    };
+    let Some(definition) = program
+        .file(pattern.span.file)
+        .scope
+        .types
+        .get(&name.name)
+        .copied()
+    else {
+        return;
+    };
+    let Some(TypeKind::Record(_)) = environment.types.get(&definition).map(|info| &info.kind)
+    else {
+        return;
+    };
+    let example = match fields.first() {
+        Some(field) => format!("({{ {}, ... }}: {})", field.name.name, name.name),
+        None => format!("({{ ... }}: {})", name.name),
+    };
+    diagnostics.push(Diagnostic::new(
+        format!("a parameter takes its record type from the annotation; write `{example}`"),
+        name.span,
+    ));
 }
 
 fn check_pattern(
@@ -156,17 +233,19 @@ fn is_irrefutable(pattern: &Pattern, environment: &Environment, results: &BodyRe
 
 fn check_handler_application(
     application: &HandlerApplication,
+    program: &ResolvedProgram,
     environment: &Environment,
     results: &BodyResults,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     for argument in &application.arguments {
-        check_expression(argument, environment, results, diagnostics);
+        check_expression(argument, program, environment, results, diagnostics);
     }
 }
 
 fn check_block(
     block: &Block,
+    program: &ResolvedProgram,
     environment: &Environment,
     results: &BodyResults,
     diagnostics: &mut Vec<Diagnostic>,
@@ -175,49 +254,60 @@ fn check_block(
         match statement {
             Statement::Let(statement) => {
                 check_pattern(&statement.pattern, environment, results, diagnostics);
-                check_expression(&statement.value, environment, results, diagnostics);
+                check_expression(&statement.value, program, environment, results, diagnostics);
             }
-            Statement::With(statement) => {
-                check_handler_application(&statement.handler, environment, results, diagnostics)
-            }
+            Statement::With(statement) => check_handler_application(
+                &statement.handler,
+                program,
+                environment,
+                results,
+                diagnostics,
+            ),
             Statement::Return(statement) => {
-                check_expression(&statement.value, environment, results, diagnostics)
+                check_expression(&statement.value, program, environment, results, diagnostics)
             }
-            Statement::Expression(statement) => {
-                check_expression(&statement.expression, environment, results, diagnostics)
-            }
+            Statement::Expression(statement) => check_expression(
+                &statement.expression,
+                program,
+                environment,
+                results,
+                diagnostics,
+            ),
         }
     }
 }
 
 fn check_body(
     body: &Body,
+    program: &ResolvedProgram,
     environment: &Environment,
     results: &BodyResults,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     match body {
         Body::Expression(expression) => {
-            check_expression(expression, environment, results, diagnostics)
+            check_expression(expression, program, environment, results, diagnostics)
         }
-        Body::Block(block) => check_block(block, environment, results, diagnostics),
+        Body::Block(block) => check_block(block, program, environment, results, diagnostics),
     }
 }
 
 fn check_match_arm(
     arm: &MatchArm,
+    program: &ResolvedProgram,
     environment: &Environment,
     results: &BodyResults,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     if let Some(guard) = &arm.guard {
-        check_expression(guard, environment, results, diagnostics);
+        check_expression(guard, program, environment, results, diagnostics);
     }
-    check_body(&arm.body, environment, results, diagnostics);
+    check_body(&arm.body, program, environment, results, diagnostics);
 }
 
 fn check_expression(
     expression: &Expression,
+    program: &ResolvedProgram,
     environment: &Environment,
     results: &BodyResults,
     diagnostics: &mut Vec<Diagnostic>,
@@ -234,23 +324,23 @@ fn check_expression(
         ExpressionKind::String(parts) => {
             for part in parts {
                 if let StringPart::Interpolation(value) = part {
-                    check_expression(value, environment, results, diagnostics);
+                    check_expression(value, program, environment, results, diagnostics);
                 }
             }
         }
         ExpressionKind::Field { record, .. } => {
-            check_expression(record, environment, results, diagnostics)
+            check_expression(record, program, environment, results, diagnostics)
         }
         ExpressionKind::Call { arguments, .. } => {
             for argument in arguments {
-                check_expression(argument, environment, results, diagnostics);
+                check_expression(argument, program, environment, results, diagnostics);
             }
         }
         ExpressionKind::Record { fields, .. } => {
             for field in fields {
                 match field {
                     FieldInitializer::Field { value, .. } | FieldInitializer::Spread(value) => {
-                        check_expression(value, environment, results, diagnostics);
+                        check_expression(value, program, environment, results, diagnostics);
                     }
                 }
             }
@@ -259,7 +349,7 @@ fn check_expression(
             for element in elements {
                 match element {
                     Element::Item(value) | Element::Spread(value) => {
-                        check_expression(value, environment, results, diagnostics);
+                        check_expression(value, program, environment, results, diagnostics);
                     }
                 }
             }
@@ -268,52 +358,60 @@ fn check_expression(
             for element in elements {
                 match element {
                     MapElement::Entry { key, value } => {
-                        check_expression(key, environment, results, diagnostics);
-                        check_expression(value, environment, results, diagnostics);
+                        check_expression(key, program, environment, results, diagnostics);
+                        check_expression(value, program, environment, results, diagnostics);
                     }
                     MapElement::Spread(value) => {
-                        check_expression(value, environment, results, diagnostics)
+                        check_expression(value, program, environment, results, diagnostics)
                     }
                 }
             }
         }
         ExpressionKind::Unary { operand, .. } => {
-            check_expression(operand, environment, results, diagnostics)
+            check_expression(operand, program, environment, results, diagnostics)
         }
         ExpressionKind::Binary { left, right, .. } => {
-            check_expression(left, environment, results, diagnostics);
-            check_expression(right, environment, results, diagnostics);
+            check_expression(left, program, environment, results, diagnostics);
+            check_expression(right, program, environment, results, diagnostics);
         }
         ExpressionKind::Pipe { head, steps } => {
-            check_expression(head, environment, results, diagnostics);
+            check_expression(head, program, environment, results, diagnostics);
             for step in steps {
                 for argument in &step.arguments {
-                    check_expression(argument, environment, results, diagnostics);
+                    check_expression(argument, program, environment, results, diagnostics);
                 }
             }
         }
         ExpressionKind::Lambda(lambda) => {
-            check_patterns(&lambda.parameters, environment, results, diagnostics);
-            check_body(&lambda.body, environment, results, diagnostics);
+            check_patterns(
+                &lambda.parameters,
+                program,
+                environment,
+                results,
+                diagnostics,
+            );
+            check_body(&lambda.body, program, environment, results, diagnostics);
         }
         ExpressionKind::Match { scrutinees, arms } => {
             for scrutinee in scrutinees {
-                check_expression(scrutinee, environment, results, diagnostics);
+                check_expression(scrutinee, program, environment, results, diagnostics);
             }
             for arm in arms {
-                check_match_arm(arm, environment, results, diagnostics);
+                check_match_arm(arm, program, environment, results, diagnostics);
             }
         }
         ExpressionKind::With { handlers, body } => {
             for handler in handlers {
-                check_handler_application(handler, environment, results, diagnostics);
+                check_handler_application(handler, program, environment, results, diagnostics);
             }
-            check_block(body, environment, results, diagnostics);
+            check_block(body, program, environment, results, diagnostics);
         }
-        ExpressionKind::Abort(value) => check_expression(value, environment, results, diagnostics),
+        ExpressionKind::Abort(value) => {
+            check_expression(value, program, environment, results, diagnostics)
+        }
         ExpressionKind::Then { state, action } => {
-            check_expression(state, environment, results, diagnostics);
-            check_expression(action, environment, results, diagnostics);
+            check_expression(state, program, environment, results, diagnostics);
+            check_expression(action, program, environment, results, diagnostics);
         }
     }
 }
@@ -529,7 +627,15 @@ mod tests {
             }),
             span: span(),
         });
-        let program = program(defs.to_vec(), vec![item]);
+        let mut program = program(defs.to_vec(), vec![item]);
+        for definition in defs {
+            if environment.types.contains_key(&definition.id) {
+                program.files[0]
+                    .scope
+                    .types
+                    .insert(definition.name.clone(), definition.id);
+            }
+        }
         check_irrefutable_bindings(&program, environment, &results)
             .into_iter()
             .map(|diagnostic| diagnostic.message)
@@ -599,6 +705,120 @@ mod tests {
         assert_eq!(
             check_with_pattern(pattern, Vec::new(), &environment, &defs),
             Vec::<String>::new()
+        );
+    }
+
+    fn invoice_setup() -> (Vec<Definition>, Environment) {
+        let defs = vec![definition(
+            0,
+            "Invoice",
+            DefinitionKind::Type(ItemIndex {
+                file: FileId(0),
+                index: 0,
+            }),
+        )];
+        let mut environment = Environment::default();
+        environment.types.insert(
+            DefinitionId(0),
+            TypeInfo {
+                type_parameters: Vec::new(),
+                kind: TypeKind::Record(vec![
+                    ("id".to_string(), Type::String),
+                    ("total".to_string(), Type::Int),
+                ]),
+            },
+        );
+        (defs, environment)
+    }
+
+    fn named_invoice_pattern(id: u32) -> Pattern {
+        Pattern {
+            id: NodeId(id),
+            kind: PatternKind::Constructor {
+                name: identifier("Invoice"),
+                payload: PatternPayload::Fields {
+                    fields: vec![FieldPattern {
+                        name: identifier("id"),
+                        pattern: Pattern {
+                            id: NodeId(id + 1),
+                            kind: PatternKind::Binding(identifier("id")),
+                            span: span(),
+                        },
+                    }],
+                    rest: true,
+                },
+            },
+            span: span(),
+        }
+    }
+
+    #[test]
+    fn reports_a_named_record_parameter() {
+        let (defs, environment) = invoice_setup();
+        assert_eq!(
+            check_with_pattern(
+                named_invoice_pattern(10),
+                vec![(NodeId(10), DefinitionId(0))],
+                &environment,
+                &defs
+            ),
+            vec![
+                "a parameter takes its record type from the annotation; write `({ id, ... }: Invoice)`"
+                    .to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn reports_a_named_record_lambda_parameter() {
+        let (defs, environment) = invoice_setup();
+        let lambda = expression(
+            ExpressionKind::Lambda(Lambda {
+                parameters: vec![named_invoice_pattern(10)],
+                body: Body::Expression(Box::new(expression(ExpressionKind::Unit, 12))),
+            }),
+            13,
+        );
+        let item = Item::Function(FunctionDeclaration {
+            id: NodeId(0),
+            name: QualifiedName {
+                namespace: None,
+                name: identifier("main"),
+                span: span(),
+            },
+            type_parameters: Vec::new(),
+            parameters: Vec::new(),
+            needs: None,
+            result: type_expression("Unit"),
+            body: Some(Block {
+                id: NodeId(1),
+                statements: vec![Statement::Return(ReturnStatement {
+                    id: NodeId(2),
+                    value: lambda,
+                    span: span(),
+                })],
+                span: span(),
+            }),
+            span: span(),
+        });
+        let mut program = program(defs, vec![item]);
+        program.files[0]
+            .scope
+            .types
+            .insert("Invoice".to_string(), DefinitionId(0));
+        let mut results = BodyResults::default();
+        results
+            .references
+            .insert(NodeId(10), Reference::Definition(DefinitionId(0)));
+        assert_eq!(
+            check_irrefutable_bindings(&program, &environment, &results)
+                .into_iter()
+                .map(|diagnostic| diagnostic.message)
+                .collect::<Vec<String>>(),
+            vec![
+                "a parameter takes its record type from the annotation; write `({ id, ... }: Invoice)`"
+                    .to_string()
+            ]
         );
     }
 

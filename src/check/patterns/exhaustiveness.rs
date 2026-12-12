@@ -461,17 +461,33 @@ fn test_of(
             }
         }
         PatternKind::AnonymousRecord { fields, .. } => {
-            let field_types = match value_type {
-                Type::AnonymousRecord(declared) => declared.clone(),
-                _ => fields
-                    .iter()
-                    .map(|field| (field.name.name.clone(), Type::Unit))
-                    .collect(),
+            let (definition, name, field_types) = match value_type {
+                Type::Named {
+                    definition,
+                    arguments,
+                } => match environment.types.get(definition).map(|info| &info.kind) {
+                    Some(TypeKind::Record(declared)) => {
+                        let substitution = substitution_for(environment, *definition, arguments);
+                        (
+                            Some(*definition),
+                            Some(definition_name(program, *definition)),
+                            declared
+                                .iter()
+                                .map(|(name, field_type)| {
+                                    (name.clone(), apply_type(field_type, &substitution))
+                                })
+                                .collect(),
+                        )
+                    }
+                    _ => (None, None, unit_field_types(fields)),
+                },
+                Type::AnonymousRecord(declared) => (None, None, declared.clone()),
+                _ => (None, None, unit_field_types(fields)),
             };
             let values = anonymous_fields(&field_types, fields, environment, program, results);
             Test::Record {
-                definition: None,
-                name: None,
+                definition,
+                name,
                 fields: values,
             }
         }
@@ -670,6 +686,13 @@ fn named_fields(
     names.into_iter().zip(values).collect()
 }
 
+fn unit_field_types(patterns: &[FieldPattern]) -> Vec<(String, Type)> {
+    patterns
+        .iter()
+        .map(|field| (field.name.name.clone(), Type::Unit))
+        .collect()
+}
+
 fn anonymous_fields(
     fields: &[(String, Type)],
     patterns: &[FieldPattern],
@@ -738,9 +761,10 @@ fn missing(
     program: &ResolvedProgram,
     environment: &Environment,
 ) -> Option<Vec<Test>> {
-    let Some((first, rest_types)) = types.split_first() else {
-        return matrix.is_empty().then(Vec::new);
-    };
+    if matrix.is_empty() {
+        return Some(vec![Test::Wildcard; types.len()]);
+    }
+    let (first, rest_types) = types.split_first()?;
     if matches!(first, Type::Array(_)) {
         let element = array_element_type(first);
         let maximum = max_array_items(matrix);
@@ -768,6 +792,9 @@ fn missing(
     }
     match universe(program, environment, first) {
         Some(constructors) => {
+            if !has_constructor_head(matrix) {
+                return default_witness(matrix, rest_types, program, environment);
+            }
             for constructor in constructors {
                 let specialized = specialize(matrix, &constructor);
                 let mut field_types = constructor.field_types.clone();
@@ -782,17 +809,53 @@ fn missing(
             }
             None
         }
-        None => {
-            let defaults: Vec<Vec<Test>> = matrix
-                .iter()
-                .filter(|row| matches!(row.first(), Some(Test::Wildcard)))
-                .map(|row| row[1..].to_vec())
-                .collect();
-            let mut witness = missing(&defaults, rest_types, program, environment)?;
-            witness.insert(0, Test::Wildcard);
-            Some(witness)
-        }
+        None => default_witness(matrix, rest_types, program, environment),
     }
+}
+
+fn default_witness(
+    matrix: &[Vec<Test>],
+    rest_types: &[Type],
+    program: &ResolvedProgram,
+    environment: &Environment,
+) -> Option<Vec<Test>> {
+    let defaults = default_matrix(matrix);
+    let mut witness = missing(&defaults, rest_types, program, environment)?;
+    witness.insert(0, Test::Wildcard);
+    Some(witness)
+}
+
+fn default_matrix(matrix: &[Vec<Test>]) -> Vec<Vec<Test>> {
+    matrix
+        .iter()
+        .filter(|row| matches!(row.first(), Some(Test::Wildcard)))
+        .map(|row| row[1..].to_vec())
+        .collect()
+}
+
+fn test_head(test: &Test) -> Option<Head> {
+    match test {
+        Test::Bool(flag) => Some(Head::Bool(*flag)),
+        Test::Unit => Some(Head::Unit),
+        Test::Variant { definition, .. } => Some(Head::Variant(*definition)),
+        Test::Record { definition, .. } => Some(Head::Record(*definition)),
+        Test::Brand { definition, .. } => Some(Head::Brand(*definition)),
+        Test::Wildcard | Test::Literal(_) | Test::Array { .. } => None,
+    }
+}
+
+fn has_constructor_head(matrix: &[Vec<Test>]) -> bool {
+    matrix
+        .iter()
+        .any(|row| row.first().and_then(test_head).is_some())
+}
+
+fn heads_cover(matrix: &[Vec<Test>], constructors: &[Constructor]) -> bool {
+    constructors.iter().all(|constructor| {
+        matrix
+            .iter()
+            .any(|row| row.first().and_then(test_head) == Some(constructor.head.clone()))
+    })
 }
 
 fn useful(
@@ -855,27 +918,25 @@ fn useful(
     }
     match first_value {
         Test::Wildcard => match universe(program, environment, first) {
-            Some(constructors) => constructors.iter().any(|constructor| {
-                let specialized = specialize(matrix, constructor);
-                let arity = constructor.field_types.len();
-                let mut vector_fields = vec![Test::Wildcard; arity];
-                vector_fields.extend_from_slice(&vector[1..]);
-                let mut field_types = constructor.field_types.clone();
-                field_types.extend_from_slice(rest_types);
-                useful(
-                    &specialized,
-                    &vector_fields,
-                    &field_types,
-                    program,
-                    environment,
-                )
-            }),
-            None => {
-                let defaults: Vec<Vec<Test>> = matrix
-                    .iter()
-                    .filter(|row| matches!(row.first(), Some(Test::Wildcard)))
-                    .map(|row| row[1..].to_vec())
-                    .collect();
+            Some(constructors) if heads_cover(matrix, &constructors) => {
+                constructors.iter().any(|constructor| {
+                    let specialized = specialize(matrix, constructor);
+                    let arity = constructor.field_types.len();
+                    let mut vector_fields = vec![Test::Wildcard; arity];
+                    vector_fields.extend_from_slice(&vector[1..]);
+                    let mut field_types = constructor.field_types.clone();
+                    field_types.extend_from_slice(rest_types);
+                    useful(
+                        &specialized,
+                        &vector_fields,
+                        &field_types,
+                        program,
+                        environment,
+                    )
+                })
+            }
+            _ => {
+                let defaults = default_matrix(matrix);
                 useful(&defaults, &vector[1..], rest_types, program, environment)
             }
         },
@@ -1990,6 +2051,315 @@ mod tests {
             found,
             vec!["non-exhaustive match: `Some(false)` is not covered".to_string()]
         );
+    }
+
+    fn chain_setup() -> (Vec<Definition>, Environment) {
+        let definitions = vec![
+            definition(
+                0,
+                "Chain",
+                DefinitionKind::Type(ItemIndex {
+                    file: FileId(0),
+                    index: 0,
+                }),
+            ),
+            definition(
+                1,
+                "End",
+                DefinitionKind::Variant {
+                    parent: DefinitionId(0),
+                    index: 0,
+                },
+            ),
+            definition(
+                2,
+                "Link",
+                DefinitionKind::Variant {
+                    parent: DefinitionId(0),
+                    index: 1,
+                },
+            ),
+        ];
+        let mut environment = Environment::default();
+        environment.types.insert(
+            DefinitionId(0),
+            TypeInfo {
+                type_parameters: Vec::new(),
+                kind: TypeKind::Sum(vec![DefinitionId(1), DefinitionId(2)]),
+            },
+        );
+        environment.variants.insert(
+            DefinitionId(1),
+            VariantInfo {
+                parent: DefinitionId(0),
+                index: 0,
+                payload: VariantPayloadType::None,
+            },
+        );
+        environment.variants.insert(
+            DefinitionId(2),
+            VariantInfo {
+                parent: DefinitionId(0),
+                index: 1,
+                payload: VariantPayloadType::Positional(Type::Named {
+                    definition: DefinitionId(0),
+                    arguments: Vec::new(),
+                }),
+            },
+        );
+        (definitions, environment)
+    }
+
+    fn chain_type() -> Type {
+        Type::Named {
+            definition: DefinitionId(0),
+            arguments: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn accepts_every_constructor_of_a_recursive_type() {
+        let (definitions, environment) = chain_setup();
+        let found = run(
+            definitions,
+            environment,
+            vec![chain_type()],
+            vec![
+                (vec![constructor(10, "End", PatternPayload::None)], None),
+                (
+                    vec![constructor(
+                        11,
+                        "Link",
+                        PatternPayload::Positional(Box::new(wildcard(12))),
+                    )],
+                    None,
+                ),
+            ],
+            vec![(NodeId(10), DefinitionId(1)), (NodeId(11), DefinitionId(2))],
+        );
+        assert_eq!(found, Vec::<String>::new());
+    }
+
+    #[test]
+    fn reports_a_wildcard_payload_for_a_missing_constructor() {
+        let (definitions, environment) = option_setup();
+        let found = run(
+            definitions,
+            environment,
+            vec![option_of_bool()],
+            vec![(vec![constructor(10, "None", PatternPayload::None)], None)],
+            vec![(NodeId(10), DefinitionId(2))],
+        );
+        assert_eq!(
+            found,
+            vec!["non-exhaustive match: `Some(_)` is not covered".to_string()]
+        );
+    }
+
+    #[test]
+    fn ignores_unconstrained_record_fields_in_a_witness() {
+        let defs = vec![
+            definition(
+                0,
+                "Flags",
+                DefinitionKind::Type(ItemIndex {
+                    file: FileId(0),
+                    index: 0,
+                }),
+            ),
+            definition(
+                1,
+                "Some",
+                DefinitionKind::Variant {
+                    parent: DefinitionId(2),
+                    index: 0,
+                },
+            ),
+            definition(
+                2,
+                "Option",
+                DefinitionKind::Type(ItemIndex {
+                    file: FileId(0),
+                    index: 1,
+                }),
+            ),
+            definition(
+                3,
+                "None",
+                DefinitionKind::Variant {
+                    parent: DefinitionId(2),
+                    index: 1,
+                },
+            ),
+        ];
+        let mut environment = Environment::default();
+        environment.types.insert(
+            DefinitionId(0),
+            TypeInfo {
+                type_parameters: Vec::new(),
+                kind: TypeKind::Record(vec![
+                    ("a".to_string(), Type::Bool),
+                    (
+                        "b".to_string(),
+                        Type::Named {
+                            definition: DefinitionId(2),
+                            arguments: vec![crate::check::types::TypeArgument::Type(Type::Bool)],
+                        },
+                    ),
+                ]),
+            },
+        );
+        environment.types.insert(
+            DefinitionId(2),
+            TypeInfo {
+                type_parameters: vec![crate::check::types::TypeParameterId(0)],
+                kind: TypeKind::Sum(vec![DefinitionId(1), DefinitionId(3)]),
+            },
+        );
+        environment.variants.insert(
+            DefinitionId(1),
+            VariantInfo {
+                parent: DefinitionId(2),
+                index: 0,
+                payload: VariantPayloadType::Positional(Type::Parameter(
+                    crate::check::types::TypeParameterId(0),
+                )),
+            },
+        );
+        environment.variants.insert(
+            DefinitionId(3),
+            VariantInfo {
+                parent: DefinitionId(2),
+                index: 1,
+                payload: VariantPayloadType::None,
+            },
+        );
+        let pattern = constructor(
+            10,
+            "Flags",
+            PatternPayload::Fields {
+                fields: vec![FieldPattern {
+                    name: identifier("b"),
+                    pattern: constructor(
+                        11,
+                        "Some",
+                        PatternPayload::Positional(Box::new(wildcard(12))),
+                    ),
+                }],
+                rest: true,
+            },
+        );
+        let found = run(
+            defs,
+            environment,
+            vec![Type::Named {
+                definition: DefinitionId(0),
+                arguments: Vec::new(),
+            }],
+            vec![(vec![pattern], None)],
+            vec![(NodeId(10), DefinitionId(0)), (NodeId(11), DefinitionId(1))],
+        );
+        assert_eq!(
+            found,
+            vec!["non-exhaustive match: `Flags { b: None, ... }` is not covered".to_string()]
+        );
+    }
+
+    #[test]
+    fn accepts_an_anonymous_record_pattern_for_a_named_record() {
+        let defs = vec![definition(
+            0,
+            "Invoice",
+            DefinitionKind::Type(ItemIndex {
+                file: FileId(0),
+                index: 0,
+            }),
+        )];
+        let mut environment = Environment::default();
+        environment.types.insert(
+            DefinitionId(0),
+            TypeInfo {
+                type_parameters: Vec::new(),
+                kind: TypeKind::Record(vec![
+                    ("id".to_string(), Type::String),
+                    ("total".to_string(), Type::Int),
+                ]),
+            },
+        );
+        let pattern = Pattern {
+            id: NodeId(10),
+            kind: PatternKind::AnonymousRecord {
+                fields: vec![FieldPattern {
+                    name: identifier("total"),
+                    pattern: Pattern {
+                        id: NodeId(11),
+                        kind: PatternKind::Binding(identifier("total")),
+                        span: span(),
+                    },
+                }],
+                rest: true,
+            },
+            span: span(),
+        };
+        let found = run(
+            defs,
+            environment,
+            vec![Type::Named {
+                definition: DefinitionId(0),
+                arguments: Vec::new(),
+            }],
+            vec![(vec![pattern], None)],
+            Vec::new(),
+        );
+        assert_eq!(found, Vec::<String>::new());
+    }
+
+    #[test]
+    fn accepts_a_record_with_many_unconstrained_bool_fields() {
+        let definitions = vec![definition(
+            0,
+            "Flags",
+            DefinitionKind::Type(ItemIndex {
+                file: FileId(0),
+                index: 0,
+            }),
+        )];
+        let field_names: Vec<String> = (0..40).map(|index| format!("f{index}")).collect();
+        let mut environment = Environment::default();
+        environment.types.insert(
+            DefinitionId(0),
+            TypeInfo {
+                type_parameters: Vec::new(),
+                kind: TypeKind::Record(
+                    field_names
+                        .iter()
+                        .map(|name| (name.clone(), Type::Bool))
+                        .collect(),
+                ),
+            },
+        );
+        let flags = constructor(
+            10,
+            "Flags",
+            PatternPayload::Fields {
+                fields: vec![FieldPattern {
+                    name: identifier("f0"),
+                    pattern: boolean(11, true),
+                }],
+                rest: true,
+            },
+        );
+        let found = run(
+            definitions,
+            environment,
+            vec![Type::Named {
+                definition: DefinitionId(0),
+                arguments: Vec::new(),
+            }],
+            vec![(vec![flags], None), (vec![wildcard(12)], None)],
+            vec![(NodeId(10), DefinitionId(0))],
+        );
+        assert_eq!(found, Vec::<String>::new());
     }
 
     #[test]

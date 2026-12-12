@@ -1,0 +1,13 @@
+from "std/core" import { Int, String, Unit };
+
+type Invoice = {
+  id: String,
+  total: Int,
+};
+
+fn invoice_id(Invoice { id, ... }: Invoice) -> String {
+  return id;
+}
+
+fn main() -> Unit {
+}
