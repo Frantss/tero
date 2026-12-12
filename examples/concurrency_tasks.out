@@ -1,6 +1,6 @@
 all 3
 all failed missing y
 join answer 42
-first 7
+first failed 2
 within 42
 slow timed out

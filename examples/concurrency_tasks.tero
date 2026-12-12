@@ -34,7 +34,7 @@ fn gather() needs [Task, Clock, Log] -> Unit {
   let values = Task.all(actions);
   let count = Array.length(values);
   Log.write("all {count}");
-  let failing_actions = [() => load("y"), () => 5i];
+  let failing_actions = [() => load("y"), () => load("a")];
   let failure = attempt(() => Task.all(failing_actions));
   let failure_text = match failure {
     Ok(value) => "unexpected {value}",
@@ -47,7 +47,7 @@ fn gather() needs [Task, Clock, Log] -> Unit {
   });
   let { total, label } = joined;
   Log.write("join {label} {total}");
-  let first_actions = [() => load("x"), () => 7i];
+  let first_actions = [() => load("x"), () => load("z")];
   let first_outcome = attempt(() => Task.first(first_actions));
   let first_text = match first_outcome {
     Ok(value) => "first {value}",
