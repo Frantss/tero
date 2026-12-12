@@ -140,26 +140,18 @@ impl BodyEffects {
         }
     }
 
-    pub fn available(&self, inference: &Inference) -> Option<Vec<EffectInstance>> {
+    pub fn available(&mut self, inference: &Inference) -> Option<Vec<EffectInstance>> {
         if !self.enabled {
             return Some(Vec::new());
         }
         let Some(current) = self.current else {
             return Some(Vec::new());
         };
-        match &self.frames[current].scope {
-            Some(scope) => scope.available(inference),
-            None => {
-                let mut index = Some(current);
-                while let Some(frame) = index {
-                    if !self.frames[frame].needs.variables.is_empty() {
-                        return None;
-                    }
-                    index = self.frames[frame].parent;
-                }
-                Some(Vec::new())
-            }
-        }
+        self.ensure(current);
+        self.frames[current]
+            .scope
+            .as_ref()
+            .and_then(|scope| scope.available(inference))
     }
 
     pub fn select_operation(

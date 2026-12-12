@@ -497,18 +497,6 @@ impl BodyChecker<'_> {
             .map(|parameter| substitution.apply(parameter))
             .collect();
         self.check_argument_list(&parameter_types, piped, arguments, display_name, span);
-        if !type_arguments.is_empty() && !effect_parameters.is_empty() {
-            let mut written = Vec::new();
-            for (position, argument) in type_arguments.iter().enumerate() {
-                let expects_effects = effect_parameters
-                    .get(position)
-                    .map(|parameter| self.constraint_of(*parameter) == Constraint::Effects)
-                    .unwrap_or(false);
-                written.push(self.resolve_type_argument(argument, expects_effects));
-            }
-            let candidate = substitution_arguments(&substitution, effect_parameters.len());
-            self.inference.unify_arguments(&candidate, &written).ok();
-        }
         let candidate = substitution_arguments(&substitution, effect_parameters.len());
         let explicit = !type_arguments.is_empty();
         let instance = match self.effects.select_operation(
@@ -527,6 +515,18 @@ impl BodyChecker<'_> {
         self.inference
             .unify_arguments(&candidate, &instance.arguments)
             .ok();
+        if !type_arguments.is_empty() && !effect_parameters.is_empty() {
+            let mut written = Vec::new();
+            for (position, argument) in type_arguments.iter().enumerate() {
+                let expects_effects = effect_parameters
+                    .get(position)
+                    .map(|parameter| self.constraint_of(*parameter) == Constraint::Effects)
+                    .unwrap_or(false);
+                written.push(self.resolve_type_argument(argument, expects_effects));
+            }
+            self.inference.unify_arguments(&candidate, &written).ok();
+        }
+        let instance = self.inference.resolve_instance(&instance);
         let mut needs = substitution.apply_effects(&signature.effects);
         needs.instances.insert(0, instance.clone());
         self.effects.require(node, &needs, span);

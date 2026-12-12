@@ -27,7 +27,11 @@ impl BodyChecker<'_> {
                     returned = true;
                 }
                 Statement::Expression(expression_statement) => {
-                    self.infer(&expression_statement.expression);
+                    let statement_type = self.infer(&expression_statement.expression);
+                    if self.inference.resolve(&statement_type) == Type::Never {
+                        value = Type::Never;
+                        returned = true;
+                    }
                 }
             }
         }

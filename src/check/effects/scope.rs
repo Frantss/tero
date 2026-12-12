@@ -52,7 +52,6 @@ pub struct EffectScope {
     base: Vec<Rc<Provider>>,
     variables: Vec<EffectVariable>,
     captured: Vec<Rc<Provider>>,
-    captured_variables: Vec<EffectVariable>,
     frames: Vec<Vec<Rc<Provider>>>,
     providers: Vec<Rc<Provider>>,
     requirements: Vec<Requirement>,
@@ -97,7 +96,6 @@ impl EffectScope {
             base,
             variables: needs.variables,
             captured: Vec::new(),
-            captured_variables: Vec::new(),
             frames: Vec::new(),
             providers: Vec::new(),
             requirements: Vec::new(),
@@ -105,15 +103,12 @@ impl EffectScope {
     }
 
     pub fn for_lambda(lambda: NodeId, enclosing: &EffectScope) -> Self {
-        let mut captured_variables = enclosing.variables.clone();
-        captured_variables.extend(enclosing.captured_variables.iter().copied());
         Self {
             owner: ScopeOwner::Lambda(lambda),
             lambda: true,
             base: Vec::new(),
             variables: Vec::new(),
             captured: enclosing.available_providers(),
-            captured_variables,
             frames: Vec::new(),
             providers: Vec::new(),
             requirements: Vec::new(),
@@ -152,7 +147,7 @@ impl EffectScope {
     }
 
     pub fn available(&self, inference: &Inference) -> Option<Vec<EffectInstance>> {
-        if !self.available_variables().is_empty() {
+        if self.lambda || !self.variables.is_empty() {
             return None;
         }
         Some(self.available_instances(inference))
@@ -200,8 +195,8 @@ impl EffectScope {
         self.requirements.push(Requirement {
             span,
             needs,
-            variables: self.available_variables(),
-            available: self.available_providers(),
+            variables: self.variables.clone(),
+            available: self.own_providers(),
         });
     }
 
@@ -390,7 +385,7 @@ impl EffectScope {
         outcome
     }
 
-    fn available_providers(&self) -> Vec<Rc<Provider>> {
+    fn own_providers(&self) -> Vec<Rc<Provider>> {
         let mut available = Vec::new();
         for frame in self.frames.iter().rev() {
             for provider in frame.iter().rev() {
@@ -398,14 +393,13 @@ impl EffectScope {
             }
         }
         available.extend(self.base.iter().cloned());
-        available.extend(self.captured.iter().cloned());
         available
     }
 
-    fn available_variables(&self) -> Vec<EffectVariable> {
-        let mut variables = self.variables.clone();
-        variables.extend(self.captured_variables.iter().copied());
-        variables
+    fn available_providers(&self) -> Vec<Rc<Provider>> {
+        let mut available = self.own_providers();
+        available.extend(self.captured.iter().cloned());
+        available
     }
 }
 
