@@ -381,7 +381,8 @@ fn test_of(
 ) -> Test {
     match &pattern.kind {
         PatternKind::Wildcard | PatternKind::Binding(_) => Test::Wildcard,
-        PatternKind::Integer(text) | PatternKind::Decimal(text) => Test::Literal(text.clone()),
+        PatternKind::Integer(text) => Test::Literal(normalize_integer(text)),
+        PatternKind::Decimal(text) => Test::Literal(normalize_decimal(text)),
         PatternKind::String(text) => Test::Literal(format!("{text:?}")),
         PatternKind::Boolean(value) => Test::Bool(*value),
         PatternKind::Unit => Test::Unit,
@@ -484,6 +485,48 @@ fn definition_name(program: &ResolvedProgram, definition: DefinitionId) -> Strin
         .definitions
         .get(definition.0 as usize)
         .map_or_else(|| "_".to_string(), |definition| definition.name.clone())
+}
+
+fn normalize_integer(text: &str) -> String {
+    let (negative, digits) = split_sign(text);
+    let digits = digits.trim_start_matches('0');
+    let digits = if digits.is_empty() { "0" } else { digits };
+    if digits == "0" {
+        "0".to_string()
+    } else if negative {
+        format!("-{digits}")
+    } else {
+        digits.to_string()
+    }
+}
+
+fn normalize_decimal(text: &str) -> String {
+    let (negative, rest) = split_sign(text);
+    let (whole, fraction) = rest.split_once('.').unwrap_or((rest, ""));
+    let whole = whole.trim_start_matches('0');
+    let whole = if whole.is_empty() { "0" } else { whole };
+    let fraction = fraction.trim_end_matches('0');
+    if whole == "0" && fraction.is_empty() {
+        return "0".to_string();
+    }
+    if fraction.is_empty() {
+        if negative {
+            format!("-{whole}")
+        } else {
+            whole.to_string()
+        }
+    } else if negative {
+        format!("-{whole}.{fraction}")
+    } else {
+        format!("{whole}.{fraction}")
+    }
+}
+
+fn split_sign(text: &str) -> (bool, &str) {
+    match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    }
 }
 
 fn substitution_of_type(
@@ -1537,6 +1580,35 @@ mod tests {
         );
         assert_eq!(found.len(), 1);
         assert!(found[0].starts_with("non-exhaustive match: `"));
+    }
+
+    #[test]
+    fn reports_a_decimal_arm_equal_to_an_earlier_one() {
+        let found = run(
+            Vec::new(),
+            Environment::default(),
+            vec![Type::Decimal],
+            vec![
+                (
+                    vec![Pattern {
+                        id: NodeId(10),
+                        kind: PatternKind::Decimal("1.0".to_string()),
+                        span: span(),
+                    }],
+                    None,
+                ),
+                (
+                    vec![Pattern {
+                        id: NodeId(11),
+                        kind: PatternKind::Decimal("1.00".to_string()),
+                        span: span(),
+                    }],
+                    None,
+                ),
+            ],
+            Vec::new(),
+        );
+        assert!(found.contains(&"this arm can never match; the arms above cover it".to_string()));
     }
 
     #[test]
