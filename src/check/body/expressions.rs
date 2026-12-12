@@ -161,12 +161,13 @@ impl BodyChecker<'_> {
         Type::String
     }
 
-    fn check_interpolatable(&mut self, value: &Type, span: Span) {
+    pub(super) fn check_interpolatable(&mut self, value: &Type, span: Span) {
         if self.is_printable(value) {
             return;
         }
         let resolved = self.inference.resolve(value);
         match &resolved {
+            Type::Variable(_) => self.deferred_interpolations.push((resolved, span)),
             Type::Named { definition, .. } => {
                 let name = self.program.definition(*definition).name.clone();
                 let generic = self

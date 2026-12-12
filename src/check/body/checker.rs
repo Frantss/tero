@@ -65,6 +65,7 @@ pub struct BodyChecker<'a> {
     pub handler: Option<HandlerContext>,
     pub block_aborts: Vec<Vec<DeferredAbort>>,
     pub deferred_keys: Vec<(Type, Span)>,
+    pub deferred_interpolations: Vec<(Type, Span)>,
     pub missing_type_arguments: Vec<MissingTypeArguments>,
     pub key_facts: KeyFacts,
 }
@@ -95,6 +96,7 @@ impl<'a> BodyChecker<'a> {
             handler: None,
             block_aborts: Vec::new(),
             deferred_keys: Vec::new(),
+            deferred_interpolations: Vec::new(),
             missing_type_arguments: Vec::new(),
             key_facts: KeyFacts::default(),
         }
@@ -762,6 +764,7 @@ impl<'a> BodyChecker<'a> {
         ordered.sort_by_key(|(node, _)| *node);
         let mut reported: HashSet<InferenceVariable> = HashSet::new();
         self.check_deferred_keys();
+        self.check_deferred_interpolations();
         for prefer_let in [true, false] {
             for (node, value) in &ordered {
                 let is_let = self.let_names.contains_key(node);
@@ -846,6 +849,15 @@ impl<'a> BodyChecker<'a> {
             if !self.is_key(&resolved, &mut HashSet::new()) {
                 let display = self.names().display(&resolved);
                 self.error(format!("`{display}` is not a `Key`"), span);
+            }
+        }
+    }
+
+    fn check_deferred_interpolations(&mut self) {
+        for (value, span) in std::mem::take(&mut self.deferred_interpolations) {
+            let resolved = self.inference.resolve(&value);
+            if !matches!(resolved, Type::Variable(_)) {
+                self.check_interpolatable(&resolved, span);
             }
         }
     }
