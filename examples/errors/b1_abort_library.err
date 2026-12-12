@@ -1,0 +1,1 @@
+the handler `fail_to_result` aborts with Result<_, DbError>, but this block produces Int

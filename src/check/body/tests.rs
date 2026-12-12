@@ -477,7 +477,7 @@ fn reports_an_effect_used_as_a_value() {
     ]);
     let unit = fixture.plain_type("Unit");
     fixture.add_function("run", Vec::new(), no_parameters(), None, unit, Some(body));
-    fixture.assert_error("`Log` is an effect; call its operations as `Log.get(...)`");
+    fixture.assert_error("`Log` is an effect; call its operations as `Log.write(...)`");
 }
 
 #[test]

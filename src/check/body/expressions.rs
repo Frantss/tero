@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use crate::check::program::{Reference, TypeKind, VariantPayloadType};
 use crate::check::types::{EffectSet, FunctionType, Type, TypeArgument, TypeParameterId};
 use crate::span::Span;
@@ -27,7 +25,22 @@ impl BodyChecker<'_> {
                 self.check_with(expression, handlers, body, Some(expected))
             }
             _ => {
-                if let Some(value) = self.check_non_zero_literal(expression, expected) {
+                if let ExpressionKind::Call { callee, arguments } = &expression.kind {
+                    let value = self.apply_callee(
+                        expression.id,
+                        expression.span,
+                        callee,
+                        None,
+                        arguments,
+                        Some(expected),
+                    );
+                    self.unify_expected(expected, &value, expression.span);
+                    value
+                } else if let ExpressionKind::Pipe { head, steps } = &expression.kind {
+                    let value = self.infer_pipe(head, steps, Some(expected));
+                    self.unify_expected(expected, &value, expression.span);
+                    value
+                } else if let Some(value) = self.check_non_zero_literal(expression, expected) {
                     value
                 } else {
                     let by_structure = match &expression.kind {
@@ -103,9 +116,14 @@ impl BodyChecker<'_> {
                 let record_type = self.infer(record);
                 self.field_type(&record_type, field, expression.span)
             }
-            ExpressionKind::Call { callee, arguments } => {
-                self.apply_callee(expression.id, expression.span, callee, None, arguments)
-            }
+            ExpressionKind::Call { callee, arguments } => self.apply_callee(
+                expression.id,
+                expression.span,
+                callee,
+                None,
+                arguments,
+                None,
+            ),
             ExpressionKind::Record { name, fields } => self.infer_record(expression, name, fields),
             ExpressionKind::Array(elements) => self.check_array(expression, elements, None),
             ExpressionKind::Map(elements) => self.check_map(expression, elements, None),
@@ -118,7 +136,7 @@ impl BodyChecker<'_> {
                 left,
                 right,
             } => self.infer_binary(*operator, left, right, expression.span),
-            ExpressionKind::Pipe { head, steps } => self.infer_pipe(head, steps),
+            ExpressionKind::Pipe { head, steps } => self.infer_pipe(head, steps, None),
             ExpressionKind::Lambda(lambda) => self.check_lambda(expression, lambda, None),
             ExpressionKind::Match { scrutinees, arms } => {
                 self.check_match(expression, scrutinees, arms, None)
@@ -151,12 +169,28 @@ impl BodyChecker<'_> {
         match &resolved {
             Type::Named { definition, .. } => {
                 let name = self.program.definition(*definition).name.clone();
-                self.error(
-                    format!(
-                        "can't interpolate a value of type {name}; define `fn {name}.to_string(value: {name}) -> String`"
-                    ),
-                    span,
-                );
+                let generic = self
+                    .environment
+                    .types
+                    .get(definition)
+                    .is_none_or(|info| !info.type_parameters.is_empty())
+                    || self.program.is_library(*definition);
+                if generic {
+                    let display = self.names().display(&resolved);
+                    self.error(
+                        format!(
+                            "can't interpolate a value of type {display}; interpolate a field or match first"
+                        ),
+                        span,
+                    );
+                } else {
+                    self.error(
+                        format!(
+                            "can't interpolate a value of type {name}; define `fn {name}.to_string(value: {name}) -> String`"
+                        ),
+                        span,
+                    );
+                }
             }
             Type::Parameter(parameter) => {
                 let name = self.parameter_name(*parameter);
@@ -271,13 +305,8 @@ impl BodyChecker<'_> {
                 if let crate::resolve::DefinitionKind::Effect(_) =
                     self.program.definition(definition).kind
                 {
-                    self.error(
-                        format!(
-                            "`{}` is an effect; call its operations as `{}.get(...)`",
-                            identifier.name, identifier.name
-                        ),
-                        expression.span,
-                    );
+                    let message = self.effect_value_message(&identifier.name, definition);
+                    self.error(message, expression.span);
                     return Type::Never;
                 }
                 return self.constructor_type_only(definition, &identifier.name, expression.span);
@@ -332,13 +361,8 @@ impl BodyChecker<'_> {
                 self.constructor_type_only(definition, &identifier.name, expression.span)
             }
             crate::resolve::DefinitionKind::Effect(_) => {
-                self.error(
-                    format!(
-                        "`{}` is an effect; call its operations as `{}.get(...)`",
-                        identifier.name, identifier.name
-                    ),
-                    expression.span,
-                );
+                let message = self.effect_value_message(&identifier.name, definition);
+                self.error(message, expression.span);
                 Type::Never
             }
             _ => {
@@ -625,16 +649,12 @@ impl BodyChecker<'_> {
             return self.inference.resolve(&left_type);
         }
         if left_number != right_number {
-            let target = if left_number == Type::Float || right_number == Type::Float {
-                "Float"
-            } else {
-                "Decimal"
-            };
             let left_display = self.names().display(&left_number);
             let right_display = self.names().display(&right_number);
+            let hint = conversion_hint(&left_number, &right_number);
             self.error(
                 format!(
-                    "operator `{operator}` needs the same number type on both sides, found {left_display} and {right_display}; convert with {target}.from_int"
+                    "operator `{operator}` needs the same number type on both sides, found {left_display} and {right_display}; {hint}"
                 ),
                 span,
             );
@@ -681,16 +701,12 @@ impl BodyChecker<'_> {
         };
         if let Some((text, literal_type)) = number_literal(right) {
             if literal_type != value_type {
-                let target = if literal_type == Type::Float || value_type == Type::Float {
-                    "Float"
-                } else {
-                    "Decimal"
-                };
                 let left_display = self.names().display(&value_type);
                 let right_display = self.names().display(&literal_type);
+                let hint = conversion_hint(&value_type, &literal_type);
                 self.error(
                     format!(
-                        "operator `/` needs the same number type on both sides, found {left_display} and {right_display}; convert with {target}.from_int"
+                        "operator `/` needs the same number type on both sides, found {left_display} and {right_display}; {hint}"
                     ),
                     span,
                 );
@@ -820,15 +836,26 @@ impl BodyChecker<'_> {
         }
     }
 
-    fn infer_pipe(&mut self, head: &Expression, steps: &[crate::syntax::ast::PipeStep]) -> Type {
+    fn infer_pipe(
+        &mut self,
+        head: &Expression,
+        steps: &[crate::syntax::ast::PipeStep],
+        expected: Option<&Type>,
+    ) -> Type {
         let mut current = self.infer(head);
-        for step in steps {
+        for (index, step) in steps.iter().enumerate() {
+            let step_expected = if index + 1 == steps.len() {
+                expected
+            } else {
+                None
+            };
             current = self.apply_callee(
                 step.id,
                 step.span,
                 &step.callee,
                 Some(&current),
                 &step.arguments,
+                step_expected,
             );
             self.record_type(step.id, step.span, current.clone());
         }
@@ -899,6 +926,7 @@ impl BodyChecker<'_> {
             Some(expected) => expected.clone(),
             None => self.inference.fresh_type(),
         };
+        let mut joined = false;
         for arm in arms {
             self.push_scope();
             if arm.patterns.len() != scrutinee_types.len() {
@@ -920,8 +948,19 @@ impl BodyChecker<'_> {
                 let guard_type = self.infer(guard);
                 self.unify_expected(&Type::Bool, &guard_type, guard.span);
             }
-            self.check_body(&arm.body, &result);
+            let arm_expected = match self.inference.resolve(&result) {
+                Type::Variable(_) => self.inference.fresh_type(),
+                _ => result.clone(),
+            };
+            self.check_body(&arm.body, &arm_expected);
+            if self.inference.resolve(&arm_expected) != Type::Never {
+                self.unify_expected(&result, &arm_expected, arm.span);
+                joined = true;
+            }
             self.pop_scope();
+        }
+        if !joined && matches!(self.inference.resolve(&result), Type::Variable(_)) {
+            let _ = self.inference.unify(&result, &Type::Never);
         }
         let _ = expression;
         result
@@ -1010,13 +1049,54 @@ impl BodyChecker<'_> {
         expected_element: Option<&Type>,
     ) -> Type {
         let element_type = match expected_element {
-            Some(element_type) => element_type.clone(),
-            None => self.inference.fresh_type(),
+            Some(element_type) => {
+                self.check_array_elements(elements, element_type);
+                element_type.clone()
+            }
+            None => {
+                let mut accumulator: Option<Type> = None;
+                for element in elements {
+                    match element {
+                        Element::Item(value) => {
+                            let value_type = self.infer(value);
+                            accumulator =
+                                Some(self.join_element_type(accumulator, value_type, value.span));
+                        }
+                        Element::Spread(value) => {
+                            let value_type = self.infer(value);
+                            match self.inference.resolve(&value_type) {
+                                Type::Array(inner) => {
+                                    accumulator = Some(self.join_element_type(
+                                        accumulator,
+                                        *inner,
+                                        value.span,
+                                    ));
+                                }
+                                other => {
+                                    let display = self.names().display(&other);
+                                    self.error(
+                                        format!(
+                                            "a spread in an array takes an array, found {display}"
+                                        ),
+                                        value.span,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+                accumulator.unwrap_or_else(|| self.inference.fresh_type())
+            }
         };
+        let _ = expression;
+        Type::Array(Box::new(element_type))
+    }
+
+    fn check_array_elements(&mut self, elements: &[Element], element_type: &Type) {
         for element in elements {
             match element {
                 Element::Item(value) => {
-                    self.check(value, &element_type);
+                    self.check(value, element_type);
                 }
                 Element::Spread(value) => {
                     let value_type = self.infer(value);
@@ -1025,8 +1105,58 @@ impl BodyChecker<'_> {
                 }
             }
         }
-        let _ = expression;
-        Type::Array(Box::new(element_type))
+    }
+
+    fn join_element_type(&mut self, accumulator: Option<Type>, value: Type, span: Span) -> Type {
+        let Some(accumulator) = accumulator else {
+            return value;
+        };
+        let left = self.inference.resolve(&accumulator);
+        let right = self.inference.resolve(&value);
+        if right == Type::Never {
+            return accumulator;
+        }
+        if left == Type::Never {
+            return value;
+        }
+        if matches!(left, Type::Variable(_)) {
+            let _ = self.inference.unify(&accumulator, &value);
+            return self.inference.resolve(&accumulator);
+        }
+        if matches!(right, Type::Variable(_)) {
+            return accumulator;
+        }
+        if let (Type::Function(left_function), Type::Function(right_function)) = (&left, &right) {
+            for (expected, actual) in left_function
+                .parameters
+                .iter()
+                .zip(&right_function.parameters)
+            {
+                self.unify_expected(expected, actual, span);
+            }
+            if left_function.parameters.len() == right_function.parameters.len() {
+                self.unify_expected(&left_function.result, &right_function.result, span);
+            }
+            let mut effects = self.inference.resolve_effects(&left_function.effects);
+            let other = self.inference.resolve_effects(&right_function.effects);
+            for instance in other.instances {
+                if !effects.instances.contains(&instance) {
+                    effects.instances.push(instance);
+                }
+            }
+            for variable in other.variables {
+                if !effects.variables.contains(&variable) {
+                    effects.variables.push(variable);
+                }
+            }
+            return Type::Function(Box::new(FunctionType {
+                parameters: left_function.parameters.clone(),
+                effects,
+                result: left_function.result.clone(),
+            }));
+        }
+        self.unify_expected(&accumulator, &value, span);
+        accumulator
     }
 
     fn check_map(
@@ -1043,14 +1173,14 @@ impl BodyChecker<'_> {
         for element in elements {
             match element {
                 MapElement::Entry { key, value } => {
-                    if let Some(text) = literal_key_text(key) {
-                        if literal_keys.contains(&text) {
+                    if let Some((canonical, display)) = literal_key(key) {
+                        if literal_keys.contains(&canonical) {
                             self.error(
-                                format!("key `{text}` is written twice in this literal"),
+                                format!("key `{display}` is written twice in this literal"),
                                 key.span,
                             );
                         } else {
-                            literal_keys.push(text);
+                            literal_keys.push(canonical);
                         }
                     }
                     self.check(key, &key_type);
@@ -1078,9 +1208,20 @@ impl BodyChecker<'_> {
             Some(element_type) => element_type.clone(),
             None => self.inference.fresh_type(),
         };
+        let mut literal_values: Vec<String> = Vec::new();
         for element in elements {
             match element {
                 Element::Item(value) => {
+                    if let Some((canonical, display)) = literal_key(value) {
+                        if literal_values.contains(&canonical) {
+                            self.error(
+                                format!("value `{display}` is written twice in this literal"),
+                                value.span,
+                            );
+                        } else {
+                            literal_values.push(canonical);
+                        }
+                    }
                     self.check(value, &element_type);
                     self.check_key(&element_type, value.span);
                 }
@@ -1096,14 +1237,7 @@ impl BodyChecker<'_> {
     }
 
     fn check_key(&mut self, value: &Type, span: Span) {
-        let resolved = self.inference.resolve(value);
-        if matches!(resolved, Type::Variable(_)) {
-            return;
-        }
-        if !self.is_key(&resolved, &mut HashSet::new()) {
-            let display = self.names().display(&resolved);
-            self.error(format!("`{display}` is not a `Key`"), span);
-        }
+        self.deferred_keys.push((value.clone(), span));
     }
 
     fn infer_record(
@@ -1209,13 +1343,8 @@ impl BodyChecker<'_> {
             && let crate::resolve::DefinitionKind::Effect(_) =
                 self.program.definition(definition).kind
         {
-            self.error(
-                format!(
-                    "`{}` is an effect; call its operations as `{}.get(...)`",
-                    name.name, name.name
-                ),
-                expression.span,
-            );
+            let message = self.effect_value_message(&name.name, definition);
+            self.error(message, expression.span);
             self.infer_fields(fields);
             return Type::Never;
         }
@@ -1498,12 +1627,18 @@ fn number_is_zero(text: &str) -> bool {
         .all(|character| character == '0' || character == '.')
 }
 
-fn literal_key_text(expression: &Expression) -> Option<String> {
+fn literal_key(expression: &Expression) -> Option<(String, String)> {
     match &expression.kind {
-        ExpressionKind::Integer(text) => Some(text.clone()),
-        ExpressionKind::Decimal(text) => Some(text.clone()),
-        ExpressionKind::Boolean(value) => Some(value.to_string()),
-        ExpressionKind::Unit => Some("()".to_string()),
+        ExpressionKind::Integer(text) => {
+            let value = integer_value(text);
+            Some((format!("int:{value}"), text.clone()))
+        }
+        ExpressionKind::Decimal(text) => {
+            let value = decimal_value(text);
+            Some((format!("dec:{value}"), text.clone()))
+        }
+        ExpressionKind::Boolean(value) => Some((format!("bool:{value}"), value.to_string())),
+        ExpressionKind::Unit => Some(("unit".to_string(), "()".to_string())),
         ExpressionKind::String(parts) => {
             let mut text = String::new();
             for part in parts {
@@ -1512,9 +1647,94 @@ fn literal_key_text(expression: &Expression) -> Option<String> {
                     StringPart::Interpolation(_) => return None,
                 }
             }
-            Some(format!("\"{text}\""))
+            Some((format!("str:{text}"), format!("\"{text}\"")))
+        }
+        ExpressionKind::Unary {
+            operator: UnaryOperator::Negate,
+            operand,
+        } => {
+            let (canonical, display) = literal_key(operand)?;
+            let (prefix, value) = canonical.split_once(':')?;
+            if prefix != "int" && prefix != "dec" {
+                return None;
+            }
+            let (value, display) = if let Some(value) = canonical.split_once(":-") {
+                (
+                    value.1.to_string(),
+                    display.trim_start_matches('-').to_string(),
+                )
+            } else if value == "0" {
+                ("0".to_string(), "0".to_string())
+            } else {
+                (format!("-{value}"), format!("-{display}"))
+            };
+            Some((format!("{prefix}:{value}"), display))
+        }
+        ExpressionKind::Constructor(identifier) => {
+            Some((format!("ctor:{}", identifier.name), identifier.name.clone()))
+        }
+        ExpressionKind::Call { callee, arguments } => {
+            let crate::syntax::ast::Callee::Constructor(identifier) = callee else {
+                return None;
+            };
+            let [argument] = arguments.as_slice() else {
+                return None;
+            };
+            let (canonical, display) = literal_key(argument)?;
+            Some((
+                format!("ctor:{}({canonical})", identifier.name),
+                format!("{}({display})", identifier.name),
+            ))
         }
         _ => None,
+    }
+}
+
+fn integer_value(text: &str) -> String {
+    let negative = text.starts_with('-');
+    let digits: String = text
+        .trim_start_matches('-')
+        .chars()
+        .filter(|character| *character != '_')
+        .collect();
+    let digits = digits.trim_start_matches('0');
+    let digits = if digits.is_empty() { "0" } else { digits };
+    if negative && digits != "0" {
+        format!("-{digits}")
+    } else {
+        digits.to_string()
+    }
+}
+
+fn decimal_value(text: &str) -> String {
+    let negative = text.starts_with('-');
+    let body = text.trim_start_matches('-');
+    let (whole, fraction) = match body.split_once('.') {
+        Some((whole, fraction)) => (whole, fraction),
+        None => (body, ""),
+    };
+    let mut digits: String = format!("{whole}{fraction}");
+    let mut exponent = -(fraction.len() as i64);
+    digits = digits.trim_start_matches('0').to_string();
+    if digits.is_empty() {
+        return "0".to_string();
+    }
+    while digits.ends_with('0') {
+        digits.pop();
+        exponent += 1;
+    }
+    let sign = if negative { "-" } else { "" };
+    format!("{sign}{digits}e{exponent}")
+}
+
+fn conversion_hint(left: &Type, right: &Type) -> String {
+    let has_int = *left == Type::Int || *right == Type::Int;
+    if has_int && (*left == Type::Float || *right == Type::Float) {
+        "convert with Float.from_int".to_string()
+    } else if has_int && (*left == Type::Decimal || *right == Type::Decimal) {
+        "convert with Decimal.from_int".to_string()
+    } else {
+        "convert one side".to_string()
     }
 }
 
@@ -1524,4 +1744,24 @@ fn plural(count: usize) -> &'static str {
 
 pub fn number_literal_type(expression: &Expression) -> Option<Type> {
     number_literal(expression).map(|(_, value_type)| value_type)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decimal_literal_keys_compare_by_value() {
+        assert_eq!(decimal_value("1.0"), decimal_value("1.00"));
+        assert_eq!(decimal_value("2.50"), decimal_value("2.5"));
+        assert_ne!(decimal_value("0.5"), decimal_value("0.05"));
+        assert_eq!(decimal_value("-0.0"), "0");
+    }
+
+    #[test]
+    fn integer_literal_keys_drop_leading_zeros() {
+        assert_eq!(integer_value("007"), "7");
+        assert_eq!(integer_value("-007"), "-7");
+        assert_eq!(integer_value("-0"), "0");
+    }
 }

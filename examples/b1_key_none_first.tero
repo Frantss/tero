@@ -1,0 +1,9 @@
+from "std/core" import { Int, None, Option, Set, Some, String, Unit };
+from "host/console" import { Console, terminal };
+
+fn main() -> Unit {
+  let values = #[None, Some(1i)];
+  let size = Set.size(values);
+  with terminal();
+  Console.print("size={size}");
+}

@@ -1,0 +1,24 @@
+from "std/core" import { Err, Fail, Int, Ok, Result, String, Unit, fail_to_result };
+from "host/console" import { Console, terminal };
+
+type DbError = | Lost;
+fn DbError.to_string(error: DbError) -> String { return "db lost"; }
+
+fn work() needs [Fail<DbError>] -> Int { return Fail.fail(Lost); }
+
+fn report() -> String {
+  let outcome = with fail_to_result<DbError>() {
+    let count = work();
+    return Ok(count);
+  };
+  return match outcome {
+    Ok(total) => "ok {total}",
+    Err(error) => "failed: {error}",
+  };
+}
+
+fn main() -> Unit {
+  let text = report();
+  with terminal();
+  Console.print(text);
+}

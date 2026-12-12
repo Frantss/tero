@@ -22,6 +22,7 @@ pub struct AppliedHandler {
 }
 
 impl BodyChecker<'_> {
+    #[allow(clippy::too_many_arguments)]
     pub fn apply_callee(
         &mut self,
         node: crate::syntax::ast::NodeId,
@@ -29,6 +30,7 @@ impl BodyChecker<'_> {
         callee: &Callee,
         piped: Option<&Type>,
         arguments: &[Expression],
+        expected: Option<&Type>,
     ) -> Type {
         match callee {
             Callee::Name(identifier) => {
@@ -41,6 +43,7 @@ impl BodyChecker<'_> {
                         piped,
                         arguments,
                         span,
+                        expected,
                     );
                 }
                 let Some(definition) = self.value_definition(&identifier.name, span.file) else {
@@ -56,6 +59,7 @@ impl BodyChecker<'_> {
                         &identifier.name,
                         piped,
                         arguments,
+                        expected,
                     ),
                     DefinitionKind::Handler(_) => {
                         self.error(
@@ -92,7 +96,7 @@ impl BodyChecker<'_> {
                 }
             }
             Callee::Constructor(identifier) => {
-                self.apply_constructor(node, span, identifier, piped, arguments)
+                self.apply_constructor(node, span, identifier, piped, arguments, expected)
             }
             Callee::Qualified {
                 namespace,
@@ -106,6 +110,7 @@ impl BodyChecker<'_> {
                 name,
                 piped,
                 arguments,
+                expected,
             ),
         }
     }
@@ -154,6 +159,7 @@ impl BodyChecker<'_> {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn apply_function(
         &mut self,
         node: crate::syntax::ast::NodeId,
@@ -162,6 +168,7 @@ impl BodyChecker<'_> {
         display_name: &str,
         piped: Option<&Type>,
         arguments: &[Expression],
+        expected: Option<&Type>,
     ) -> Type {
         let Some(signature) = self.environment.functions.get(&definition).cloned() else {
             self.infer_arguments(piped, arguments);
@@ -173,6 +180,10 @@ impl BodyChecker<'_> {
             .iter()
             .map(|parameter| substitution.apply(parameter))
             .collect();
+        let result = substitution.apply(&signature.result);
+        if let Some(expected) = expected {
+            self.unify_expected(expected, &result, span);
+        }
         self.check_argument_list(&parameters, piped, arguments, display_name, span);
         let effects = substitution.apply_effects(&signature.effects);
         self.effects
@@ -183,9 +194,10 @@ impl BodyChecker<'_> {
         self.key_facts
             .uses
             .push(KeyUse::definition(definition, substitution.arguments()));
-        substitution.apply(&signature.result)
+        result
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn apply_function_value(
         &mut self,
         node: crate::syntax::ast::NodeId,
@@ -194,9 +206,13 @@ impl BodyChecker<'_> {
         piped: Option<&Type>,
         arguments: &[Expression],
         span: Span,
+        expected: Option<&Type>,
     ) -> Type {
         match self.inference.resolve(value_type) {
             Type::Function(function) => {
+                if let Some(expected) = expected {
+                    self.unify_expected(expected, &function.result, span);
+                }
                 self.check_argument_list(&function.parameters, piped, arguments, name, span);
                 self.effects
                     .require(&mut self.inference, node, &function.effects, span);
@@ -218,6 +234,9 @@ impl BodyChecker<'_> {
                     result: result.clone(),
                 }));
                 let _ = self.inference.unify(&Type::Variable(variable), &function);
+                if let Some(expected) = expected {
+                    self.unify_expected(expected, &result, span);
+                }
                 self.check_argument_list(&parameters, piped, arguments, name, span);
                 result
             }
@@ -234,6 +253,7 @@ impl BodyChecker<'_> {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn apply_constructor(
         &mut self,
         node: crate::syntax::ast::NodeId,
@@ -241,6 +261,7 @@ impl BodyChecker<'_> {
         identifier: &Identifier,
         piped: Option<&Type>,
         arguments: &[Expression],
+        expected: Option<&Type>,
     ) -> Type {
         if let Some(definition) = self.value_definition(&identifier.name, span.file) {
             match self.program.definition(definition).kind {
@@ -255,6 +276,13 @@ impl BodyChecker<'_> {
                         VariantPayloadType::Positional(payload_type) => {
                             let substitution = self.instantiate_type_definition(parent);
                             let parameter = substitution.apply(&payload_type);
+                            let result = Type::Named {
+                                definition: parent,
+                                arguments: substitution.arguments(),
+                            };
+                            if let Some(expected) = expected {
+                                self.unify_expected(expected, &result, span);
+                            }
                             self.check_argument_list(
                                 &[parameter],
                                 piped,
@@ -264,10 +292,7 @@ impl BodyChecker<'_> {
                             );
                             self.record_reference(node, Reference::Definition(definition));
                             self.record_instantiation(node, substitution.arguments());
-                            Type::Named {
-                                definition: parent,
-                                arguments: substitution.arguments(),
-                            }
+                            result
                         }
                         VariantPayloadType::Fields(_) => {
                             self.error(
@@ -287,16 +312,12 @@ impl BodyChecker<'_> {
                         }
                     }
                 }
-                DefinitionKind::Type(_) => self
-                    .apply_type_constructor(node, span, identifier, definition, piped, arguments),
+                DefinitionKind::Type(_) => self.apply_type_constructor(
+                    node, span, identifier, definition, piped, arguments, expected,
+                ),
                 DefinitionKind::Effect(_) => {
-                    self.error(
-                        format!(
-                            "`{}` is an effect; call its operations as `{}.get(...)`",
-                            identifier.name, identifier.name
-                        ),
-                        span,
-                    );
+                    let message = self.effect_value_message(&identifier.name, definition);
+                    self.error(message, span);
                     self.infer_arguments(piped, arguments);
                     Type::Never
                 }
@@ -314,7 +335,9 @@ impl BodyChecker<'_> {
             .get(&identifier.name)
             .copied()
         {
-            self.apply_type_constructor(node, span, identifier, definition, piped, arguments)
+            self.apply_type_constructor(
+                node, span, identifier, definition, piped, arguments, expected,
+            )
         } else {
             self.error(format!("unknown constructor `{}`", identifier.name), span);
             self.infer_arguments(piped, arguments);
@@ -322,6 +345,7 @@ impl BodyChecker<'_> {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn apply_type_constructor(
         &mut self,
         node: crate::syntax::ast::NodeId,
@@ -330,6 +354,7 @@ impl BodyChecker<'_> {
         definition: DefinitionId,
         piped: Option<&Type>,
         arguments: &[Expression],
+        expected: Option<&Type>,
     ) -> Type {
         match self
             .environment
@@ -340,13 +365,17 @@ impl BodyChecker<'_> {
             Some(TypeKind::Brand(underlying)) => {
                 let substitution = self.instantiate_type_definition(definition);
                 let parameter = substitution.apply(&underlying);
+                let result = Type::Named {
+                    definition,
+                    arguments: substitution.arguments(),
+                };
+                if let Some(expected) = expected {
+                    self.unify_expected(expected, &result, span);
+                }
                 self.check_argument_list(&[parameter], piped, arguments, &identifier.name, span);
                 self.record_reference(node, Reference::Definition(definition));
                 self.record_instantiation(node, substitution.arguments());
-                Type::Named {
-                    definition,
-                    arguments: substitution.arguments(),
-                }
+                result
             }
             Some(TypeKind::Record(_)) => {
                 self.error(
@@ -388,6 +417,7 @@ impl BodyChecker<'_> {
         name: &Identifier,
         piped: Option<&Type>,
         arguments: &[Expression],
+        expected: Option<&Type>,
     ) -> Type {
         let Some(namespace_definition) = self
             .program
@@ -404,7 +434,7 @@ impl BodyChecker<'_> {
         match self.program.definition(namespace_definition).kind {
             DefinitionKind::Effect(_) => {
                 if self.is_library_named(namespace_definition, "Task") && name.name == "join" {
-                    return self.apply_task_join(node, span, piped, arguments);
+                    return self.apply_task_join(node, span, piped, arguments, expected);
                 }
                 let signature_index = self
                     .environment
@@ -452,7 +482,7 @@ impl BodyChecker<'_> {
                     self.infer_arguments(piped, arguments);
                     return Type::Never;
                 };
-                self.apply_function(node, span, member, &name.name, piped, arguments)
+                self.apply_function(node, span, member, &name.name, piped, arguments, expected)
             }
             _ => {
                 self.error(format!("unknown type `{}`", namespace.name), span);
@@ -498,6 +528,7 @@ impl BodyChecker<'_> {
             .iter()
             .map(|parameter| substitution.apply(parameter))
             .collect();
+        let result = substitution.apply(&signature.result);
         self.check_argument_list(&parameter_types, piped, arguments, display_name, span);
         let candidate = substitution_arguments(&substitution, effect_parameters.len());
         let explicit = !type_arguments.is_empty();
@@ -562,7 +593,7 @@ impl BodyChecker<'_> {
         });
         self.key_facts.mark_instance(&instance);
         self.check_constraints(&signature.type_parameters, &substitution, span);
-        substitution.apply(&signature.result)
+        result
     }
 
     fn apply_task_join(
@@ -571,6 +602,7 @@ impl BodyChecker<'_> {
         span: Span,
         piped: Option<&Type>,
         arguments: &[Expression],
+        expected: Option<&Type>,
     ) -> Type {
         let mut argument_list: Vec<&Expression> = Vec::new();
         if piped.is_some() {
@@ -654,7 +686,11 @@ impl BodyChecker<'_> {
         for instance in &required.instances {
             self.key_facts.mark_instance(instance);
         }
-        Type::AnonymousRecord(result_fields)
+        let result = Type::AnonymousRecord(result_fields);
+        if let Some(expected) = expected {
+            self.unify_expected(expected, &result, span);
+        }
+        result
     }
 
     fn fail_effect(&self) -> Option<DefinitionId> {
@@ -858,6 +894,19 @@ impl BodyChecker<'_> {
                     handler: definition,
                     abort_type: None,
                 })
+            }
+            DefinitionKind::Function { .. } => {
+                self.error(
+                    format!(
+                        "`{}` is a function, not a handler; `with` takes a handler",
+                        application.handler.name
+                    ),
+                    application.span,
+                );
+                for argument in &application.arguments {
+                    self.infer(argument);
+                }
+                None
             }
             _ => {
                 self.error(

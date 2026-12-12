@@ -1,0 +1,11 @@
+from "std/core" import { Bool, Int, Unit };
+from "host/console" import { Console, terminal };
+
+type Holder = { f: (Int) -> Int };
+
+fn main() -> Unit {
+  let a = Holder { f: x => x };
+  let same = a == a;
+  with terminal();
+  Console.print("{same}");
+}

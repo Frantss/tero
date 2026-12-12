@@ -47,30 +47,37 @@ fn check_bodies_with(
     let mut results = BodyResults::default();
     let mut diagnostics = Vec::new();
     let mut key_facts = KeyFacts::default();
+    let mut discovery = environment.clone();
+    let mut discovered_results = BodyResults::default();
+    let mut discovered_diagnostics = Vec::new();
+    let mut discovered_key_facts = KeyFacts::default();
+    check_all_handlers(
+        program,
+        &mut discovery,
+        effect_scopes,
+        &mut discovered_results,
+        &mut discovered_diagnostics,
+        &mut discovered_key_facts,
+    );
+    environment.type_parameters = discovery.type_parameters.clone();
+    for (definition, signature) in environment.handlers.iter_mut() {
+        if let Some(discovered) = discovery.handlers.get(definition) {
+            signature.abort_type = discovered.abort_type.clone();
+        }
+    }
+    check_all_handlers(
+        program,
+        environment,
+        effect_scopes,
+        &mut results,
+        &mut diagnostics,
+        &mut key_facts,
+    );
     for index in 0..program.definitions.len() {
         let definition = program.definitions[index].id;
         let kind = program.definitions[index].kind;
         match kind {
-            DefinitionKind::Handler(item) => {
-                let Item::Handler(declaration) = program.item(item) else {
-                    continue;
-                };
-                let parameter_types = environment
-                    .handlers
-                    .get(&definition)
-                    .map(|signature| signature.parameters.clone())
-                    .unwrap_or_default();
-                keys::mark_signature(&mut key_facts, program, environment, definition);
-                let mut checker =
-                    BodyChecker::new_with(program, environment, definition, effect_scopes);
-                match &declaration.body {
-                    Some(body) => checker.check_handler(declaration, body),
-                    None => checker
-                        .record_parameter_declarations(&declaration.parameters, &parameter_types),
-                }
-                let facts = checker.finish(&mut results, &mut diagnostics);
-                key_facts.merge(facts);
-            }
+            DefinitionKind::Handler(_) => {}
             DefinitionKind::Effect(_) => {
                 keys::mark_signature(&mut key_facts, program, environment, definition);
             }
@@ -123,6 +130,40 @@ fn check_bodies_with(
         Ok(results)
     } else {
         Err(diagnostics)
+    }
+}
+
+fn check_all_handlers(
+    program: &ResolvedProgram,
+    environment: &mut Environment,
+    effect_scopes: bool,
+    results: &mut BodyResults,
+    diagnostics: &mut Vec<Diagnostic>,
+    key_facts: &mut KeyFacts,
+) {
+    for index in 0..program.definitions.len() {
+        let definition = program.definitions[index].id;
+        let DefinitionKind::Handler(item) = program.definitions[index].kind else {
+            continue;
+        };
+        let Item::Handler(declaration) = program.item(item) else {
+            continue;
+        };
+        let parameter_types = environment
+            .handlers
+            .get(&definition)
+            .map(|signature| signature.parameters.clone())
+            .unwrap_or_default();
+        keys::mark_signature(key_facts, program, environment, definition);
+        let mut checker = BodyChecker::new_with(program, environment, definition, effect_scopes);
+        match &declaration.body {
+            Some(body) => checker.check_handler(declaration, body),
+            None => {
+                checker.record_parameter_declarations(&declaration.parameters, &parameter_types)
+            }
+        }
+        let facts = checker.finish(results, diagnostics);
+        key_facts.merge(facts);
     }
 }
 

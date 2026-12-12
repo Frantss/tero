@@ -1,0 +1,15 @@
+from "std/core" import { Fail, Int, Unit, fail_to_result };
+
+type DbError = | Lost;
+
+fn work() needs [Fail<DbError>] -> Int { return Fail.fail(Lost); }
+
+fn g() -> Int {
+  with fail_to_result<DbError>();
+  let value = work();
+  return value;
+}
+
+fn main() -> Unit {
+  let result = g();
+}

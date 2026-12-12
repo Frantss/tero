@@ -64,6 +64,7 @@ pub struct BodyChecker<'a> {
     pub machine: Option<MachineContext>,
     pub handler: Option<HandlerContext>,
     pub block_aborts: Vec<Vec<DeferredAbort>>,
+    pub deferred_keys: Vec<(Type, Span)>,
     pub missing_type_arguments: Vec<MissingTypeArguments>,
     pub key_facts: KeyFacts,
 }
@@ -93,6 +94,7 @@ impl<'a> BodyChecker<'a> {
             machine: None,
             handler: None,
             block_aborts: Vec::new(),
+            deferred_keys: Vec::new(),
             missing_type_arguments: Vec::new(),
             key_facts: KeyFacts::default(),
         }
@@ -182,14 +184,108 @@ impl<'a> BodyChecker<'a> {
         match self.inference.unify(expected, actual) {
             Ok(()) => true,
             Err(mismatch) => {
-                let expected = self.names().display(&mismatch.expected);
-                let actual = self.names().display(&mismatch.actual);
-                self.error(
-                    format!("type mismatch: expected {expected}, found {actual}"),
-                    span,
-                );
+                let message = match &mismatch.detail {
+                    Some(crate::check::infer::MismatchDetail::AmbiguousInstance(instance)) => {
+                        let effect = self.program.definition(instance.effect).name.clone();
+                        let instance = self.names().display_instance(instance);
+                        format!("can't tell which `{effect}` instance `{instance}` stands for")
+                    }
+                    None => {
+                        let expected = self.names().display(&mismatch.expected);
+                        let actual = self.names().display(&mismatch.actual);
+                        format!("type mismatch: expected {expected}, found {actual}")
+                    }
+                };
+                self.error(message, span);
                 false
             }
+        }
+    }
+
+    pub fn check_collection_key_types(&mut self, value: &Type, span: Span) {
+        let resolved = self.inference.resolve(value);
+        self.walk_collection_key_types(&resolved, span);
+    }
+
+    fn walk_collection_key_types(&mut self, value: &Type, span: Span) {
+        match value {
+            Type::Map(key, value) => {
+                self.report_type_key(key, span);
+                self.walk_collection_key_types(key, span);
+                self.walk_collection_key_types(value, span);
+            }
+            Type::Set(inner) => {
+                self.report_type_key(inner, span);
+                self.walk_collection_key_types(inner, span);
+            }
+            Type::NonZero(inner) | Type::Array(inner) => {
+                self.walk_collection_key_types(inner, span)
+            }
+            Type::Named { arguments, .. } => {
+                for argument in arguments {
+                    match argument {
+                        TypeArgument::Type(value) => self.walk_collection_key_types(value, span),
+                        TypeArgument::Effects(set) => {
+                            for instance in &set.instances {
+                                for argument in &instance.arguments {
+                                    if let TypeArgument::Type(value) = argument {
+                                        self.walk_collection_key_types(value, span);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Type::AnonymousRecord(fields) => {
+                for (_, field) in fields {
+                    self.walk_collection_key_types(field, span);
+                }
+            }
+            Type::Function(function) => {
+                for parameter in &function.parameters {
+                    self.walk_collection_key_types(parameter, span);
+                }
+                self.walk_collection_key_types(&function.result, span);
+            }
+            _ => {}
+        }
+    }
+
+    fn report_type_key(&mut self, value: &Type, span: Span) {
+        let resolved = self.inference.resolve(value);
+        match resolved {
+            Type::Variable(_) => {}
+            Type::Parameter(parameter) => {
+                if self.constraint_of(parameter) != Constraint::Key {
+                    let name = self.parameter_name(parameter);
+                    self.error(
+                        format!("`{name}` is used as a `Key`; declare it as `{name}: Key`"),
+                        span,
+                    );
+                }
+            }
+            other => {
+                if !self.is_key(&other, &mut HashSet::new()) {
+                    let display = self.names().display(&other);
+                    self.error(format!("`{display}` is not a `Key`"), span);
+                }
+            }
+        }
+    }
+
+    pub fn effect_value_message(&self, name: &str, definition: DefinitionId) -> String {
+        let operation = self
+            .environment
+            .effects
+            .get(&definition)
+            .and_then(|info| info.operations.first())
+            .map(|operation| operation.name.clone());
+        match operation {
+            Some(operation) => {
+                format!("`{name}` is an effect; call its operations as `{name}.{operation}(...)`")
+            }
+            None => format!("`{name}` is an effect; call one of its operations"),
         }
     }
 
@@ -540,24 +636,91 @@ impl<'a> BodyChecker<'a> {
     }
 
     pub fn contains_function(&self, value: &Type) -> bool {
+        self.type_contains_function(value, &mut HashSet::new())
+    }
+
+    fn type_contains_function(&self, value: &Type, visiting: &mut HashSet<DefinitionId>) -> bool {
         match self.inference.resolve(value) {
             Type::Function(_) => true,
             Type::NonZero(inner) | Type::Array(inner) | Type::Set(inner) => {
-                self.contains_function(&inner)
+                self.type_contains_function(&inner, visiting)
             }
-            Type::Map(key, value) => self.contains_function(&key) || self.contains_function(&value),
-            Type::Named { arguments, .. } => arguments.iter().any(|argument| match argument {
-                TypeArgument::Type(value) => self.contains_function(value),
-                TypeArgument::Effects(set) => set.instances.iter().any(|instance| {
-                    instance.arguments.iter().any(|argument| match argument {
-                        TypeArgument::Type(value) => self.contains_function(value),
-                        TypeArgument::Effects(_) => false,
-                    })
-                }),
-            }),
+            Type::Map(key, value) => {
+                self.type_contains_function(&key, visiting)
+                    || self.type_contains_function(&value, visiting)
+            }
+            Type::Named {
+                definition,
+                arguments,
+            } => {
+                if !visiting.insert(definition) {
+                    return false;
+                }
+                let arguments_contain = arguments.iter().any(|argument| match argument {
+                    TypeArgument::Type(value) => self.type_contains_function(value, visiting),
+                    TypeArgument::Effects(set) => set.instances.iter().any(|instance| {
+                        instance.arguments.iter().any(|argument| match argument {
+                            TypeArgument::Type(value) => {
+                                self.type_contains_function(value, visiting)
+                            }
+                            TypeArgument::Effects(_) => false,
+                        })
+                    }),
+                });
+                if arguments_contain {
+                    visiting.remove(&definition);
+                    return true;
+                }
+                let substitution = substitution_for_record(
+                    &arguments,
+                    &self.environment.type_parameters,
+                    definition,
+                );
+                let apply = |value: &Type| match &substitution {
+                    Some(substitution) => substitution.apply(value),
+                    None => value.clone(),
+                };
+                let result = match self
+                    .environment
+                    .types
+                    .get(&definition)
+                    .map(|info| info.kind.clone())
+                {
+                    Some(crate::check::program::TypeKind::Brand(underlying)) => {
+                        self.type_contains_function(&apply(&underlying), visiting)
+                    }
+                    Some(crate::check::program::TypeKind::Record(fields)) => fields
+                        .iter()
+                        .any(|(_, field)| self.type_contains_function(&apply(field), visiting)),
+                    Some(crate::check::program::TypeKind::Sum(variants)) => {
+                        variants.iter().any(|variant| {
+                            match self
+                                .environment
+                                .variants
+                                .get(variant)
+                                .map(|info| info.payload.clone())
+                            {
+                                Some(crate::check::program::VariantPayloadType::None) => false,
+                                Some(crate::check::program::VariantPayloadType::Positional(
+                                    value,
+                                )) => self.type_contains_function(&apply(&value), visiting),
+                                Some(crate::check::program::VariantPayloadType::Fields(fields)) => {
+                                    fields.iter().any(|(_, field)| {
+                                        self.type_contains_function(&apply(field), visiting)
+                                    })
+                                }
+                                None => false,
+                            }
+                        })
+                    }
+                    _ => false,
+                };
+                visiting.remove(&definition);
+                result
+            }
             Type::AnonymousRecord(fields) => fields
                 .iter()
-                .any(|(_, field)| self.contains_function(field)),
+                .any(|(_, field)| self.type_contains_function(field, visiting)),
             _ => false,
         }
     }
@@ -598,6 +761,7 @@ impl<'a> BodyChecker<'a> {
         let mut ordered: Vec<(NodeId, Type)> = types.into_iter().collect();
         ordered.sort_by_key(|(node, _)| *node);
         let mut reported: HashSet<InferenceVariable> = HashSet::new();
+        self.check_deferred_keys();
         for prefer_let in [true, false] {
             for (node, value) in &ordered {
                 let is_let = self.let_names.contains_key(node);
@@ -671,6 +835,19 @@ impl<'a> BodyChecker<'a> {
         }
         diagnostics.extend(self.diagnostics);
         self.key_facts
+    }
+
+    fn check_deferred_keys(&mut self) {
+        for (value, span) in std::mem::take(&mut self.deferred_keys) {
+            let resolved = self.inference.resolve(&value);
+            if matches!(resolved, Type::Variable(_)) {
+                continue;
+            }
+            if !self.is_key(&resolved, &mut HashSet::new()) {
+                let display = self.names().display(&resolved);
+                self.error(format!("`{display}` is not a `Key`"), span);
+            }
+        }
     }
 
     fn report_missing_type_arguments(&mut self) {

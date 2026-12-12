@@ -21,6 +21,22 @@ pub struct Snapshot {
 pub struct Mismatch {
     pub expected: Type,
     pub actual: Type,
+    pub detail: Option<MismatchDetail>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum MismatchDetail {
+    AmbiguousInstance(EffectInstance),
+}
+
+impl Mismatch {
+    fn new(expected: Type, actual: Type) -> Self {
+        Self {
+            expected,
+            actual,
+            detail: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -64,7 +80,6 @@ impl Inference {
 
     pub fn unify(&mut self, expected: &Type, actual: &Type) -> Result<(), Mismatch> {
         self.unify_types(expected, actual)
-            .map_err(|(expected, actual)| Mismatch { expected, actual })
     }
 
     pub fn unify_arguments(
@@ -73,10 +88,7 @@ impl Inference {
         actual: &[TypeArgument],
     ) -> Result<(), Mismatch> {
         if expected.len() != actual.len() {
-            return Err(Mismatch {
-                expected: Type::Unit,
-                actual: Type::Unit,
-            });
+            return Err(Mismatch::new(Type::Unit, Type::Unit));
         }
         for (expected, actual) in expected.iter().zip(actual) {
             match (expected, actual) {
@@ -84,16 +96,11 @@ impl Inference {
                     self.unify(expected, actual)?;
                 }
                 (TypeArgument::Effects(expected), TypeArgument::Effects(actual)) => {
-                    self.unify_effects(expected, actual).map_err(|_| Mismatch {
-                        expected: Type::Unit,
-                        actual: Type::Unit,
-                    })?;
+                    self.unify_effects(expected, actual)
+                        .map_err(|_| Mismatch::new(Type::Unit, Type::Unit))?;
                 }
                 _ => {
-                    return Err(Mismatch {
-                        expected: Type::Unit,
-                        actual: Type::Unit,
-                    });
+                    return Err(Mismatch::new(Type::Unit, Type::Unit));
                 }
             }
         }
@@ -363,7 +370,7 @@ impl Inference {
             .and_then(|binding| binding.clone())
     }
 
-    fn unify_types(&mut self, expected: &Type, actual: &Type) -> Result<(), (Type, Type)> {
+    fn unify_types(&mut self, expected: &Type, actual: &Type) -> Result<(), Mismatch> {
         let expected_resolved = self.resolve(expected);
         let actual_resolved = self.resolve(actual);
         match (&expected_resolved, &actual_resolved) {
@@ -389,17 +396,23 @@ impl Inference {
                 },
             ) if expected_definition == actual_definition => self
                 .unify_arguments(expected_arguments, actual_arguments)
-                .map_err(|_| (expected_resolved.clone(), actual_resolved.clone())),
+                .map_err(|_| Mismatch::new(expected_resolved.clone(), actual_resolved.clone())),
             (Type::AnonymousRecord(expected_fields), Type::AnonymousRecord(actual_fields)) => {
                 if expected_fields.len() != actual_fields.len() {
-                    return Err((expected_resolved.clone(), actual_resolved.clone()));
+                    return Err(Mismatch::new(
+                        expected_resolved.clone(),
+                        actual_resolved.clone(),
+                    ));
                 }
                 for (name, expected_field) in expected_fields {
                     let Some((_, actual_field)) = actual_fields
                         .iter()
                         .find(|(actual_name, _)| actual_name == name)
                     else {
-                        return Err((expected_resolved.clone(), actual_resolved.clone()));
+                        return Err(Mismatch::new(
+                            expected_resolved.clone(),
+                            actual_resolved.clone(),
+                        ));
                     };
                     self.unify_types(expected_field, actual_field)?;
                 }
@@ -407,7 +420,10 @@ impl Inference {
             }
             (Type::Function(expected), Type::Function(actual)) => {
                 if expected.parameters.len() != actual.parameters.len() {
-                    return Err((expected_resolved.clone(), actual_resolved.clone()));
+                    return Err(Mismatch::new(
+                        expected_resolved.clone(),
+                        actual_resolved.clone(),
+                    ));
                 }
                 for (expected_parameter, actual_parameter) in
                     expected.parameters.iter().zip(&actual.parameters)
@@ -415,33 +431,106 @@ impl Inference {
                     self.unify_types(expected_parameter, actual_parameter)?;
                 }
                 self.unify_types(&expected.result, &actual.result)?;
+                let function_mismatch = || {
+                    Mismatch::new(
+                        Type::Function(expected.clone()),
+                        Type::Function(actual.clone()),
+                    )
+                };
                 if actual.effects.is_empty() {
                     for variable in &expected.effects.variables {
                         if let EffectVariable::Inference(variable) = variable {
                             self.bind_effects(*variable, EffectSet::default());
                         }
                     }
+                    self.default_absent_instance_arguments(&expected.effects);
                     return Ok(());
                 }
                 if expected.effects.is_empty() && actual.effects.is_empty() {
                     return Ok(());
                 }
-                crate::check::effects::rows::fit_effects(self, &expected.effects, &actual.effects)
-                    .map_err(|mismatch| (mismatch.expected, mismatch.actual))
+                match crate::check::effects::rows::fit_effects(
+                    self,
+                    &expected.effects,
+                    &actual.effects,
+                ) {
+                    Ok(()) => Ok(()),
+                    Err(crate::check::effects::rows::EffectFitError::Ambiguous(instance)) => {
+                        Err(Mismatch {
+                            expected: Type::Function(expected.clone()),
+                            actual: Type::Function(actual.clone()),
+                            detail: Some(MismatchDetail::AmbiguousInstance(instance)),
+                        })
+                    }
+                    Err(crate::check::effects::rows::EffectFitError::Mismatch) => {
+                        Err(function_mismatch())
+                    }
+                }
             }
             (expected, actual) if expected == actual => Ok(()),
-            _ => Err((expected_resolved.clone(), actual_resolved.clone())),
+            _ => Err(Mismatch::new(
+                expected_resolved.clone(),
+                actual_resolved.clone(),
+            )),
         }
     }
 
-    fn bind_type(&mut self, variable: InferenceVariable, value: Type) -> Result<(), (Type, Type)> {
+    fn default_absent_instance_arguments(&mut self, set: &EffectSet) {
+        let set = self.resolve_effects(set);
+        for instance in &set.instances {
+            for argument in &instance.arguments {
+                self.default_absent_argument(argument);
+            }
+        }
+    }
+
+    fn default_absent_argument(&mut self, argument: &TypeArgument) {
+        match argument {
+            TypeArgument::Type(value) => self.default_absent_type(value),
+            TypeArgument::Effects(set) => self.default_absent_instance_arguments(set),
+        }
+    }
+
+    fn default_absent_type(&mut self, value: &Type) {
+        match self.resolve(value) {
+            Type::Variable(variable) => {
+                let _ = self.unify(&Type::Variable(variable), &Type::Never);
+            }
+            Type::NonZero(inner) | Type::Array(inner) | Type::Set(inner) => {
+                self.default_absent_type(&inner)
+            }
+            Type::Map(key, value) => {
+                self.default_absent_type(&key);
+                self.default_absent_type(&value);
+            }
+            Type::Named { arguments, .. } => {
+                for argument in &arguments {
+                    self.default_absent_argument(argument);
+                }
+            }
+            Type::AnonymousRecord(fields) => {
+                for (_, field) in &fields {
+                    self.default_absent_type(field);
+                }
+            }
+            Type::Function(function) => {
+                for parameter in &function.parameters {
+                    self.default_absent_type(parameter);
+                }
+                self.default_absent_type(&function.result);
+            }
+            _ => {}
+        }
+    }
+
+    fn bind_type(&mut self, variable: InferenceVariable, value: Type) -> Result<(), Mismatch> {
         if let Type::Variable(other) = &value
             && *other == variable
         {
             return Ok(());
         }
         if self.occurs(variable, &value) {
-            return Err((Type::Variable(variable), value));
+            return Err(Mismatch::new(Type::Variable(variable), value));
         }
         if let Some(slot) = self.types.get_mut(variable.0 as usize) {
             *slot = Some(value);

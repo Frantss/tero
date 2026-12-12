@@ -16,7 +16,17 @@ impl BodyChecker<'_> {
                 Statement::Let(let_statement) => self.check_let(let_statement),
                 Statement::With(with_statement) => self.check_with_line(with_statement),
                 Statement::Return(return_statement) => {
-                    let return_type = self.infer(&return_statement.value);
+                    let return_type = match expected {
+                        Some(expected)
+                            if !matches!(
+                                self.inference.resolve(expected),
+                                Type::Unit | Type::Never
+                            ) =>
+                        {
+                            self.check(&return_statement.value, expected)
+                        }
+                        _ => self.infer(&return_statement.value),
+                    };
                     if self.inference.resolve(&return_type) == Type::Unit {
                         self.error(
                             "a block that produces Unit has no `return`",
@@ -73,6 +83,7 @@ impl BodyChecker<'_> {
             return;
         };
         let annotated = self.resolve_annotation(annotation);
+        self.check_collection_key_types(&annotated, annotation.span);
         if matches!(self.inference.resolve(&annotated), Type::NonZero(_))
             && number_literal_type(&statement.value).is_some()
         {
@@ -82,16 +93,35 @@ impl BodyChecker<'_> {
             self.record_let_name(statement);
             return;
         }
+        if annotation_guides_value(&statement.value) {
+            self.check(&statement.value, &annotated);
+            self.check_pattern(&statement.pattern, &annotated);
+            self.record_type(statement.id, statement.span, annotated);
+            self.record_let_name(statement);
+            return;
+        }
         let value_type = self.infer(&statement.value);
         let resolved = self.inference.resolve(&value_type);
         if self.inference.free_variables(&resolved).is_empty() {
-            let display = self.names().display(&resolved);
-            self.error(
-                format!("remove this type; the compiler infers `{display}`"),
-                annotation.span,
-            );
-            self.check_pattern(&statement.pattern, &value_type);
-            self.record_type(statement.id, statement.span, value_type);
+            let annotated_resolved = self.inference.resolve(&annotated);
+            if annotated_resolved == resolved {
+                let display = self.names().display(&resolved);
+                self.error(
+                    format!("remove this type; the compiler infers `{display}`"),
+                    annotation.span,
+                );
+                self.check_pattern(&statement.pattern, &value_type);
+                self.record_type(statement.id, statement.span, value_type);
+            } else {
+                let expected = self.names().display(&annotated);
+                let actual = self.names().display(&resolved);
+                self.error(
+                    format!("type mismatch: expected {expected}, found {actual}"),
+                    statement.span,
+                );
+                self.check_pattern(&statement.pattern, &annotated);
+                self.record_type(statement.id, statement.span, annotated);
+            }
         } else {
             self.unify_expected(&annotated, &value_type, statement.span);
             self.check_pattern(&statement.pattern, &annotated);
@@ -165,4 +195,14 @@ impl BodyChecker<'_> {
             );
         }
     }
+}
+
+fn annotation_guides_value(expression: &crate::syntax::ast::Expression) -> bool {
+    matches!(
+        expression.kind,
+        crate::syntax::ast::ExpressionKind::Call { .. }
+            | crate::syntax::ast::ExpressionKind::Pipe { .. }
+            | crate::syntax::ast::ExpressionKind::With { .. }
+            | crate::syntax::ast::ExpressionKind::Match { .. }
+    )
 }

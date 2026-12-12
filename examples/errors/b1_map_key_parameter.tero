@@ -1,0 +1,6 @@
+from "std/core" import { Int, Map, Unit };
+
+type Box<K> = { items: Map<K, Int> };
+
+fn main() -> Unit {
+}

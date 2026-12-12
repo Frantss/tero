@@ -1,0 +1,5 @@
+from "std/core" import { Array, String, Unit };
+
+fn main() -> Unit {
+  let a: Array<String> = [1i];
+}

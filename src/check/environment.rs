@@ -54,6 +54,7 @@ pub fn collect(program: &ResolvedProgram) -> Result<Environment, Vec<Diagnostic>
     environment.machines = collected.machines;
     environment.to_string = collected.to_string;
     check_brand_cycles(program, &environment, &mut diagnostics);
+    check_declared_collection_keys(program, &environment, &mut diagnostics);
     if diagnostics.is_empty() {
         Ok(environment)
     } else {
@@ -855,7 +856,17 @@ impl Signatures<'_> {
                             }
                         },
                         None => {
-                            self.unknown_constraint(&identifier.name, identifier.span);
+                            if self.is_known_constraint(&identifier.name) {
+                                self.push(
+                                    format!(
+                                        "`{}` is not imported; add it to the `std/core` import",
+                                        identifier.name
+                                    ),
+                                    identifier.span,
+                                );
+                            } else {
+                                self.unknown_constraint(&identifier.name, identifier.span);
+                            }
                             Constraint::None
                         }
                     }
@@ -866,6 +877,12 @@ impl Signatures<'_> {
             };
             updates.push((id.0 as usize, resolved));
         }
+    }
+
+    fn is_known_constraint(&self, name: &str) -> bool {
+        self.program.definitions.iter().any(|definition| {
+            definition.name == name && matches!(definition.kind, DefinitionKind::Constraint(_))
+        })
     }
 
     fn unknown_constraint(&mut self, name: &str, span: Span) {
@@ -1491,6 +1508,270 @@ fn block_expressions(block: &Block) -> Vec<&Expression> {
         }
     }
     expressions
+}
+
+fn check_declared_collection_keys(
+    program: &ResolvedProgram,
+    environment: &Environment,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let names = environment.names(program);
+    let mut definitions: Vec<&Definition> = program.definitions.iter().collect();
+    definitions.sort_by_key(|definition| definition.id);
+    for definition in definitions {
+        let Some(span) = definition.span else {
+            continue;
+        };
+        match definition.kind {
+            DefinitionKind::Type(_) => {
+                let Some(info) = environment.types.get(&definition.id) else {
+                    continue;
+                };
+                match &info.kind {
+                    TypeKind::Record(fields) => {
+                        for (_, field) in fields {
+                            validate_collection_keys(environment, &names, field, span, diagnostics);
+                        }
+                    }
+                    TypeKind::Brand(underlying) => {
+                        validate_collection_keys(
+                            environment,
+                            &names,
+                            underlying,
+                            span,
+                            diagnostics,
+                        );
+                    }
+                    TypeKind::Sum(variants) => {
+                        for variant in variants {
+                            let Some(info) = environment.variants.get(variant) else {
+                                continue;
+                            };
+                            match &info.payload {
+                                VariantPayloadType::None => {}
+                                VariantPayloadType::Positional(value) => {
+                                    validate_collection_keys(
+                                        environment,
+                                        &names,
+                                        value,
+                                        span,
+                                        diagnostics,
+                                    );
+                                }
+                                VariantPayloadType::Fields(fields) => {
+                                    for (_, field) in fields {
+                                        validate_collection_keys(
+                                            environment,
+                                            &names,
+                                            field,
+                                            span,
+                                            diagnostics,
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    TypeKind::Builtin(_) => {}
+                }
+            }
+            DefinitionKind::Function { .. } => {
+                if let Some(signature) = environment.functions.get(&definition.id) {
+                    for parameter in &signature.parameters {
+                        validate_collection_keys(environment, &names, parameter, span, diagnostics);
+                    }
+                    validate_collection_keys(
+                        environment,
+                        &names,
+                        &signature.result,
+                        span,
+                        diagnostics,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn validate_collection_keys(
+    environment: &Environment,
+    names: &TypeNames<'_>,
+    value: &Type,
+    span: Span,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    match value {
+        Type::Map(key, value) => {
+            report_not_key(environment, names, key, span, diagnostics);
+            validate_collection_keys(environment, names, key, span, diagnostics);
+            validate_collection_keys(environment, names, value, span, diagnostics);
+        }
+        Type::Set(inner) => {
+            report_not_key(environment, names, inner, span, diagnostics);
+            validate_collection_keys(environment, names, inner, span, diagnostics);
+        }
+        Type::NonZero(inner) | Type::Array(inner) => {
+            validate_collection_keys(environment, names, inner, span, diagnostics)
+        }
+        Type::Named { arguments, .. } => {
+            for argument in arguments {
+                match argument {
+                    TypeArgument::Type(value) => {
+                        validate_collection_keys(environment, names, value, span, diagnostics)
+                    }
+                    TypeArgument::Effects(set) => {
+                        for instance in &set.instances {
+                            for argument in &instance.arguments {
+                                if let TypeArgument::Type(value) = argument {
+                                    validate_collection_keys(
+                                        environment,
+                                        names,
+                                        value,
+                                        span,
+                                        diagnostics,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Type::AnonymousRecord(fields) => {
+            for (_, field) in fields {
+                validate_collection_keys(environment, names, field, span, diagnostics);
+            }
+        }
+        Type::Function(function) => {
+            for parameter in &function.parameters {
+                validate_collection_keys(environment, names, parameter, span, diagnostics);
+            }
+            validate_collection_keys(environment, names, &function.result, span, diagnostics);
+        }
+        _ => {}
+    }
+}
+
+fn report_not_key(
+    environment: &Environment,
+    names: &TypeNames<'_>,
+    value: &Type,
+    span: Span,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    match value {
+        Type::Variable(_) => {}
+        Type::Parameter(parameter) => {
+            let info = &environment.type_parameters[parameter.0 as usize];
+            if info.constraint != Constraint::Key {
+                diagnostics.push(Diagnostic::new(
+                    format!(
+                        "`{}` is used as a `Key`; declare it as `{}: Key`",
+                        info.name, info.name
+                    ),
+                    span,
+                ));
+            }
+        }
+        other => {
+            if !type_is_key(environment, other, &mut std::collections::HashSet::new()) {
+                diagnostics.push(Diagnostic::new(
+                    format!("`{}` is not a `Key`", names.display(other)),
+                    span,
+                ));
+            }
+        }
+    }
+}
+
+fn type_is_key(
+    environment: &Environment,
+    value: &Type,
+    visiting: &mut std::collections::HashSet<DefinitionId>,
+) -> bool {
+    match value {
+        Type::Bool | Type::Int | Type::Decimal | Type::String | Type::Unit | Type::Never => true,
+        Type::Float | Type::Function(_) | Type::Variable(_) => false,
+        Type::NonZero(inner) | Type::Array(inner) | Type::Set(inner) => {
+            type_is_key(environment, inner, visiting)
+        }
+        Type::Map(key, value) => {
+            type_is_key(environment, key, visiting) && type_is_key(environment, value, visiting)
+        }
+        Type::AnonymousRecord(fields) => fields
+            .iter()
+            .all(|(_, field)| type_is_key(environment, field, visiting)),
+        Type::Named {
+            definition,
+            arguments,
+        } => {
+            if !visiting.insert(*definition) {
+                return true;
+            }
+            let substitution = substitution_for_definition(environment, *definition, arguments);
+            let apply = |value: &Type| match &substitution {
+                Some(substitution) => substitution.apply(value),
+                None => value.clone(),
+            };
+            let result = match environment
+                .types
+                .get(definition)
+                .map(|info| info.kind.clone())
+            {
+                Some(TypeKind::Brand(underlying)) => {
+                    type_is_key(environment, &apply(&underlying), visiting)
+                }
+                Some(TypeKind::Record(fields)) => fields
+                    .iter()
+                    .all(|(_, field)| type_is_key(environment, &apply(field), visiting)),
+                Some(TypeKind::Sum(variants)) => variants.iter().all(|variant| {
+                    match environment
+                        .variants
+                        .get(variant)
+                        .map(|info| info.payload.clone())
+                    {
+                        Some(VariantPayloadType::None) | None => true,
+                        Some(VariantPayloadType::Positional(value)) => {
+                            type_is_key(environment, &apply(&value), visiting)
+                        }
+                        Some(VariantPayloadType::Fields(fields)) => fields
+                            .iter()
+                            .all(|(_, field)| type_is_key(environment, &apply(field), visiting)),
+                    }
+                }),
+                Some(TypeKind::Builtin(_)) => true,
+                None => false,
+            };
+            visiting.remove(definition);
+            result
+        }
+        Type::Parameter(parameter) => {
+            environment.type_parameters[parameter.0 as usize].constraint == Constraint::Key
+        }
+    }
+}
+
+fn substitution_for_definition(
+    environment: &Environment,
+    definition: DefinitionId,
+    arguments: &[TypeArgument],
+) -> Option<crate::check::infer::Substitution> {
+    let parameters: Vec<TypeParameterId> = environment
+        .type_parameters
+        .iter()
+        .filter(|parameter| parameter.owner == definition)
+        .map(|parameter| parameter.id)
+        .collect();
+    if parameters.len() != arguments.len() {
+        return None;
+    }
+    Some(crate::check::infer::Substitution::from_pairs(
+        parameters
+            .into_iter()
+            .zip(arguments.iter().cloned())
+            .collect(),
+    ))
 }
 
 #[cfg(test)]

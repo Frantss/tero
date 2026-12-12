@@ -1,0 +1,15 @@
+from "std/core" import { Int, Unit };
+
+effect Ask { ask() -> Int; }
+
+fn g() -> Int {
+  with giver();
+  let value = Ask.ask();
+  return value;
+}
+
+fn main() -> Unit {
+  let result = g();
+}
+
+handler giver() -> Ask { ask() { abort("not an int"); } }

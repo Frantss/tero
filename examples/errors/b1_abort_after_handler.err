@@ -1,0 +1,1 @@
+the handler `giver` aborts with String, but this block produces Int
