@@ -51,13 +51,10 @@
   }
 
   function complete(generator) {
+    const existing = runtime.fiberSnapshot();
     const step = generator.next();
     if (step.done) return step.value;
-    return completeWaiting(generator, step);
-  }
-
-  function completeWaiting(generator, step) {
-    throw new Error("todo: completeWaiting");
+    return runtime.completeNested(generator, step.value, existing);
   }
 
   function then(state, action) {
