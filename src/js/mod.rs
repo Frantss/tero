@@ -1,5 +1,9 @@
 use crate::core::ir::Program;
 
+mod emitter;
+mod literal;
+mod names;
+
 pub const RUNTIME_FILES: [(&str, &str); 8] = [
     ("values.js", include_str!("runtime/values.js")),
     ("collections.js", include_str!("runtime/collections.js")),
@@ -22,18 +26,8 @@ pub fn runtime_source() -> String {
 }
 
 pub fn emit(program: &Program) -> String {
-    let _ = program;
-    todo!("emit the runtime, hoisted constants, every function, handler and machine, then runtime.run")
+    emitter::render(program)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn runtime_source_wraps_every_file() {
-        let source = runtime_source();
-        assert!(source.starts_with("const runtime = (() => {"));
-        assert!(source.trim_end().ends_with("})();"));
-    }
-}
+mod tests;
