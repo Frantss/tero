@@ -6,21 +6,38 @@ use crate::project::{
     EntryModule, LIBRARY, ModuleOrigin, ModulePath, ProjectFile, SourceModule, SourceSet,
 };
 use crate::source::SourceMap;
+use crate::span::Span;
 
-pub fn load_path(entry: &Path) -> Result<SourceSet, Vec<Diagnostic>> {
-    match fs::metadata(entry) {
-        Ok(metadata) if metadata.is_dir() => load_project(entry),
-        Ok(_) => load_file(entry),
-        Err(error) => Err(vec![read_error(entry, &error)]),
+#[derive(Debug)]
+pub struct LoadFailure {
+    pub sources: SourceMap,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+impl From<Vec<Diagnostic>> for LoadFailure {
+    fn from(diagnostics: Vec<Diagnostic>) -> Self {
+        Self {
+            sources: SourceMap::default(),
+            diagnostics,
+        }
     }
 }
 
-pub fn load_standalone(source: &str, file_name: &str) -> Result<SourceSet, Vec<Diagnostic>> {
+pub fn load_path(entry: &Path) -> Result<SourceSet, LoadFailure> {
+    match fs::metadata(entry) {
+        Ok(metadata) if metadata.is_dir() => load_project(entry),
+        Ok(_) => load_file(entry),
+        Err(error) => Err(vec![read_error(entry, &error)].into()),
+    }
+}
+
+pub fn load_standalone(source: &str, file_name: &str) -> Result<SourceSet, LoadFailure> {
     Ok(standalone_source(source.to_string(), file_name.to_string()))
 }
 
-fn load_file(path: &Path) -> Result<SourceSet, Vec<Diagnostic>> {
-    let text = fs::read_to_string(path).map_err(|error| vec![read_error(path, &error)])?;
+fn load_file(path: &Path) -> Result<SourceSet, LoadFailure> {
+    let text = fs::read_to_string(path)
+        .map_err(|error| LoadFailure::from(vec![read_error(path, &error)]))?;
     Ok(standalone_source(text, path.display().to_string()))
 }
 
@@ -42,37 +59,40 @@ fn standalone_source(text: String, path: String) -> SourceSet {
     }
 }
 
-fn load_project(entry: &Path) -> Result<SourceSet, Vec<Diagnostic>> {
+fn load_project(entry: &Path) -> Result<SourceSet, LoadFailure> {
     let root = find_project_root(entry)?;
     let project_path = root.join("project.tero");
     let project_text = fs::read_to_string(&project_path)
-        .map_err(|error| vec![read_error(&project_path, &error)])?;
-
-    let mut diagnostics = Vec::new();
-    let directories = discover_modules(&root, &mut diagnostics);
-    let entry_module = if diagnostics.is_empty() {
-        match directories
-            .iter()
-            .find(|(_, directory)| is_same_directory(directory, entry))
-        {
-            Some((path, _)) => Some(path.clone()),
-            None => {
-                diagnostics.push(Diagnostic::without_location(format!(
-                    "`{}` is not a module: it has no mod.tero",
-                    entry.display()
-                )));
-                None
-            }
-        }
-    } else {
-        None
-    };
-    let Some(entry_module) = entry_module else {
-        return Err(diagnostics);
-    };
+        .map_err(|error| LoadFailure::from(vec![read_error(&project_path, &error)]))?;
 
     let mut sources = SourceMap::default();
     let project_file = sources.add(project_path.display().to_string(), project_text);
+    let mut diagnostics = Vec::new();
+    check_project_root(&root, &mut sources, &mut diagnostics);
+    let directories = discover_modules(&root, &mut diagnostics);
+    let entry_module = match directories
+        .iter()
+        .find(|(_, directory)| is_same_directory(directory, entry))
+    {
+        Some((path, _)) => path.clone(),
+        None => {
+            diagnostics.push(Diagnostic::without_location(format!(
+                "`{}` is not a module: it has no mod.tero",
+                entry.display()
+            )));
+            return Err(LoadFailure {
+                sources,
+                diagnostics,
+            });
+        }
+    };
+    if !diagnostics.is_empty() {
+        return Err(LoadFailure {
+            sources,
+            diagnostics,
+        });
+    }
+
     let mut modules = Vec::new();
     let mut read_failures = Vec::new();
     for (path, directory) in &directories {
@@ -100,7 +120,10 @@ fn load_project(entry: &Path) -> Result<SourceSet, Vec<Diagnostic>> {
         });
     }
     if !read_failures.is_empty() {
-        return Err(read_failures);
+        return Err(LoadFailure {
+            sources,
+            diagnostics: read_failures,
+        });
     }
     add_library(&mut sources, &mut modules);
     Ok(SourceSet {
@@ -145,26 +168,31 @@ fn add_library(sources: &mut SourceMap, modules: &mut Vec<SourceModule>) {
     }
 }
 
-fn find_project_root(entry: &Path) -> Result<PathBuf, Vec<Diagnostic>> {
+fn find_project_root(entry: &Path) -> Result<PathBuf, LoadFailure> {
     let mut candidate = entry;
     loop {
         if candidate.join("project.tero").is_file() {
-            return Ok(candidate.to_path_buf());
+            return Ok(if candidate.as_os_str().is_empty() {
+                PathBuf::from(".")
+            } else {
+                candidate.to_path_buf()
+            });
         }
         match candidate.parent() {
             Some(parent) => candidate = parent,
             None => {
-                return Err(vec![Diagnostic::without_location(format!(
-                    "cannot find project.tero in {} or any parent directory",
-                    entry.display()
-                ))]);
+                return Err(LoadFailure::from(vec![Diagnostic::without_location(
+                    format!(
+                        "cannot find project.tero in {} or any parent directory",
+                        entry.display()
+                    ),
+                )]));
             }
         }
     }
 }
 
 fn discover_modules(root: &Path, diagnostics: &mut Vec<Diagnostic>) -> Vec<(ModulePath, PathBuf)> {
-    check_project_root(root, diagnostics);
     let mut found = Vec::new();
     for directory in child_directories(root, diagnostics) {
         visit_directory(root, &directory, &mut found, diagnostics);
@@ -210,14 +238,22 @@ fn visit_directory(
     }
 }
 
-fn check_project_root(root: &Path, diagnostics: &mut Vec<Diagnostic>) {
-    let holds_code = tero_files(root)
-        .iter()
-        .any(|file| file.file_name().is_some_and(|name| name != "project.tero"));
-    if holds_code {
-        diagnostics.push(Diagnostic::without_location(
-            "the project root holds only project.tero; put code in a module directory",
-        ));
+fn check_project_root(root: &Path, sources: &mut SourceMap, diagnostics: &mut Vec<Diagnostic>) {
+    for file in tero_files(root)
+        .into_iter()
+        .filter(|file| file.file_name().is_some_and(|name| name != "project.tero"))
+    {
+        match fs::read_to_string(&file) {
+            Ok(text) => {
+                let length = text.len();
+                let id = sources.add(file.display().to_string(), text);
+                diagnostics.push(Diagnostic::new(
+                    "the project root holds only project.tero; put code in a module directory",
+                    Span::new(id, 0, length),
+                ));
+            }
+            Err(error) => diagnostics.push(read_error(&file, &error)),
+        }
     }
 }
 
@@ -362,7 +398,7 @@ mod tests {
     fn project_errors(directory: &TemporaryDirectory, entry: &str) -> String {
         match load_path(&directory.path.join(entry)) {
             Ok(_) => panic!("expected diagnostics"),
-            Err(diagnostics) => message_text(&diagnostics),
+            Err(failure) => message_text(&failure.diagnostics),
         }
     }
 
@@ -573,5 +609,40 @@ mod tests {
         let directory = TemporaryDirectory::new();
         let errors = project_errors(&directory, "missing.tero");
         assert!(errors.contains("cannot read"), "{errors}");
+    }
+
+    #[test]
+    fn loads_a_project_from_a_bare_relative_directory_name() {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = LOCK.lock().unwrap();
+        let directory = TemporaryDirectory::new();
+        directory.write("project.tero", "layers [app];");
+        directory.write("tools/mod.tero", "layer app;");
+        let original = std::env::current_dir().unwrap();
+        std::env::set_current_dir(&directory.path).unwrap();
+        let loaded = load_path(Path::new("tools"));
+        std::env::set_current_dir(original).unwrap();
+        let sources = loaded.unwrap();
+        assert_eq!(
+            sources.entry,
+            EntryModule::Project(ModulePath("/tools".to_string()))
+        );
+    }
+
+    #[test]
+    fn reports_code_in_the_project_root_at_its_file() {
+        let directory = TemporaryDirectory::new();
+        directory.write("project.tero", "layers [app];");
+        directory.write("app/mod.tero", "layer app;");
+        directory.write("stray.tero", "fn stray() -> Unit {}\n");
+        let failure = load_path(&directory.path.join("app")).expect_err("a load failure");
+        assert_eq!(failure.diagnostics.len(), 1);
+        assert!(
+            failure.diagnostics[0]
+                .render(&failure.sources)
+                .contains("stray.tero:1:1: error: the project root holds only project.tero"),
+            "{}",
+            failure.diagnostics[0].render(&failure.sources)
+        );
     }
 }

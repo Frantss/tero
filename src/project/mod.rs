@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use crate::source::{FileId, SourceMap};
 
 pub use embedded::LIBRARY;
-pub use load::{load_path, load_standalone};
+pub use load::{LoadFailure, load_path, load_standalone};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceSet {

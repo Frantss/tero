@@ -490,14 +490,18 @@ impl Fixture {
         }
     }
 
-    pub fn errors(&self) -> Vec<String> {
+    pub fn diagnostics(&self) -> Vec<crate::diagnostic::Diagnostic> {
         match self.resolve() {
             Ok(_) => panic!("expected diagnostics, found a resolved program"),
-            Err(diagnostics) => diagnostics
-                .into_iter()
-                .map(|diagnostic| diagnostic.message)
-                .collect(),
+            Err(diagnostics) => diagnostics,
         }
+    }
+
+    pub fn errors(&self) -> Vec<String> {
+        self.diagnostics()
+            .into_iter()
+            .map(|diagnostic| diagnostic.message)
+            .collect()
     }
 
     pub fn assert_error(&self, expected: &str) {

@@ -16,13 +16,13 @@ use syntax::ast;
 
 pub fn compile_path(entry: &Path) -> Result<String, String> {
     let sources = project::load_path(entry)
-        .map_err(|diagnostics| diagnostic::render_all(&diagnostics, &Default::default()))?;
+        .map_err(|failure| diagnostic::render_all(&failure.diagnostics, &failure.sources))?;
     compile_sources(sources)
 }
 
 pub fn compile_standalone(source: &str, file_name: &str) -> Result<String, String> {
     let sources = project::load_standalone(source, file_name)
-        .map_err(|diagnostics| diagnostic::render_all(&diagnostics, &Default::default()))?;
+        .map_err(|failure| diagnostic::render_all(&failure.diagnostics, &failure.sources))?;
     compile_sources(sources)
 }
 

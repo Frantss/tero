@@ -106,6 +106,7 @@ pub fn declare(
                         DefinitionKind::Type(item_index),
                         Some(declaration.span),
                     );
+                    let duplicate = spaces[module.0 as usize].types.contains_key(name);
                     insert_name(
                         &mut spaces[module.0 as usize].types,
                         name,
@@ -114,38 +115,40 @@ pub fn declare(
                         module_info,
                         &mut diagnostics,
                     );
-                    match &declaration.definition {
-                        ast::TypeDefinition::Sum(variants) => {
-                            for (variant_index, variant) in variants.iter().enumerate() {
-                                let variant_name = &variant.name.name;
-                                let variant_definition = add_definition(
-                                    &mut definitions,
-                                    variant_name.clone(),
-                                    module,
-                                    DefinitionKind::Variant {
-                                        parent: definition,
-                                        index: variant_index as u32,
-                                    },
-                                    Some(variant.span),
-                                );
-                                insert_name(
-                                    &mut spaces[module.0 as usize].values,
-                                    variant_name,
-                                    variant_definition,
-                                    variant.span,
-                                    module_info,
-                                    &mut diagnostics,
-                                );
+                    if !duplicate {
+                        match &declaration.definition {
+                            ast::TypeDefinition::Sum(variants) => {
+                                for (variant_index, variant) in variants.iter().enumerate() {
+                                    let variant_name = &variant.name.name;
+                                    let variant_definition = add_definition(
+                                        &mut definitions,
+                                        variant_name.clone(),
+                                        module,
+                                        DefinitionKind::Variant {
+                                            parent: definition,
+                                            index: variant_index as u32,
+                                        },
+                                        Some(variant.span),
+                                    );
+                                    insert_name(
+                                        &mut spaces[module.0 as usize].values,
+                                        variant_name,
+                                        variant_definition,
+                                        variant.span,
+                                        module_info,
+                                        &mut diagnostics,
+                                    );
+                                }
                             }
+                            _ => insert_name(
+                                &mut spaces[module.0 as usize].values,
+                                name,
+                                definition,
+                                declaration.span,
+                                module_info,
+                                &mut diagnostics,
+                            ),
                         }
-                        _ => insert_name(
-                            &mut spaces[module.0 as usize].values,
-                            name,
-                            definition,
-                            declaration.span,
-                            module_info,
-                            &mut diagnostics,
-                        ),
                     }
                 }
                 Item::TypeAlias(declaration) => {

@@ -3,8 +3,8 @@ use std::collections::{HashMap, HashSet};
 use crate::diagnostic::Diagnostic;
 use crate::project::{EntryModule, ModuleOrigin, ModulePath};
 use crate::resolve::{
-    Definition, DefinitionId, DefinitionKind, FileRole, ModuleId, ModuleInfo, ParsedFile,
-    ResolvedProgram, Scope,
+    DefinitionId, DefinitionKind, FileRole, ModuleId, ModuleInfo, ParsedFile, ResolvedProgram,
+    Scope,
 };
 use crate::source::FileId;
 use crate::span::Span;
@@ -14,7 +14,6 @@ struct ImportContext<'a> {
     spaces: &'a [Scope],
     export_sets: &'a [HashSet<DefinitionId>],
     variants: &'a HashMap<DefinitionId, Vec<DefinitionId>>,
-    definitions: &'a [Definition],
     namespaces: &'a HashMap<DefinitionId, HashMap<String, DefinitionId>>,
     modules: &'a [ModuleInfo],
 }
@@ -55,7 +54,6 @@ pub fn resolve_imports(program: &mut ResolvedProgram) -> Result<(), Vec<Diagnost
         spaces: &spaces,
         export_sets: &export_sets,
         variants: &variants,
-        definitions: &program.definitions,
         namespaces: &program.namespaces,
         modules: &program.modules,
     };
@@ -70,6 +68,7 @@ pub fn resolve_imports(program: &mut ResolvedProgram) -> Result<(), Vec<Diagnost
     for (file, scope) in program.files.iter_mut().zip(scopes) {
         file.scope = scope;
     }
+    validate_namespace_references(program, &mut diagnostics);
     detect_cycles(program, &sites, &targets, &mut diagnostics);
     set_main(program, &spaces, &mut diagnostics);
 
@@ -371,7 +370,7 @@ fn resolve_target(
     let Some(target) = program
         .modules
         .iter()
-        .find(|module| module.path == ModulePath(site.path.clone()))
+        .find(|module| module.path == ModulePath(site.path.clone()) && module.path.0 != "/")
     else {
         diagnostics.push(Diagnostic::new(
             format!("unknown module `{}`", site.path),
@@ -447,13 +446,20 @@ fn apply_import(
     let spaces = context.spaces;
     let export_sets = context.export_sets;
     let variants = context.variants;
-    let definitions = context.definitions;
     let namespaces = context.namespaces;
     let modules = context.modules;
     let target_space = &spaces[target.0 as usize];
     let exported = &export_sets[target.0 as usize];
     let target_path = &modules[target.0 as usize].path.0;
+    let mut imported_names = HashSet::new();
     for name in &site.names {
+        if !imported_names.insert(name.name.name.clone()) {
+            diagnostics.push(Diagnostic::new(
+                format!("`{}` is imported twice", name.name.name),
+                name.name.span,
+            ));
+            continue;
+        }
         let original = &name.name.name;
         let type_definition = target_space
             .types
@@ -487,14 +493,11 @@ fn apply_import(
         {
             placed.push(definition);
         }
-        if let Some(definition) = type_definition
-            && let Some(imported_variants) = variants.get(&definition)
-        {
-            placed.extend(imported_variants);
-        }
         let effective = match &name.alias {
             Some(alias) => {
-                if !would_clash(scope, original, &placed) {
+                let alias_needed = would_clash(scope, original, &placed)
+                    || type_definition.is_some_and(|definition| variants.contains_key(&definition));
+                if !alias_needed {
                     diagnostics.push(Diagnostic::new(
                         format!(
                             "`as` is only for names that clash; import `{original}` without `as`"
@@ -524,22 +527,270 @@ fn apply_import(
                 diagnostics,
             );
         }
-        if let Some(definition) = type_definition
-            && let Some(imported_variants) = variants.get(&definition)
-        {
-            for &variant in imported_variants {
-                insert_imported(
-                    &mut scope.values,
-                    &definitions[variant.0 as usize].name,
-                    variant,
-                    name.name.span,
-                    diagnostics,
-                );
+    }
+}
+
+fn validate_namespace_references(program: &ResolvedProgram, diagnostics: &mut Vec<Diagnostic>) {
+    for file in &program.files {
+        for item in &file.ast.items {
+            validate_item(program, file, item, diagnostics);
+        }
+    }
+}
+
+fn validate_item(
+    program: &ResolvedProgram,
+    file: &ParsedFile,
+    item: &Item,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    match item {
+        Item::Function(declaration) => {
+            if let Some(body) = &declaration.body {
+                validate_block(program, file, body, diagnostics);
+            }
+        }
+        Item::Handler(declaration) => {
+            if let Some(body) = &declaration.body {
+                for statement in &body.setup {
+                    validate_expression(program, file, &statement.value, diagnostics);
+                }
+                for operation in &body.operations {
+                    validate_block(program, file, &operation.body, diagnostics);
+                }
+                if let Some(finally) = &body.finally {
+                    validate_block(program, file, &finally.body, diagnostics);
+                }
+            }
+        }
+        Item::HandlerGroup(declaration) => {
+            for application in &declaration.handlers {
+                validate_handler_application(program, file, application, diagnostics);
+            }
+        }
+        Item::Machine(declaration) => {
+            validate_block(program, file, &declaration.initial.body, diagnostics);
+            validate_block(program, file, &declaration.transition.body, diagnostics);
+        }
+        _ => {}
+    }
+}
+
+fn validate_block(
+    program: &ResolvedProgram,
+    file: &ParsedFile,
+    block: &ast::Block,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for statement in &block.statements {
+        match statement {
+            ast::Statement::Let(statement) => {
+                validate_expression(program, file, &statement.value, diagnostics);
+            }
+            ast::Statement::With(statement) => {
+                validate_handler_application(program, file, &statement.handler, diagnostics);
+            }
+            ast::Statement::Return(statement) => {
+                validate_expression(program, file, &statement.value, diagnostics);
+            }
+            ast::Statement::Expression(statement) => {
+                validate_expression(program, file, &statement.expression, diagnostics);
             }
         }
     }
 }
 
+fn validate_handler_application(
+    program: &ResolvedProgram,
+    file: &ParsedFile,
+    application: &ast::HandlerApplication,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for argument in &application.arguments {
+        validate_expression(program, file, argument, diagnostics);
+    }
+}
+
+fn validate_body(
+    program: &ResolvedProgram,
+    file: &ParsedFile,
+    body: &ast::Body,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    match body {
+        ast::Body::Expression(expression) => {
+            validate_expression(program, file, expression, diagnostics);
+        }
+        ast::Body::Block(block) => validate_block(program, file, block, diagnostics),
+    }
+}
+
+fn validate_expression(
+    program: &ResolvedProgram,
+    file: &ParsedFile,
+    expression: &ast::Expression,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    match &expression.kind {
+        ast::ExpressionKind::Integer(_)
+        | ast::ExpressionKind::Float(_)
+        | ast::ExpressionKind::Decimal(_)
+        | ast::ExpressionKind::Boolean(_)
+        | ast::ExpressionKind::Unit
+        | ast::ExpressionKind::Name(_)
+        | ast::ExpressionKind::Constructor(_) => {}
+        ast::ExpressionKind::Qualified { namespace, name } => {
+            validate_namespace_member(program, file, namespace, name, diagnostics);
+        }
+        ast::ExpressionKind::String(parts) => {
+            for part in parts {
+                if let ast::StringPart::Interpolation(value) = part {
+                    validate_expression(program, file, value, diagnostics);
+                }
+            }
+        }
+        ast::ExpressionKind::Field { record, .. } => {
+            validate_expression(program, file, record, diagnostics);
+        }
+        ast::ExpressionKind::Call { callee, arguments } => {
+            validate_callee(program, file, callee, diagnostics);
+            for argument in arguments {
+                validate_expression(program, file, argument, diagnostics);
+            }
+        }
+        ast::ExpressionKind::Record { fields, .. } => {
+            for field in fields {
+                match field {
+                    ast::FieldInitializer::Field { value, .. } => {
+                        validate_expression(program, file, value, diagnostics);
+                    }
+                    ast::FieldInitializer::Spread(value) => {
+                        validate_expression(program, file, value, diagnostics);
+                    }
+                }
+            }
+        }
+        ast::ExpressionKind::Array(elements) | ast::ExpressionKind::Set(elements) => {
+            for element in elements {
+                match element {
+                    ast::Element::Item(value) | ast::Element::Spread(value) => {
+                        validate_expression(program, file, value, diagnostics);
+                    }
+                }
+            }
+        }
+        ast::ExpressionKind::Map(elements) => {
+            for element in elements {
+                match element {
+                    ast::MapElement::Entry { key, value } => {
+                        validate_expression(program, file, key, diagnostics);
+                        validate_expression(program, file, value, diagnostics);
+                    }
+                    ast::MapElement::Spread(value) => {
+                        validate_expression(program, file, value, diagnostics);
+                    }
+                }
+            }
+        }
+        ast::ExpressionKind::Unary { operand, .. } => {
+            validate_expression(program, file, operand, diagnostics);
+        }
+        ast::ExpressionKind::Binary { left, right, .. } => {
+            validate_expression(program, file, left, diagnostics);
+            validate_expression(program, file, right, diagnostics);
+        }
+        ast::ExpressionKind::Pipe { head, steps } => {
+            validate_expression(program, file, head, diagnostics);
+            for step in steps {
+                validate_callee(program, file, &step.callee, diagnostics);
+                for argument in &step.arguments {
+                    validate_expression(program, file, argument, diagnostics);
+                }
+            }
+        }
+        ast::ExpressionKind::Lambda(lambda) => {
+            validate_body(program, file, &lambda.body, diagnostics);
+        }
+        ast::ExpressionKind::Match { scrutinees, arms } => {
+            for scrutinee in scrutinees {
+                validate_expression(program, file, scrutinee, diagnostics);
+            }
+            for arm in arms {
+                if let Some(guard) = &arm.guard {
+                    validate_expression(program, file, guard, diagnostics);
+                }
+                validate_body(program, file, &arm.body, diagnostics);
+            }
+        }
+        ast::ExpressionKind::With { handlers, body } => {
+            for handler in handlers {
+                validate_handler_application(program, file, handler, diagnostics);
+            }
+            validate_block(program, file, body, diagnostics);
+        }
+        ast::ExpressionKind::Abort(value) => {
+            validate_expression(program, file, value, diagnostics);
+        }
+        ast::ExpressionKind::Then { state, action } => {
+            validate_expression(program, file, state, diagnostics);
+            validate_expression(program, file, action, diagnostics);
+        }
+    }
+}
+
+fn validate_callee(
+    program: &ResolvedProgram,
+    file: &ParsedFile,
+    callee: &ast::Callee,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    if let ast::Callee::Qualified {
+        namespace, name, ..
+    } = callee
+    {
+        validate_namespace_member(program, file, namespace, name, diagnostics);
+    }
+}
+
+fn validate_namespace_member(
+    program: &ResolvedProgram,
+    file: &ParsedFile,
+    namespace: &ast::Identifier,
+    name: &ast::Identifier,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let Some(type_definition) = file.scope.types.get(&namespace.name).copied() else {
+        return;
+    };
+    if !matches!(
+        program.definition(type_definition).kind,
+        DefinitionKind::Type(_) | DefinitionKind::BuiltinType(_)
+    ) {
+        return;
+    }
+    let Some(member) = program
+        .namespaces
+        .get(&type_definition)
+        .and_then(|members| members.get(&name.name))
+        .copied()
+    else {
+        return;
+    };
+    let member_definition = program.definition(member);
+    if member_definition.module == file.module {
+        return;
+    }
+    let module = program.module(member_definition.module);
+    if !module.exports.contains(&member) {
+        diagnostics.push(Diagnostic::new(
+            format!(
+                "module `{}` does not export `{}.{}`",
+                module.path.0, namespace.name, name.name
+            ),
+            name.span,
+        ));
+    }
+}
 fn namespace_type(
     space: &Scope,
     namespaces: &HashMap<DefinitionId, HashMap<String, DefinitionId>>,
@@ -596,12 +847,12 @@ fn detect_cycles(
     targets: &[Option<ModuleId>],
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let mut edges: Vec<Vec<ModuleId>> = vec![Vec::new(); program.modules.len()];
+    let mut edges: Vec<Vec<(ModuleId, Span)>> = vec![Vec::new(); program.modules.len()];
     for (site, target) in sites.iter().zip(targets) {
         if let Some(target) = target {
             let outgoing = &mut edges[site.module.0 as usize];
-            if !outgoing.contains(target) {
-                outgoing.push(*target);
+            if !outgoing.iter().any(|(edge, _)| edge == target) {
+                outgoing.push((*target, site.path_span));
             }
         }
     }
@@ -616,7 +867,7 @@ fn detect_cycles(
 
 fn visit_cycle(
     module: usize,
-    edges: &[Vec<ModuleId>],
+    edges: &[Vec<(ModuleId, Span)>],
     state: &mut [u8],
     stack: &mut Vec<usize>,
     program: &ResolvedProgram,
@@ -624,7 +875,7 @@ fn visit_cycle(
 ) {
     state[module] = 1;
     stack.push(module);
-    for target in &edges[module] {
+    for (target, span) in &edges[module] {
         let target = target.0 as usize;
         if state[target] == 1 {
             let start = stack
@@ -636,10 +887,10 @@ fn visit_cycle(
                 .map(|&current| program.modules[current].path.0.clone())
                 .collect();
             cycle.push(program.modules[target].path.0.clone());
-            diagnostics.push(Diagnostic::without_location(format!(
-                "import cycle: {}",
-                cycle.join(" -> ")
-            )));
+            diagnostics.push(Diagnostic::new(
+                format!("import cycle: {}", cycle.join(" -> ")),
+                *span,
+            ));
         } else if state[target] == 0 {
             visit_cycle(target, edges, state, stack, program, diagnostics);
         }
@@ -684,11 +935,17 @@ fn set_main(program: &mut ResolvedProgram, spaces: &[Scope], diagnostics: &mut V
         return;
     }
     if !valid_main_signature(program, main) {
-        diagnostics.push(Diagnostic::without_location(
-            "`main` must take no parameters, need no effects and return Unit",
-        ));
+        diagnostics.push(main_signature_diagnostic(program, main));
     }
     program.main = main;
+}
+
+fn main_signature_diagnostic(program: &ResolvedProgram, main: DefinitionId) -> Diagnostic {
+    let message = "`main` must take no parameters, need no effects and return Unit";
+    match program.definition(main).span {
+        Some(span) => Diagnostic::new(message, span),
+        None => Diagnostic::without_location(message),
+    }
 }
 
 fn report_missing_main(
@@ -749,8 +1006,8 @@ mod tests {
             DefinitionKind::BuiltinType(BuiltinType::Int)
         );
         assert!(scope.types.contains_key("Option"));
-        assert!(scope.values.contains_key("Some"));
-        assert!(scope.values.contains_key("None"));
+        assert!(!scope.values.contains_key("Some"));
+        assert!(!scope.values.contains_key("None"));
         assert_eq!(program.definition(program.main).name, "main");
     }
 
@@ -1083,6 +1340,34 @@ mod tests {
     }
 
     #[test]
+    fn allows_an_alias_on_a_sum_type() {
+        let fixture = fixture::project(
+            "app",
+            &[
+                ("project.tero", vec![layers(&["domain"])]),
+                (
+                    "app/mod.tero",
+                    vec![
+                        fixture::layer("domain"),
+                        fixture::import("/core", &[("Result", Some("StdResult"))]),
+                        export(&["main"]),
+                    ],
+                ),
+                ("app/main.tero", vec![main_function()]),
+                (
+                    "core/mod.tero",
+                    vec![fixture::layer("domain"), export(&["Result"])],
+                ),
+                (
+                    "core/code.tero",
+                    vec![fixture::sum_type("Result", &["Ok", "Err"])],
+                ),
+            ],
+        );
+        fixture.assert_resolves();
+    }
+
+    #[test]
     fn reports_an_alias_without_a_clash() {
         let fixture = fixture::project(
             "app",
@@ -1222,6 +1507,7 @@ mod tests {
     fn reports_a_main_with_parameters() {
         let fixture = fixture::standalone(vec![function("main", &[("args", "Int")], "Unit")]);
         fixture.assert_error("`main` must take no parameters, need no effects and return Unit");
+        assert!(fixture.diagnostics()[0].span.is_some());
     }
 
     #[test]
@@ -1369,18 +1655,66 @@ mod tests {
             ],
         );
         let program = fixture.program();
-        let app = program
-            .modules
-            .iter()
-            .find(|module| module.path == ModulePath("/app".to_string()))
-            .unwrap();
-        let module_file = program
-            .files
-            .iter()
-            .find(|file| file.module == app.id && file.role == FileRole::ModuleDeclaration)
-            .unwrap();
+        let module_file = module_declaration(&program, "/app");
         assert!(module_file.scope.values.contains_key("Ok"));
         assert!(!module_file.scope.types.contains_key("Result"));
+    }
+
+    #[test]
+    fn importing_a_sum_type_does_not_import_its_variants() {
+        let fixture = fixture::project(
+            "app",
+            &[
+                ("project.tero", vec![layers(&["domain"])]),
+                (
+                    "app/mod.tero",
+                    vec![
+                        fixture::layer("domain"),
+                        plain_import("/core", &["Result"]),
+                        export(&["main"]),
+                    ],
+                ),
+                ("app/main.tero", vec![main_function()]),
+                (
+                    "core/mod.tero",
+                    vec![fixture::layer("domain"), export(&["Result"])],
+                ),
+                (
+                    "core/code.tero",
+                    vec![fixture::sum_type("Result", &["Ok", "Err"])],
+                ),
+            ],
+        );
+        let program = fixture.program();
+        let module_file = module_declaration(&program, "/app");
+        assert!(module_file.scope.types.contains_key("Result"));
+        assert!(!module_file.scope.values.contains_key("Ok"));
+        assert!(!module_file.scope.values.contains_key("Err"));
+    }
+
+    #[test]
+    fn reports_a_name_that_is_imported_twice() {
+        fixture::standalone(vec![
+            plain_import("std/core", &["Unit", "Unit"]),
+            main_function(),
+        ])
+        .assert_error("`Unit` is imported twice");
+    }
+
+    fn module_declaration<'a>(
+        program: &'a crate::resolve::ResolvedProgram,
+        path: &str,
+    ) -> &'a crate::resolve::ParsedFile {
+        let module = program
+            .modules
+            .iter()
+            .find(|module| module.path == ModulePath(path.to_string()))
+            .unwrap();
+        program
+            .files
+            .iter()
+            .find(|file| file.module == module.id && file.role == FileRole::ModuleDeclaration)
+            .unwrap()
     }
 
     #[test]

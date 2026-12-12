@@ -20,7 +20,10 @@ pub fn build(sources: &SourceSet, files: &[ast::File]) -> Result<Vec<ModuleInfo>
         .collect();
 
     let layers = match &sources.project {
-        Some(project) => project_layers(&file(files, project.file).items, &mut diagnostics),
+        Some(project) => {
+            let project_file = file(files, project.file);
+            project_layers(&project_file.items, project_file.span, &mut diagnostics)
+        }
         None => Vec::new(),
     };
 
@@ -31,9 +34,13 @@ pub fn build(sources: &SourceSet, files: &[ast::File]) -> Result<Vec<ModuleInfo>
                 let items = &file(files, module_file).items;
                 check_module_declaration(items, &mut diagnostics);
                 match source_module.origin {
-                    ModuleOrigin::Project => {
-                        apply_layer(&mut modules[index], items, &layers, &mut diagnostics)
-                    }
+                    ModuleOrigin::Project => apply_layer(
+                        &mut modules[index],
+                        items,
+                        &layers,
+                        file(files, module_file).span,
+                        &mut diagnostics,
+                    ),
                     ModuleOrigin::Std | ModuleOrigin::Host => {
                         for item in items {
                             if let Item::Layer(layer) = item {
@@ -83,7 +90,11 @@ fn file(files: &[ast::File], id: crate::source::FileId) -> &ast::File {
     &files[id.0 as usize]
 }
 
-fn project_layers(items: &[Item], diagnostics: &mut Vec<Diagnostic>) -> Vec<String> {
+fn project_layers(
+    items: &[Item],
+    file_span: crate::span::Span,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Vec<String> {
     let declarations: Vec<&ast::LayersDeclaration> = items
         .iter()
         .filter_map(|item| match item {
@@ -91,32 +102,38 @@ fn project_layers(items: &[Item], diagnostics: &mut Vec<Diagnostic>) -> Vec<Stri
             _ => None,
         })
         .collect();
-    match declarations.first() {
-        None => {
-            diagnostics.push(Diagnostic::without_location(
-                "project.tero must declare `layers [...]`",
-            ));
-            Vec::new()
-        }
-        Some(declaration) => {
-            if items.len() != 1 {
-                diagnostics.push(Diagnostic::without_location(
-                    "project.tero holds only `layers [...]`",
-                ));
-            }
-            declaration
-                .names
-                .iter()
-                .map(|name| name.name.clone())
-                .collect()
-        }
+    let Some(declaration) = declarations.first() else {
+        diagnostics.push(Diagnostic::new(
+            "project.tero must declare `layers [...]`",
+            file_span,
+        ));
+        return Vec::new();
+    };
+    if items.len() != 1 {
+        diagnostics.push(Diagnostic::new(
+            "project.tero holds only `layers [...]`",
+            items.get(1).map_or(file_span, item_span),
+        ));
     }
+    let mut layers = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for name in &declaration.names {
+        if !seen.insert(name.name.clone()) {
+            diagnostics.push(Diagnostic::new(
+                format!("layer `{}` is listed twice", name.name),
+                name.span,
+            ));
+        }
+        layers.push(name.name.clone());
+    }
+    layers
 }
 
 fn apply_layer(
     module: &mut ModuleInfo,
     items: &[Item],
     layers: &[String],
+    file_span: crate::span::Span,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let declarations: Vec<&ast::LayerDeclaration> = items
@@ -141,10 +158,13 @@ fn apply_layer(
                 ));
             }
         }
-        [] => diagnostics.push(Diagnostic::without_location(format!(
-            "module `{}` must declare its layer with `layer name;`",
-            module.path.0
-        ))),
+        [] => diagnostics.push(Diagnostic::new(
+            format!(
+                "module `{}` must declare its layer with `layer name;`",
+                module.path.0
+            ),
+            file_span,
+        )),
         [_, second, ..] => diagnostics.push(Diagnostic::new(
             "mod.tero holds only `layer`, imports and `export`",
             second.span,
@@ -396,5 +416,39 @@ mod tests {
             ],
         );
         fixture.assert_resolves();
+    }
+
+    #[test]
+    fn reports_a_layer_name_that_is_listed_twice() {
+        let fixture = fixture::project(
+            "app",
+            &[
+                ("project.tero", vec![layers(&["domain", "app", "domain"])]),
+                ("app/mod.tero", vec![layer("app"), export(&["main"])]),
+                ("app/main.tero", vec![main_function()]),
+            ],
+        );
+        fixture.assert_error("layer `domain` is listed twice");
+        assert!(fixture.diagnostics()[0].span.is_some());
+    }
+
+    #[test]
+    fn reports_the_project_root_as_an_unknown_module() {
+        let fixture = fixture::project(
+            "app",
+            &[
+                ("project.tero", vec![layers(&["domain"])]),
+                (
+                    "app/mod.tero",
+                    vec![
+                        layer("domain"),
+                        fixture::plain_import("/", &["load"]),
+                        export(&["main"]),
+                    ],
+                ),
+                ("app/main.tero", vec![main_function()]),
+            ],
+        );
+        fixture.assert_error("unknown module `/`");
     }
 }
