@@ -14,7 +14,6 @@ struct Frame {
     needs: EffectSet,
     scope: Option<EffectScope>,
     depth: usize,
-    used: bool,
     lambda: Option<NodeId>,
     parent: Option<usize>,
 }
@@ -52,7 +51,6 @@ impl BodyEffects {
             needs,
             scope: None,
             depth: 0,
-            used: false,
             lambda: None,
             parent: None,
         });
@@ -66,17 +64,22 @@ impl BodyEffects {
             needs: EffectSet::default(),
             scope: None,
             depth: 0,
-            used: false,
             lambda: Some(lambda),
             parent,
         });
         self.current = Some(self.frames.len() - 1);
     }
 
-    pub fn leave_lambda(&mut self) {
-        if let Some(current) = self.current {
-            self.current = self.frames[current].parent;
-        }
+    pub fn leave_lambda(&mut self, inference: &Inference) -> EffectSet {
+        let Some(current) = self.current else {
+            return EffectSet::default();
+        };
+        self.current = self.frames[current].parent;
+        self.frames[current]
+            .scope
+            .as_ref()
+            .map(|scope| scope.pending_effects(inference))
+            .unwrap_or_default()
     }
 
     pub fn enter_block(&mut self) {
@@ -109,7 +112,6 @@ impl BodyEffects {
         let Some(current) = self.current else {
             return;
         };
-        self.frames[current].used = true;
         if !self.enabled {
             return;
         }
@@ -129,7 +131,6 @@ impl BodyEffects {
         let Some(current) = self.current else {
             return;
         };
-        self.frames[current].used = true;
         if !self.enabled {
             return;
         }
@@ -182,7 +183,6 @@ impl BodyEffects {
             ));
         };
         self.ensure(current);
-        self.frames[current].used = true;
         if let Some(scope) = &mut self.frames[current].scope {
             scope.select_operation(inference, effect, candidate, explicit, span)
         } else {
@@ -191,12 +191,6 @@ impl BodyEffects {
                 span,
             ))
         }
-    }
-
-    pub fn current_used(&self) -> bool {
-        self.current
-            .and_then(|current| self.frames.get(current))
-            .is_some_and(|frame| frame.used)
     }
 
     pub fn finish(

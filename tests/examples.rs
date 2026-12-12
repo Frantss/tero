@@ -35,7 +35,10 @@ fn case(path: &Path, expectation: &str) -> Option<Case> {
             expected,
         });
     }
-    if path.extension().is_some_and(|extension| extension == "tero") {
+    if path
+        .extension()
+        .is_some_and(|extension| extension == "tero")
+    {
         return Some(Case {
             name,
             entry: path.to_path_buf(),
@@ -56,7 +59,8 @@ fn compile(entry: &Path) -> Result<Result<String, String>, String> {
 }
 
 fn expectation(case: &Case) -> String {
-    fs::read_to_string(&case.expected).unwrap_or_else(|_| panic!("missing {}", case.expected.display()))
+    fs::read_to_string(&case.expected)
+        .unwrap_or_else(|_| panic!("missing {}", case.expected.display()))
 }
 
 fn run_javascript(case: &Case, javascript: &str) -> Result<String, String> {
@@ -81,7 +85,12 @@ fn run_javascript(case: &Case, javascript: &str) -> Result<String, String> {
 }
 
 fn report(failures: Vec<String>) {
-    assert!(failures.is_empty(), "{} failing:\n\n{}", failures.len(), failures.join("\n\n"));
+    assert!(
+        failures.is_empty(),
+        "{} failing:\n\n{}",
+        failures.len(),
+        failures.join("\n\n")
+    );
 }
 
 fn check_runs(cases: Vec<Case>) {
@@ -90,7 +99,9 @@ fn check_runs(cases: Vec<Case>) {
         let expected = expectation(&case);
         match compile(&case.entry) {
             Err(panic) => failures.push(format!("{}: compiler panicked: {panic}", case.name)),
-            Ok(Err(diagnostics)) => failures.push(format!("{}: did not compile:\n{diagnostics}", case.name)),
+            Ok(Err(diagnostics)) => {
+                failures.push(format!("{}: did not compile:\n{diagnostics}", case.name))
+            }
             Ok(Ok(javascript)) => match run_javascript(&case, &javascript) {
                 Err(problem) => failures.push(format!("{}: {problem}", case.name)),
                 Ok(actual) if actual != expected => failures.push(format!(
@@ -110,7 +121,10 @@ fn check_errors(cases: Vec<Case>) {
         let expected = expectation(&case).trim().to_string();
         match compile(&case.entry) {
             Err(panic) => failures.push(format!("{}: compiler panicked: {panic}", case.name)),
-            Ok(Ok(_)) => failures.push(format!("{}: compiled, expected an error containing: {expected}", case.name)),
+            Ok(Ok(_)) => failures.push(format!(
+                "{}: compiled, expected an error containing: {expected}",
+                case.name
+            )),
             Ok(Err(diagnostics)) if !diagnostics.contains(&expected) => failures.push(format!(
                 "{}: expected an error containing: {expected}\nactual:\n{diagnostics}",
                 case.name

@@ -69,6 +69,9 @@ mod tests {
     fn renders_diagnostics_without_location() {
         let sources = SourceMap::default();
         let diagnostic = Diagnostic::without_location("cannot find project.tero");
-        assert_eq!(diagnostic.render(&sources), "error: cannot find project.tero");
+        assert_eq!(
+            diagnostic.render(&sources),
+            "error: cannot find project.tero"
+        );
     }
 }

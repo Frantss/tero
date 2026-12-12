@@ -1,6 +1,9 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::check::types::{EffectInstance, EffectSet, FunctionType, Type, TypeArgument, TypeParameterId, TypeParameterInfo, TypeNames};
+use crate::check::types::{
+    EffectInstance, EffectSet, FunctionType, Type, TypeArgument, TypeNames, TypeParameterId,
+    TypeParameterInfo,
+};
 use crate::resolve::{BuiltinType, DefinitionId, ResolvedProgram};
 use crate::span::Span;
 use crate::syntax::ast::NodeId;
@@ -115,7 +118,10 @@ pub struct MachineSignature {
 pub enum Reference {
     Local(NodeId),
     Definition(DefinitionId),
-    Operation { effect: DefinitionId, operation: u32 },
+    Operation {
+        effect: DefinitionId,
+        operation: u32,
+    },
     TaskJoin,
 }
 

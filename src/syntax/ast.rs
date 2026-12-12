@@ -524,7 +524,10 @@ pub enum PatternKind {
 pub enum PatternPayload {
     None,
     Positional(Box<Pattern>),
-    Fields { fields: Vec<FieldPattern>, rest: bool },
+    Fields {
+        fields: Vec<FieldPattern>,
+        rest: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]

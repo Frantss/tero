@@ -1,4 +1,5 @@
 {
+  const { equals, hash } = runtime;
   const BITS = 5;
   const MASK = 31;
   const HASH_BITS = 32;

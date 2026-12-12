@@ -5,9 +5,16 @@ use std::process::{Command, ExitCode};
 const USAGE: &str = "usage:\n  tero build --target js <path> [-o <output.js>]\n  tero run <path>\n  tero check <path>\n<path> is a .tero file or an entry module directory";
 
 enum Request {
-    Build { input: PathBuf, output: Option<PathBuf> },
-    Run { input: PathBuf },
-    Check { input: PathBuf },
+    Build {
+        input: PathBuf,
+        output: Option<PathBuf>,
+    },
+    Run {
+        input: PathBuf,
+    },
+    Check {
+        input: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -31,9 +38,15 @@ fn main() -> ExitCode {
 fn parse_request(arguments: &[String]) -> Result<Request, String> {
     match arguments.split_first() {
         Some((command, rest)) if command == "build" => parse_build(rest),
-        Some((command, [input])) if command == "run" => Ok(Request::Run { input: PathBuf::from(input) }),
-        Some((command, [input])) if command == "check" => Ok(Request::Check { input: PathBuf::from(input) }),
-        Some((command, _)) if command == "run" || command == "check" => Err(format!("`{command}` takes exactly one path")),
+        Some((command, [input])) if command == "run" => Ok(Request::Run {
+            input: PathBuf::from(input),
+        }),
+        Some((command, [input])) if command == "check" => Ok(Request::Check {
+            input: PathBuf::from(input),
+        }),
+        Some((command, _)) if command == "run" || command == "check" => {
+            Err(format!("`{command}` takes exactly one path"))
+        }
         Some((command, _)) => Err(format!("unknown command `{command}`")),
         None => Err("missing command".to_string()),
     }
@@ -67,7 +80,8 @@ fn execute(request: Request) -> Result<ExitCode, String> {
         Request::Build { input, output } => {
             let javascript = tero::compile_path(&input)?;
             match output {
-                Some(path) => fs::write(&path, javascript).map_err(|error| format!("{}: {error}", path.display()))?,
+                Some(path) => fs::write(&path, javascript)
+                    .map_err(|error| format!("{}: {error}", path.display()))?,
                 None => print!("{javascript}"),
             }
             Ok(ExitCode::SUCCESS)

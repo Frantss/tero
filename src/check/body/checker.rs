@@ -55,7 +55,6 @@ pub struct BodyChecker<'a> {
     pub owner: DefinitionId,
     pub machine: Option<MachineContext>,
     pub handler: Option<HandlerContext>,
-    pub lambda_rows: HashMap<NodeId, InferenceVariable>,
     pub block_aborts: Vec<Vec<DeferredAbort>>,
     pub key_facts: KeyFacts,
 }
@@ -84,7 +83,6 @@ impl<'a> BodyChecker<'a> {
             owner,
             machine: None,
             handler: None,
-            lambda_rows: HashMap::new(),
             block_aborts: Vec::new(),
             key_facts: KeyFacts::default(),
         }
@@ -582,9 +580,6 @@ impl<'a> BodyChecker<'a> {
                 .extend(spans);
         }
         for (lambda, inferred) in finished.lambda_effects {
-            if let Some(row) = self.lambda_rows.get(&lambda) {
-                self.inference.bind_effects(*row, inferred.clone());
-            }
             let cleaned = self.clean_effects(&self.inference.resolve_effects(&inferred));
             results.lambda_effects.insert(lambda, cleaned);
         }

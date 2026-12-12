@@ -128,7 +128,6 @@ impl BodyChecker<'_> {
         let Some(signature) = self.environment.handlers.get(&self.owner).cloned() else {
             return;
         };
-        self.record_parameter_declarations(&declaration.parameters, &signature.parameters);
         self.handler = Some(HandlerContext {
             aborts: Vec::new(),
             span: declaration.span,
@@ -138,6 +137,7 @@ impl BodyChecker<'_> {
             signature.effects.clone(),
         );
         self.push_scope();
+        self.record_parameter_declarations(&declaration.parameters, &signature.parameters);
         for statement in &body.setup {
             self.check_let(statement);
         }
@@ -212,6 +212,7 @@ impl BodyChecker<'_> {
         let Some(signature) = self.environment.machines.get(&self.owner).cloned() else {
             return;
         };
+        self.push_scope();
         self.record_parameter_declarations(&declaration.parameters, &signature.parameters);
         self.machine = Some(MachineContext {
             event: signature.event.clone(),
@@ -244,6 +245,7 @@ impl BodyChecker<'_> {
             self.check_pattern(pattern, &value);
         }
         self.check_block(&declaration.transition.body, Some(&signature.state));
+        self.pop_scope();
         self.pop_scope();
     }
 

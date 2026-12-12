@@ -14,6 +14,6 @@ const order = [
 
 const directory = path.join(__dirname, "..", "..", "src", "js", "runtime");
 const files = order.map((name) => fs.readFileSync(path.join(directory, name), "utf8"));
-const source = "const runtime = { natives: {}, handlers: {} };\n" + files.join("\n") + "\nreturn runtime;";
+const source = "\"use strict\";\nconst runtime = { natives: {}, handlers: {} };\n" + files.join("\n") + "\nreturn runtime;";
 
 module.exports = new Function("require", source)(require);

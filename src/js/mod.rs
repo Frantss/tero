@@ -16,7 +16,8 @@ pub const RUNTIME_FILES: [(&str, &str); 8] = [
 ];
 
 pub fn runtime_source() -> String {
-    let mut source = String::from("const runtime = (() => {\nconst runtime = { natives: {}, handlers: {} };\n");
+    let mut source =
+        String::from("const runtime = (() => {\nconst runtime = { natives: {}, handlers: {} };\n");
     for (_, text) in RUNTIME_FILES {
         source.push_str(text);
         source.push('\n');

@@ -991,20 +991,7 @@ impl BodyChecker<'_> {
             }
         }
         self.pop_scope();
-        let used = self.effects.current_used();
-        self.effects.leave_lambda();
-        let effects = if used {
-            let variable = self.inference.fresh_effect_variable();
-            if let crate::check::types::EffectVariable::Inference(variable) = variable {
-                self.lambda_rows.insert(expression.id, variable);
-            }
-            EffectSet {
-                instances: Vec::new(),
-                variables: vec![variable],
-            }
-        } else {
-            EffectSet::default()
-        };
+        let effects = self.effects.leave_lambda(&self.inference);
         let function = Type::Function(Box::new(FunctionType {
             parameters: parameter_types,
             effects,

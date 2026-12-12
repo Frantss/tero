@@ -109,22 +109,67 @@ pub enum Atom {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Atom(Atom),
-    Field { record: Atom, field: String },
-    Record { fields: Vec<(String, Atom)> },
-    Variant { tag: u32, fields: Vec<(String, Atom)> },
-    Array { elements: Vec<Element> },
-    Map { parts: Vec<MapPart> },
-    Set { elements: Vec<Element> },
-    ArrayLength { array: Atom },
-    ArrayElement { array: Atom, index: u32 },
-    ArrayRest { array: Atom, from: u32 },
-    HasTag { value: Atom, tag: u32 },
-    Unary { operator: UnaryOperator, operand: Atom },
-    Binary { operator: BinaryOperator, left: Atom, right: Atom },
-    And { left: Atom, right: Block },
-    Or { left: Atom, right: Block },
-    Interpolate { parts: Vec<InterpolationPart> },
-    Call { callee: Callee, evidence: Option<LocalId>, witnesses: Vec<Witness>, arguments: Vec<Atom> },
+    Field {
+        record: Atom,
+        field: String,
+    },
+    Record {
+        fields: Vec<(String, Atom)>,
+    },
+    Variant {
+        tag: u32,
+        fields: Vec<(String, Atom)>,
+    },
+    Array {
+        elements: Vec<Element>,
+    },
+    Map {
+        parts: Vec<MapPart>,
+    },
+    Set {
+        elements: Vec<Element>,
+    },
+    ArrayLength {
+        array: Atom,
+    },
+    ArrayElement {
+        array: Atom,
+        index: u32,
+    },
+    ArrayRest {
+        array: Atom,
+        from: u32,
+    },
+    HasTag {
+        value: Atom,
+        tag: u32,
+    },
+    Unary {
+        operator: UnaryOperator,
+        operand: Atom,
+    },
+    Binary {
+        operator: BinaryOperator,
+        left: Atom,
+        right: Atom,
+    },
+    And {
+        left: Atom,
+        right: Block,
+    },
+    Or {
+        left: Atom,
+        right: Block,
+    },
+    Interpolate {
+        parts: Vec<InterpolationPart>,
+    },
+    Call {
+        callee: Callee,
+        evidence: Option<LocalId>,
+        witnesses: Vec<Witness>,
+        arguments: Vec<Atom>,
+    },
     Perform {
         evidence: LocalId,
         key: Key,
@@ -140,11 +185,21 @@ pub enum Value {
         available: Option<Vec<Key>>,
         body: Block,
     },
-    Abort { marker: LocalId, value: Atom },
-    Match { arms: Vec<Block> },
+    Abort {
+        marker: LocalId,
+        value: Atom,
+    },
+    Match {
+        arms: Vec<Block>,
+    },
     Lambda(Box<Lambda>),
-    Then { state: Atom, action: Atom },
-    Restart { arguments: Vec<Atom> },
+    Then {
+        state: Atom,
+        action: Atom,
+    },
+    Restart {
+        arguments: Vec<Atom>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]

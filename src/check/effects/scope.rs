@@ -172,6 +172,30 @@ impl EffectScope {
         available
     }
 
+    pub fn pending_effects(&self, inference: &Inference) -> EffectSet {
+        let mut pending = EffectSet::default();
+        for requirement in &self.requirements {
+            let needs = inference.resolve_effects(&requirement.needs);
+            for instance in needs.instances {
+                let provided = requirement.available.iter().any(|provider| {
+                    instances::instances_equal(
+                        &inference.resolve_instance(&provider.instance),
+                        &instance,
+                    )
+                });
+                if !provided {
+                    pending.instances.push(instance);
+                }
+            }
+            for variable in needs.variables {
+                if !requirement.variables.contains(&variable) {
+                    pending.variables.push(variable);
+                }
+            }
+        }
+        instances::dedupe(&pending)
+    }
+
     pub fn require(&mut self, _site: NodeId, needs: EffectSet, span: Span) {
         self.requirements.push(Requirement {
             span,

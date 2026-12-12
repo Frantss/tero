@@ -15,7 +15,8 @@ use project::SourceSet;
 use syntax::ast;
 
 pub fn compile_path(entry: &Path) -> Result<String, String> {
-    let sources = project::load_path(entry).map_err(|diagnostics| diagnostic::render_all(&diagnostics, &Default::default()))?;
+    let sources = project::load_path(entry)
+        .map_err(|diagnostics| diagnostic::render_all(&diagnostics, &Default::default()))?;
     compile_sources(sources)
 }
 
@@ -27,7 +28,8 @@ pub fn compile_standalone(source: &str, file_name: &str) -> Result<String, Strin
 
 fn compile_sources(sources: SourceSet) -> Result<String, String> {
     let source_map = sources.sources.clone();
-    compile_checked(sources).map_err(|diagnostics| diagnostic::render_all(&diagnostics, &source_map))
+    compile_checked(sources)
+        .map_err(|diagnostics| diagnostic::render_all(&diagnostics, &source_map))
 }
 
 fn compile_checked(sources: SourceSet) -> Result<String, Vec<Diagnostic>> {

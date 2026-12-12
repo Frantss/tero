@@ -151,7 +151,9 @@ impl TypeNames<'_> {
             Type::AnonymousRecord(fields) => {
                 let fields: Vec<String> = fields
                     .iter()
-                    .map(|(name, field_type)| format!("{name}: {}", self.write_type(field_type, key)))
+                    .map(|(name, field_type)| {
+                        format!("{name}: {}", self.write_type(field_type, key))
+                    })
                     .collect();
                 format!("{{ {} }}", fields.join(", "))
             }
@@ -206,7 +208,9 @@ impl TypeNames<'_> {
             entries.sort();
         }
         entries.extend(set.variables.iter().map(|variable| match variable {
-            EffectVariable::Parameter(parameter) => self.type_parameters[parameter.0 as usize].name.clone(),
+            EffectVariable::Parameter(parameter) => {
+                self.type_parameters[parameter.0 as usize].name.clone()
+            }
             EffectVariable::Inference(_) => "_".to_string(),
         }));
         format!("[{}]", entries.join(", "))

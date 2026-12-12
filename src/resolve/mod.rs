@@ -80,10 +80,16 @@ pub enum DefinitionKind {
     BuiltinType(BuiltinType),
     Constraint(BuiltinConstraint),
     Type(ItemIndex),
-    Variant { parent: DefinitionId, index: u32 },
+    Variant {
+        parent: DefinitionId,
+        index: u32,
+    },
     TypeAlias(ItemIndex),
     Effect(ItemIndex),
-    Function { item: ItemIndex, namespace: Option<DefinitionId> },
+    Function {
+        item: ItemIndex,
+        namespace: Option<DefinitionId>,
+    },
     Handler(ItemIndex),
     HandlerGroup(ItemIndex),
     Machine(ItemIndex),
@@ -142,7 +148,11 @@ impl ResolvedProgram {
     }
 }
 
-pub fn resolve(sources: SourceSet, files: Vec<ast::File>, node_count: u32) -> Result<ResolvedProgram, Vec<Diagnostic>> {
+pub fn resolve(
+    sources: SourceSet,
+    files: Vec<ast::File>,
+    node_count: u32,
+) -> Result<ResolvedProgram, Vec<Diagnostic>> {
     let modules = modules::build(&sources, &files)?;
     let mut program = scopes::declare(sources, files, modules, node_count)?;
     imports::resolve_imports(&mut program)?;
