@@ -1174,7 +1174,7 @@ fn provide_without_abort_or_finally_has_no_try() {
         machines: Vec::new(),
         entry: FunctionId(0),
     });
-    assert!(!source.contains("try {"));
+    assert!(!source[runtime_source().len()..].contains("try {"));
     assert!(source.contains("function* $h0_quiet_log(evidence$100, $abort_marker_0) {"));
     assert!(source.contains("const $handler_0 = yield* $h0_quiet_log(evidence$0, undefined);"));
     assert!(source.contains("const evidence$1 = { \"Log#20\": $handler_0 };"));
