@@ -1039,7 +1039,7 @@ fn reports_a_redundant_let_annotation() {
     let body = fixture.block(vec![statement]);
     let unit = fixture.plain_type("Unit");
     fixture.add_function("run", Vec::new(), Vec::new(), None, unit, Some(body));
-    fixture.assert_error("remove this type; the compiler infers Int");
+    fixture.assert_error("remove this type; the compiler infers `Int`");
 }
 
 #[test]

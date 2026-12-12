@@ -633,7 +633,9 @@ impl<'a> Signatures<'a> {
                     reference.span,
                 )
             }
-            DefinitionKind::TypeAlias(_) | DefinitionKind::Type(_) => {
+            DefinitionKind::TypeAlias(_)
+            | DefinitionKind::Type(_)
+            | DefinitionKind::BuiltinType(_) => {
                 self.push(wrong_kind(name), reference.span);
                 None
             }

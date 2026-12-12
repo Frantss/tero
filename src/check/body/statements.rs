@@ -87,7 +87,7 @@ impl BodyChecker<'_> {
         if self.inference.free_variables(&resolved).is_empty() {
             let display = self.names().display(&resolved);
             self.error(
-                format!("remove this type; the compiler infers {display}"),
+                format!("remove this type; the compiler infers `{display}`"),
                 annotation.span,
             );
             self.check_pattern(&statement.pattern, &value_type);
