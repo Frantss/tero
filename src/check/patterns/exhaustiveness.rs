@@ -136,7 +136,7 @@ fn check_match(
     results: &BodyResults,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let Some(column_types) = column_types(scrutinees, results) else {
+    let Some(column_types) = column_types(scrutinees, arms, results) else {
         return;
     };
     if arms
@@ -184,10 +184,21 @@ fn check_match(
     }
 }
 
-fn column_types(scrutinees: &[Expression], results: &BodyResults) -> Option<Vec<Type>> {
+fn column_types(
+    scrutinees: &[Expression],
+    arms: &[MatchArm],
+    results: &BodyResults,
+) -> Option<Vec<Type>> {
     scrutinees
         .iter()
-        .map(|scrutinee| results.types.get(&scrutinee.id).cloned())
+        .enumerate()
+        .map(|(index, scrutinee)| {
+            results.types.get(&scrutinee.id).cloned().or_else(|| {
+                arms.first()
+                    .and_then(|arm| arm.patterns.get(index))
+                    .and_then(|pattern| results.types.get(&pattern.id).cloned())
+            })
+        })
         .collect()
 }
 
