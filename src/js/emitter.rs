@@ -162,7 +162,12 @@ impl Emitter<'_> {
         self.indented(|emitter| {
             if function.loops {
                 emitter.line(&format!("{RESTART_LABEL}: while (true) {{"));
-                emitter.indented(|emitter| emitter.returning_block(&function.body));
+                emitter.indented(|emitter| {
+                    emitter.returning_block(&function.body);
+                    if matches!(function.body.result, Atom::Unit) {
+                        emitter.line("return;");
+                    }
+                });
                 emitter.line("}");
             } else {
                 emitter.returning_block(&function.body);
