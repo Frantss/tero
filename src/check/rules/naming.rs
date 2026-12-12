@@ -257,15 +257,11 @@ fn check_pattern(pattern: &Pattern, binding_kind: &str, diagnostics: &mut Vec<Di
             PatternPayload::None => {}
             PatternPayload::Positional(inner) => check_pattern(inner, binding_kind, diagnostics),
             PatternPayload::Fields { fields, .. } => {
-                for field in fields {
-                    check_pattern(&field.pattern, binding_kind, diagnostics);
-                }
+                check_field_patterns(fields, binding_kind, diagnostics);
             }
         },
         PatternKind::AnonymousRecord { fields, .. } => {
-            for field in fields {
-                check_pattern(&field.pattern, binding_kind, diagnostics);
-            }
+            check_field_patterns(fields, binding_kind, diagnostics);
         }
         PatternKind::Array { items, rest } => {
             for item in items {
@@ -275,6 +271,26 @@ fn check_pattern(pattern: &Pattern, binding_kind: &str, diagnostics: &mut Vec<Di
                 check_pattern(inner, binding_kind, diagnostics);
             }
         }
+    }
+}
+
+fn check_field_patterns(
+    fields: &[crate::syntax::ast::FieldPattern],
+    binding_kind: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut seen: Vec<&str> = Vec::new();
+    for field in fields {
+        check_name("field", &field.name, NameCase::Snake, diagnostics);
+        if seen.contains(&field.name.name.as_str()) {
+            diagnostics.push(Diagnostic::new(
+                format!("field `{}` is written twice", field.name.name),
+                field.name.span,
+            ));
+        } else {
+            seen.push(&field.name.name);
+        }
+        check_pattern(&field.pattern, binding_kind, diagnostics);
     }
 }
 
@@ -346,8 +362,9 @@ fn check_expression(expression: &Expression, diagnostics: &mut Vec<Diagnostic>) 
         ExpressionKind::Record { fields, .. } => {
             for field in fields {
                 match field {
-                    crate::syntax::ast::FieldInitializer::Field { value, .. } => {
-                        check_expression(value, diagnostics)
+                    crate::syntax::ast::FieldInitializer::Field { name, value } => {
+                        check_name("field", name, NameCase::Snake, diagnostics);
+                        check_expression(value, diagnostics);
                     }
                     crate::syntax::ast::FieldInitializer::Spread(value) => {
                         check_expression(value, diagnostics)
@@ -422,9 +439,10 @@ mod tests {
     use crate::source::{FileId, SourceMap};
     use crate::span::Span;
     use crate::syntax::ast::{
-        AliasTarget, Block, File, LayerDeclaration, LayersDeclaration, LetStatement,
-        MachineOperation, NodeId, OperationDeclaration, QualifiedName, ReturnStatement,
-        TypeAliasDeclaration, TypeExpression, TypeExpressionKind, VariantDeclaration,
+        AliasTarget, Block, FieldInitializer, FieldPattern, File, LayerDeclaration,
+        LayersDeclaration, LetStatement, MachineOperation, NodeId, OperationDeclaration,
+        QualifiedName, ReturnStatement, TypeAliasDeclaration, TypeExpression, TypeExpressionKind,
+        VariantDeclaration,
     };
     use std::collections::HashMap;
 
@@ -794,6 +812,72 @@ mod tests {
         let found = one_item(Item::Function(function));
         assert!(found.contains(&"variable `BadName` must be snake_case".to_string()));
         assert!(found.contains(&"parameter `BadParameter` must be snake_case".to_string()));
+    }
+
+    #[test]
+    fn reports_anonymous_record_field_names() {
+        let function = FunctionDeclaration {
+            id: NodeId(0),
+            name: QualifiedName {
+                namespace: None,
+                name: identifier("main"),
+                span: span(),
+            },
+            type_parameters: Vec::new(),
+            parameters: Vec::new(),
+            needs: None,
+            result: type_expression("Unit"),
+            body: Some(Block {
+                id: NodeId(1),
+                statements: vec![Statement::Return(ReturnStatement {
+                    id: NodeId(2),
+                    value: Expression {
+                        id: NodeId(3),
+                        kind: ExpressionKind::Record {
+                            name: None,
+                            fields: vec![FieldInitializer::Field {
+                                name: identifier("myField"),
+                                value: unit_expression(4),
+                            }],
+                        },
+                        span: span(),
+                    },
+                    span: span(),
+                })],
+                span: span(),
+            }),
+            span: span(),
+        };
+        assert!(
+            one_item(Item::Function(function))
+                .contains(&"field `myField` must be snake_case".to_string())
+        );
+    }
+
+    #[test]
+    fn reports_a_pattern_field_written_twice() {
+        let pattern = Pattern {
+            id: NodeId(9),
+            kind: PatternKind::Constructor {
+                name: identifier("Invoice"),
+                payload: PatternPayload::Fields {
+                    fields: vec![
+                        FieldPattern {
+                            name: identifier("id"),
+                            pattern: binding("first"),
+                        },
+                        FieldPattern {
+                            name: identifier("id"),
+                            pattern: binding("second"),
+                        },
+                    ],
+                    rest: true,
+                },
+            },
+            span: span(),
+        };
+        let found = one_item(function_with_parameter("load", pattern));
+        assert!(found.contains(&"field `id` is written twice".to_string()));
     }
 
     #[test]

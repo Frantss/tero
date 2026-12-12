@@ -1,0 +1,11 @@
+from "std/core" import { Int, String, Unit };
+
+type Invoice = {
+  id: String,
+  total: Int,
+};
+
+fn main() -> Unit {
+  let Invoice { id: first, id: second, ... } = Invoice { id: "inv_1", total: 1i };
+  let text = "{first}{second}";
+}
