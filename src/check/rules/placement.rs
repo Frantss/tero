@@ -494,7 +494,7 @@ mod tests {
     fn accepts_a_with_block_as_a_let_value_with_more_statements_after_it() {
         let body = block(
             vec![
-                Statement::Let(crate::syntax::ast::LetStatement {
+                Statement::Let(Box::new(crate::syntax::ast::LetStatement {
                     id: NodeId(1),
                     pattern: Pattern {
                         id: NodeId(2),
@@ -504,7 +504,7 @@ mod tests {
                     annotation: None,
                     value: with_block(3, empty_with_body(10)),
                     span: span(),
-                }),
+                })),
                 return_statement(unit(20), 21),
             ],
             30,
@@ -732,7 +732,7 @@ mod tests {
 
     #[test]
     fn reports_then_outside_the_result_position() {
-        let let_statement = Statement::Let(crate::syntax::ast::LetStatement {
+        let let_statement = Statement::Let(Box::new(crate::syntax::ast::LetStatement {
             id: NodeId(1),
             pattern: Pattern {
                 id: NodeId(2),
@@ -742,7 +742,7 @@ mod tests {
             annotation: None,
             value: then_expression(5),
             span: span(),
-        });
+        }));
         let body = block(vec![let_statement, return_statement(unit(20), 21)], 30);
         assert_eq!(
             messages(machine_with_transition(body)),

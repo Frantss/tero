@@ -413,13 +413,13 @@ fn let_statement(
     value_type: Type,
 ) -> ast::Statement {
     fixture.types.insert(node(id), value_type);
-    ast::Statement::Let(ast::LetStatement {
+    ast::Statement::Let(Box::new(ast::LetStatement {
         id: node(id),
         pattern,
         annotation: None,
         value,
         span: span(),
-    })
+    }))
 }
 
 fn function_named(

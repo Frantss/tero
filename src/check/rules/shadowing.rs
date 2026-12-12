@@ -443,13 +443,13 @@ mod tests {
     }
 
     fn let_statement(id: u32, pattern: Pattern, value: Expression) -> Statement {
-        Statement::Let(LetStatement {
+        Statement::Let(Box::new(LetStatement {
             id: NodeId(id),
             pattern,
             annotation: None,
             value,
             span: span(),
-        })
+        }))
     }
 
     fn return_statement(value: Expression, id: u32) -> Statement {

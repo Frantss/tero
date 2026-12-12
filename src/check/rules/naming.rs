@@ -767,13 +767,13 @@ mod tests {
             body: Some(Block {
                 id: NodeId(1),
                 statements: vec![
-                    Statement::Let(LetStatement {
+                    Statement::Let(Box::new(LetStatement {
                         id: NodeId(2),
                         pattern: binding("BadName"),
                         annotation: None,
                         value: unit_expression(3),
                         span: span(),
-                    }),
+                    })),
                     Statement::Return(ReturnStatement {
                         id: NodeId(4),
                         value: Expression {

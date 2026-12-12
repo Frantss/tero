@@ -24,7 +24,9 @@ impl Parser<'_> {
 
     fn parse_statement(&mut self) -> ParseResult<ast::Statement> {
         match self.peek().kind {
-            TokenKind::Let => self.parse_let_statement().map(ast::Statement::Let),
+            TokenKind::Let => self
+                .parse_let_statement()
+                .map(|statement| ast::Statement::Let(Box::new(statement))),
             TokenKind::Return => self.parse_return_statement().map(ast::Statement::Return),
             TokenKind::With => self.parse_with_statement(),
             TokenKind::LeftBrace => self.parse_brace_statement(),

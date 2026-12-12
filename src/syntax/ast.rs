@@ -303,7 +303,7 @@ pub struct Block {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Statement {
-    Let(LetStatement),
+    Let(Box<LetStatement>),
     With(WithStatement),
     Return(ReturnStatement),
     Expression(ExpressionStatement),

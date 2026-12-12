@@ -529,7 +529,7 @@ mod tests {
         );
         let (program, results) = function_with(
             vec![
-                Statement::Let(crate::syntax::ast::LetStatement {
+                Statement::Let(Box::new(crate::syntax::ast::LetStatement {
                     id: NodeId(6),
                     pattern: crate::syntax::ast::Pattern {
                         id: NodeId(7),
@@ -539,7 +539,7 @@ mod tests {
                     annotation: None,
                     value: lambda,
                     span: span(),
-                }),
+                })),
                 Statement::Return(ReturnStatement {
                     id: NodeId(5),
                     value: expression(ExpressionKind::Unit, 4),

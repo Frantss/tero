@@ -806,13 +806,13 @@ impl Fixture {
     }
 
     pub fn add_let(&self, pattern: Pattern, value: Expression) -> Statement {
-        Statement::Let(LetStatement {
+        Statement::Let(Box::new(LetStatement {
             id: self.factory.id(),
             pattern,
             annotation: None,
             value,
             span: span(),
-        })
+        }))
     }
 
     pub fn add_let_annotated(
@@ -821,13 +821,13 @@ impl Fixture {
         annotation: TypeExpression,
         value: Expression,
     ) -> Statement {
-        Statement::Let(LetStatement {
+        Statement::Let(Box::new(LetStatement {
             id: self.factory.id(),
             pattern,
             annotation: Some(annotation),
             value,
             span: span(),
-        })
+        }))
     }
 
     pub fn add_return(&self, value: Expression) -> Statement {

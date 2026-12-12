@@ -621,7 +621,7 @@ mod tests {
             body: Some(Block {
                 id: NodeId(1),
                 statements: vec![
-                    Statement::Let(LetStatement {
+                    Statement::Let(Box::new(LetStatement {
                         id: NodeId(2),
                         pattern: Pattern {
                             id: NodeId(10),
@@ -631,7 +631,7 @@ mod tests {
                         annotation: None,
                         value: expression(ExpressionKind::Unit, 3),
                         span: span(),
-                    }),
+                    })),
                     Statement::Return(ReturnStatement {
                         id: NodeId(4),
                         value: expression(ExpressionKind::Unit, 5),
