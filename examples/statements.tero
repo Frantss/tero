@@ -1,0 +1,39 @@
+from "std/core" import { Int, String, Unit };
+from "host/console" import { Console, terminal };
+
+// A comment runs to the end of the line.
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler print_log() needs [Console] -> Log {
+  write(line) { Console.print(line); }
+}
+
+fn amount_due(total: Int, fee: Int) -> Int {
+  return total + fee;
+}
+
+fn describe(total: Int) -> String {
+  return match total > 100i {
+    true => "large",
+    false => "small",
+  };
+}
+
+fn report() needs [Log] -> Unit {
+  let due = amount_due(120i, 5i);
+  let size = describe(due);
+  Log.write("{size}: {due}");
+  let fixed = match due > 0i {
+    true => { return due; },
+    false => 0i,
+  };
+  Log.write("fixed {fixed}");
+}
+
+fn main() -> Unit {
+  with terminal();
+  with print_log();
+  report();
+}

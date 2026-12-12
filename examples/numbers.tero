@@ -1,0 +1,93 @@
+from "std/core" import { Array, Decimal, Float, Int, None, NonZero, Option, Some, String, Unit };
+from "host/console" import { Console, terminal };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler print_log() needs [Console] -> Log {
+  write(line) { Console.print(line); }
+}
+
+type Installments = {
+  regular: Decimal,
+  last: Decimal,
+};
+
+fn Installments.split_in_three(amount: Decimal) -> Installments {
+  let exact = amount / 3.00d;
+  let regular = Decimal.round_down(exact, 2i);
+  let first_two = regular * 2.00d;
+  let last = amount - first_two;
+  return Installments { regular, last };
+}
+
+fn average_total(totals: Array<Decimal>) -> Option<Decimal> {
+  let sum = Array.sum(totals);
+  let count = Array.length(totals);
+  let divisor = Decimal.from_int(count);
+  let checked = NonZero.of(divisor);
+  return match checked {
+    Some(non_zero) => {
+      let average = sum / non_zero;
+      let rounded = Decimal.round_down(average, 2i);
+      return Some(rounded);
+    },
+    None => None,
+  };
+}
+
+fn report() needs [Log] -> Unit {
+  let product = 7i * 6i;
+  Log.write("product {product}");
+  let truncated = -7i / 2i;
+  Log.write("truncated {truncated}");
+  let remainder = Int.modulo(7i, 2i);
+  Log.write("remainder {remainder}");
+  let large = 9_007_199_254_740_993i + 1i;
+  Log.write("large {large}");
+  let power = Int.power(2i, 100i);
+  Log.write("power {power}");
+  let float_product = 3.5f * 2.0f;
+  Log.write("float {float_product}");
+  let tenth = 1.0f / 10.0f;
+  Log.write("tenth {tenth}");
+  let scaled = 12.50d * 0.2d;
+  Log.write("scaled {scaled}");
+  let rounded = Decimal.round_down(scaled, 2i);
+  Log.write("rounded {rounded}");
+  let up = Decimal.round_up(2.501d, 2i);
+  Log.write("up {up}");
+  let even = Decimal.round_half_even(2.505d, 2i);
+  Log.write("even {even}");
+  let third = 1.00d / 3.00d;
+  let third_places = Decimal.round_down(third, 2i);
+  Log.write("third {third_places}");
+  let installments = Installments.split_in_three(100.00d);
+  let last_installment = Decimal.round_down(installments.last, 2i);
+  Log.write("installments {installments.regular} {last_installment}");
+  let totals = [1.00d, 2.00d, 6.00d];
+  let average = average_total(totals);
+  match average {
+    Some(value) => Log.write("average {value}"),
+    None => Log.write("no average"),
+  };
+  let empty: Array<Decimal> = [];
+  let missing = average_total(empty);
+  match missing {
+    Some(value) => Log.write("average {value}"),
+    None => Log.write("no average"),
+  };
+  let mixed = 2i + 3i * 4i - 6i / 2i;
+  Log.write("mixed {mixed}");
+  let negative = -2i * 3i;
+  Log.write("negative {negative}");
+  let cheaper = 2.50d < 2.75d;
+  Log.write("cheaper {cheaper}");
+}
+
+fn main() -> Unit {
+  with terminal();
+  with print_log();
+  report();
+}

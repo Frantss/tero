@@ -1,0 +1,13 @@
+count 42
+ratio 0.1
+whole 2.0
+price 12.50
+active true
+nothing ()
+id inv_7
+trend falling: seasonal
+joined count: 42
+joined price: 12.50
+braces {like this} and quote "q"
+one	two
+

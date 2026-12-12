@@ -1,0 +1,87 @@
+from "std/core" import { Array, Decimal, Int, Map, None, Set, Some, String, Unit };
+from "std/order" import { Descending };
+from "host/console" import { Console, terminal };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler print_log() needs [Console] -> Log {
+  write(line) { Console.print(line); }
+}
+
+type Product = {
+  name: String,
+  category: String,
+  price: Decimal,
+};
+
+fn report() needs [Log] -> Unit {
+  let numbers = [4i, 1i, 3i, 2i];
+  let ascending = Array.sort(numbers, number => number);
+  let words = Array.map(ascending, number => "{number}");
+  let ascending_text = String.join(words, " ");
+  Log.write("ascending {ascending_text}");
+  let largest = Array.first_by(numbers, number => Descending(number));
+  match largest {
+    Some(value) => Log.write("largest {value}"),
+    None => Log.write("empty"),
+  };
+  let products = [
+    Product { name: "apple", category: "fruit", price: 2.50d },
+    Product { name: "pear", category: "fruit", price: 1.25d },
+    Product { name: "kiwi", category: "fruit", price: 3.00d },
+  ];
+  let by_category_price = Array.sort(products, product => {
+    return { category: product.category, price: Descending(product.price) };
+  });
+  let names = Array.map(by_category_price, product => product.name);
+  let sequence = String.join(names, ",");
+  Log.write("sorted {sequence}");
+  let by_name = Array.index_by(products, product => product.name);
+  let found = Map.get(by_name, "pear");
+  match found {
+    Some(product) => Log.write("found {product.price}"),
+    None => Log.write("missing"),
+  };
+  let rates = #{"usd": 1.00d, "eur": 0.92d};
+  let extended = #{...rates, "gbp": 1.17d};
+  let rate_count = Map.size(extended);
+  Log.write("rates {rate_count}");
+  let gbp = Map.get(extended, "gbp");
+  match gbp {
+    Some(rate) => Log.write("gbp {rate}"),
+    None => Log.write("no gbp"),
+  };
+  let removed = Map.remove(extended, "eur");
+  let remaining = Map.size(removed);
+  Log.write("remaining {remaining}");
+  let tags = #[1i, 2i];
+  let more_tags = #[...tags, 2i, 3i];
+  let tag_count = Set.size(more_tags);
+  Log.write("tags {tag_count}");
+  let has_two = Set.has(more_tags, 2i);
+  Log.write("has two {has_two}");
+  let first_two = Array.take(ascending, 2i);
+  let rest = Array.drop(ascending, 2i);
+  let first_count = Array.length(first_two);
+  let rest_count = Array.length(rest);
+  Log.write("split {first_count} {rest_count}");
+  let range = Array.range(1i, 5i);
+  let range_words = Array.map(range, number => "{number}");
+  let range_text = String.join(range_words, "-");
+  Log.write("range {range_text}");
+  let doubled = numbers |> Array.map(number => number * 2i) |> Array.sum();
+  Log.write("double {doubled}");
+  let sum = Array.reduce(numbers, 0i, (running, number) => running + number);
+  Log.write("sum {sum}");
+  let unique = Set.to_array(#[...more_tags]);
+  let unique_count = Array.length(unique);
+  Log.write("unique {unique_count}");
+}
+
+fn main() -> Unit {
+  with terminal();
+  with print_log();
+  report();
+}

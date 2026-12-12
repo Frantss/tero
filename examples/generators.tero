@@ -1,0 +1,51 @@
+from "std/core" import { Array, Int, String, Unit };
+from "std/generator" import { End, Feed, Generator, Item, feed_from };
+from "std/task" import { Task, seeded_tasks };
+from "host/console" import { Console, terminal };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler print_log() needs [Console] -> Log {
+  write(line) { Console.print(line); }
+}
+
+fn yield_invoices(limit: Int) needs [Generator<Int>] -> Unit {
+  let end = limit + 1i;
+  let numbers = Array.range(1i, end);
+  Array.for_each(numbers, number => Generator.yield(number));
+}
+
+handler log_each() needs [Log] -> Generator<Int> {
+  yield(value) { Log.write("pushed {value}"); }
+}
+
+fn copy_pulled() needs [Feed<Int>, Log] -> Unit {
+  let step = Feed.next();
+  match step {
+    End => (),
+    Item { value } => {
+      Log.write("pulled {value}");
+      copy_pulled();
+    },
+  };
+}
+
+fn push_all() needs [Log] -> Unit {
+  with log_each();
+  yield_invoices(3i);
+}
+
+fn pull_all() needs [Task, Log] -> Unit {
+  with feed_from(() => yield_invoices(3i));
+  copy_pulled();
+}
+
+fn main() -> Unit {
+  with terminal();
+  with print_log();
+  with seeded_tasks(1i);
+  push_all();
+  pull_all();
+}

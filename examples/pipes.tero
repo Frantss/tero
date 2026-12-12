@@ -1,0 +1,59 @@
+from "std/core" import { Array, Bool, Int, String, Unit };
+from "host/console" import { Console, terminal };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler print_log() needs [Console] -> Log {
+  write(line) { Console.print(line); }
+}
+
+fn double(value: Int) -> Int {
+  return value * 2i;
+}
+
+fn add(value: Int, amount: Int) -> Int {
+  return value + amount;
+}
+
+fn noisy(label: String, value: Bool) needs [Log] -> Bool {
+  Log.write("eval {label}");
+  return value;
+}
+
+fn report() needs [Log] -> Unit {
+  let numbers = [1i, 2i, 3i];
+  let total = numbers |> Array.map(number => number * 2i) |> Array.sum();
+  Log.write("total {total}");
+  let shifted = total |> double() |> add(3i) |> double();
+  Log.write("shifted {shifted}");
+  let filtered = numbers |> Array.filter(number => number > 1i) |> Array.length();
+  Log.write("filtered {filtered}");
+  let precedence = 2i + 3i * 4i - 6i / 2i;
+  Log.write("precedence {precedence}");
+  let negative = -2i * 3i;
+  Log.write("negative {negative}");
+  let in_range = 3i < 5i && 5i < 9i;
+  Log.write("in range {in_range}");
+  let either = false || true;
+  Log.write("either {either}");
+  let negated = !false;
+  Log.write("negated {negated}");
+  let short = noisy("left", false) && noisy("right", true);
+  Log.write("short {short}");
+  let long = noisy("first", true) || noisy("second", false);
+  Log.write("long {long}");
+  let modulo = Int.modulo(7i, 3i);
+  Log.write("modulo {modulo}");
+  let power = Int.power(3i, 4i);
+  Log.write("power {power}");
+  let half = 7i / 2i;
+  Log.write("half {half}");
+}
+
+fn main() -> Unit {
+  with terminal();
+  with print_log();
+  report();
+}

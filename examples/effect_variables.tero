@@ -1,0 +1,92 @@
+from "std/core" import { Array, Bool, Effects, Err, Fail, Int, Ok, Result, String, Unit, attempt };
+from "std/time" import { Duration };
+from "host/clock" import { Clock, native_clock };
+from "host/console" import { Console, terminal };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler print_log() needs [Console] -> Log {
+  write(line) { Console.print(line); }
+}
+
+type Primary = | Primary;
+type Replica = | Replica;
+
+effect Db<Target> {
+  invoices_for(customer: String) -> Array<String>;
+}
+
+handler static_db<Target>(name: String) -> Db<Target> {
+  invoices_for(customer) {
+    let primary = name == "primary";
+    return match primary {
+      true => ["inv_1", "inv_2"],
+      false => match customer {
+        "c_7" => ["inv_1"],
+        _ => ["inv_1", "inv_2"],
+      },
+    };
+  }
+}
+
+fn compare(customer: String) needs [Db<Primary>, Db<Replica>] -> Bool {
+  let written = Db<Primary>.invoices_for(customer);
+  let copied = Db<Replica>.invoices_for(customer);
+  return written == copied;
+}
+
+fn for_each<T, R: Effects>(items: Array<T>, action: (T) needs [R] -> Unit) needs [R] -> Unit {
+  Array.for_each(items, action);
+}
+
+fn log_numbers(numbers: Array<Int>) needs [Log] -> Unit {
+  for_each(numbers, number => Log.write("number {number}"));
+}
+
+fn lookup(key: String) needs [Fail<String>] -> String {
+  return match key {
+    "known" => "value",
+    _ => Fail.fail("unknown {key}"),
+  };
+}
+
+fn timed<T, R: Effects>(label: String, action: () needs [R] -> T) needs [Clock, Log, R] -> T {
+  let pause = Duration.milliseconds(1i);
+  Clock.sleep(pause);
+  Log.write("timed {label}");
+  let value = action();
+  return value;
+}
+
+fn logged_lookup(key: String) needs [Clock, Log] -> Result<String, String> {
+  let action = () => timed("lookup", () => lookup(key));
+  let outcome = attempt(action);
+  return outcome;
+}
+
+fn report_outcome(outcome: Result<String, String>) needs [Log] -> Unit {
+  match outcome {
+    Ok(text) => Log.write("ok {text}"),
+    Err(error) => Log.write("failed {error}"),
+  };
+}
+
+fn main() -> Unit {
+  with native_clock();
+  with terminal();
+  with static_db<Primary>("primary");
+  with static_db<Replica>("replica");
+  with print_log();
+  let same_primary = compare("c_42");
+  Log.write("c_42 same {same_primary}");
+  let same_replica = compare("c_7");
+  Log.write("c_7 same {same_replica}");
+  let numbers = Array.range(1i, 4i);
+  log_numbers(numbers);
+  let known = logged_lookup("known");
+  report_outcome(known);
+  let unknown = logged_lookup("other");
+  report_outcome(unknown);
+}

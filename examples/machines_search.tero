@@ -1,0 +1,138 @@
+from "std/core" import { Array, Err, Fail, Ok, String, Unit, attempt };
+from "std/machine" import { Machine };
+from "std/task" import { Task, seeded_tasks };
+from "std/time" import { Duration };
+from "host/clock" import { Clock, native_clock };
+from "host/console" import { Console, terminal };
+from "host/http" import { Http, Response };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler print_log() needs [Console] -> Log {
+  write(line) { Console.print(line); }
+}
+
+type Item = {
+  name: String,
+};
+
+type ApiError =
+  | NotFound { query: String }
+  | Unreachable { url: String };
+
+fn ApiError.to_string(error: ApiError) -> String {
+  return match error {
+    NotFound { query } => "nothing for {query}",
+    Unreachable { url } => "unreachable {url}",
+  };
+}
+
+type Search =
+  | Idle
+  | Loading { query: String }
+  | Results { query: String, items: Array<Item> }
+  | Failed { query: String, error: ApiError };
+
+type SearchEvent =
+  | Typed { query: String }
+  | FetchSucceeded { items: Array<Item> }
+  | FetchFailed { error: ApiError }
+  | RetryDue;
+
+machine search() needs [Task, Http, Clock, Log] -> Machine<Search, SearchEvent> {
+  initial() { return Idle; }
+
+  transition(state, event) {
+    return match state, event {
+      Loading { query: current }, Typed { query } when current == query => {
+        Log.write("same {query}");
+        return state;
+      },
+      _, Typed { query } => {
+        Log.write("searching {query}");
+        return Loading { query } then () => fetch_results(query);
+      },
+      Loading { query }, FetchSucceeded { items } => Results { query, items },
+      Loading { query }, FetchFailed { error } => Failed { query, error } then () => retry_after(),
+      Failed { query, ... }, RetryDue => Loading { query } then () => fetch_results(query),
+      _, _ => state,
+    };
+  }
+}
+
+fn decode_items(body: String) -> Array<Item> {
+  let names = String.split(body, ",");
+  return Array.map(names, name => Item { name });
+}
+
+fn search_items(query: String) needs [Http, Fail<ApiError>] -> Array<Item> {
+  let response = Http.get("/search?q={query}");
+  return match response.status {
+    200i => decode_items(response.body),
+    _ => Fail.fail(NotFound { query }),
+  };
+}
+
+fn fetch_results(query: String) needs [Http] -> SearchEvent {
+  let outcome = attempt(() => search_items(query));
+  return match outcome {
+    Ok(items) => FetchSucceeded { items },
+    Err(error) => FetchFailed { error },
+  };
+}
+
+fn retry_after() needs [Clock] -> SearchEvent {
+  let pause = Duration.milliseconds(50i);
+  Clock.sleep(pause);
+  return RetryDue;
+}
+
+fn on_input(text: String) needs [Machine<Search, SearchEvent>] -> Unit {
+  let _ = Machine.send(Typed { query: text });
+}
+
+fn describe(state: Search) -> String {
+  return match state {
+    Idle => "idle",
+    Loading { query } => "loading {query}",
+    Results { query, items } => {
+      let count = Array.length(items);
+      return "results {query} {count}";
+    },
+    Failed { query, ... } => "failed {query}",
+  };
+}
+
+handler scripted_search() -> Http {
+  get(url) {
+    let failing = String.contains(url, "zz");
+    return match failing {
+      true => Response { status: 500i, body: "boom" },
+      false => Response { status: 200i, body: "apple,apricot" },
+    };
+  }
+  post(url, body) { return Response { status: 200i, body: "ok" }; }
+}
+
+fn main() -> Unit {
+  with native_clock();
+  with terminal();
+  with scripted_search();
+  with print_log();
+  with seeded_tasks(7i);
+  with search();
+  on_input("ap");
+  on_input("ap");
+  let pause = Duration.milliseconds(1i);
+  Clock.sleep(pause);
+  let settled_state = Machine.current();
+  let settled_text = describe(settled_state);
+  Log.write("state {settled_text}");
+  on_input("zz");
+  Clock.sleep(pause);
+  let failed_state = Machine.current();
+  let failed_text = describe(failed_state);
+  Log.write("state {failed_text}");
+}

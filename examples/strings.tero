@@ -1,0 +1,59 @@
+from "std/core" import { Bool, Decimal, Float, Int, Printable, String, Unit };
+from "host/console" import { Console, terminal };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler print_log() needs [Console] -> Log {
+  write(line) { Console.print(line); }
+}
+
+type InvoiceId = String;
+
+type Trend =
+  | Rising
+  | Falling { reason: String };
+
+fn Trend.to_string(trend: Trend) -> String {
+  return match trend {
+    Rising => "rising",
+    Falling { reason } => "falling: {reason}",
+  };
+}
+
+fn label<T: Printable>(name: String, value: T) -> String {
+  return "{name}: {value}";
+}
+
+fn report() needs [Log] -> Unit {
+  let count = 42i;
+  let ratio = 0.1f;
+  let whole = 2.0f;
+  let price = 12.50d;
+  let active = true;
+  let nothing = ();
+  let id = InvoiceId("inv_7");
+  let trend = Falling { reason: "seasonal" };
+  Log.write("count {count}");
+  Log.write("ratio {ratio}");
+  Log.write("whole {whole}");
+  Log.write("price {price}");
+  Log.write("active {active}");
+  Log.write("nothing {nothing}");
+  Log.write("id {id}");
+  Log.write("trend {trend}");
+  let counted = label("count", count);
+  Log.write("joined {counted}");
+  let priced = label("price", price);
+  Log.write("joined {priced}");
+  Log.write("braces \{like this} and quote \"q\"");
+  Log.write("one\ttwo");
+  Log.write("");
+}
+
+fn main() -> Unit {
+  with terminal();
+  with print_log();
+  report();
+}

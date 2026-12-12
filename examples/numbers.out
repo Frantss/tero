@@ -1,0 +1,18 @@
+product 42
+truncated -4
+remainder 1
+large 9007199254740994
+power 1267650600228229401496703205376
+float 7.0
+tenth 0.1
+scaled 2.500
+rounded 2.50
+up 2.51
+even 2.50
+third 0.33
+installments 33.33 33.34
+average 3.00
+no average
+mixed 11
+negative -6
+cheaper true

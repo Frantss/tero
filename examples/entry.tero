@@ -1,0 +1,37 @@
+from "std/core" import { Err, Ok, String, Unit };
+from "std/time" import { Duration };
+from "host/clock" import { Clock, native_clock };
+from "host/console" import { Console, terminal };
+from "host/fs" import { Failed, Fs, Missing, native_fs };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler print_log() needs [Console] -> Log {
+  write(line) { Console.print(line); }
+}
+
+fn check_state() needs [Fs, Log] -> Unit {
+  let outcome = Fs.read_text("missing-state.txt");
+  match outcome {
+    Ok(text) => Log.write("state: {text}"),
+    Err(Missing { path }) => Log.write("missing {path}"),
+    Err(Failed { path, reason }) => Log.write("failed {path}: {reason}"),
+  };
+}
+
+fn pause() needs [Clock, Log] -> Unit {
+  let duration = Duration.milliseconds(1i);
+  Clock.sleep(duration);
+  Log.write("after pause");
+}
+
+fn main() -> Unit {
+  with native_clock();
+  with terminal();
+  with native_fs();
+  with print_log();
+  check_state();
+  pause();
+}
