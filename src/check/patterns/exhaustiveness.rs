@@ -747,7 +747,11 @@ fn missing(
         for length in 0..=maximum + 1 {
             let specialized: Vec<Vec<Test>> = matrix
                 .iter()
-                .filter_map(|row| specialize_array(&row[0], length))
+                .filter_map(|row| {
+                    let mut specialized = specialize_array(&row[0], length)?;
+                    specialized.extend_from_slice(&row[1..]);
+                    Some(specialized)
+                })
                 .collect();
             let mut field_types = vec![element.clone(); length];
             field_types.extend_from_slice(rest_types);
@@ -818,7 +822,11 @@ fn useful(
         for length in lengths {
             let specialized: Vec<Vec<Test>> = matrix
                 .iter()
-                .filter_map(|row| specialize_array(&row[0], length))
+                .filter_map(|row| {
+                    let mut specialized = specialize_array(&row[0], length)?;
+                    specialized.extend_from_slice(&row[1..]);
+                    Some(specialized)
+                })
                 .collect();
             let mut vector_fields = match first_value {
                 Test::Array { items, .. } => {
