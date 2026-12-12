@@ -269,7 +269,14 @@ fn check_placement(
             uses.extend(spans.iter().copied());
         }
     }
-    let Some(first_use) = uses.iter().min_by_key(|span| (span.file, span.start)) else {
+    let Some(first_use) = uses
+        .iter()
+        .filter(|use_span| {
+            !run.iter()
+                .any(|statement| contains(facts::statement_span(statement), **use_span))
+        })
+        .min_by_key(|span| (span.file, span.start))
+    else {
         return;
     };
     let placed =
