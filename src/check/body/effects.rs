@@ -107,7 +107,13 @@ impl BodyEffects {
         }
     }
 
-    pub fn require(&mut self, site: NodeId, needs: &EffectSet, span: Span) {
+    pub fn require(
+        &mut self,
+        inference: &mut Inference,
+        site: NodeId,
+        needs: &EffectSet,
+        span: Span,
+    ) {
         if needs.is_empty() {
             return;
         }
@@ -120,6 +126,7 @@ impl BodyEffects {
         }
         self.ensure(current);
         if let Some(scope) = &mut self.frames[current].scope {
+            scope.decide_providers(inference, needs);
             scope.require(site, needs.clone(), span);
         }
     }

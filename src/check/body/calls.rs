@@ -9,7 +9,7 @@ use crate::syntax::ast::{
     TypeArgumentExpression,
 };
 
-use super::checker::BodyChecker;
+use super::checker::{BodyChecker, MissingTypeArguments};
 use super::keys::{KeyUse, Used};
 
 const TASK_JOIN_HINT: &str =
@@ -175,7 +175,8 @@ impl BodyChecker<'_> {
             .collect();
         self.check_argument_list(&parameters, piped, arguments, display_name, span);
         let effects = substitution.apply_effects(&signature.effects);
-        self.effects.require(node, &effects, span);
+        self.effects
+            .require(&mut self.inference, node, &effects, span);
         self.record_reference(node, Reference::Definition(definition));
         self.record_instantiation(node, substitution.arguments());
         self.check_constraints(&signature.type_parameters, &substitution, span);
@@ -197,7 +198,8 @@ impl BodyChecker<'_> {
         match self.inference.resolve(value_type) {
             Type::Function(function) => {
                 self.check_argument_list(&function.parameters, piped, arguments, name, span);
-                self.effects.require(node, &function.effects, span);
+                self.effects
+                    .require(&mut self.inference, node, &function.effects, span);
                 function.result
             }
             Type::Variable(variable) => {
@@ -529,7 +531,8 @@ impl BodyChecker<'_> {
         let instance = self.inference.resolve_instance(&instance);
         let mut needs = substitution.apply_effects(&signature.effects);
         needs.instances.insert(0, instance.clone());
-        self.effects.require(node, &needs, span);
+        self.effects
+            .require(&mut self.inference, node, &needs, span);
         self.record_reference(
             node,
             Reference::Operation {
@@ -646,7 +649,8 @@ impl BodyChecker<'_> {
                 arguments: vec![TypeArgument::Type(error)],
             });
         }
-        self.effects.require(node, &required, span);
+        self.effects
+            .require(&mut self.inference, node, &required, span);
         for instance in &required.instances {
             self.key_facts.mark_instance(instance);
         }
@@ -708,9 +712,8 @@ impl BodyChecker<'_> {
                 self.check_type_argument_need(
                     &signature.type_parameters,
                     &determined,
-                    &application.type_arguments,
-                    &application.handler.name,
-                    application.span,
+                    &substitution,
+                    application,
                 );
                 self.check_constraints(&signature.type_parameters, &substitution, application.span);
                 self.record_reference(application.id, Reference::Definition(definition));
@@ -822,9 +825,8 @@ impl BodyChecker<'_> {
                 self.check_type_argument_need(
                     &signature.type_parameters,
                     &determined,
-                    &application.type_arguments,
-                    &application.handler.name,
-                    application.span,
+                    &substitution,
+                    application,
                 );
                 self.check_constraints(&signature.type_parameters, &substitution, application.span);
                 self.record_reference(application.id, Reference::Definition(definition));
@@ -953,25 +955,28 @@ impl BodyChecker<'_> {
         &mut self,
         parameters: &[TypeParameterId],
         determined: &[bool],
-        written: &[TypeArgumentExpression],
-        handler_name: &str,
-        span: Span,
+        substitution: &crate::check::infer::Substitution,
+        application: &HandlerApplication,
     ) {
         if parameters.is_empty() {
             return;
         }
-        let unresolved: Vec<String> = parameters
+        let written = &application.type_arguments;
+        let handler_name = &application.handler.name;
+        let span = application.span;
+        let unresolved: Vec<(TypeParameterId, Option<Type>)> = parameters
             .iter()
             .zip(determined)
             .filter(|(_, determined)| !**determined)
-            .map(|(parameter, _)| self.parameter_name(*parameter))
+            .map(|(parameter, _)| (*parameter, substitution.type_for(*parameter).cloned()))
             .collect();
         if written.is_empty() && !unresolved.is_empty() {
-            let names = unresolved.join(", ");
-            self.error(
-                format!("write the type: `with {handler_name}<{names}>()`"),
+            self.missing_type_arguments.push(MissingTypeArguments {
+                handler_name: handler_name.clone(),
+                parameters: unresolved,
+                has_arguments: !application.arguments.is_empty(),
                 span,
-            );
+            });
         } else if !written.is_empty() && unresolved.is_empty() {
             self.error(
                 format!("the arguments already decide the type; write `with {handler_name}(...)`"),

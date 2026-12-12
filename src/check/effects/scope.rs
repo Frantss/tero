@@ -191,6 +191,39 @@ impl EffectScope {
         instances::dedupe(&pending)
     }
 
+    pub fn decide_providers(&self, inference: &mut Inference, needs: &EffectSet) {
+        let providers = self.own_providers();
+        for needed in &needs.instances {
+            let needed = inference.resolve_instance(needed);
+            let resolved: Vec<EffectInstance> = providers
+                .iter()
+                .map(|provider| inference.resolve_instance(&provider.instance))
+                .collect();
+            if resolved
+                .iter()
+                .any(|provided| instances::instances_equal(provided, &needed))
+            {
+                continue;
+            }
+            let undecided: Vec<&EffectInstance> = resolved
+                .iter()
+                .filter(|provided| {
+                    provided.effect == needed.effect
+                        && !instances::arguments_determined(&provided.arguments)
+                })
+                .collect();
+            if let [provided] = undecided.as_slice() {
+                let snapshot = inference.snapshot();
+                if inference
+                    .unify_arguments(&provided.arguments, &needed.arguments)
+                    .is_err()
+                {
+                    inference.rollback(snapshot);
+                }
+            }
+        }
+    }
+
     pub fn require(&mut self, _site: NodeId, needs: EffectSet, span: Span) {
         self.requirements.push(Requirement {
             span,

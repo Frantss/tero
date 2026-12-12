@@ -41,6 +41,14 @@ pub struct DeferredAbort {
     pub span: Span,
 }
 
+#[derive(Debug, Clone)]
+pub struct MissingTypeArguments {
+    pub handler_name: String,
+    pub parameters: Vec<(TypeParameterId, Option<Type>)>,
+    pub has_arguments: bool,
+    pub span: Span,
+}
+
 pub struct BodyChecker<'a> {
     pub program: &'a ResolvedProgram,
     pub environment: &'a mut Environment,
@@ -56,6 +64,7 @@ pub struct BodyChecker<'a> {
     pub machine: Option<MachineContext>,
     pub handler: Option<HandlerContext>,
     pub block_aborts: Vec<Vec<DeferredAbort>>,
+    pub missing_type_arguments: Vec<MissingTypeArguments>,
     pub key_facts: KeyFacts,
 }
 
@@ -84,6 +93,7 @@ impl<'a> BodyChecker<'a> {
             machine: None,
             handler: None,
             block_aborts: Vec::new(),
+            missing_type_arguments: Vec::new(),
             key_facts: KeyFacts::default(),
         }
     }
@@ -568,6 +578,7 @@ impl<'a> BodyChecker<'a> {
         results: &mut BodyResults,
         diagnostics: &mut Vec<Diagnostic>,
     ) -> KeyFacts {
+        self.report_missing_type_arguments();
         self.default_fail_never();
         let effects = std::mem::take(&mut self.effects);
         let finished = effects.finish(self.program, self.environment, &self.inference);
@@ -660,6 +671,33 @@ impl<'a> BodyChecker<'a> {
         }
         diagnostics.extend(self.diagnostics);
         self.key_facts
+    }
+
+    fn report_missing_type_arguments(&mut self) {
+        for missing in std::mem::take(&mut self.missing_type_arguments) {
+            let names: Vec<String> = missing
+                .parameters
+                .iter()
+                .map(|(parameter, value)| {
+                    let resolved = value.as_ref().map(|value| self.inference.resolve(value));
+                    match resolved {
+                        Some(value) if self.inference.free_variables(&value).is_empty() => {
+                            self.names().display(&value)
+                        }
+                        _ => self.parameter_name(*parameter),
+                    }
+                })
+                .collect();
+            let arguments = if missing.has_arguments { "..." } else { "" };
+            self.error(
+                format!(
+                    "write the type: `with {}<{}>({arguments})`",
+                    missing.handler_name,
+                    names.join(", ")
+                ),
+                missing.span,
+            );
+        }
     }
 
     fn default_fail_never(&mut self) {
