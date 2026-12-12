@@ -1,0 +1,17 @@
+from "std/core" import { String, Unit };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler quiet_log() -> Log {
+  write(line) { }
+}
+
+handlers quiet_handlers() {
+  quiet_log(),
+}
+
+fn main() -> Unit {
+  let value = quiet_handlers;
+}
