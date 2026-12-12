@@ -1,0 +1,22 @@
+from "host/console" import { Console, terminal };
+from "std/core" import { Decimal, Int, Unit };
+
+fn add_prices(index: Int, total: Decimal) -> Decimal {
+  return match index == 0i {
+    true => total,
+    false => {
+      let cents = Decimal.from_int(index);
+      let price = cents * 0.01d;
+      let with_fee = price + 0.25d;
+      let next_total = total + with_fee;
+      let remaining = index - 1i;
+      return add_prices(remaining, next_total);
+    },
+  };
+}
+
+fn main() -> Unit {
+  let total = add_prices(1_000_000i, 0.00d);
+  with terminal();
+  Console.print("{total}");
+}

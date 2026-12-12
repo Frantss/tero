@@ -1,0 +1,39 @@
+from "host/console" import { Console, terminal };
+from "std/core" import { Int, Unit };
+
+type Tree =
+  | Leaf
+  | Node { left: Tree, value: Int, right: Tree };
+
+fn build(depth: Int, value: Int) -> Tree {
+  return match depth == 0i {
+    true => Leaf,
+    false => {
+      let next_depth = depth - 1i;
+      let left_value = value * 2i;
+      let right_value = left_value + 1i;
+      let left = build(next_depth, left_value);
+      let right = build(next_depth, right_value);
+      return Node { left, value, right };
+    },
+  };
+}
+
+fn sum(tree: Tree) -> Int {
+  return match tree {
+    Leaf => 0i,
+    Node { left, value, right } => {
+      let left_sum = sum(left);
+      let right_sum = sum(right);
+      let children = left_sum + right_sum;
+      return children + value;
+    },
+  };
+}
+
+fn main() -> Unit {
+  let tree = build(20i, 1i);
+  let total = sum(tree);
+  with terminal();
+  Console.print("{total}");
+}

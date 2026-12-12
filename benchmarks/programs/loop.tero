@@ -1,0 +1,19 @@
+from "host/console" import { Console, terminal };
+from "std/core" import { Int, Unit };
+
+fn count_down(count: Int, total: Int) -> Int {
+  return match count == 0i {
+    true => total,
+    false => {
+      let remaining = count - 1i;
+      let sum = total + count;
+      return count_down(remaining, sum);
+    },
+  };
+}
+
+fn main() -> Unit {
+  let total = count_down(10_000_000i, 0i);
+  with terminal();
+  Console.print("{total}");
+}

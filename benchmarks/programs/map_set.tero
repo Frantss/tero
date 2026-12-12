@@ -1,0 +1,27 @@
+from "host/console" import { Console, terminal };
+from "std/core" import { Array, Int, Map, Set, Some, None, Unit };
+
+fn main() -> Unit {
+  let keys = Array.range(0i, 100_000i);
+  let empty_map: Map<Int, Int> = #{};
+  let squares = Array.reduce(keys, empty_map, (found, key) => {
+    let value = key * 3i;
+    return #{...found, key: value};
+  });
+  let empty_set: Set<Int> = #[];
+  let buckets = Array.reduce(keys, empty_set, (seen, key) => {
+    let bucket = Int.modulo(key, 1000i);
+    return #[...seen, bucket];
+  });
+  let total = Array.reduce(keys, 0i, (sum, key) => {
+    let found = Map.get(squares, key);
+    return match found {
+      Some(value) => sum + value,
+      None => sum,
+    };
+  });
+  let bucket_count = Set.size(buckets);
+  let map_size = Map.size(squares);
+  with terminal();
+  Console.print("{total} {map_size} {bucket_count}");
+}

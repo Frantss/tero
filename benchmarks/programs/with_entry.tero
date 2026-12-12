@@ -1,0 +1,36 @@
+from "host/console" import { Console, terminal };
+from "std/core" import { Int, Unit };
+
+effect Offset {
+  apply(value: Int) -> Int;
+}
+
+handler shift_by(amount: Int) -> Offset {
+  apply(value) { return value + amount; }
+}
+
+fn shifted(value: Int) needs [Offset] -> Int {
+  return Offset.apply(value);
+}
+
+fn repeat(index: Int, total: Int) -> Int {
+  return match index == 0i {
+    true => total,
+    false => {
+      let amount = Int.modulo(index, 10i);
+      let value = with shift_by(amount) {
+        let result = shifted(index);
+        return result;
+      };
+      let next_total = total + value;
+      let remaining = index - 1i;
+      return repeat(remaining, next_total);
+    },
+  };
+}
+
+fn main() -> Unit {
+  let total = repeat(1_000_000i, 0i);
+  with terminal();
+  Console.print("{total}");
+}

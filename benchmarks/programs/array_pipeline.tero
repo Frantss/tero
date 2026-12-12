@@ -1,0 +1,12 @@
+from "host/console" import { Console, terminal };
+from "std/core" import { Array, Int, Unit };
+
+fn main() -> Unit {
+  let numbers = Array.range(0i, 1_000_000i);
+  let total = numbers
+    |> Array.map(number => number * 3i)
+    |> Array.filter(number => Int.modulo(number, 2i) == 0i)
+    |> Array.reduce(0i, (sum, number) => sum + number);
+  with terminal();
+  Console.print("{total}");
+}

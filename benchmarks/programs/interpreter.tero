@@ -1,0 +1,85 @@
+from "host/console" import { Console, terminal };
+from "std/core" import { Int, Unit };
+
+type Expression =
+  | Number(Int)
+  | Variable
+  | Add { left: Expression, right: Expression }
+  | Multiply { left: Expression, right: Expression }
+  | Negate(Expression);
+
+fn simplify(expression: Expression) -> Expression {
+  return match expression {
+    Add { left: Number(0i), right } => simplify(right),
+    Add { left, right: Number(0i) } => simplify(left),
+    Multiply { left: Number(1i), right } => simplify(right),
+    Multiply { left, right: Number(1i) } => simplify(left),
+    Multiply { left: Number(0i), ... } => Number(0i),
+    Negate(Negate(inner)) => simplify(inner),
+    Add { left, right } => {
+      let simple_left = simplify(left);
+      let simple_right = simplify(right);
+      return Add { left: simple_left, right: simple_right };
+    },
+    Multiply { left, right } => {
+      let simple_left = simplify(left);
+      let simple_right = simplify(right);
+      return Multiply { left: simple_left, right: simple_right };
+    },
+    Negate(inner) => {
+      let simple_inner = simplify(inner);
+      return Negate(simple_inner);
+    },
+    Number(_) => expression,
+    Variable => expression,
+  };
+}
+
+fn evaluate(expression: Expression, variable: Int) -> Int {
+  return match expression {
+    Number(value) => value,
+    Variable => variable,
+    Add { left, right } => {
+      let left_value = evaluate(left, variable);
+      let right_value = evaluate(right, variable);
+      return left_value + right_value;
+    },
+    Multiply { left, right } => {
+      let left_value = evaluate(left, variable);
+      let right_value = evaluate(right, variable);
+      return left_value * right_value;
+    },
+    Negate(inner) => {
+      let inner_value = evaluate(inner, variable);
+      return -inner_value;
+    },
+  };
+}
+
+fn program(seed: Int) -> Expression {
+  let scaled = Multiply { left: Number(1i), right: Add { left: Variable, right: Number(seed) } };
+  let doubled = Negate(Negate(Multiply { left: scaled, right: Number(2i) }));
+  let padded = Add { left: Number(0i), right: Add { left: doubled, right: Number(0i) } };
+  return Add { left: padded, right: Negate(Multiply { left: Variable, right: Number(1i) }) };
+}
+
+fn run(index: Int, total: Int) -> Int {
+  return match index == 0i {
+    true => total,
+    false => {
+      let seed = Int.modulo(index, 7i);
+      let expression = program(seed);
+      let simple = simplify(expression);
+      let value = evaluate(simple, index);
+      let next_total = total + value;
+      let remaining = index - 1i;
+      return run(remaining, next_total);
+    },
+  };
+}
+
+fn main() -> Unit {
+  let total = run(200_000i, 0i);
+  with terminal();
+  Console.print("{total}");
+}
