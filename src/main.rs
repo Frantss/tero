@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 const USAGE: &str = "usage:\n  tero build --target js <path> [-o <output.js>]\n  tero run <path>\n  tero check <path>\n<path> is a .tero file or an entry module directory";
@@ -78,7 +78,7 @@ fn parse_build(arguments: &[String]) -> Result<Request, String> {
 fn execute(request: Request) -> Result<ExitCode, String> {
     match request {
         Request::Build { input, output } => {
-            let javascript = tero::compile_path(&input)?;
+            let javascript = compile(&input)?;
             match output {
                 Some(path) => fs::write(&path, javascript)
                     .map_err(|error| format!("{}: {error}", path.display()))?,
@@ -87,14 +87,25 @@ fn execute(request: Request) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Request::Check { input } => {
-            tero::compile_path(&input)?;
+            compile(&input)?;
             Ok(ExitCode::SUCCESS)
         }
         Request::Run { input } => {
-            let javascript = tero::compile_path(&input)?;
+            let javascript = compile(&input)?;
             run_javascript(&javascript)
         }
     }
+}
+
+fn compile(input: &Path) -> Result<String, String> {
+    let path = input.to_path_buf();
+    std::thread::Builder::new()
+        .name("tero-compiler".to_string())
+        .stack_size(64 * 1024 * 1024)
+        .spawn(move || tero::compile_path(&path))
+        .map_err(|error| format!("cannot start the compiler: {error}"))?
+        .join()
+        .map_err(|_| "the compiler panicked".to_string())?
 }
 
 fn run_javascript(javascript: &str) -> Result<ExitCode, String> {
