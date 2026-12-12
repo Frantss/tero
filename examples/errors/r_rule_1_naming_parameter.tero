@@ -1,7 +1,7 @@
 from "std/core" import { Int, Unit };
 
-fn take(BadName: Int) -> Int {
-  return BadName;
+fn take(badName: Int) -> Int {
+  return badName;
 }
 
 fn main() -> Unit {

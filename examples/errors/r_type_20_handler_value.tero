@@ -9,5 +9,5 @@ handler quiet_log() -> Log {
 }
 
 fn main() -> Unit {
-  let handler = quiet_log;
+  let provider = quiet_log;
 }

@@ -1,7 +1,11 @@
-from "std/core" import { Int, Unit };
+from "std/core" import { Effects, String, Unit };
 from "std/task" import { Spawn };
 
-fn take(spawn: Spawn<Int>) -> Unit {
+effect Log {
+  write(line: String) -> Unit;
+}
+
+fn take<R: Effects>() needs [Spawn<[Log, R]>] -> Unit {
 }
 
 fn main() -> Unit {

@@ -1,1 +1,1 @@
-parameter `BadName` must be snake_case
+parameter `badName` must be snake_case

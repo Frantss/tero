@@ -1,4 +1,5 @@
-from "std/core" import { Array.map, Unit };
+from "std/core" import { Unit };
+from "std/time" import { seconds };
 
 fn main() -> Unit {
 }
