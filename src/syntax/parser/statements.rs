@@ -32,6 +32,7 @@ impl Parser<'_> {
             TokenKind::LeftBrace => self.parse_brace_statement(),
             _ => {
                 let expression = self.parse_expression()?;
+                self.reject_assignment()?;
                 let semicolon = self.expect_semicolon("statement")?;
                 Ok(ast::Statement::Expression(ast::ExpressionStatement {
                     id: self.next_id(),
@@ -114,14 +115,32 @@ impl Parser<'_> {
         }))
     }
 
-    fn brace_starts_record(&self) -> bool {
-        match &self.peek_nth(1).kind {
-            TokenKind::RightBrace | TokenKind::Ellipsis => true,
-            TokenKind::Identifier(_) => matches!(
-                self.peek_nth(2).kind,
-                TokenKind::Colon | TokenKind::Comma | TokenKind::RightBrace
-            ),
-            _ => false,
+    fn reject_assignment(&self) -> ParseResult<()> {
+        if self.at(TokenKind::Equals) {
+            return Err(Diagnostic::new(
+                "Tero has no assignment; values never change; write a new `let`",
+                self.peek().span,
+            ));
         }
+        let operator = match self.peek().kind {
+            TokenKind::Plus => "+",
+            TokenKind::Minus => "-",
+            TokenKind::Star => "*",
+            TokenKind::Slash => "/",
+            _ => return Ok(()),
+        };
+        if self.peek_nth(1).kind == TokenKind::Equals {
+            return Err(Diagnostic::new(
+                format!("Tero has no `{operator}=`; values never change; write a new `let`"),
+                self.peek().span.to(self.peek_nth(1).span),
+            ));
+        }
+        if self.peek().kind == self.peek_nth(1).kind && matches!(operator, "+" | "-") {
+            return Err(Diagnostic::new(
+                format!("Tero has no `{operator}{operator}`; write a new `let`"),
+                self.peek().span.to(self.peek_nth(1).span),
+            ));
+        }
+        Ok(())
     }
 }

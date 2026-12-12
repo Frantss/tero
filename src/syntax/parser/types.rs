@@ -7,6 +7,12 @@ use super::{ParseResult, Parser};
 
 impl Parser<'_> {
     pub(super) fn parse_type(&mut self) -> ParseResult<ast::TypeExpression> {
+        if self.at(TokenKind::LeftBrace) {
+            return Err(Diagnostic::new(
+                "an anonymous record type can't appear in parameters or return types; declare a named type",
+                self.peek().span,
+            ));
+        }
         if self.at(TokenKind::LeftParenthesis) {
             let function = self.parse_function_type()?;
             Ok(ast::TypeExpression {

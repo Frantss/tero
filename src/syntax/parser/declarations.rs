@@ -77,6 +77,16 @@ impl Parser<'_> {
 
     pub(super) fn parse_import_name(&mut self) -> ParseResult<ast::ImportName> {
         let name = self.expect_identifier("an import name")?;
+        if self.accept(TokenKind::Dot).is_some() {
+            let member = self.expect_identifier("an import name")?;
+            return Err(Diagnostic::new(
+                format!(
+                    "import the type `{}`; its namespace comes with it",
+                    name.name
+                ),
+                name.span.to(member.span),
+            ));
+        }
         let alias = if self.accept(TokenKind::As).is_some() {
             Some(self.expect_identifier("an import alias")?)
         } else {

@@ -1,12 +1,25 @@
 use crate::diagnostic::Diagnostic;
 use crate::span::Span;
 use crate::syntax::ast;
-use crate::syntax::token::{StringSegment, TokenKind};
+use crate::syntax::token::{StringSegment, Token, TokenKind};
 
-use super::{ParseResult, Parser, body_span, is_upper_name};
+use super::{MAX_EXPRESSION_NESTING, ParseResult, Parser, body_span, is_upper_name};
 
 impl Parser<'_> {
     pub(super) fn parse_expression(&mut self) -> ParseResult<ast::Expression> {
+        if self.nesting >= MAX_EXPRESSION_NESTING {
+            return Err(Diagnostic::new(
+                "this expression nests too deeply",
+                self.peek().span,
+            ));
+        }
+        self.nesting += 1;
+        let result = self.parse_expression_body();
+        self.nesting -= 1;
+        result
+    }
+
+    fn parse_expression_body(&mut self) -> ParseResult<ast::Expression> {
         let state = self.parse_pipe()?;
         if self.accept(TokenKind::Then).is_some() {
             let action = self.parse_pipe()?;
@@ -143,6 +156,14 @@ impl Parser<'_> {
 
     pub(super) fn parse_comparison(&mut self) -> ParseResult<ast::Expression> {
         let left = self.parse_additive()?;
+        if (self.at(TokenKind::Less) && self.peek_nth(1).kind == TokenKind::Less)
+            || (self.at(TokenKind::Greater) && self.peek_nth(1).kind == TokenKind::Greater)
+        {
+            return Err(Diagnostic::new(
+                "Tero has no shift operators; use the bitwise functions in `Int`'s namespace",
+                self.peek().span.to(self.peek_nth(1).span),
+            ));
+        }
         if self.at(TokenKind::TripleEquals) {
             return Err(Diagnostic::new(
                 "Tero has no `===`; use `==`, which compares by value",
@@ -180,6 +201,17 @@ impl Parser<'_> {
     pub(super) fn parse_additive(&mut self) -> ParseResult<ast::Expression> {
         let mut left = self.parse_multiplicative()?;
         loop {
+            if matches!(self.peek().kind, TokenKind::Plus | TokenKind::Minus)
+                && self.peek_nth(1).kind == TokenKind::Equals
+            {
+                return Err(compound_assignment_error(self.peek(), self.peek_nth(1)));
+            }
+            if self.at(TokenKind::Plus) && self.peek_nth(1).kind == TokenKind::Plus {
+                return Err(Diagnostic::new(
+                    "Tero has no `++`; write a new `let`",
+                    self.peek().span.to(self.peek_nth(1).span),
+                ));
+            }
             let operator = match self.peek().kind {
                 TokenKind::Plus => ast::BinaryOperator::Add,
                 TokenKind::Minus => ast::BinaryOperator::Subtract,
@@ -203,6 +235,17 @@ impl Parser<'_> {
     pub(super) fn parse_multiplicative(&mut self) -> ParseResult<ast::Expression> {
         let mut left = self.parse_unary()?;
         loop {
+            if self.at(TokenKind::Star) && self.peek_nth(1).kind == TokenKind::Star {
+                return Err(Diagnostic::new(
+                    "Tero has no `**`; use `Int.power` or `Float.power`",
+                    self.peek().span.to(self.peek_nth(1).span),
+                ));
+            }
+            if matches!(self.peek().kind, TokenKind::Star | TokenKind::Slash)
+                && self.peek_nth(1).kind == TokenKind::Equals
+            {
+                return Err(compound_assignment_error(self.peek(), self.peek_nth(1)));
+            }
             let operator = match self.peek().kind {
                 TokenKind::Star => ast::BinaryOperator::Multiply,
                 TokenKind::Slash => ast::BinaryOperator::Divide,
@@ -224,6 +267,20 @@ impl Parser<'_> {
     }
 
     pub(super) fn parse_unary(&mut self) -> ParseResult<ast::Expression> {
+        if self.at(TokenKind::Minus) {
+            match self.peek_nth(1).kind.clone() {
+                TokenKind::Integer(text) => {
+                    return self.parse_negative_literal(text, LiteralKind::Int);
+                }
+                TokenKind::Float(text) => {
+                    return self.parse_negative_literal(text, LiteralKind::Float);
+                }
+                TokenKind::Decimal(text) => {
+                    return self.parse_negative_literal(text, LiteralKind::Decimal);
+                }
+                _ => {}
+            }
+        }
         if self.at(TokenKind::Minus) || self.at(TokenKind::Bang) {
             let token = self.advance();
             let operator = if token.kind == TokenKind::Minus {
@@ -244,12 +301,34 @@ impl Parser<'_> {
         self.parse_postfix()
     }
 
+    fn parse_negative_literal(
+        &mut self,
+        text: String,
+        kind: LiteralKind,
+    ) -> ParseResult<ast::Expression> {
+        let minus = self.advance();
+        let literal = self.advance();
+        let text = format!("-{text}");
+        let kind = match kind {
+            LiteralKind::Int => ast::ExpressionKind::Integer(text),
+            LiteralKind::Float => ast::ExpressionKind::Float(text),
+            LiteralKind::Decimal => ast::ExpressionKind::Decimal(text),
+        };
+        Ok(self.new_expression(kind, minus.span.to(literal.span)))
+    }
+
     pub(super) fn parse_postfix(&mut self) -> ParseResult<ast::Expression> {
         let mut expression = self.parse_primary()?;
         while self.at(TokenKind::Dot) {
             self.advance();
             let field = self.expect_identifier("a field name")?;
             let span = expression.span.to(field.span);
+            if self.at(TokenKind::LeftParenthesis) {
+                return Err(Diagnostic::new(
+                    "Tero has no method calls; call the namespace function instead, such as `Array.length(xs)`",
+                    span.to(self.peek().span),
+                ));
+            }
             expression = self.new_expression(
                 ast::ExpressionKind::Field {
                     record: Box::new(expression),
@@ -537,16 +616,27 @@ impl Parser<'_> {
 
     pub(super) fn parse_body(&mut self) -> ParseResult<ast::Body> {
         if self.at(TokenKind::LeftBrace) {
-            Ok(ast::Body::Block(self.parse_block()?))
-        } else {
-            Ok(ast::Body::Expression(Box::new(self.parse_expression()?)))
+            if self.brace_starts_record() {
+                return Err(block_body_error(self.peek().span));
+            }
+            return Ok(ast::Body::Block(self.parse_block()?));
         }
+        if self.parenthesized_record_starts() {
+            return Err(block_body_error(self.peek().span));
+        }
+        Ok(ast::Body::Expression(Box::new(self.parse_expression()?)))
     }
 
     pub(super) fn parse_record_expression(
         &mut self,
         name: Option<ast::Identifier>,
     ) -> ParseResult<ast::Expression> {
+        if name.is_none() && self.brace_starts_block() {
+            return Err(Diagnostic::new(
+                "a bare block is not a value; use `with h() { ... }` to limit a handler",
+                self.peek().span,
+            ));
+        }
         let open = self.expect(TokenKind::LeftBrace, "`{`")?;
         let fields =
             self.parse_comma_list(TokenKind::RightBrace, Parser::parse_field_initializer)?;
@@ -742,6 +832,34 @@ impl Parser<'_> {
 pub(super) enum CollectionKind {
     Array,
     Set,
+}
+
+#[derive(Clone, Copy)]
+enum LiteralKind {
+    Int,
+    Float,
+    Decimal,
+}
+
+fn block_body_error(span: Span) -> Diagnostic {
+    Diagnostic::new(
+        "a body that starts with `{` is a block; write `x => { return { total: x }; }`",
+        span,
+    )
+}
+
+fn compound_assignment_error(operator: &Token, equals: &Token) -> Diagnostic {
+    let symbol = match &operator.kind {
+        TokenKind::Plus => "+",
+        TokenKind::Minus => "-",
+        TokenKind::Star => "*",
+        TokenKind::Slash => "/",
+        _ => "",
+    };
+    Diagnostic::new(
+        format!("Tero has no `{symbol}=`; values never change; write a new `let`"),
+        operator.span.to(equals.span),
+    )
 }
 
 fn comparison_operator(kind: &TokenKind) -> Option<ast::BinaryOperator> {

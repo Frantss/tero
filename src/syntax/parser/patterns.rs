@@ -70,6 +70,18 @@ impl Parser<'_> {
                 self.new_pattern(ast::PatternKind::AnonymousRecord { fields, rest }, span)
             }
             TokenKind::LeftBracket => return self.parse_array_pattern(),
+            TokenKind::HashBrace => {
+                return Err(Diagnostic::new(
+                    "maps aren't destructured; read a key with `Map.get`",
+                    token.span,
+                ));
+            }
+            TokenKind::HashBracket => {
+                return Err(Diagnostic::new(
+                    "sets aren't destructured; use `Set.has` or `Set.to_array`",
+                    token.span,
+                ));
+            }
             TokenKind::Identifier(name) => {
                 let name = name.clone();
                 self.advance();

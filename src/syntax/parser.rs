@@ -26,11 +26,14 @@ pub fn parse(
         next_node_id,
         braces_close_expression: false,
         fat_arrow_closes_expression: false,
+        nesting: 0,
     };
     parser.parse_file().map_err(|diagnostic| vec![diagnostic])
 }
 
 type ParseResult<T> = Result<T, Diagnostic>;
+
+const MAX_EXPRESSION_NESTING: usize = 64;
 
 struct Parser<'tokens> {
     file: FileId,
@@ -39,6 +42,7 @@ struct Parser<'tokens> {
     next_node_id: &'tokens mut u32,
     braces_close_expression: bool,
     fat_arrow_closes_expression: bool,
+    nesting: usize,
 }
 
 impl Parser<'_> {
@@ -82,6 +86,44 @@ impl Parser<'_> {
 
     fn at(&self, kind: TokenKind) -> bool {
         self.peek().kind == kind
+    }
+
+    fn brace_starts_record(&self) -> bool {
+        self.brace_starts_record_at(0)
+    }
+
+    fn brace_starts_record_at(&self, offset: usize) -> bool {
+        match &self.peek_nth(offset + 1).kind {
+            TokenKind::RightBrace | TokenKind::Ellipsis => true,
+            TokenKind::Identifier(_) => matches!(
+                self.peek_nth(offset + 2).kind,
+                TokenKind::Colon | TokenKind::Comma | TokenKind::RightBrace
+            ),
+            _ => false,
+        }
+    }
+
+    fn brace_starts_block(&self) -> bool {
+        self.at(TokenKind::LeftBrace)
+            && matches!(
+                self.peek_nth(1).kind,
+                TokenKind::Let
+                    | TokenKind::Return
+                    | TokenKind::With
+                    | TokenKind::Match
+                    | TokenKind::Abort
+            )
+    }
+
+    fn parenthesized_record_starts(&self) -> bool {
+        if !self.at(TokenKind::LeftParenthesis) {
+            return false;
+        }
+        let mut offset = 0;
+        while self.peek_nth(offset).kind == TokenKind::LeftParenthesis {
+            offset += 1;
+        }
+        self.peek_nth(offset).kind == TokenKind::LeftBrace && self.brace_starts_record_at(offset)
     }
 
     fn accept(&mut self, kind: TokenKind) -> Option<Token> {

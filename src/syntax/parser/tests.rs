@@ -10,6 +10,7 @@ fn build_parser<'tokens>(source: &'tokens str, next: &'tokens mut u32) -> super:
         next_node_id: next,
         braces_close_expression: false,
         fat_arrow_closes_expression: false,
+        nesting: 0,
     }
 }
 
@@ -552,6 +553,73 @@ fn keeps_negative_number_text_in_patterns() {
     assert!(matches!(item.kind, ast::PatternKind::Integer(ref text) if text == "-42"));
     let item = pattern("-1.25d");
     assert!(matches!(item.kind, ast::PatternKind::Decimal(ref text) if text == "-1.25"));
+}
+
+#[test]
+fn folds_a_prefix_minus_into_a_number_literal() {
+    let ast::ExpressionKind::Integer(text) = expression("-42i").kind else {
+        panic!("an int")
+    };
+    assert_eq!(text, "-42");
+    let ast::ExpressionKind::Float(text) = expression("-0.5f").kind else {
+        panic!("a float")
+    };
+    assert_eq!(text, "-0.5");
+    let ast::ExpressionKind::Decimal(text) = expression("-1.25d").kind else {
+        panic!("a decimal")
+    };
+    assert_eq!(text, "-1.25");
+    assert!(matches!(
+        expression("-value").kind,
+        ast::ExpressionKind::Unary {
+            operator: ast::UnaryOperator::Negate,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn rejects_a_block_body_that_looks_like_a_record() {
+    assert_eq!(
+        expression_failure("value => { total: value }"),
+        "a body that starts with `{` is a block; write `x => { return { total: x }; }`"
+    );
+    assert_eq!(
+        expression_failure("value => ({ total: value })"),
+        "a body that starts with `{` is a block; write `x => { return { total: x }; }`"
+    );
+}
+
+#[test]
+fn rejects_map_and_set_patterns_with_their_replacement() {
+    assert_eq!(
+        pattern_failure("#{\"a\": value}"),
+        "maps aren't destructured; read a key with `Map.get`"
+    );
+    assert_eq!(
+        pattern_failure("#[value]"),
+        "sets aren't destructured; use `Set.has` or `Set.to_array`"
+    );
+}
+
+#[test]
+fn rejects_an_imported_namespace_function_by_name() {
+    let source = "from \"std/core\" import { Unit, Array.map };";
+    let mut next = 0;
+    let diagnostics = parse(FileId(0), source, &mut next).expect_err("a parse error");
+    assert_eq!(
+        diagnostics[0].message,
+        "import the type `Array`; its namespace comes with it"
+    );
+}
+
+#[test]
+fn rejects_an_expression_that_nests_too_deeply() {
+    let source = format!("{}1i{}", "(".repeat(600), ")".repeat(600));
+    assert_eq!(
+        expression_failure(&source),
+        "this expression nests too deeply"
+    );
 }
 
 #[test]

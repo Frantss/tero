@@ -207,8 +207,26 @@ impl<'source> Lexer<'source> {
                 suffix_span,
             )),
             'i' => Ok(TokenKind::Integer(text)),
-            'f' => Ok(TokenKind::Float(text)),
-            'd' => Ok(TokenKind::Decimal(text)),
+            'f' => {
+                if text.parse::<f64>().is_ok_and(f64::is_finite) {
+                    Ok(TokenKind::Float(text))
+                } else {
+                    Err(Diagnostic::new(
+                        "a Float literal is out of range",
+                        suffix_span,
+                    ))
+                }
+            }
+            'd' => {
+                if significant_digits(&text) > 34 {
+                    Err(Diagnostic::new(
+                        "a Decimal literal has at most 34 significant digits",
+                        suffix_span,
+                    ))
+                } else {
+                    Ok(TokenKind::Decimal(text))
+                }
+            }
             other => Err(Diagnostic::new(
                 format!("unknown number suffix `{other}`; use `i`, `f` or `d`"),
                 suffix_span,
@@ -424,6 +442,18 @@ impl<'source> Lexer<'source> {
             '+' => TokenKind::Plus,
             '*' => TokenKind::Star,
             '/' => TokenKind::Slash,
+            '%' => {
+                return Err(Diagnostic::new(
+                    "Tero has no `%`; use `Int.modulo`",
+                    self.span(start, self.position),
+                ));
+            }
+            '?' => {
+                return Err(Diagnostic::new(
+                    "Tero has no `?`; use `match` on a Bool or an Option",
+                    self.span(start, self.position),
+                ));
+            }
             other => {
                 return Err(Diagnostic::new(
                     format!("unexpected character `{other}`"),
@@ -437,6 +467,11 @@ impl<'source> Lexer<'source> {
 
 fn is_identifier_character(character: char) -> bool {
     character.is_ascii_alphanumeric() || character == '_'
+}
+
+fn significant_digits(text: &str) -> usize {
+    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    digits.trim_start_matches('0').len()
 }
 
 fn no_suffix(span: Span) -> Diagnostic {
@@ -770,5 +805,38 @@ mod tests {
         assert_eq!(tokens[1].span, Span::new(FileId(3), 3, 4));
         assert_eq!(tokens[2].span, Span::new(FileId(3), 4, 4));
         assert!(tokens.iter().all(|token| token.span.file == FileId(3)));
+    }
+
+    #[test]
+    fn rejects_decimal_literals_with_more_than_34_significant_digits() {
+        assert_eq!(
+            message("99999999999999999999999999999999999d"),
+            "a Decimal literal has at most 34 significant digits"
+        );
+        assert_eq!(
+            message("0.12345678901234567890123456789012345678d"),
+            "a Decimal literal has at most 34 significant digits"
+        );
+        kinds("9999999999999999999999999999999999d");
+        kinds("0.0000000000000000000000000000000000000001d");
+    }
+
+    #[test]
+    fn rejects_float_literals_that_overflow() {
+        assert_eq!(message("1e400f"), "a Float literal is out of range");
+        kinds("1e308f");
+    }
+
+    #[test]
+    fn rejects_left_out_operators_with_their_replacements() {
+        assert_eq!(message("7i % 2i"), "Tero has no `%`; use `Int.modulo`");
+        assert_eq!(
+            message("true ? 1i : 2i"),
+            "Tero has no `?`; use `match` on a Bool or an Option"
+        );
+        assert_eq!(
+            message("a ?? b"),
+            "Tero has no `?`; use `match` on a Bool or an Option"
+        );
     }
 }
