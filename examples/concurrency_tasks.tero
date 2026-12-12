@@ -37,7 +37,10 @@ fn gather() needs [Task, Clock, Log] -> Unit {
   let failing_actions = [() => load("y"), () => load("a")];
   let failure = attempt(() => Task.all(failing_actions));
   let failure_text = match failure {
-    Ok(value) => "unexpected {value}",
+    Ok(loaded) => {
+      let loaded_count = Array.length(loaded);
+      return "unexpected {loaded_count}";
+    },
     Err(error) => "all failed {error}",
   };
   Log.write(failure_text);
