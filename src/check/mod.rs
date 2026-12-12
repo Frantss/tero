@@ -26,6 +26,11 @@ pub fn check(program: ResolvedProgram) -> Result<CheckedProgram, Vec<Diagnostic>
     problems.extend(patterns::check_patterns(&program, &environment, &results));
     problems.extend(rules::check_must_use(&program, &results));
     problems.extend(effects::check_with_groups(&program, &environment, &results));
+    problems.extend(effects::check_instantiations(
+        &program,
+        &environment,
+        &results,
+    ));
     if !problems.is_empty() {
         return Err(sorted(problems));
     }

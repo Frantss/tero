@@ -1,0 +1,7 @@
+from "std/core" import { Unit };
+from "host/console" import { Console, terminal };
+
+fn main() -> Unit {
+  with terminal();
+  Console.print("migrate");
+}

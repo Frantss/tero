@@ -5,12 +5,18 @@ use crate::syntax::ast;
 pub(crate) struct CallSite<'a> {
     pub callee: &'a ast::Callee,
     pub spans: Vec<Span>,
+    pub node: ast::NodeId,
+    pub callable: Option<ast::NodeId>,
+    pub in_lambda: bool,
+    pub in_finally: bool,
 }
 
 pub(crate) struct ApplicationSite<'a> {
     pub file: &'a ParsedFile,
     pub application: &'a ast::HandlerApplication,
     pub callable: Option<ast::NodeId>,
+    pub in_lambda: bool,
+    pub in_finally: bool,
 }
 
 pub(crate) struct BlockSite<'a> {
@@ -41,12 +47,16 @@ pub(crate) struct Facts<'a> {
 struct Collector<'a> {
     facts: Facts<'a>,
     callable: Option<ast::NodeId>,
+    in_lambda: bool,
+    in_finally: bool,
 }
 
 pub(crate) fn collect(program: &ResolvedProgram) -> Facts<'_> {
     let mut collector = Collector {
         facts: Facts::default(),
         callable: None,
+        in_lambda: false,
+        in_finally: false,
     };
     for file in &program.files {
         for item in &file.ast.items {
@@ -61,14 +71,14 @@ impl<'a> Collector<'a> {
         match item {
             ast::Item::Function(declaration) => {
                 if let Some(body) = &declaration.body {
-                    self.callable = Some(declaration.id);
+                    self.enter(declaration.id);
                     self.block(file, body);
-                    self.callable = None;
+                    self.leave();
                 }
             }
             ast::Item::Handler(declaration) => {
                 if let Some(body) = &declaration.body {
-                    self.callable = Some(declaration.id);
+                    self.enter(declaration.id);
                     for statement in &body.setup {
                         self.expression(file, &statement.value);
                     }
@@ -76,20 +86,34 @@ impl<'a> Collector<'a> {
                         self.block(file, &operation.body);
                     }
                     if let Some(finally) = &body.finally {
+                        self.in_finally = true;
                         self.block(file, &finally.body);
+                        self.in_finally = false;
                     }
-                    self.callable = None;
+                    self.leave();
                 }
             }
             ast::Item::HandlerGroup(group) => self.facts.groups.push(GroupSite { file, group }),
             ast::Item::Machine(declaration) => {
-                self.callable = Some(declaration.id);
+                self.enter(declaration.id);
                 self.block(file, &declaration.initial.body);
                 self.block(file, &declaration.transition.body);
-                self.callable = None;
+                self.leave();
             }
             _ => {}
         }
+    }
+
+    fn enter(&mut self, callable: ast::NodeId) {
+        self.callable = Some(callable);
+        self.in_lambda = false;
+        self.in_finally = false;
+    }
+
+    fn leave(&mut self) {
+        self.callable = None;
+        self.in_lambda = false;
+        self.in_finally = false;
     }
 
     fn block(&mut self, file: &'a ParsedFile, block: &'a ast::Block) {
@@ -102,6 +126,8 @@ impl<'a> Collector<'a> {
                         file,
                         application: &statement.handler,
                         callable: self.callable,
+                        in_lambda: self.in_lambda,
+                        in_finally: self.in_finally,
                     });
                     self.application(file, &statement.handler);
                 }
@@ -145,12 +171,18 @@ impl<'a> Collector<'a> {
             }
             ast::ExpressionKind::Field { record, .. } => self.expression(file, record),
             ast::ExpressionKind::Call { callee, arguments } => {
-                if let ast::Callee::Qualified { name, .. } = callee {
-                    self.facts.calls.push(CallSite {
-                        callee,
-                        spans: vec![expression.span, name.span],
-                    });
-                }
+                let spans = match callee {
+                    ast::Callee::Qualified { name, .. } => vec![expression.span, name.span],
+                    _ => vec![expression.span],
+                };
+                self.facts.calls.push(CallSite {
+                    callee,
+                    spans,
+                    node: expression.id,
+                    callable: self.callable,
+                    in_lambda: self.in_lambda,
+                    in_finally: self.in_finally,
+                });
                 for argument in arguments {
                     self.expression(file, argument);
                 }
@@ -191,18 +223,32 @@ impl<'a> Collector<'a> {
             ast::ExpressionKind::Pipe { head, steps } => {
                 self.expression(file, head);
                 for step in steps {
-                    if let ast::Callee::Qualified { name, .. } = &step.callee {
-                        self.facts.calls.push(CallSite {
-                            callee: &step.callee,
-                            spans: vec![step.span, name.span],
-                        });
-                    }
+                    let spans = match &step.callee {
+                        ast::Callee::Qualified { name, .. } => vec![step.span, name.span],
+                        _ => vec![step.span],
+                    };
+                    self.facts.calls.push(CallSite {
+                        callee: &step.callee,
+                        spans,
+                        node: step.id,
+                        callable: self.callable,
+                        in_lambda: self.in_lambda,
+                        in_finally: self.in_finally,
+                    });
                     for argument in &step.arguments {
                         self.expression(file, argument);
                     }
                 }
             }
-            ast::ExpressionKind::Lambda(lambda) => self.body(file, &lambda.body),
+            ast::ExpressionKind::Lambda(lambda) => {
+                let in_lambda = self.in_lambda;
+                let in_finally = self.in_finally;
+                self.in_lambda = true;
+                self.in_finally = false;
+                self.body(file, &lambda.body);
+                self.in_lambda = in_lambda;
+                self.in_finally = in_finally;
+            }
             ast::ExpressionKind::Match { scrutinees, arms } => {
                 for scrutinee in scrutinees {
                     self.expression(file, scrutinee);
@@ -225,6 +271,8 @@ impl<'a> Collector<'a> {
                         file,
                         application: handler,
                         callable: self.callable,
+                        in_lambda: self.in_lambda,
+                        in_finally: self.in_finally,
                     });
                     self.application(file, handler);
                 }
@@ -315,14 +363,24 @@ pub(crate) fn definition_for_item(
     })
 }
 
-pub(crate) fn main_node(program: &ResolvedProgram) -> Option<ast::NodeId> {
-    match program.definition(program.main).kind {
-        DefinitionKind::Function { item, .. } => match program.item(item) {
-            ast::Item::Function(declaration) => Some(declaration.id),
-            _ => None,
-        },
-        _ => None,
-    }
+pub(crate) fn definition_for_declaration(
+    program: &ResolvedProgram,
+    node: ast::NodeId,
+) -> Option<DefinitionId> {
+    program.definitions.iter().find_map(|definition| {
+        let index = match definition.kind {
+            DefinitionKind::Function { item, .. } => item,
+            DefinitionKind::Handler(item) | DefinitionKind::Machine(item) => item,
+            _ => return None,
+        };
+        let declaration = match program.item(index) {
+            ast::Item::Function(declaration) => declaration.id,
+            ast::Item::Handler(declaration) => declaration.id,
+            ast::Item::Machine(declaration) => declaration.id,
+            _ => return None,
+        };
+        (declaration == node).then_some(definition.id)
+    })
 }
 
 pub(crate) fn span_text(program: &ResolvedProgram, span: Span) -> String {

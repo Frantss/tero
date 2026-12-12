@@ -1,0 +1,17 @@
+from "std/core" import { Effects, Fail, Unit, attempt };
+from "std/task" import { Spawn, spawn_scope };
+
+type Boom = | Boom;
+
+fn start_it<R: Effects>(job: () needs [R] -> Unit) needs [Spawn<R>] -> Unit {
+  Spawn.start(job);
+}
+
+fn go<R: Effects>(job: () needs [R] -> Unit) needs [R] -> Unit {
+  with spawn_scope<[R]>();
+  start_it(job);
+}
+
+fn main() -> Unit {
+  let _ = attempt(() => go(() => Fail.fail(Boom)));
+}

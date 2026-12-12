@@ -1,7 +1,7 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use crate::check::program::Environment;
-use crate::check::types::{EffectSet, Type, TypeArgument};
+use crate::check::program::{BodyResults, Environment, Reference};
+use crate::check::types::{EffectSet, EffectVariable, Type, TypeArgument, TypeParameterId};
 use crate::diagnostic::Diagnostic;
 use crate::project::ModuleOrigin;
 use crate::resolve::{DefinitionId, DefinitionKind, ItemIndex, ParsedFile, ResolvedProgram};
@@ -37,7 +37,7 @@ pub fn check_declarations(program: &ResolvedProgram, environment: &Environment) 
     }
     check_spawn(program, environment, &mut diagnostics);
     check_spawn_arguments(program, environment, &facts, &mut diagnostics);
-    check_host_provisions(program, &facts, &mut diagnostics);
+    check_host_provisions(program, environment, &facts, &mut diagnostics);
     diagnostics
 }
 
@@ -152,15 +152,21 @@ fn check_machine(
     let Some(signature) = environment.machines.get(&definition) else {
         return;
     };
-    if declaration.initial.name.name != "initial"
-        || !declaration.initial.parameters.is_empty()
-        || declaration.transition.name.name != "transition"
-        || declaration.transition.parameters.len() != 2
-    {
-        diagnostics.push(Diagnostic::new(
-            "a machine has exactly two operations: initial() and transition(state, event)",
-            declaration.span,
-        ));
+    let initial_is_valid =
+        declaration.initial.name.name == "initial" && declaration.initial.parameters.is_empty();
+    let transition_is_valid = declaration.transition.name.name == "transition"
+        && declaration.transition.parameters.len() == 2;
+    if !initial_is_valid || !transition_is_valid {
+        let swapped = declaration.initial.name.name == "transition"
+            && declaration.initial.parameters.len() == 2
+            && declaration.transition.name.name == "initial"
+            && declaration.transition.parameters.is_empty();
+        let message = if swapped {
+            "write `initial()` first, then `transition(state, event)`"
+        } else {
+            "a machine has exactly two operations: initial() and transition(state, event)"
+        };
+        diagnostics.push(Diagnostic::new(message, declaration.span));
     }
     if instances::has_fail(&signature.effects, program) {
         diagnostics.push(Diagnostic::new(
@@ -334,9 +340,10 @@ fn check_spawn_arguments(
         if !instances::is_spawn(program, signature.provides.effect) {
             continue;
         }
-        let Some(TypeArgument::Type(Type::Parameter(parameter))) =
-            signature.provides.arguments.first()
-        else {
+        let Some(TypeArgument::Effects(provided)) = signature.provides.arguments.first() else {
+            continue;
+        };
+        let [EffectVariable::Parameter(parameter)] = provided.variables.as_slice() else {
             continue;
         };
         let Some(position) = signature
@@ -369,12 +376,17 @@ fn check_spawn_arguments(
 
 fn check_host_provisions(
     program: &ResolvedProgram,
+    environment: &Environment,
     facts: &Facts<'_>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let main = facts::main_node(program);
     for site in &facts.applications {
-        if main.is_some() && site.callable == main {
+        let in_entry_main_body = !site.in_lambda
+            && site
+                .callable
+                .and_then(|node| facts::definition_for_declaration(program, node))
+                .is_some_and(|definition| is_entry_main(program, environment, definition));
+        if in_entry_main_body {
             continue;
         }
         let mut visited = HashSet::new();
@@ -385,6 +397,29 @@ fn check_host_provisions(
             ));
         }
     }
+}
+
+fn is_entry_main(
+    program: &ResolvedProgram,
+    environment: &Environment,
+    definition: DefinitionId,
+) -> bool {
+    let is_main = program.definition(definition).name == "main";
+    let has_entry_signature = environment
+        .functions
+        .get(&definition)
+        .is_some_and(|signature| {
+            signature.type_parameters.is_empty()
+                && signature.parameters.is_empty()
+                && signature.effects.is_empty()
+                && signature.result == Type::Unit
+        });
+    let exported = definition == program.main
+        || program
+            .module(program.definition(definition).module)
+            .exports
+            .contains(&definition);
+    is_main && has_entry_signature && exported
 }
 
 fn host_handler_name(
@@ -409,16 +444,518 @@ fn host_handler_name(
     None
 }
 
+#[derive(Default, Clone)]
+struct Guards {
+    spawn: HashSet<TypeParameterId>,
+    machine: HashSet<TypeParameterId>,
+    finally: HashSet<TypeParameterId>,
+    data: HashSet<TypeParameterId>,
+}
+
+impl Guards {
+    fn is_empty(&self) -> bool {
+        self.spawn.is_empty()
+            && self.machine.is_empty()
+            && self.finally.is_empty()
+            && self.data.is_empty()
+    }
+
+    fn union(&mut self, other: &Guards) -> bool {
+        let mut changed = extend_set(&mut self.spawn, &other.spawn);
+        changed |= extend_set(&mut self.machine, &other.machine);
+        changed |= extend_set(&mut self.finally, &other.finally);
+        changed |= extend_set(&mut self.data, &other.data);
+        changed
+    }
+}
+
+fn extend_set(target: &mut HashSet<TypeParameterId>, source: &HashSet<TypeParameterId>) -> bool {
+    let mut changed = false;
+    for value in source {
+        if target.insert(*value) {
+            changed = true;
+        }
+    }
+    changed
+}
+
+struct SiteFact {
+    node: ast::NodeId,
+    owner: Option<DefinitionId>,
+    in_lambda: bool,
+    in_finally: bool,
+    callee: Option<String>,
+}
+
+pub fn check_instantiations(
+    program: &ResolvedProgram,
+    environment: &Environment,
+    results: &BodyResults,
+) -> Vec<Diagnostic> {
+    let facts = facts::collect(program);
+    let mut spans: HashMap<ast::NodeId, crate::span::Span> = HashMap::new();
+    let mut sites: Vec<SiteFact> = Vec::new();
+    for site in &facts.applications {
+        spans.insert(site.application.id, site.application.span);
+        sites.push(SiteFact {
+            node: site.application.id,
+            owner: site
+                .callable
+                .and_then(|node| facts::definition_for_declaration(program, node)),
+            in_lambda: site.in_lambda,
+            in_finally: site.in_finally,
+            callee: None,
+        });
+    }
+    for site in &facts.calls {
+        if let Some(span) = site.spans.first().copied() {
+            spans.insert(site.node, span);
+        }
+        sites.push(SiteFact {
+            node: site.node,
+            owner: site
+                .callable
+                .and_then(|node| facts::definition_for_declaration(program, node)),
+            in_lambda: site.in_lambda,
+            in_finally: site.in_finally,
+            callee: match site.callee {
+                ast::Callee::Name(name) => Some(name.name.clone()),
+                _ => None,
+            },
+        });
+    }
+    let guarded = guarded_effects(program, environment, results, &sites);
+    let mut diagnostics = Vec::new();
+    let mut reported: HashSet<(String, crate::span::Span)> = HashSet::new();
+    for (node, arguments) in &results.instantiations {
+        let Some((definition, parameters)) = callable_at(environment, results, *node) else {
+            continue;
+        };
+        let Some(guards) = guarded.get(&definition) else {
+            continue;
+        };
+        let Some(span) = spans.get(node).copied() else {
+            continue;
+        };
+        for (parameter, argument) in parameters.iter().zip(arguments) {
+            let message = if guards.data.contains(parameter)
+                && argument_contains_function(environment, argument)
+            {
+                Some("a machine's state can't hold functions")
+            } else if argument_holds_fail(program, argument) && guards.spawn.contains(parameter) {
+                Some("a job can't need `Fail`; handle failures inside the job")
+            } else if argument_holds_fail(program, argument) && guards.machine.contains(parameter) {
+                Some(
+                    "a machine's transition can't fail; handle errors inside it and pick the next state",
+                )
+            } else if argument_holds_fail(program, argument) && guards.finally.contains(parameter) {
+                Some("a `finally` block can't fail")
+            } else {
+                None
+            };
+            let Some(message) = message else {
+                continue;
+            };
+            if reported.insert((message.to_string(), span)) {
+                diagnostics.push(Diagnostic::new(message, span));
+            }
+        }
+    }
+    diagnostics
+}
+
+fn callable_at(
+    environment: &Environment,
+    results: &BodyResults,
+    node: ast::NodeId,
+) -> Option<(DefinitionId, Vec<TypeParameterId>)> {
+    if let Some(provide) = results.provides.get(&node) {
+        if let Some(signature) = environment.machines.get(&provide.handler)
+            && !signature.type_parameters.is_empty()
+        {
+            return Some((provide.handler, signature.type_parameters.clone()));
+        }
+        if let Some(signature) = environment.handlers.get(&provide.handler)
+            && !signature.type_parameters.is_empty()
+        {
+            return Some((provide.handler, signature.type_parameters.clone()));
+        }
+    }
+    if let Some(Reference::Definition(definition)) = results.references.get(&node)
+        && let Some(signature) = environment.functions.get(definition)
+        && !signature.type_parameters.is_empty()
+    {
+        return Some((*definition, signature.type_parameters.clone()));
+    }
+    None
+}
+
+fn guarded_effects(
+    program: &ResolvedProgram,
+    environment: &Environment,
+    results: &BodyResults,
+    sites: &[SiteFact],
+) -> HashMap<DefinitionId, Guards> {
+    let mut guarded: HashMap<DefinitionId, Guards> = HashMap::new();
+    for definition in &program.definitions {
+        let guards = base_guards(program, environment, results, sites, definition.id);
+        if !guards.is_empty() {
+            guarded.insert(definition.id, guards);
+        }
+    }
+    loop {
+        let snapshot = guarded.clone();
+        let mut changed = false;
+        for site in sites {
+            let Some(owner) = site.owner else {
+                continue;
+            };
+            let Some((child, parameters)) = callable_at(environment, results, site.node) else {
+                continue;
+            };
+            let Some(arguments) = results.instantiations.get(&site.node) else {
+                continue;
+            };
+            let Some(child_guards) = snapshot.get(&child) else {
+                continue;
+            };
+            let mut update = Guards::default();
+            for (parameter, argument) in parameters.iter().zip(arguments) {
+                if child_guards.spawn.contains(parameter) {
+                    update.spawn.extend(effect_variables_in_argument(argument));
+                }
+                if child_guards.machine.contains(parameter) {
+                    update
+                        .machine
+                        .extend(effect_variables_in_argument(argument));
+                }
+                if child_guards.finally.contains(parameter) {
+                    update
+                        .finally
+                        .extend(effect_variables_in_argument(argument));
+                }
+                if child_guards.data.contains(parameter) {
+                    update.data.extend(type_parameters_in_argument(argument));
+                }
+            }
+            if !update.is_empty() {
+                let entry = guarded.entry(owner).or_default();
+                if entry.union(&update) {
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    guarded
+}
+
+fn base_guards(
+    program: &ResolvedProgram,
+    environment: &Environment,
+    results: &BodyResults,
+    sites: &[SiteFact],
+    definition: DefinitionId,
+) -> Guards {
+    let mut guards = Guards::default();
+    if let Some(effects) = effects_of(environment, definition) {
+        for instance in &effects.instances {
+            if instances::is_spawn(program, instance.effect) {
+                guards
+                    .spawn
+                    .extend(effect_variables_in_arguments(&instance.arguments));
+            }
+        }
+        if let Some(machine) = environment.machines.get(&definition) {
+            guards.machine.extend(effect_variables_in_set(effects));
+            guards.data.extend(type_parameters_in_type(&machine.state));
+        }
+    }
+    if let Some(provided) = provided_of(environment, definition)
+        && instances::is_spawn(program, provided.effect)
+    {
+        guards
+            .spawn
+            .extend(effect_variables_in_arguments(&provided.arguments));
+    }
+    for site in sites {
+        if site.owner != Some(definition) {
+            continue;
+        }
+        if let Some(provided) = results
+            .provides
+            .get(&site.node)
+            .and_then(|provide| provide.instance.as_ref())
+            && instances::is_spawn(program, provided.effect)
+        {
+            guards
+                .spawn
+                .extend(effect_variables_in_arguments(&provided.arguments));
+        }
+    }
+    if let Some(signature) = environment.handlers.get(&definition)
+        && signature.has_finally
+        && let Some((_, declaration)) = facts::handler(program, definition)
+        && declaration
+            .body
+            .as_ref()
+            .and_then(|body| body.finally.as_ref())
+            .is_some()
+    {
+        let called_names: HashSet<&str> = sites
+            .iter()
+            .filter(|site| site.owner == Some(definition) && site.in_finally && !site.in_lambda)
+            .filter_map(|site| site.callee.as_deref())
+            .collect();
+        for (parameter, value) in declaration.parameters.iter().zip(&signature.parameters) {
+            let Some(name) = binding_name(parameter) else {
+                continue;
+            };
+            if called_names.contains(name.as_str()) {
+                guards.finally.extend(effect_variables_in_type(value));
+            }
+        }
+    }
+    guards
+}
+
+fn binding_name(parameter: &ast::Parameter) -> Option<String> {
+    match &parameter.pattern.kind {
+        ast::PatternKind::Binding(identifier) => Some(identifier.name.clone()),
+        _ => None,
+    }
+}
+
+fn effects_of(environment: &Environment, definition: DefinitionId) -> Option<&EffectSet> {
+    environment
+        .functions
+        .get(&definition)
+        .map(|signature| &signature.effects)
+        .or_else(|| {
+            environment
+                .handlers
+                .get(&definition)
+                .map(|signature| &signature.effects)
+        })
+        .or_else(|| {
+            environment
+                .machines
+                .get(&definition)
+                .map(|signature| &signature.effects)
+        })
+}
+
+fn provided_of(
+    environment: &Environment,
+    definition: DefinitionId,
+) -> Option<&crate::check::types::EffectInstance> {
+    environment
+        .handlers
+        .get(&definition)
+        .map(|signature| &signature.provides)
+        .or_else(|| {
+            environment
+                .machines
+                .get(&definition)
+                .map(|signature| &signature.provides)
+        })
+}
+
+fn effect_variables_in_argument(argument: &TypeArgument) -> Vec<TypeParameterId> {
+    let mut found = Vec::new();
+    collect_effect_variables_in_argument(argument, &mut found);
+    found
+}
+
+fn effect_variables_in_arguments(arguments: &[TypeArgument]) -> Vec<TypeParameterId> {
+    let mut found = Vec::new();
+    for argument in arguments {
+        collect_effect_variables_in_argument(argument, &mut found);
+    }
+    found
+}
+
+fn effect_variables_in_set(set: &EffectSet) -> Vec<TypeParameterId> {
+    let mut found = Vec::new();
+    collect_effect_variables_in_set(set, &mut found);
+    found
+}
+
+fn effect_variables_in_type(value: &Type) -> Vec<TypeParameterId> {
+    let mut found = Vec::new();
+    collect_effect_variables_in_type(value, &mut found);
+    found
+}
+
+fn collect_effect_variables_in_argument(argument: &TypeArgument, found: &mut Vec<TypeParameterId>) {
+    match argument {
+        TypeArgument::Type(value) => collect_effect_variables_in_type(value, found),
+        TypeArgument::Effects(set) => collect_effect_variables_in_set(set, found),
+    }
+}
+
+fn collect_effect_variables_in_set(set: &EffectSet, found: &mut Vec<TypeParameterId>) {
+    for variable in &set.variables {
+        if let EffectVariable::Parameter(parameter) = variable
+            && !found.contains(parameter)
+        {
+            found.push(*parameter);
+        }
+    }
+    for instance in &set.instances {
+        for argument in &instance.arguments {
+            collect_effect_variables_in_argument(argument, found);
+        }
+    }
+}
+
+fn collect_effect_variables_in_type(value: &Type, found: &mut Vec<TypeParameterId>) {
+    match value {
+        Type::NonZero(inner) | Type::Array(inner) | Type::Set(inner) => {
+            collect_effect_variables_in_type(inner, found)
+        }
+        Type::Map(key, map_value) => {
+            collect_effect_variables_in_type(key, found);
+            collect_effect_variables_in_type(map_value, found);
+        }
+        Type::AnonymousRecord(fields) => {
+            for (_, field) in fields {
+                collect_effect_variables_in_type(field, found);
+            }
+        }
+        Type::Named { arguments, .. } => {
+            for argument in arguments {
+                collect_effect_variables_in_argument(argument, found);
+            }
+        }
+        Type::Function(function) => {
+            collect_effect_variables_in_set(&function.effects, found);
+            for parameter in &function.parameters {
+                collect_effect_variables_in_type(parameter, found);
+            }
+            collect_effect_variables_in_type(&function.result, found);
+        }
+        _ => {}
+    }
+}
+
+fn type_parameters_in_argument(argument: &TypeArgument) -> Vec<TypeParameterId> {
+    match argument {
+        TypeArgument::Type(value) => {
+            let mut found = Vec::new();
+            collect_type_parameters(value, &mut found);
+            found
+        }
+        TypeArgument::Effects(_) => Vec::new(),
+    }
+}
+
+fn type_parameters_in_type(value: &Type) -> Vec<TypeParameterId> {
+    let mut found = Vec::new();
+    collect_type_parameters(value, &mut found);
+    found
+}
+
+fn collect_type_parameters(value: &Type, found: &mut Vec<TypeParameterId>) {
+    match value {
+        Type::Parameter(parameter) => {
+            if !found.contains(parameter) {
+                found.push(*parameter);
+            }
+        }
+        Type::NonZero(inner) | Type::Array(inner) | Type::Set(inner) => {
+            collect_type_parameters(inner, found)
+        }
+        Type::Map(key, map_value) => {
+            collect_type_parameters(key, found);
+            collect_type_parameters(map_value, found);
+        }
+        Type::AnonymousRecord(fields) => {
+            for (_, field) in fields {
+                collect_type_parameters(field, found);
+            }
+        }
+        Type::Named { arguments, .. } => {
+            for argument in arguments {
+                if let TypeArgument::Type(inner) = argument {
+                    collect_type_parameters(inner, found);
+                }
+            }
+        }
+        Type::Function(function) => {
+            for parameter in &function.parameters {
+                collect_type_parameters(parameter, found);
+            }
+            collect_type_parameters(&function.result, found);
+        }
+        _ => {}
+    }
+}
+
+fn argument_contains_function(environment: &Environment, argument: &TypeArgument) -> bool {
+    match argument {
+        TypeArgument::Type(value) => instances::contains_function(environment, value),
+        TypeArgument::Effects(_) => false,
+    }
+}
+
+fn argument_holds_fail(program: &ResolvedProgram, argument: &TypeArgument) -> bool {
+    match argument {
+        TypeArgument::Type(value) => type_holds_fail(program, value),
+        TypeArgument::Effects(set) => effect_set_holds_fail(program, set),
+    }
+}
+
+fn effect_set_holds_fail(program: &ResolvedProgram, set: &EffectSet) -> bool {
+    set.instances.iter().any(|instance| {
+        instances::is_fail(program, instance.effect)
+            || instance
+                .arguments
+                .iter()
+                .any(|argument| argument_holds_fail(program, argument))
+    })
+}
+
+fn type_holds_fail(program: &ResolvedProgram, value: &Type) -> bool {
+    match value {
+        Type::NonZero(inner) | Type::Array(inner) | Type::Set(inner) => {
+            type_holds_fail(program, inner)
+        }
+        Type::Map(key, map_value) => {
+            type_holds_fail(program, key) || type_holds_fail(program, map_value)
+        }
+        Type::AnonymousRecord(fields) => fields
+            .iter()
+            .any(|(_, field)| type_holds_fail(program, field)),
+        Type::Named { arguments, .. } => arguments
+            .iter()
+            .any(|argument| argument_holds_fail(program, argument)),
+        Type::Function(function) => {
+            effect_set_holds_fail(program, &function.effects)
+                || function
+                    .parameters
+                    .iter()
+                    .any(|value| type_holds_fail(program, value))
+                || type_holds_fail(program, &function.result)
+        }
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::check::effects::test_support::{
-        Fixture, effect, effect_declaration, effect_of, empty_effects, function_signature,
-        function_type, handler_declaration, handler_signature, machine_declaration, operation,
-        operation_declaration, project_module, simple_function, std_module, type_expression,
-        type_parameter, with_statement,
+        Fixture, binding_pattern, effect, effect_declaration, effect_of, empty_effects,
+        function_signature, function_type, handler_declaration, handler_signature, identifier,
+        machine_declaration, operation, operation_declaration, project_module, simple_function,
+        std_module, type_expression, type_parameter, with_statement,
     };
-    use crate::check::program::{MachineSignature, OperationSignature, TypeKind};
+    use crate::check::program::{
+        HandlerSignature, MachineSignature, OperationSignature, Provide, TypeKind,
+    };
     use crate::check::types::{EffectInstance, EffectSet, Type, TypeArgument};
     use crate::syntax::ast;
 
@@ -688,7 +1225,7 @@ mod tests {
             .push(crate::check::types::EffectVariable::Parameter(parameter));
         let provides = EffectInstance {
             effect: world.spawn,
-            arguments: vec![TypeArgument::Type(Type::Parameter(parameter))],
+            arguments: vec![TypeArgument::Effects(effects.clone())],
         };
         let signature = crate::check::program::HandlerSignature {
             type_parameters: vec![parameter],
@@ -795,5 +1332,255 @@ mod tests {
         assert!(messages.contains(
             &"only std effects declare operations with type parameters or `needs`".to_string()
         ));
+    }
+    fn fail_argument(world: &World) -> TypeArgument {
+        TypeArgument::Effects(EffectSet {
+            instances: vec![effect_of(world.fail, named(world, world.api_error))],
+            variables: Vec::new(),
+        })
+    }
+
+    fn call_of(fixture: &mut Fixture, name: &str) -> (ast::Expression, ast::NodeId) {
+        let span = fixture.span(name);
+        let call = ast::Expression {
+            id: fixture.node(),
+            kind: ast::ExpressionKind::Call {
+                callee: ast::Callee::Name(identifier(name, span)),
+                arguments: Vec::new(),
+            },
+            span,
+        };
+        let id = call.id;
+        (call, id)
+    }
+
+    fn statement_of(fixture: &mut Fixture, expression: ast::Expression) -> ast::Statement {
+        let span = expression.span;
+        ast::Statement::Expression(ast::ExpressionStatement {
+            id: fixture.node(),
+            expression,
+            span,
+        })
+    }
+
+    #[test]
+    fn a_fail_argument_to_a_spawn_guarded_parameter_is_reported() {
+        let mut world = world("fn start_it");
+        let parameter = TypeParameterId(0);
+        let mut spawn_arguments = EffectSet::default();
+        spawn_arguments
+            .variables
+            .push(EffectVariable::Parameter(parameter));
+        let mut effects = EffectSet::default();
+        effects.instances.push(EffectInstance {
+            effect: world.spawn,
+            arguments: vec![TypeArgument::Effects(spawn_arguments)],
+        });
+        let start_it = simple_function(
+            &mut world.fixture,
+            "start_it",
+            Vec::new(),
+            function_signature(Vec::new(), effects, Type::Unit),
+        );
+        world
+            .fixture
+            .environment
+            .functions
+            .get_mut(&start_it)
+            .unwrap()
+            .type_parameters = vec![parameter];
+        let (call, call_id) = call_of(&mut world.fixture, "start_it");
+        let statement = statement_of(&mut world.fixture, call);
+        simple_function(
+            &mut world.fixture,
+            "caller",
+            vec![statement],
+            function_signature(Vec::new(), empty_effects(), Type::Unit),
+        );
+        let mut results = BodyResults::default();
+        results
+            .references
+            .insert(call_id, Reference::Definition(start_it));
+        results
+            .instantiations
+            .insert(call_id, vec![fail_argument(&world)]);
+        let messages = messages(&check_instantiations(
+            &world.fixture.program,
+            &world.fixture.environment,
+            &results,
+        ));
+        assert!(
+            messages
+                .contains(&"a job can't need `Fail`; handle failures inside the job".to_string())
+        );
+    }
+
+    fn add_generic_machine(
+        world: &mut World,
+        parameter: TypeParameterId,
+        state: Type,
+    ) -> DefinitionId {
+        let mut effects = EffectSet::default();
+        effects.variables.push(EffectVariable::Parameter(parameter));
+        let provides = EffectInstance {
+            effect: world.machine_effect,
+            arguments: vec![
+                TypeArgument::Type(state),
+                TypeArgument::Type(named(world, world.event)),
+            ],
+        };
+        let machine = add_machine(world, provides.clone(), effects, false, 0);
+        world
+            .fixture
+            .environment
+            .machines
+            .get_mut(&machine)
+            .unwrap()
+            .type_parameters = vec![parameter];
+        machine
+    }
+
+    fn apply_machine(
+        world: &mut World,
+        machine: DefinitionId,
+        arguments: Vec<TypeArgument>,
+    ) -> Vec<String> {
+        let statement = with_statement(&mut world.fixture, "counter");
+        let application_id = match &statement {
+            ast::Statement::With(with) => with.handler.id,
+            _ => unreachable!(),
+        };
+        simple_function(
+            &mut world.fixture,
+            "run",
+            vec![statement],
+            function_signature(Vec::new(), empty_effects(), Type::Unit),
+        );
+        let provides = world
+            .fixture
+            .environment
+            .machines
+            .get(&machine)
+            .unwrap()
+            .provides
+            .clone();
+        let mut results = BodyResults::default();
+        results.provides.insert(
+            application_id,
+            Provide {
+                handler: machine,
+                instance: Some(provides),
+                available: None,
+            },
+        );
+        results.instantiations.insert(application_id, arguments);
+        messages(&check_instantiations(
+            &world.fixture.program,
+            &world.fixture.environment,
+            &results,
+        ))
+    }
+
+    #[test]
+    fn a_fail_argument_to_a_machine_effect_variable_is_reported() {
+        let mut world = world("with counter");
+        let parameter = TypeParameterId(0);
+        let machine = add_generic_machine(&mut world, parameter, Type::Int);
+        let argument = fail_argument(&world);
+        let messages = apply_machine(&mut world, machine, vec![argument]);
+        assert!(messages.contains(
+            &"a machine's transition can't fail; handle errors inside it and pick the next state"
+                .to_string()
+        ));
+    }
+
+    #[test]
+    fn a_function_argument_to_a_machine_state_is_reported() {
+        let mut world = world("with counter");
+        let parameter = TypeParameterId(0);
+        let machine = add_generic_machine(&mut world, parameter, Type::Parameter(parameter));
+        let messages = apply_machine(
+            &mut world,
+            machine,
+            vec![TypeArgument::Type(function_type(
+                Vec::new(),
+                EffectSet::default(),
+                Type::Int,
+            ))],
+        );
+        assert!(messages.contains(&"a machine's state can't hold functions".to_string()));
+    }
+
+    #[test]
+    fn a_fail_argument_to_a_finally_guarded_parameter_is_reported() {
+        let mut world = world("handler quiet_log");
+        let parameter = TypeParameterId(0);
+        let mut cleanup_effects = EffectSet::default();
+        cleanup_effects
+            .variables
+            .push(EffectVariable::Parameter(parameter));
+        let cleanup_type = function_type(Vec::new(), cleanup_effects, Type::Unit);
+        let mut declaration =
+            handler_declaration(&mut world.fixture, "quiet_log", "Log", Vec::new());
+        let span = world.fixture.span("quiet_log");
+        declaration.parameters.push(ast::Parameter {
+            id: world.fixture.node(),
+            pattern: binding_pattern("cleanup", span),
+            parameter_type: type_expression("Unit", span),
+            span,
+        });
+        let (call, _) = call_of(&mut world.fixture, "cleanup");
+        let statement = statement_of(&mut world.fixture, call);
+        let finally = ast::FinallyBlock {
+            id: world.fixture.node(),
+            body: ast::Block {
+                id: world.fixture.node(),
+                statements: vec![statement],
+                span,
+            },
+            span,
+        };
+        declaration.body.as_mut().unwrap().finally = Some(finally);
+        let signature = HandlerSignature {
+            type_parameters: vec![parameter],
+            parameters: vec![cleanup_type],
+            effects: empty_effects(),
+            provides: effect(world.log),
+            native: false,
+            aborts: false,
+            has_finally: true,
+            abort_type: None,
+        };
+        let handler = world.fixture.add_handler(declaration, signature);
+        let statement = with_statement(&mut world.fixture, "quiet_log");
+        let application_id = match &statement {
+            ast::Statement::With(with) => with.handler.id,
+            _ => unreachable!(),
+        };
+        simple_function(
+            &mut world.fixture,
+            "run",
+            vec![statement],
+            function_signature(Vec::new(), empty_effects(), Type::Unit),
+        );
+        let mut results = BodyResults::default();
+        results.provides.insert(
+            application_id,
+            Provide {
+                handler,
+                instance: Some(effect(world.log)),
+                available: None,
+            },
+        );
+        let argument = fail_argument(&world);
+        results
+            .instantiations
+            .insert(application_id, vec![argument]);
+        let messages = messages(&check_instantiations(
+            &world.fixture.program,
+            &world.fixture.environment,
+            &results,
+        ));
+        assert!(messages.contains(&"a `finally` block can't fail".to_string()));
     }
 }

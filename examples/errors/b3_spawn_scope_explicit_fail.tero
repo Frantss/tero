@@ -1,0 +1,13 @@
+from "std/core" import { Fail, Unit };
+from "std/task" import { Spawn, spawn_scope };
+
+type Boom = | Boom;
+
+fn job() needs [Fail<Boom>] -> Unit {
+  return Fail.fail(Boom);
+}
+
+fn main() -> Unit {
+  with spawn_scope<[Fail<Boom>]>();
+  Spawn.start(() => job());
+}

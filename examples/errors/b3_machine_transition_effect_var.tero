@@ -1,0 +1,25 @@
+from "std/core" import { Effects, Fail, Int, Unit, attempt };
+from "std/machine" import { Machine };
+
+type Oops = | Oops;
+type E = | Go;
+
+fn boom() needs [Fail<Oops>] -> Int {
+  return Fail.fail(Oops);
+}
+
+machine m<R: Effects>(step: () needs [R] -> Int) needs [R] -> Machine<Int, E> {
+  initial() { return 0i; }
+  transition(n, event) {
+    return n + step();
+  }
+}
+
+fn run() needs [Fail<Oops>] -> Int {
+  with m(boom);
+  return Machine.send(Go);
+}
+
+fn main() -> Unit {
+  let _ = attempt(() => run());
+}

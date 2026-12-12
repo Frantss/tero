@@ -1,0 +1,1 @@
+write `initial()` first, then `transition(state, event)`
