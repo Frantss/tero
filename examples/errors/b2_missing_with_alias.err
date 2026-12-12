@@ -1,0 +1,1 @@
+`report` uses `Log`, which its `needs` doesn't list; write: fn report() needs [AppEffects, Log] -> Unit

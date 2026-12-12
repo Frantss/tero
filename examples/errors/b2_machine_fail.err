@@ -1,0 +1,1 @@
+a machine's transition can't fail; handle errors inside it and pick the next state

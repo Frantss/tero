@@ -1,0 +1,16 @@
+from "std/core" import { Int, String, Unit };
+from "host/console" import { Console, terminal };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler quiet_log() -> Log {
+  write(line) { }
+}
+
+fn main() -> Unit {
+  with terminal();
+  let x = with quiet_log() { return 1i; };
+  Console.print("x {x}");
+}

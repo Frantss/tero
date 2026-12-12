@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::check::effects::{EffectScope, ScopeOwner};
+use crate::check::effects::{EffectScope, ScopeOwner, SelectionFailure};
 use crate::check::infer::Inference;
 use crate::check::program::Environment;
 use crate::check::types::{EffectInstance, EffectSet, TypeArgument};
@@ -169,9 +169,9 @@ impl BodyEffects {
         inference: &mut Inference,
         effect: DefinitionId,
         candidate: Vec<TypeArgument>,
-        explicit: bool,
+        written: usize,
         span: Span,
-    ) -> Result<EffectInstance, Diagnostic> {
+    ) -> Result<EffectInstance, SelectionFailure> {
         if !self.enabled {
             return Ok(EffectInstance {
                 effect,
@@ -179,19 +179,13 @@ impl BodyEffects {
             });
         }
         let Some(current) = self.current else {
-            return Err(Diagnostic::new(
-                "an operation is not available here".to_string(),
-                span,
-            ));
+            return Err(SelectionFailure::unavailable(span));
         };
         self.ensure(current);
         if let Some(scope) = &mut self.frames[current].scope {
-            scope.select_operation(inference, effect, candidate, explicit, span)
+            scope.select_operation(inference, effect, candidate, written, span)
         } else {
-            Err(Diagnostic::new(
-                "an operation is not available here".to_string(),
-                span,
-            ))
+            Err(SelectionFailure::unavailable(span))
         }
     }
 

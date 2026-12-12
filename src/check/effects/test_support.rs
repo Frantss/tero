@@ -221,6 +221,16 @@ impl Fixture {
         module: ModuleId,
         operations: Vec<OperationSignature>,
     ) -> DefinitionId {
+        self.define_generic_effect(name, module, Vec::new(), operations)
+    }
+
+    pub fn define_generic_effect(
+        &mut self,
+        name: &str,
+        module: ModuleId,
+        type_parameters: Vec<crate::check::types::TypeParameterId>,
+        operations: Vec<OperationSignature>,
+    ) -> DefinitionId {
         let span = Some(self.span(name));
         let id = self.define(
             name,
@@ -231,7 +241,7 @@ impl Fixture {
         self.environment.effects.insert(
             id,
             EffectInfo {
-                type_parameters: Vec::new(),
+                type_parameters,
                 operations,
             },
         );

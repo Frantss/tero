@@ -221,6 +221,11 @@ impl<'a> Collector<'a> {
                     span: expression.span,
                 });
                 for handler in handlers {
+                    self.facts.applications.push(ApplicationSite {
+                        file,
+                        application: handler,
+                        callable: self.callable,
+                    });
                     self.application(file, handler);
                 }
                 self.block(file, body);

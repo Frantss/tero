@@ -1,0 +1,1 @@
+no `Source` instance is available here; add one to `needs`; write: fn read_value() needs [Source<Int>] -> Int

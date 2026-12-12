@@ -121,14 +121,7 @@ fn check_list(
     if expected != actual {
         let order: Vec<String> = expected
             .iter()
-            .map(|index| {
-                let entry = &expanded[*index];
-                format!(
-                    "{}({})",
-                    entry.application.handler.name,
-                    facts::application_arguments_text(program, entry.application)
-                )
-            })
+            .map(|index| application_text(program, expanded[*index].application))
             .collect();
         diagnostics.push(Diagnostic::new(
             format!(
@@ -138,6 +131,29 @@ fn check_list(
             span,
         ));
     }
+}
+
+fn application_text(program: &ResolvedProgram, application: &ast::HandlerApplication) -> String {
+    let mut text = application.handler.name.clone();
+    if !application.type_arguments.is_empty() {
+        let arguments: Vec<String> = application
+            .type_arguments
+            .iter()
+            .map(|argument| match argument {
+                ast::TypeArgumentExpression::Type(expression) => {
+                    facts::span_text(program, expression.span)
+                }
+                ast::TypeArgumentExpression::Effects(_, span) => facts::span_text(program, *span),
+            })
+            .collect();
+        text.push('<');
+        text.push_str(&arguments.join(", "));
+        text.push('>');
+    }
+    text.push('(');
+    text.push_str(&facts::application_arguments_text(program, application));
+    text.push(')');
+    text
 }
 
 fn expand<'a>(
@@ -502,6 +518,56 @@ mod tests {
         assert_eq!(
             diagnostics[0].message,
             "handlers in this group must be in the order: terminal(), print_log()"
+        );
+    }
+
+    #[test]
+    fn the_order_message_shows_written_type_arguments() {
+        let mut world = world("with print_log(); with fixed_db<Primary>();");
+        let log = world.log;
+        let clock = world.clock;
+        let print_log = add_handler(&mut world, "print_log", log, None);
+        let fixed_db = add_handler(&mut world, "fixed_db", clock, None);
+        let print_application = handler_application(&mut world.fixture, "print_log");
+        let mut fixed_application = handler_application(&mut world.fixture, "fixed_db");
+        fixed_application
+            .type_arguments
+            .push(ast::TypeArgumentExpression::Type(
+                crate::check::effects::test_support::type_expression(
+                    "Primary",
+                    world.fixture.span("Primary"),
+                ),
+            ));
+        provide(&mut world, &print_application, print_log, log);
+        provide(&mut world, &fixed_application, fixed_db, clock);
+        let span = world.fixture.span("with");
+        let statements = vec![
+            ast::Statement::With(ast::WithStatement {
+                id: world.fixture.node(),
+                handler: print_application,
+                span,
+            }),
+            ast::Statement::With(ast::WithStatement {
+                id: world.fixture.node(),
+                handler: fixed_application,
+                span,
+            }),
+        ];
+        simple_function(
+            &mut world.fixture,
+            "report",
+            statements,
+            function_signature(Vec::new(), empty_effects(), Type::Unit),
+        );
+        let diagnostics = check_with_groups(
+            &world.fixture.program,
+            &world.fixture.environment,
+            &world.results,
+        );
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(
+            diagnostics[0].message,
+            "handlers in this group must be in the order: fixed_db<Primary>(), print_log()"
         );
     }
 

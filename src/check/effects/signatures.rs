@@ -104,6 +104,33 @@ fn parameters_text(
         .join(", ")
 }
 
+fn needs_text(
+    program: &ResolvedProgram,
+    needs: Option<&ast::Needs>,
+    declared: &EffectSet,
+    missing: &EffectSet,
+    names: &TypeNames<'_>,
+) -> String {
+    let Some(needs) = needs else {
+        return names.display_effects(&combined_needs(declared, missing));
+    };
+    if missing.is_empty() {
+        return names.display_effects(declared);
+    }
+    let written: Vec<String> = needs
+        .effects
+        .iter()
+        .map(|reference| facts::span_text(program, reference.span))
+        .collect();
+    let extra = names.display_effects(missing);
+    let extra = extra.trim_start_matches('[').trim_end_matches(']');
+    if written.is_empty() {
+        format!("[{extra}]")
+    } else {
+        format!("[{}, {extra}]", written.join(", "))
+    }
+}
+
 fn combined_needs(declared: &EffectSet, missing: &EffectSet) -> EffectSet {
     let mut combined = declared.clone();
     for instance in &missing.instances {
@@ -145,7 +172,13 @@ pub(crate) fn corrected_signature(
                 &signature.parameters,
                 &names,
             );
-            let needs = names.display_effects(&combined_needs(&signature.effects, missing));
+            let needs = needs_text(
+                program,
+                declaration.needs.as_ref(),
+                &signature.effects,
+                missing,
+                &names,
+            );
             let result = written_or_display(program, declaration.result.span, || {
                 names.display(&signature.result)
             });
@@ -166,7 +199,13 @@ pub(crate) fn corrected_signature(
                 &signature.parameters,
                 &names,
             );
-            let needs = names.display_effects(&combined_needs(&signature.effects, missing));
+            let needs = needs_text(
+                program,
+                declaration.needs.as_ref(),
+                &signature.effects,
+                missing,
+                &names,
+            );
             let effect = written_or_display(program, declaration.effect.span, || {
                 names.display_instance(&signature.provides)
             });
@@ -185,7 +224,13 @@ pub(crate) fn corrected_signature(
                 &signature.parameters,
                 &names,
             );
-            let needs = names.display_effects(&combined_needs(&signature.effects, missing));
+            let needs = needs_text(
+                program,
+                declaration.needs.as_ref(),
+                &signature.effects,
+                missing,
+                &names,
+            );
             let effect = written_or_display(program, declaration.machine.span, || {
                 names.display_instance(&signature.provides)
             });
@@ -490,6 +535,29 @@ mod tests {
             text,
             "fn run<R: Effects>(action: () -> Unit) needs [Log, Http] -> Unit"
         );
+    }
+
+    #[test]
+    fn a_written_needs_entry_stays_written() {
+        let world = world("type alias AppEffects = [Db]; needs [AppEffects]");
+        let span = world.fixture.span("AppEffects");
+        let needs = ast::Needs {
+            effects: vec![ast::EffectReference {
+                name: identifier("AppEffects", span),
+                arguments: Vec::new(),
+                span,
+            }],
+            span,
+        };
+        let names = world.fixture.environment.names(&world.fixture.program);
+        let text = needs_text(
+            &world.fixture.program,
+            Some(&needs),
+            &single(effect(world.db)),
+            &single(effect(world.log)),
+            &names,
+        );
+        assert_eq!(text, "[AppEffects, Log]");
     }
 
     #[test]

@@ -1,0 +1,12 @@
+from "std/core" import { Int, Unit };
+
+effect Source<T> {
+  next() -> T;
+}
+
+fn read_value() -> Int {
+  return Source.next();
+}
+
+fn main() -> Unit {
+}

@@ -107,4 +107,12 @@ impl Naming {
     pub(crate) fn definition_name(&self, definition: DefinitionId) -> String {
         self.program.definition(definition).name.clone()
     }
+
+    pub(crate) fn type_parameter_count(&self, definition: DefinitionId) -> usize {
+        self.environment
+            .effects
+            .get(&definition)
+            .map(|info| info.type_parameters.len())
+            .unwrap_or(0)
+    }
 }

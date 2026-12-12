@@ -11,4 +11,4 @@ mod test_support;
 
 pub use declarations::check_declarations;
 pub use order::check_with_groups;
-pub use scope::{EffectOutcome, EffectScope, ScopeOwner};
+pub use scope::{EffectOutcome, EffectScope, ScopeOwner, SelectionFailure};

@@ -531,17 +531,20 @@ impl BodyChecker<'_> {
         let result = substitution.apply(&signature.result);
         self.check_argument_list(&parameter_types, piped, arguments, display_name, span);
         let candidate = substitution_arguments(&substitution, effect_parameters.len());
-        let explicit = !type_arguments.is_empty();
         let instance = match self.effects.select_operation(
             &mut self.inference,
             effect,
             candidate.clone(),
-            explicit,
+            type_arguments.len(),
             span,
         ) {
             Ok(instance) => instance,
-            Err(diagnostic) => {
-                self.diagnostics.push(diagnostic);
+            Err(failure) => {
+                if failure.unresolved_instance {
+                    let result = substitution.apply(&signature.result);
+                    return self.inference.resolve(&result);
+                }
+                self.diagnostics.push(failure.diagnostic);
                 return Type::Never;
             }
         };

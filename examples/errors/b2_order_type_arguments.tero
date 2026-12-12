@@ -1,0 +1,27 @@
+from "std/core" import { Int, String, Unit };
+from "std/task" import { Spawn, spawn_scope };
+from "host/console" import { Console, terminal };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler print_log() needs [Console] -> Log {
+  write(line) { Console.print(line); }
+}
+
+effect Migrations {
+  start(id: Int) -> Unit;
+}
+
+handler background_migrations() needs [Spawn<[Log]>] -> Migrations {
+  start(id) { Spawn.start(() => Log.write("migrated {id}")); }
+}
+
+fn main() -> Unit {
+  with terminal();
+  with print_log();
+  with background_migrations();
+  with spawn_scope<[Log]>();
+  Migrations.start(1i);
+}

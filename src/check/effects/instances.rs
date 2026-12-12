@@ -27,6 +27,46 @@ pub(crate) fn arguments_equal(first: &[TypeArgument], second: &[TypeArgument]) -
     first.len() == second.len() && first.iter().zip(second).all(|(a, b)| argument_equal(a, b))
 }
 
+pub(crate) fn effects_include(superset: &EffectSet, subset: &EffectSet) -> bool {
+    superset.variables.is_empty()
+        && subset.variables.is_empty()
+        && subset.instances.iter().all(|instance| {
+            superset
+                .instances
+                .iter()
+                .any(|other| instances_equal(other, instance))
+        })
+}
+
+pub(crate) fn arguments_include(candidate: &[TypeArgument], available: &[TypeArgument]) -> bool {
+    candidate.len() == available.len()
+        && candidate
+            .iter()
+            .zip(available)
+            .all(|(candidate, available)| match (candidate, available) {
+                (TypeArgument::Effects(candidate), TypeArgument::Effects(available)) => {
+                    effects_include(available, candidate)
+                }
+                _ => argument_equal(candidate, available),
+            })
+}
+
+pub(crate) fn type_argument_count_message(
+    effect: Option<&str>,
+    expected: usize,
+    found: usize,
+) -> String {
+    let arguments = match expected {
+        0 => "no type arguments".to_string(),
+        1 => "1 type argument".to_string(),
+        count => format!("{count} type arguments"),
+    };
+    match effect {
+        Some(name) => format!("`{name}` takes {arguments}, found {found}"),
+        None => format!("this effect takes {arguments}, found {found}"),
+    }
+}
+
 fn argument_equal(first: &TypeArgument, second: &TypeArgument) -> bool {
     match (first, second) {
         (TypeArgument::Type(a), TypeArgument::Type(b)) => types_equal(a, b),
@@ -515,6 +555,44 @@ mod tests {
                 arguments: Vec::new(),
             }
         ));
+    }
+
+    #[test]
+    fn a_narrower_effect_list_is_included_in_a_wider_one() {
+        let mut world = world();
+        let database = world.fixture.define_effect("Db", std_module(), Vec::new());
+        let narrow = TypeArgument::Effects(set(vec![instance(database, Type::Unit)], Vec::new()));
+        let wide = TypeArgument::Effects(set(
+            vec![
+                instance(database, Type::Unit),
+                instance(world.http, Type::Unit),
+            ],
+            Vec::new(),
+        ));
+        assert!(arguments_include(
+            std::slice::from_ref(&narrow),
+            std::slice::from_ref(&wide)
+        ));
+        assert!(!arguments_include(
+            std::slice::from_ref(&wide),
+            std::slice::from_ref(&narrow)
+        ));
+    }
+
+    #[test]
+    fn a_wrong_type_argument_count_names_the_effect() {
+        assert_eq!(
+            type_argument_count_message(Some("Machine"), 2, 1),
+            "`Machine` takes 2 type arguments, found 1"
+        );
+        assert_eq!(
+            type_argument_count_message(Some("Spawn"), 1, 2),
+            "`Spawn` takes 1 type argument, found 2"
+        );
+        assert_eq!(
+            type_argument_count_message(Some("Log"), 0, 1),
+            "`Log` takes no type arguments, found 1"
+        );
     }
 
     #[test]

@@ -1,9 +1,11 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use crate::check::infer::Inference;
+use crate::check::infer::{Inference, Mismatch};
 use crate::check::program::Environment;
-use crate::check::types::{EffectInstance, EffectSet, EffectVariable, TypeArgument, TypeNames};
+use crate::check::types::{
+    EffectInstance, EffectSet, EffectVariable, Type, TypeArgument, TypeNames,
+};
 use crate::diagnostic::Diagnostic;
 use crate::resolve::{DefinitionId, ResolvedProgram};
 use crate::span::Span;
@@ -34,6 +36,7 @@ struct Provider {
     application: Option<NodeId>,
     instance: EffectInstance,
     span: Option<Span>,
+    group: usize,
     used: Cell<bool>,
 }
 
@@ -43,6 +46,8 @@ struct Requirement {
     needs: EffectSet,
     variables: Vec<EffectVariable>,
     available: Vec<Rc<Provider>>,
+    later: Option<(usize, usize)>,
+    unavailable: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -53,8 +58,39 @@ pub struct EffectScope {
     variables: Vec<EffectVariable>,
     captured: Vec<Rc<Provider>>,
     frames: Vec<Vec<Rc<Provider>>>,
+    groups: Vec<usize>,
+    next_group: usize,
     providers: Vec<Rc<Provider>>,
     requirements: Vec<Requirement>,
+}
+
+#[derive(Debug)]
+pub struct SelectionFailure {
+    pub diagnostic: Diagnostic,
+    pub unresolved_instance: bool,
+}
+
+impl SelectionFailure {
+    fn new(diagnostic: Diagnostic) -> Self {
+        Self {
+            diagnostic,
+            unresolved_instance: false,
+        }
+    }
+
+    fn unresolved(diagnostic: Diagnostic) -> Self {
+        Self {
+            diagnostic,
+            unresolved_instance: true,
+        }
+    }
+
+    pub fn unavailable(span: Span) -> Self {
+        Self::new(Diagnostic::new(
+            "an operation is not available here".to_string(),
+            span,
+        ))
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -74,6 +110,7 @@ struct ResolvedRequirement {
     needs: EffectSet,
     variables: Vec<EffectVariable>,
     available: Vec<ResolvedProvider>,
+    unavailable: bool,
 }
 
 impl EffectScope {
@@ -86,6 +123,7 @@ impl EffectScope {
                     application: None,
                     instance: instance.clone(),
                     span: None,
+                    group: 0,
                     used: Cell::new(true),
                 })
             })
@@ -97,6 +135,8 @@ impl EffectScope {
             variables: needs.variables,
             captured: Vec::new(),
             frames: Vec::new(),
+            groups: Vec::new(),
+            next_group: 1,
             providers: Vec::new(),
             requirements: Vec::new(),
         }
@@ -110,6 +150,8 @@ impl EffectScope {
             variables: Vec::new(),
             captured: enclosing.available_providers(),
             frames: Vec::new(),
+            groups: Vec::new(),
+            next_group: 1,
             providers: Vec::new(),
             requirements: Vec::new(),
         }
@@ -117,10 +159,13 @@ impl EffectScope {
 
     pub fn enter_block(&mut self) {
         self.frames.push(Vec::new());
+        self.groups.push(self.next_group);
+        self.next_group += 1;
     }
 
     pub fn leave_block(&mut self) {
         self.frames.pop();
+        self.groups.pop();
     }
 
     pub fn provide(
@@ -130,11 +175,14 @@ impl EffectScope {
         handler_needs: EffectSet,
         span: Span,
     ) {
-        self.require(application, handler_needs, span);
+        let group = self.groups.last().copied().unwrap_or(0);
+        let position = self.providers.len();
+        self.require_from(application, handler_needs, span, Some((group, position)));
         let provider = Rc::new(Provider {
             application: Some(application),
             instance: provided,
             span: Some(span),
+            group,
             used: Cell::new(false),
         });
         if self.frames.is_empty() {
@@ -224,13 +272,40 @@ impl EffectScope {
         }
     }
 
-    pub fn require(&mut self, _site: NodeId, needs: EffectSet, span: Span) {
+    pub fn require(&mut self, site: NodeId, needs: EffectSet, span: Span) {
+        self.require_from(site, needs, span, None);
+    }
+
+    fn require_from(
+        &mut self,
+        _site: NodeId,
+        needs: EffectSet,
+        span: Span,
+        later: Option<(usize, usize)>,
+    ) {
         self.requirements.push(Requirement {
             span,
             needs,
             variables: self.variables.clone(),
             available: self.own_providers(),
+            later,
+            unavailable: false,
         });
+    }
+
+    pub fn require_unavailable(&mut self, instance: EffectInstance, span: Span) {
+        self.require_from(
+            NodeId(0),
+            EffectSet {
+                instances: vec![instance],
+                variables: Vec::new(),
+            },
+            span,
+            None,
+        );
+        if let Some(requirement) = self.requirements.last_mut() {
+            requirement.unavailable = true;
+        }
     }
 
     pub fn select_operation(
@@ -238,22 +313,48 @@ impl EffectScope {
         inference: &mut Inference,
         effect: DefinitionId,
         candidate: Vec<TypeArgument>,
-        explicit: bool,
+        written: usize,
         span: Span,
-    ) -> Result<EffectInstance, Diagnostic> {
+    ) -> Result<EffectInstance, SelectionFailure> {
         let arguments = candidate
             .iter()
             .map(|argument| resolve_argument(inference, argument))
             .collect();
         let instance = EffectInstance { effect, arguments };
+        if written > 0 && written != instance.arguments.len() {
+            self.mark_effect_used(inference, effect);
+            return Err(SelectionFailure::new(Diagnostic::new(
+                instances::type_argument_count_message(
+                    effect_name(effect).as_deref(),
+                    instance.arguments.len(),
+                    written,
+                ),
+                span,
+            )));
+        }
+        let explicit = written > 0;
         if instances::arguments_determined(&instance.arguments) {
-            if explicit {
-                return Err(Diagnostic::new(
-                    explicit_type_arguments_message(effect, &instance, span),
-                    span,
-                ));
+            if let Some(exact) = self.exact_instance(inference, &instance) {
+                if explicit {
+                    return Err(SelectionFailure::new(Diagnostic::new(
+                        explicit_type_arguments_message(effect, &exact, span),
+                        span,
+                    )));
+                }
+                return Ok(exact);
             }
-            return Ok(instance);
+            let mut including = self.including_instances(inference, &instance);
+            match including.len() {
+                0 => return Ok(instance),
+                1 => return Ok(including.remove(0)),
+                _ => {
+                    self.mark_effect_used(inference, effect);
+                    return Err(SelectionFailure::new(Diagnostic::new(
+                        several_instances_message(effect, span),
+                        span,
+                    )));
+                }
+            }
         }
         if explicit {
             return Ok(instance);
@@ -265,26 +366,82 @@ impl EffectScope {
             .collect();
         let snapshot = inference.snapshot();
         let mut fitting = Vec::new();
+        let mut mismatches = Vec::new();
         for available in &candidates {
             inference.rollback(snapshot.clone());
-            if inference
-                .unify_arguments(&instance.arguments, &available.arguments)
-                .is_ok()
-            {
-                fitting.push(available.clone());
+            match inference.unify_arguments(&instance.arguments, &available.arguments) {
+                Ok(()) => fitting.push(available.clone()),
+                Err(mismatch) => mismatches.push(mismatch),
             }
         }
         inference.rollback(snapshot);
         match fitting.len() {
-            0 => Err(Diagnostic::new(no_instance_message(effect), span)),
-            1 => match inference.unify_arguments(&instance.arguments, &fitting[0].arguments) {
-                Ok(()) => Ok(inference.resolve_instance(&fitting[0])),
-                Err(_) => Ok(fitting[0].clone()),
-            },
-            _ => Err(Diagnostic::new(
-                several_instances_message(effect, span),
-                span,
-            )),
+            0 => {
+                if let Some(message) = single_instance_mismatch(&candidates, &mismatches) {
+                    self.mark_effect_used(inference, effect);
+                    return Err(SelectionFailure::new(Diagnostic::new(message, span)));
+                }
+                self.require_unavailable(instance, span);
+                Err(SelectionFailure::unresolved(Diagnostic::new(
+                    no_instance_message(effect),
+                    span,
+                )))
+            }
+            1 => {
+                self.mark_provider_used(inference, &fitting[0]);
+                match inference.unify_arguments(&instance.arguments, &fitting[0].arguments) {
+                    Ok(()) => Ok(inference.resolve_instance(&fitting[0])),
+                    Err(_) => Ok(fitting[0].clone()),
+                }
+            }
+            _ => {
+                self.mark_effect_used(inference, effect);
+                Err(SelectionFailure::new(Diagnostic::new(
+                    several_instances_message(effect, span),
+                    span,
+                )))
+            }
+        }
+    }
+
+    fn exact_instance(
+        &self,
+        inference: &Inference,
+        instance: &EffectInstance,
+    ) -> Option<EffectInstance> {
+        self.available_instances(inference)
+            .into_iter()
+            .find(|available| instances::instances_equal(available, instance))
+    }
+
+    fn including_instances(
+        &self,
+        inference: &Inference,
+        instance: &EffectInstance,
+    ) -> Vec<EffectInstance> {
+        self.available_instances(inference)
+            .into_iter()
+            .filter(|available| {
+                available.effect == instance.effect
+                    && instances::arguments_include(&instance.arguments, &available.arguments)
+            })
+            .collect()
+    }
+
+    fn mark_provider_used(&self, inference: &Inference, instance: &EffectInstance) {
+        for provider in self.own_providers() {
+            if instances::instances_equal(&inference.resolve_instance(&provider.instance), instance)
+            {
+                provider.used.set(true);
+            }
+        }
+    }
+
+    fn mark_effect_used(&self, inference: &Inference, effect: DefinitionId) {
+        for provider in self.own_providers() {
+            if inference.resolve_instance(&provider.instance).effect == effect {
+                provider.used.set(true);
+            }
         }
     }
 
@@ -297,18 +454,32 @@ impl EffectScope {
         let requirements = self
             .requirements
             .iter()
-            .map(|requirement| ResolvedRequirement {
-                span: requirement.span,
-                needs: inference.resolve_effects(&requirement.needs),
-                variables: requirement.variables.clone(),
-                available: requirement
+            .map(|requirement| {
+                let mut available: Vec<ResolvedProvider> = requirement
                     .available
                     .iter()
                     .map(|provider| ResolvedProvider {
                         provider: provider.clone(),
                         instance: inference.resolve_instance(&provider.instance),
                     })
-                    .collect(),
+                    .collect();
+                if let Some((group, position)) = requirement.later {
+                    for provider in self.providers.iter().skip(position + 1) {
+                        if provider.group == group {
+                            available.push(ResolvedProvider {
+                                provider: provider.clone(),
+                                instance: inference.resolve_instance(&provider.instance),
+                            });
+                        }
+                    }
+                }
+                ResolvedRequirement {
+                    span: requirement.span,
+                    needs: inference.resolve_effects(&requirement.needs),
+                    variables: requirement.variables.clone(),
+                    available,
+                    unavailable: requirement.unavailable,
+                }
             })
             .collect();
         let providers = self
@@ -334,7 +505,26 @@ impl EffectScope {
         let mut missing_instances: Vec<(Span, EffectInstance)> = Vec::new();
         let mut missing_variables: Vec<(Span, EffectVariable)> = Vec::new();
         let finally = matches!(self.owner, ScopeOwner::HandlerFinally(_));
+        let machine = matches!(self.owner, ScopeOwner::MachineOperation { .. });
         for requirement in &requirements {
+            if requirement.unavailable {
+                for instance in &requirement.needs.instances {
+                    let head = no_instance_message(instance.effect);
+                    let message = match signatures::corrected_signature(
+                        program,
+                        environment,
+                        self.owner,
+                        &requirement.needs,
+                    ) {
+                        Some(signature) => format!("{head}; write: {signature}"),
+                        None => head,
+                    };
+                    outcome
+                        .diagnostics
+                        .push(Diagnostic::new(message, requirement.span));
+                }
+                continue;
+            }
             let needs = instances::remove_fail_never(&requirement.needs, program);
             if finally && instances::has_fail(&needs, program) {
                 outcome.diagnostics.push(Diagnostic::new(
@@ -358,6 +548,12 @@ impl EffectScope {
                                 requirement.span,
                             );
                         }
+                    }
+                    None if machine && instances::is_fail(program, instance.effect) => {
+                        outcome.diagnostics.push(Diagnostic::new(
+                            "a machine's transition can't fail; handle errors inside it and pick the next state",
+                            requirement.span,
+                        ));
                     }
                     None => missing_instances.push((requirement.span, instance.clone())),
                 }
@@ -477,17 +673,46 @@ fn no_instance_message(effect: DefinitionId) -> String {
 }
 
 fn several_instances_message(effect: DefinitionId, span: Span) -> String {
+    let placeholders = type_placeholders(effect);
     match effect_name(effect) {
         Some(name) => match naming::current().and_then(|naming| naming.operation(span).cloned()) {
             Some(operation) => format!(
-                "several `{name}` instances fit here; write `{name}<Type>.{operation}(...)`"
+                "several `{name}` instances fit here; write `{name}<{placeholders}>.{operation}(...)`"
             ),
             None => {
-                format!("several `{name}` instances fit here; add a type argument: `{name}<Type>`")
+                format!(
+                    "several `{name}` instances fit here; add a type argument: `{name}<{placeholders}>`"
+                )
             }
         },
         None => "several instances of this effect fit here; add a type argument".to_string(),
     }
+}
+
+fn type_placeholders(effect: DefinitionId) -> String {
+    let count = naming::current()
+        .map(|naming| naming.type_parameter_count(effect))
+        .unwrap_or(1)
+        .max(1);
+    vec!["Type"; count].join(", ")
+}
+
+fn single_instance_mismatch(
+    candidates: &[EffectInstance],
+    mismatches: &[Mismatch],
+) -> Option<String> {
+    let [_] = candidates else {
+        return None;
+    };
+    let mismatch = mismatches.first()?;
+    if mismatch.expected == Type::Unit && mismatch.actual == Type::Unit {
+        return None;
+    }
+    let naming = naming::current()?;
+    let names = naming.names();
+    let expected = names.display(&mismatch.actual);
+    let found = names.display(&mismatch.expected);
+    Some(format!("type mismatch: expected {expected}, found {found}"))
 }
 
 fn variable_text(names: &TypeNames<'_>, variable: EffectVariable) -> String {
@@ -633,6 +858,7 @@ mod tests {
                     instance: provider.instance.clone(),
                 })
                 .collect(),
+            unavailable: false,
         }
     }
 
@@ -986,5 +1212,142 @@ mod tests {
         );
         assert!(outcome.diagnostics.is_empty());
         let _ = TypeArgument::Type(Type::Unit);
+    }
+
+    fn effect_list(instances: Vec<EffectInstance>) -> TypeArgument {
+        TypeArgument::Effects(EffectSet {
+            instances,
+            variables: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn a_job_that_needs_fewer_effects_fits_a_wider_instance() {
+        let mut world = world("Spawn");
+        let spawn = world.fixture.define_generic_effect(
+            "Spawn",
+            std_module(),
+            vec![crate::check::types::TypeParameterId(0)],
+            Vec::new(),
+        );
+        let provided = EffectInstance {
+            effect: spawn,
+            arguments: vec![effect_list(vec![effect(world.db), effect(world.log)])],
+        };
+        let span = world.fixture.span("Spawn");
+        let application = world.fixture.node();
+        let mut scope = EffectScope::new(ScopeOwner::Function(DefinitionId(0)), empty_effects());
+        scope.enter_block();
+        scope.provide(application, provided.clone(), empty_effects(), span);
+        let mut inference = Inference::new();
+        let selected = scope
+            .select_operation(
+                &mut inference,
+                spawn,
+                vec![effect_list(vec![effect(world.log)])],
+                0,
+                span,
+            )
+            .expect("the narrower job fits the wider instance");
+        assert_eq!(selected, provided);
+    }
+
+    #[test]
+    fn several_instances_that_include_the_job_are_ambiguous() {
+        let mut world = world("Spawn");
+        let spawn = world.fixture.define_generic_effect(
+            "Spawn",
+            std_module(),
+            vec![crate::check::types::TypeParameterId(0)],
+            Vec::new(),
+        );
+        let span = world.fixture.span("Spawn");
+        let first = world.fixture.node();
+        let second = world.fixture.node();
+        let mut scope = EffectScope::new(ScopeOwner::Function(DefinitionId(0)), empty_effects());
+        scope.enter_block();
+        scope.provide(
+            first,
+            EffectInstance {
+                effect: spawn,
+                arguments: vec![effect_list(vec![effect(world.db), effect(world.log)])],
+            },
+            empty_effects(),
+            span,
+        );
+        scope.provide(
+            second,
+            EffectInstance {
+                effect: spawn,
+                arguments: vec![effect_list(vec![effect(world.http), effect(world.log)])],
+            },
+            empty_effects(),
+            span,
+        );
+        let mut inference = Inference::new();
+        assert!(
+            scope
+                .select_operation(
+                    &mut inference,
+                    spawn,
+                    vec![effect_list(vec![effect(world.log)])],
+                    0,
+                    span,
+                )
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_later_handler_in_the_same_group_satisfies_an_earlier_handlers_need() {
+        let mut world = world("with print_log(); with http();");
+        let log = world.log;
+        let http = world.http;
+        let span = world.fixture.span("with");
+        let first = world.fixture.node();
+        let second = world.fixture.node();
+        let mut scope = EffectScope::new(ScopeOwner::Function(DefinitionId(0)), empty_effects());
+        scope.enter_block();
+        scope.provide(first, effect(log), needs(vec![effect(http)]), span);
+        scope.provide(second, effect(http), empty_effects(), span);
+        scope.require(world.fixture.node(), needs(vec![effect(log)]), span);
+        let outcome = scope.finish(
+            &world.fixture.program,
+            &world.fixture.environment,
+            &Inference::new(),
+        );
+        assert!(outcome.diagnostics.is_empty());
+        assert_eq!(
+            outcome.provider_uses,
+            vec![(second, vec![span]), (first, vec![span])]
+        );
+    }
+
+    #[test]
+    fn a_machine_reports_a_missing_fail_as_a_forbidden_failure() {
+        let world = world("transition");
+        let scope = EffectScope::new(
+            ScopeOwner::MachineOperation {
+                machine: DefinitionId(0),
+                operation: crate::syntax::ast::NodeId(0),
+            },
+            empty_effects(),
+        );
+        let requirement = resolved(
+            &scope,
+            world.fixture.span("transition"),
+            needs(vec![effect_of(world.fail, world.api_error.clone())]),
+        );
+        let outcome = scope.report(
+            &world.fixture.program,
+            &world.fixture.environment,
+            vec![requirement],
+            Vec::new(),
+        );
+        assert_eq!(outcome.diagnostics.len(), 1);
+        assert_eq!(
+            outcome.diagnostics[0].message,
+            "a machine's transition can't fail; handle errors inside it and pick the next state"
+        );
     }
 }
