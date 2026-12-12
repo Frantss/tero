@@ -1,262 +1,370 @@
 {
-  function Array_length() {
-    throw new Error("todo: Array_length");
+  const {
+    some, none, equals, callPlain, invoke,
+    mapEmpty, mapInsert, mapGet, mapHas, mapRemove, mapSize, mapEntries, missing,
+    setHas, setRemove, setSize, setValues,
+    intAdd, intModulo, intPower, intAbs, normalizeInt,
+    decimal, decimalFromInt, decimalRound,
+  } = runtime;
+
+  function Array_length(items) {
+    return items.length;
+  }
+
+  function Array_is_empty(items) {
+    return items.length === 0;
   }
 
-  function Array_is_empty() {
-    throw new Error("todo: Array_is_empty");
+  function Array_get(items, index) {
+    if (index >= 0 && index < items.length) return some(items[Number(index)]);
+    return none;
   }
 
-  function Array_get() {
-    throw new Error("todo: Array_get");
+  function Array_first(items) {
+    return items.length === 0 ? none : some(items[0]);
   }
 
-  function Array_first() {
-    throw new Error("todo: Array_first");
+  function Array_last(items) {
+    return items.length === 0 ? none : some(items[items.length - 1]);
   }
 
-  function Array_last() {
-    throw new Error("todo: Array_last");
+  function Array_map(items, transform) {
+    const result = [];
+    for (const item of items) result.push(callPlain(transform, item));
+    return result;
   }
 
-  function Array_map() {
-    throw new Error("todo: Array_map");
+  function Array_flat_map(items, transform) {
+    const result = [];
+    for (const item of items) {
+      for (const mapped of callPlain(transform, item)) result.push(mapped);
+    }
+    return result;
   }
 
-  function Array_flat_map() {
-    throw new Error("todo: Array_flat_map");
+  function Array_filter(items, keep) {
+    const result = [];
+    for (const item of items) {
+      if (callPlain(keep, item)) result.push(item);
+    }
+    return result;
   }
 
-  function Array_filter() {
-    throw new Error("todo: Array_filter");
+  function Array_reduce(items, initial, combine) {
+    let accumulator = initial;
+    for (const item of items) accumulator = callPlain(combine, accumulator, item);
+    return accumulator;
   }
 
-  function Array_reduce() {
-    throw new Error("todo: Array_reduce");
+  function Array_find(items, matches) {
+    for (const item of items) {
+      if (callPlain(matches, item)) return some(item);
+    }
+    return none;
   }
 
-  function Array_find() {
-    throw new Error("todo: Array_find");
+  function Array_some(items, matches) {
+    for (const item of items) {
+      if (callPlain(matches, item)) return true;
+    }
+    return false;
   }
 
-  function Array_some() {
-    throw new Error("todo: Array_some");
+  function Array_every(items, matches) {
+    for (const item of items) {
+      if (!callPlain(matches, item)) return false;
+    }
+    return true;
   }
 
-  function Array_every() {
-    throw new Error("todo: Array_every");
+  function Array_for_each(items, action) {
+    for (const item of items) callPlain(action, item);
   }
 
-  function Array_for_each() {
-    throw new Error("todo: Array_for_each");
+  function Array_includes(items, value) {
+    for (const item of items) {
+      if (equals(item, value)) return true;
+    }
+    return false;
   }
 
-  function Array_includes() {
-    throw new Error("todo: Array_includes");
+  function Array_sum(number, items) {
+    let total = number.zero;
+    for (const item of items) total = number.add(total, item);
+    return total;
   }
 
-  function Array_sum() {
-    throw new Error("todo: Array_sum");
+  function Array_sort(compare, items, key) {
+    const decorated = items.map((item, index) => ({ item, key: callPlain(key, item), index }));
+    decorated.sort((left, right) => compare(left.key, right.key) || left.index - right.index);
+    return decorated.map((entry) => entry.item);
   }
 
-  function Array_sort() {
-    throw new Error("todo: Array_sort");
+  function Array_first_by(compare, items, key) {
+    if (items.length === 0) return none;
+    let best = items[0];
+    let bestKey = callPlain(key, best);
+    for (let index = 1; index < items.length; index += 1) {
+      const candidate = items[index];
+      const candidateKey = callPlain(key, candidate);
+      if (compare(candidateKey, bestKey) < 0) {
+        best = candidate;
+        bestKey = candidateKey;
+      }
+    }
+    return some(best);
   }
 
-  function Array_first_by() {
-    throw new Error("todo: Array_first_by");
+  function Array_index_by(items, key) {
+    let result = mapEmpty;
+    for (const item of items) result = mapInsert(result, callPlain(key, item), item);
+    return result;
   }
 
-  function Array_index_by() {
-    throw new Error("todo: Array_index_by");
+  function Array_reverse(items) {
+    return items.slice().reverse();
   }
 
-  function Array_reverse() {
-    throw new Error("todo: Array_reverse");
+  function clampCount(count, length) {
+    return Math.max(0, Math.min(length, Number(count)));
   }
 
-  function Array_take() {
-    throw new Error("todo: Array_take");
+  function Array_take(items, count) {
+    return items.slice(0, clampCount(count, items.length));
   }
 
-  function Array_drop() {
-    throw new Error("todo: Array_drop");
+  function Array_drop(items, count) {
+    return items.slice(clampCount(count, items.length));
   }
 
-  function Array_range() {
-    throw new Error("todo: Array_range");
+  function Array_range(from, until) {
+    const result = [];
+    let current = from;
+    while (current < until) {
+      result.push(current);
+      current = intAdd(current, 1);
+    }
+    return result;
   }
 
-  function Map_get() {
-    throw new Error("todo: Map_get");
+  function Map_get(map, key) {
+    const found = mapGet(map, key);
+    return found === missing ? none : some(found);
   }
 
-  function Map_has() {
-    throw new Error("todo: Map_has");
+  function Map_has(map, key) {
+    return mapHas(map, key);
   }
 
-  function Map_remove() {
-    throw new Error("todo: Map_remove");
+  function Map_remove(map, key) {
+    return mapRemove(map, key);
   }
 
-  function Map_size() {
-    throw new Error("todo: Map_size");
+  function Map_size(map) {
+    return mapSize(map);
   }
 
-  function Map_keys() {
-    throw new Error("todo: Map_keys");
+  function Map_keys(map) {
+    return mapEntries(map).map(([key]) => key);
   }
 
-  function Map_values() {
-    throw new Error("todo: Map_values");
+  function Map_values(map) {
+    return mapEntries(map).map(([, value]) => value);
   }
 
-  function Map_entries() {
-    throw new Error("todo: Map_entries");
+  function Map_entries(map) {
+    return mapEntries(map).map(([key, value]) => ({ key, value }));
   }
 
-  function Set_has() {
-    throw new Error("todo: Set_has");
+  function Set_has(set, value) {
+    return setHas(set, value);
   }
 
-  function Set_remove() {
-    throw new Error("todo: Set_remove");
+  function Set_remove(set, value) {
+    return setRemove(set, value);
   }
 
-  function Set_size() {
-    throw new Error("todo: Set_size");
+  function Set_size(set) {
+    return setSize(set);
   }
 
-  function Set_to_array() {
-    throw new Error("todo: Set_to_array");
+  function Set_to_array(set) {
+    return setValues(set);
   }
 
-  function Int_modulo() {
-    throw new Error("todo: Int_modulo");
+  function Int_modulo(value, divisor) {
+    return intModulo(value, divisor);
   }
 
-  function Int_power() {
-    throw new Error("todo: Int_power");
+  function Int_power(base, exponent) {
+    return intPower(base, exponent);
   }
 
-  function Int_abs() {
-    throw new Error("todo: Int_abs");
+  function Int_abs(value) {
+    return intAbs(value);
   }
 
-  function Int_parse() {
-    throw new Error("todo: Int_parse");
+  function Int_parse(text) {
+    if (!/^-?[0-9]+$/.test(text)) return none;
+    return some(normalizeInt(BigInt(text)));
   }
 
-  function Float_from_int() {
-    throw new Error("todo: Float_from_int");
+  function Float_from_int(value) {
+    return Number(value);
   }
 
-  function Float_power() {
-    throw new Error("todo: Float_power");
+  function Float_power(base, exponent) {
+    return Math.pow(base, exponent);
   }
 
-  function Float_parse() {
-    throw new Error("todo: Float_parse");
+  function Float_parse(text) {
+    if (!/^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$/.test(text)) return none;
+    const value = Number(text);
+    return Number.isFinite(value) ? some(value) : none;
   }
 
-  function Decimal_from_int() {
-    throw new Error("todo: Decimal_from_int");
+  function Decimal_from_int(value) {
+    return decimalFromInt(value);
   }
 
-  function Decimal_round_down() {
-    throw new Error("todo: Decimal_round_down");
+  function Decimal_round_down(value, places) {
+    return decimalRound(value, places, "down");
   }
 
-  function Decimal_round_up() {
-    throw new Error("todo: Decimal_round_up");
+  function Decimal_round_up(value, places) {
+    return decimalRound(value, places, "up");
   }
 
-  function Decimal_round_half_even() {
-    throw new Error("todo: Decimal_round_half_even");
+  function Decimal_round_half_even(value, places) {
+    return decimalRound(value, places, "half_even");
   }
 
-  function Decimal_parse() {
-    throw new Error("todo: Decimal_parse");
+  function Decimal_parse(text) {
+    const match = /^(-?)([0-9]+)(?:\.([0-9]+))?$/.exec(text);
+    if (match === null) return none;
+    const fraction = match[3] || "";
+    return some(decimal(BigInt(match[1] + match[2] + fraction), fraction.length === 0 ? 0 : -fraction.length));
   }
 
-  function NonZero_of() {
-    throw new Error("todo: NonZero_of");
+  function NonZero_of(number, value) {
+    return number.isZero(value) ? none : some(value);
   }
 
-  function String_length() {
-    throw new Error("todo: String_length");
+  function String_length(text) {
+    return [...text].length;
   }
 
-  function String_is_empty() {
-    throw new Error("todo: String_is_empty");
+  function String_is_empty(text) {
+    return text.length === 0;
   }
 
-  function String_split() {
-    throw new Error("todo: String_split");
+  function String_split(text, separator) {
+    return separator === "" ? [...text] : text.split(separator);
   }
 
-  function String_join() {
-    throw new Error("todo: String_join");
+  function String_join(parts, separator) {
+    return parts.join(separator);
   }
 
-  function String_trim() {
-    throw new Error("todo: String_trim");
+  function String_trim(text) {
+    return text.trim();
   }
 
-  function String_contains() {
-    throw new Error("todo: String_contains");
+  function String_contains(text, part) {
+    return text.includes(part);
   }
 
-  function String_starts_with() {
-    throw new Error("todo: String_starts_with");
+  function String_starts_with(text, prefix) {
+    return text.startsWith(prefix);
   }
 
-  function String_ends_with() {
-    throw new Error("todo: String_ends_with");
+  function String_ends_with(text, suffix) {
+    return text.endsWith(suffix);
   }
 
-  function String_to_upper() {
-    throw new Error("todo: String_to_upper");
+  function String_to_upper(text) {
+    return text.toUpperCase();
   }
 
-  function String_to_lower() {
-    throw new Error("todo: String_to_lower");
+  function String_to_lower(text) {
+    return text.toLowerCase();
   }
 
-  function Instant_parse() {
-    throw new Error("todo: Instant_parse");
+  function Instant_parse(text) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?Z?$/.exec(text);
+    if (match === null) return none;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const hour = Number(match[4]);
+    const minute = Number(match[5]);
+    const second = match[6] === undefined ? 0 : Number(match[6]);
+    const milliseconds = match[7] === undefined ? 0 : Number(match[7].padEnd(3, "0"));
+    const date = new Date(0);
+    date.setUTCFullYear(year, month - 1, day);
+    date.setUTCHours(hour, minute, second, milliseconds);
+    const valid = date.getUTCFullYear() === year
+      && date.getUTCMonth() === month - 1
+      && date.getUTCDate() === day
+      && date.getUTCHours() === hour
+      && date.getUTCMinutes() === minute
+      && date.getUTCSeconds() === second
+      && date.getUTCMilliseconds() === milliseconds;
+    return valid ? some(normalizeInt(date.getTime())) : none;
   }
 
-  function* Array_map$waits() {
-    throw new Error("todo: Array_map$waits");
+  function* Array_map$waits(evidence, items, transform) {
+    const result = [];
+    for (const item of items) result.push(yield* invoke(transform, evidence, item));
+    return result;
   }
 
-  function* Array_flat_map$waits() {
-    throw new Error("todo: Array_flat_map$waits");
+  function* Array_flat_map$waits(evidence, items, transform) {
+    const result = [];
+    for (const item of items) {
+      const mapped = yield* invoke(transform, evidence, item);
+      for (const value of mapped) result.push(value);
+    }
+    return result;
   }
 
-  function* Array_filter$waits() {
-    throw new Error("todo: Array_filter$waits");
+  function* Array_filter$waits(evidence, items, keep) {
+    const result = [];
+    for (const item of items) {
+      if (yield* invoke(keep, evidence, item)) result.push(item);
+    }
+    return result;
   }
 
-  function* Array_reduce$waits() {
-    throw new Error("todo: Array_reduce$waits");
+  function* Array_reduce$waits(evidence, items, initial, combine) {
+    let accumulator = initial;
+    for (const item of items) accumulator = yield* invoke(combine, evidence, accumulator, item);
+    return accumulator;
   }
 
-  function* Array_find$waits() {
-    throw new Error("todo: Array_find$waits");
+  function* Array_find$waits(evidence, items, matches) {
+    for (const item of items) {
+      if (yield* invoke(matches, evidence, item)) return some(item);
+    }
+    return none;
   }
 
-  function* Array_some$waits() {
-    throw new Error("todo: Array_some$waits");
+  function* Array_some$waits(evidence, items, matches) {
+    for (const item of items) {
+      if (yield* invoke(matches, evidence, item)) return true;
+    }
+    return false;
   }
 
-  function* Array_every$waits() {
-    throw new Error("todo: Array_every$waits");
+  function* Array_every$waits(evidence, items, matches) {
+    for (const item of items) {
+      if (!(yield* invoke(matches, evidence, item))) return false;
+    }
+    return true;
   }
 
-  function* Array_for_each$waits() {
-    throw new Error("todo: Array_for_each$waits");
+  function* Array_for_each$waits(evidence, items, action) {
+    for (const item of items) yield* invoke(action, evidence, item);
   }
 
   Object.assign(runtime.natives, {
