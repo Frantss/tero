@@ -1,0 +1,42 @@
+from "host/terminal" import { terminal }
+
+type WithdrawError =
+  | Insufficient { balance: Int, amount: Int }
+  | Negative { amount: Int }
+
+fn withdraw(balance: Int, amount: Int) needs [Fail<WithdrawError>] -> Int {
+  match amount < 0 {
+    true -> Fail.fail(Negative { amount })
+    false -> {
+      match amount > balance {
+        true -> Fail.fail(Insufficient { balance, amount })
+        false -> balance - amount
+      }
+    }
+  }
+}
+
+fn try_withdraw(balance: Int, amount: Int) -> Result<Int, WithdrawError> {
+  provide fail_to_result<WithdrawError>()
+  let left = withdraw(balance, amount)
+  Ok(left)
+}
+
+fn explain(result: Result<Int, WithdrawError>) -> Text {
+  match result {
+    Ok(left) -> "left: {left}"
+    Err(Insufficient { balance, amount }) -> "cannot take {amount} from {balance}"
+    Err(Negative { amount }) -> "negative amount {amount}"
+  }
+}
+
+fn main() -> Unit {
+  provide terminal()
+  let fine = try_withdraw(100, 30)
+  fine |> explain() |> Console.print()
+  let too_much = try_withdraw(10, 30)
+  too_much |> explain() |> Console.print()
+  let negative = 0 - 5
+  let backwards = try_withdraw(10, negative)
+  backwards |> explain() |> Console.print()
+}

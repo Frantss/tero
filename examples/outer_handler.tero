@@ -1,0 +1,22 @@
+from "host/terminal" import { terminal }
+
+handler prefixed(prefix: Text) needs [Console] -> Console {
+  print(line) { Console.print("{prefix}{line}") }
+}
+
+fn report() needs [Console] -> Unit {
+  Console.print("starting")
+  Console.print("done")
+}
+
+fn prefixed_report() needs [Console] -> Unit {
+  provide prefixed("[a] ")
+  provide prefixed("[b] ")
+  report()
+}
+
+fn main() -> Unit {
+  provide terminal()
+  report()
+  prefixed_report()
+}

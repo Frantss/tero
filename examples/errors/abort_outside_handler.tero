@@ -1,0 +1,7 @@
+fn stop() -> Int {
+  abort(1)
+}
+
+fn main() -> Unit {
+  ()
+}

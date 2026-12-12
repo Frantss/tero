@@ -1,0 +1,4 @@
+fn main() -> Unit {
+  provide terminal()
+  Console.print("hi")
+}

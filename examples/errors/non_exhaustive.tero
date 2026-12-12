@@ -1,0 +1,15 @@
+type Light =
+  | Red
+  | Yellow
+  | Green
+
+fn action(light: Light) -> Text {
+  match light {
+    Red -> "stop"
+    Green -> "go"
+  }
+}
+
+fn main() -> Unit {
+  ()
+}

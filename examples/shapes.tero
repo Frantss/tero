@@ -1,0 +1,57 @@
+from "host/terminal" import { terminal }
+
+type Shape =
+  | Circle { radius: Int }
+  | Rectangle { width: Int, height: Int }
+  | Dot
+
+fn area(shape: Shape) -> Int {
+  match shape {
+    Circle { radius } -> 3 * radius * radius
+    Rectangle { width, height } -> width * height
+    Dot -> 0
+  }
+}
+
+fn label(shape: Shape) -> Text {
+  match shape {
+    Rectangle { width, height } when width == height -> "square"
+    Rectangle { .. } -> "rectangle"
+    Circle { radius } when radius > 10 -> "big circle"
+    Circle { .. } -> "circle"
+    Dot -> "dot"
+  }
+}
+
+fn size_class(size: Int) -> Text {
+  match size {
+    0 -> "empty"
+    _ -> {
+      match size > 100 {
+        true -> "large"
+        false -> "small"
+      }
+    }
+  }
+}
+
+fn report(shape: Shape) -> Text {
+  let name = label(shape)
+  let size = area(shape)
+  let category = size_class(size)
+  "{name} with area {size} ({category})"
+}
+
+fn main() -> Unit {
+  provide terminal()
+  let small = Circle { radius: 2 }
+  let large = Circle { radius: 11 }
+  let square = Rectangle { width: 4, height: 4 }
+  let wide = Rectangle { width: 6, height: 2 }
+  let dot = Dot
+  small |> report() |> Console.print()
+  large |> report() |> Console.print()
+  square |> report() |> Console.print()
+  wide |> report() |> Console.print()
+  dot |> report() |> Console.print()
+}

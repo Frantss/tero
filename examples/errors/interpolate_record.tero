@@ -1,0 +1,12 @@
+type Point = {
+  x: Int,
+  y: Int,
+}
+
+fn describe(point: Point) -> Text {
+  "point {point}"
+}
+
+fn main() -> Unit {
+  ()
+}

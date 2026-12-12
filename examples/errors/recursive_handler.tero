@@ -1,0 +1,31 @@
+from "host/terminal" import { terminal }
+
+effect Stop {
+  halt() -> Unit
+}
+
+handler stopper(depth: Int) -> Stop {
+  halt() {
+    match depth {
+      0 -> abort("text")
+      _ -> {
+        let inner = {
+          provide stopper(0)
+          Stop.halt()
+          5
+        }
+        abort("got {inner}")
+      }
+    }
+  }
+}
+
+fn main() -> Unit {
+  provide terminal()
+  let message = {
+    provide stopper(1)
+    Stop.halt()
+    "none"
+  }
+  Console.print(message)
+}

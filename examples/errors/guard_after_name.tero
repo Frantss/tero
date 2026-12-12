@@ -1,0 +1,10 @@
+fn sign(value: Int) -> Text {
+  match value {
+    number when number > 0 -> "positive"
+    _ -> "not positive"
+  }
+}
+
+fn main() -> Unit {
+  ()
+}

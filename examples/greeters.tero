@@ -1,0 +1,35 @@
+from "host/terminal" import { terminal }
+
+effect Greeter {
+  greet(name: Text) -> Text
+}
+
+handler formal_greeter() -> Greeter {
+  greet(name) { "Good evening, {name}." }
+}
+
+handler casual_greeter(greeting: Text) -> Greeter {
+  greet(name) { "{greeting} {name}!" }
+}
+
+fn welcome(name: Text) needs [Console, Greeter] -> Unit {
+  let line = Greeter.greet(name)
+  Console.print(line)
+}
+
+fn formal_welcome() needs [Console] -> Unit {
+  provide formal_greeter()
+  welcome("Ada")
+}
+
+fn casual_welcome() needs [Console] -> Unit {
+  provide casual_greeter("Hey")
+  welcome("Bo")
+  welcome("Cy")
+}
+
+fn main() -> Unit {
+  provide terminal()
+  formal_welcome()
+  casual_welcome()
+}

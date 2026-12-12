@@ -1,0 +1,47 @@
+from "host/terminal" import { terminal }
+
+effect Search {
+  found(value: Int) -> Unit
+}
+
+handler stop_at_first() -> Search {
+  found(value) { abort(value) }
+}
+
+handler print_each() needs [Console] -> Search {
+  found(value) { Console.print("found {value}") }
+}
+
+fn scan(current: Int, limit: Int) needs [Search] -> Unit {
+  match current > limit {
+    true -> ()
+    false -> {
+      match current % 3 {
+        0 -> Search.found(current)
+        _ -> ()
+      }
+      let next = current + 1
+      scan(next, limit)
+    }
+  }
+}
+
+fn first_multiple(start: Int) -> Int {
+  provide stop_at_first()
+  scan(start, 100)
+  0
+}
+
+fn print_multiples() needs [Console] -> Unit {
+  provide print_each()
+  scan(1, 7)
+}
+
+fn main() -> Unit {
+  provide terminal()
+  let first = first_multiple(4)
+  Console.print("first: {first}")
+  let nothing = first_multiple(200)
+  Console.print("nothing: {nothing}")
+  print_multiples()
+}

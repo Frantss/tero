@@ -1,0 +1,31 @@
+from "host/terminal" import { terminal }
+
+effect Tag {
+  current() -> Text
+}
+
+handler fixed_tag(tag: Text) -> Tag {
+  current() { tag }
+}
+
+fn show(message: Text) needs [Console, Tag] -> Unit {
+  let tag = Tag.current()
+  Console.print("[{tag}] {message}")
+}
+
+fn main() -> Unit {
+  provide terminal()
+  provide fixed_tag("outer")
+  show("one")
+  {
+    provide fixed_tag("inner")
+    show("two")
+  }
+  show("three")
+  let area = {
+    let width = 4
+    let height = 5
+    width * height
+  }
+  show("area {area}")
+}

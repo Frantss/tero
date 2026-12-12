@@ -1,0 +1,7 @@
+fn full_name(first: Text, last: Text) -> Text {
+  first + last
+}
+
+fn main() -> Unit {
+  ()
+}

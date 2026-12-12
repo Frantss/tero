@@ -1,0 +1,10 @@
+from "host/terminal" import { terminal }
+
+fn greeting(name: Text) -> Text {
+  "hello {name}"
+}
+
+fn main() -> Unit {
+  provide terminal()
+  Console.print(greeting("Ada"))
+}

@@ -1,0 +1,16 @@
+type ParseError =
+  | Empty
+
+type RangeError =
+  | TooBig
+
+fn parse(value: Int) needs [Fail<ParseError>] -> Int {
+  match value {
+    0 -> Fail.fail(TooBig)
+    _ -> value
+  }
+}
+
+fn main() -> Unit {
+  ()
+}

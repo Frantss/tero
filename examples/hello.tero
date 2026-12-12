@@ -1,0 +1,6 @@
+from "host/terminal" import { terminal }
+
+fn main() -> Unit {
+  provide terminal()
+  Console.print("Hello, world!")
+}

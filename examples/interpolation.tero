@@ -1,0 +1,27 @@
+from "host/terminal" import { terminal }
+
+type Address = {
+  city: Text,
+}
+
+type User = {
+  name: Text,
+  age: Int,
+  admin: Bool,
+  address: Address,
+}
+
+fn main() -> Unit {
+  provide terminal()
+  let home = Address { city: "Montevideo" }
+  let user = User { name: "Ada", age: 36, admin: true, address: home }
+  let next_age = user.age + 1
+  Console.print("{user.name} is {user.age}")
+  Console.print("next year: {next_age}")
+  Console.print("admin: {user.admin}")
+  Console.print("{user.name} lives in {user.address.city}")
+  Console.print("braces: \{literal} and quote \"q\" and backslash \\")
+  Console.print("")
+  let empty = ""
+  Console.print("[{empty}]")
+}
