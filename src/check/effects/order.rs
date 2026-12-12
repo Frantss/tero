@@ -73,9 +73,6 @@ fn check_block(
             position += 1;
         }
         let run = &statements[start..position];
-        if run.len() < 2 {
-            continue;
-        }
         let applications: Vec<&ast::HandlerApplication> = run
             .iter()
             .filter_map(|statement| match statement {
