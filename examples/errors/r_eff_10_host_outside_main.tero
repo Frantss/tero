@@ -1,0 +1,9 @@
+from "std/core" import { Unit };
+from "host/http" import { native_http };
+
+fn setup() -> Unit {
+  with native_http();
+}
+
+fn main() -> Unit {
+}

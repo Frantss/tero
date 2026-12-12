@@ -1,0 +1,7 @@
+from "std/core" import { Int, Unit };
+
+fn main() -> Unit {
+  {
+    let value = 1i;
+  };
+}

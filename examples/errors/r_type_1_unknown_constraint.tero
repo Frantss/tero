@@ -1,0 +1,7 @@
+from "std/core" import { Unit };
+
+fn take<T: Sortable>(value: T) -> Unit {
+}
+
+fn main() -> Unit {
+}

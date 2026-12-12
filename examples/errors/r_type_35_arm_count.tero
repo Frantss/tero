@@ -1,0 +1,8 @@
+from "std/core" import { Bool, Int, Unit };
+
+fn main() -> Unit {
+  let value = match true, false {
+    true => 1i,
+    _, _ => 2i,
+  };
+}

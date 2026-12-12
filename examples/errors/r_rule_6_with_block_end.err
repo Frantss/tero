@@ -1,0 +1,1 @@
+a `with` block at the end of a block says the same as a `with` line; write `with h();`

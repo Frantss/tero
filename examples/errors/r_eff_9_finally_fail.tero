@@ -1,0 +1,13 @@
+from "std/core" import { Fail, String, Unit };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler failing_log() -> Log {
+  write(line) { }
+  finally() { Fail.fail("gone"); }
+}
+
+fn main() -> Unit {
+}

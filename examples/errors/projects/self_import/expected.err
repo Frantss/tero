@@ -1,0 +1,1 @@
+a module doesn't import itself; its names are already visible

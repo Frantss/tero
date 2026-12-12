@@ -1,0 +1,1 @@
+the arguments already pick `Fail<ApiError>`; write `Fail.fail(...)`

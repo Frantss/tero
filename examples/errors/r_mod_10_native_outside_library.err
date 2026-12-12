@@ -1,0 +1,1 @@
+only std and host modules declare functions and handlers without a body

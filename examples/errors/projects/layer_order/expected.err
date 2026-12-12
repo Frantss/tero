@@ -1,0 +1,1 @@
+module `/domain` (layer domain) can't import `/main` (layer app); a module imports only from its own or earlier layers

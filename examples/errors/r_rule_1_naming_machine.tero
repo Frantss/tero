@@ -1,0 +1,14 @@
+from "std/core" import { Int, Unit };
+from "std/machine" import { Machine };
+
+type CounterEvent = | Increment;
+
+machine Counter() -> Machine<Int, CounterEvent> {
+  initial() { return 0i; }
+  transition(state, event) {
+    return state;
+  }
+}
+
+fn main() -> Unit {
+}

@@ -1,0 +1,6 @@
+from "std/core" import { Int, Unit };
+
+fn main() -> Unit {
+  let double = (number) => number * 2i;
+  let value = double(3i);
+}

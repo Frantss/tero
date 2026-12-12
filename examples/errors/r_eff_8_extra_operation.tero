@@ -1,0 +1,13 @@
+from "std/core" import { String, Unit };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler extra_log() -> Log {
+  write(line) { }
+  flush() { }
+}
+
+fn main() -> Unit {
+}

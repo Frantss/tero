@@ -1,0 +1,15 @@
+from "std/core" import { Int, String, Unit };
+
+effect Db<Target> {
+  invoices_for(customer: String) -> Int;
+}
+
+type Primary = | Primary;
+type Replica = | Replica;
+
+fn check() needs [Db<Primary>, Db<Replica>] -> Int {
+  return Db.invoices_for("c_42");
+}
+
+fn main() -> Unit {
+}

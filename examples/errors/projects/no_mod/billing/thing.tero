@@ -1,0 +1,4 @@
+from "std/core" import { Unit };
+
+fn thing() -> Unit {
+}

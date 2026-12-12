@@ -1,0 +1,11 @@
+from "std/core" import { String, Unit };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler partial_log() -> Log {
+}
+
+fn main() -> Unit {
+}

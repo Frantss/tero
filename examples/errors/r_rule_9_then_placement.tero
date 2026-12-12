@@ -1,0 +1,8 @@
+from "std/core" import { Unit };
+
+type CountEvent =
+  | Increment;
+
+fn main() -> Unit {
+  let next = Increment then () => Increment;
+}

@@ -1,0 +1,9 @@
+from "std/core" import { Int, String, Unit };
+
+fn main() -> Unit {
+  let value = 5i;
+  let text = match value {
+    _ when value > 0i => "positive",
+    _ => "other",
+  };
+}

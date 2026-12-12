@@ -1,0 +1,1 @@
+`quiet_log()` provides `Log`, but nothing in its scope uses it

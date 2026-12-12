@@ -1,0 +1,1 @@
+`ApiError` is a sum type; use `match` to read its fields

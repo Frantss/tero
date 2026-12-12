@@ -1,0 +1,7 @@
+from "std/core" import { Unit };
+
+fn take() needs [Htp] -> Unit {
+}
+
+fn main() -> Unit {
+}

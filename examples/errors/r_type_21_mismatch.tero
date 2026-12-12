@@ -1,0 +1,8 @@
+from "std/core" import { Int, String, Unit };
+
+fn label() -> Int {
+  return "text";
+}
+
+fn main() -> Unit {
+}

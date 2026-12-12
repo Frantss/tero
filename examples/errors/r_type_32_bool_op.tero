@@ -1,0 +1,5 @@
+from "std/core" import { Bool, Int, Unit };
+
+fn main() -> Unit {
+  let value = 1i && true;
+}

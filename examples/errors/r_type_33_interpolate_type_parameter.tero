@@ -1,0 +1,8 @@
+from "std/core" import { String, Unit };
+
+fn label<T>(value: T) -> String {
+  return "{value}";
+}
+
+fn main() -> Unit {
+}

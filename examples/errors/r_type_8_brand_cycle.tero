@@ -1,0 +1,6 @@
+from "std/core" import { Unit };
+
+type A = A;
+
+fn main() -> Unit {
+}

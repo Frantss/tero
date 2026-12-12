@@ -1,0 +1,4 @@
+from "std/core" import { Int, Unit };
+
+fn main(count: Int) -> Unit {
+}

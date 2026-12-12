@@ -1,0 +1,9 @@
+from "std/core" import { Int, Unit };
+
+type alias Doubler = (Int) -> Int;
+
+fn take(value: Doubler) -> Unit {
+}
+
+fn main() -> Unit {
+}

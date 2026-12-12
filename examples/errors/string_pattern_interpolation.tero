@@ -1,0 +1,10 @@
+from "std/core" import { String, Unit };
+
+fn main() -> Unit {
+  let name = "ada";
+  let text = match name {
+    "{name}" => "same",
+    _ => "other",
+  };
+  let label = text;
+}

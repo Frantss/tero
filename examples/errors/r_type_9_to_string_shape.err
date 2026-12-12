@@ -1,0 +1,1 @@
+`ApiError.to_string` must be `fn ApiError.to_string(value: ApiError) -> String`

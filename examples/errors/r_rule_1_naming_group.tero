@@ -1,0 +1,16 @@
+from "std/core" import { String, Unit };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler quiet_log() -> Log {
+  write(line) { }
+}
+
+handlers BadGroup() {
+  quiet_log(),
+}
+
+fn main() -> Unit {
+}

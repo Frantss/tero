@@ -1,0 +1,1 @@
+the entry module `/main` must export `fn main() -> Unit`

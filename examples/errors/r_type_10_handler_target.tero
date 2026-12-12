@@ -1,0 +1,11 @@
+from "std/core" import { Int, Unit };
+
+type Invoice = {
+  id: Int,
+};
+
+handler wrong() -> Invoice {
+}
+
+fn main() -> Unit {
+}

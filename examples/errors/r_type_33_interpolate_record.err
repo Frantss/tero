@@ -1,0 +1,1 @@
+can't interpolate a value of type Invoice; define `fn Invoice.to_string(value: Invoice) -> String`

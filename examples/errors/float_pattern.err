@@ -1,0 +1,1 @@
+Float values can't be matched as literals; compare them with `<` or `==`

@@ -1,0 +1,1 @@
+Task.join takes a record of actions: Task.join({ user: () => load_user(id) })

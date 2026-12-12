@@ -1,0 +1,1 @@
+`sync` uses `Log`, which its `needs` doesn't list; write: fn sync() needs [Log] -> Unit

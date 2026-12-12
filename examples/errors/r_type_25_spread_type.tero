@@ -1,0 +1,16 @@
+from "std/core" import { Decimal, Int, String, Unit };
+
+type Draft = {
+  id: String,
+  total: Int,
+};
+
+type Invoice = {
+  id: String,
+  total: Decimal,
+};
+
+fn main() -> Unit {
+  let draft = Draft { id: "inv_1", total: 5i };
+  let invoice = Invoice { ...draft };
+}

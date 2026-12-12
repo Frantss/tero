@@ -1,0 +1,7 @@
+from "std/core" import { Effects, Unit };
+
+fn take<R: Effects>(value: R) -> Unit {
+}
+
+fn main() -> Unit {
+}

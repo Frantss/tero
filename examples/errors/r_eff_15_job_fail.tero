@@ -1,0 +1,9 @@
+from "std/core" import { Fail, String, Unit };
+from "std/task" import { Spawn, spawn_scope };
+
+fn run() needs [Spawn<[Fail<String>]>] -> Unit {
+}
+
+fn main() -> Unit {
+  with spawn_scope<[Fail<String>]>();
+}

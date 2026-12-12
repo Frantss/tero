@@ -1,0 +1,5 @@
+from "std/core" import { None, Unit };
+
+fn main() -> Unit {
+  let value = None("x");
+}

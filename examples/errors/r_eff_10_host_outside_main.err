@@ -1,0 +1,1 @@
+host handlers such as `native_http` are provided only in `main`

@@ -1,0 +1,10 @@
+from "std/core" import { String, Unit };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+handler print_log() -> Log {
+  write(line) { }
+  let prefix = "x";
+}

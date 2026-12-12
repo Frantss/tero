@@ -1,0 +1,6 @@
+from "std/core" import { Int, NonZero, Unit };
+
+fn main() -> Unit {
+  let divisor = 2i;
+  let value = 1i / divisor;
+}

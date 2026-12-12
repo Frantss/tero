@@ -1,0 +1,1 @@
+operator `<` compares Int, Float, Decimal and String values, found Invoice

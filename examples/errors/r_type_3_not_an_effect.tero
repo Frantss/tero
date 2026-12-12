@@ -1,0 +1,11 @@
+from "std/core" import { String, Unit };
+
+type Invoice = {
+  id: String,
+};
+
+fn take() needs [Invoice] -> Unit {
+}
+
+fn main() -> Unit {
+}

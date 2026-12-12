@@ -1,0 +1,7 @@
+from "std/core" import { Unit };
+
+type Plan =
+  | gold;
+
+fn main() -> Unit {
+}

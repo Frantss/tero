@@ -1,0 +1,24 @@
+from "std/core" import { Unit };
+
+effect Alpha {
+  a() -> Unit;
+}
+
+effect Beta {
+  b() -> Unit;
+}
+
+handler alpha_handler() -> Alpha {
+  a() { }
+}
+
+handler beta_handler() -> Beta {
+  b() { }
+}
+
+fn main() -> Unit {
+  with beta_handler();
+  with alpha_handler();
+  Alpha.a();
+  Beta.b();
+}

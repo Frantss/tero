@@ -1,0 +1,8 @@
+from "std/core" import { Int, Unit };
+from "std/task" import { Spawn };
+
+fn take(spawn: Spawn<Int>) -> Unit {
+}
+
+fn main() -> Unit {
+}

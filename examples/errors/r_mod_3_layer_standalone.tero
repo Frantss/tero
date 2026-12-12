@@ -1,0 +1,6 @@
+layer app;
+
+from "std/core" import { Unit };
+
+fn main() -> Unit {
+}

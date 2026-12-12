@@ -1,0 +1,10 @@
+from "std/core" import { Array, String, Unit };
+
+type Invoice = {
+  id: String,
+};
+
+fn main() -> Unit {
+  let invoices = [Invoice { id: "a" }];
+  let total = Array.sum(invoices);
+}

@@ -1,0 +1,12 @@
+from "std/core" import { Bool, Int, Unit };
+
+fn classify(value: Bool) -> Int {
+  return match value {
+    true => 1i,
+    _ => 0i,
+    false => 2i,
+  };
+}
+
+fn main() -> Unit {
+}

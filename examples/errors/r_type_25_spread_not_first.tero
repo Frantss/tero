@@ -1,0 +1,11 @@
+from "std/core" import { Int, Unit };
+
+type Point = {
+  x: Int,
+  y: Int,
+};
+
+fn main() -> Unit {
+  let base = Point { x: 1i, y: 2i };
+  let moved = Point { x: 5i, ...base };
+}

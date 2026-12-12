@@ -1,0 +1,9 @@
+from "std/core" import { String, Unit };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+fn main() -> Unit {
+  Log.writ("line");
+}

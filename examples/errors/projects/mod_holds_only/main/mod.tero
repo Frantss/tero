@@ -1,0 +1,10 @@
+layer app;
+
+from "std/core" import { Unit };
+
+fn helper() -> Unit {
+}
+
+export {
+  main,
+};

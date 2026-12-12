@@ -1,0 +1,6 @@
+from "std/core" import { Array, Int, Unit };
+
+fn main() -> Unit {
+  let numbers: Array<Int> = [1i, 2i];
+  let total = Array.sum(numbers);
+}

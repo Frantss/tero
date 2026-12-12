@@ -1,0 +1,10 @@
+from "std/core" import { Float, String, Unit };
+
+fn main() -> Unit {
+  let size = 1.5f;
+  let text = match size {
+    1.5f => "small",
+    _ => "other",
+  };
+  let label = text;
+}

@@ -1,0 +1,7 @@
+layer shared;
+
+from "/b" import { B };
+
+export {
+  A,
+};

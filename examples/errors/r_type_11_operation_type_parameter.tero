@@ -1,0 +1,8 @@
+from "std/core" import { String, Unit };
+
+effect Fetch {
+  get<T>(url: String) -> T;
+}
+
+fn main() -> Unit {
+}

@@ -1,0 +1,11 @@
+from "std/core" import { String, Unit };
+
+effect Log {
+  write(line: String) -> Unit;
+}
+
+fn take() needs [Log, Log] -> Unit {
+}
+
+fn main() -> Unit {
+}

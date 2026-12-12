@@ -1,0 +1,11 @@
+from "std/core" import { Int, Unit };
+from "std/machine" import { Machine };
+
+type CounterEvent = | Increment;
+
+fn bump() -> Int {
+  return Machine<Int, CounterEvent>.send(Increment);
+}
+
+fn main() -> Unit {
+}

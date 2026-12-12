@@ -1,0 +1,5 @@
+from "std/core" import { Unit };
+
+fn main() -> Unit {
+  let rate = 1e5d;
+}

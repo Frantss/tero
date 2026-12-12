@@ -1,0 +1,10 @@
+from "std/core" import { Int, Option, Some, String, Unit };
+
+fn describe(value: Option<Int>) -> String {
+  return match value {
+    Some(inner) => "some {inner}",
+  };
+}
+
+fn main() -> Unit {
+}

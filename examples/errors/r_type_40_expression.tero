@@ -1,0 +1,5 @@
+from "std/core" import { Array, Int, Unit };
+
+fn main() -> Unit {
+  let first = Array.first([]);
+}
