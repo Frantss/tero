@@ -19,7 +19,7 @@ pub fn fit_effects(
             .enumerate()
             .filter(|(_, instance)| instance.effect == expected_instance.effect);
         let Some((index, instance)) = matching.next() else {
-            return Err(mismatch(&expected, &actual));
+            continue;
         };
         if matching.next().is_some() {
             return Err(mismatch(&expected, &actual));

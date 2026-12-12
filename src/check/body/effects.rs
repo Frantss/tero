@@ -26,6 +26,7 @@ pub struct Finished {
 }
 
 pub struct BodyEffects {
+    pub required: Vec<EffectSet>,
     frames: Vec<Frame>,
     current: Option<usize>,
     enabled: bool,
@@ -34,6 +35,7 @@ pub struct BodyEffects {
 impl Default for BodyEffects {
     fn default() -> Self {
         Self {
+            required: Vec::new(),
             frames: Vec::new(),
             current: None,
             enabled: true,
@@ -109,6 +111,7 @@ impl BodyEffects {
         if needs.is_empty() {
             return;
         }
+        self.required.push(needs.clone());
         let Some(current) = self.current else {
             return;
         };

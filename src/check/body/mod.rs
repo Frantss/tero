@@ -71,6 +71,9 @@ fn check_bodies_with(
                 let facts = checker.finish(&mut results, &mut diagnostics);
                 key_facts.merge(facts);
             }
+            DefinitionKind::Effect(_) => {
+                keys::mark_signature(&mut key_facts, program, environment, definition);
+            }
             DefinitionKind::HandlerGroup(item) => {
                 let Item::HandlerGroup(declaration) = program.item(item) else {
                     continue;

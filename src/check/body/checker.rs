@@ -665,21 +665,27 @@ impl<'a> BodyChecker<'a> {
     fn default_fail_never(&mut self) {
         let mut inside: HashSet<InferenceVariable> = HashSet::new();
         let mut outside: HashSet<InferenceVariable> = HashSet::new();
-        let types: Vec<Type> = self.results.types.values().cloned().collect();
+        let types: Vec<Type> = self
+            .results
+            .types
+            .values()
+            .map(|value| self.inference.resolve(value))
+            .collect();
         for value in &types {
             self.scan_type(value, false, &mut inside, &mut outside);
         }
-        for arguments in self.results.instantiations.values() {
-            for argument in arguments {
-                self.scan_argument(argument, false, &mut inside, &mut outside);
-            }
+        for needs in &self.effects.required {
+            let needs = self.inference.resolve_effects(needs);
+            self.scan_effects(&needs, false, &mut inside, &mut outside);
         }
         for usage in self.results.operations.values() {
-            self.scan_instance(&usage.instance, false, &mut inside, &mut outside);
+            let instance = self.inference.resolve_instance(&usage.instance);
+            self.scan_instance(&instance, false, &mut inside, &mut outside);
         }
         for provide in self.results.provides.values() {
             if let Some(instance) = &provide.instance {
-                self.scan_instance(instance, false, &mut inside, &mut outside);
+                let instance = self.inference.resolve_instance(instance);
+                self.scan_instance(&instance, false, &mut inside, &mut outside);
             }
         }
         for variable in inside.difference(&outside) {
