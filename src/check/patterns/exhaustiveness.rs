@@ -931,14 +931,10 @@ fn universe(
             let info = environment.types.get(definition)?;
             let substitution = substitution_for(environment, *definition, arguments);
             match &info.kind {
-                TypeKind::Sum(variants) => Some(
-                    variants
-                        .iter()
-                        .filter_map(|variant| {
-                            sum_constructor(program, *variant, environment, &substitution)
-                        })
-                        .collect(),
-                ),
+                TypeKind::Sum(variants) => variants
+                    .iter()
+                    .map(|variant| sum_constructor(program, *variant, environment, &substitution))
+                    .collect(),
                 TypeKind::Record(fields) => Some(vec![record_constructor(
                     program,
                     Some(*definition),
