@@ -1,0 +1,28 @@
+from "host/console" import { Console, terminal };
+from "std/core" import { Array, Int, None, Option, Some, Unit };
+
+fn count_matches(numbers: Array<Int>, round: Int) -> Int {
+  let limit = round + 500i;
+  let found = Array.find(numbers, number => number > limit);
+  let first = match found {
+    Some(value) => value,
+    None => 0i,
+  };
+  let any_large = Array.some(numbers, number => number > limit + 400i);
+  let all_positive = Array.every(numbers, number => number >= 0i);
+  let doubled = Array.map(numbers, number => number + limit);
+  let large = Array.filter(doubled, number => number > 1_000i);
+  let bonus = match any_large && all_positive {
+    true => 1i,
+    false => 0i,
+  };
+  return first + bonus + Array.reduce(large, 0i, (sum, number) => sum + number);
+}
+
+fn main() -> Unit {
+  let numbers = Array.range(0i, 1_000i);
+  let rounds = Array.range(0i, 2_000i);
+  let total = Array.reduce(rounds, 0i, (sum, round) => sum + count_matches(numbers, round));
+  with terminal();
+  Console.print("{total}");
+}

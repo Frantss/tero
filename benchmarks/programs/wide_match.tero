@@ -1,0 +1,132 @@
+from "host/console" import { Console, terminal };
+from "std/core" import { Int, Unit };
+
+type Operand =
+  | Constant(Int)
+  | Counter
+  | Accumulator;
+
+type Instruction =
+  | Add(Operand)
+  | Subtract(Operand)
+  | Multiply(Operand)
+  | Halve
+  | Double
+  | Negate
+  | Increment
+  | Decrement
+  | Reset
+  | Skip;
+
+type Program =
+  | Done
+  | Step { instruction: Instruction, rest: Program };
+
+type Registers = { accumulator: Int, counter: Int };
+
+fn read(operand: Operand, registers: Registers) -> Int {
+  return match operand {
+    Constant(value) => value,
+    Counter => registers.counter,
+    Accumulator => registers.accumulator,
+  };
+}
+
+fn apply(instruction: Instruction, registers: Registers) -> Registers {
+  let accumulator = registers.accumulator;
+  let counter = registers.counter;
+  return match instruction {
+    Add(Constant(value)) => {
+      let sum = accumulator + value;
+      return Registers { accumulator: sum, counter };
+    },
+    Add(operand) => {
+      let value = read(operand, registers);
+      let sum = accumulator + value;
+      return Registers { accumulator: sum, counter };
+    },
+    Subtract(operand) => {
+      let value = read(operand, registers);
+      let difference = accumulator - value;
+      return Registers { accumulator: difference, counter };
+    },
+    Multiply(operand) => {
+      let value = read(operand, registers);
+      let raw = accumulator * value;
+      let product = Int.modulo(raw, 1_000_003i);
+      return Registers { accumulator: product, counter };
+    },
+    Halve => {
+      let half = accumulator / 2i;
+      return Registers { accumulator: half, counter };
+    },
+    Double => {
+      let twice = accumulator * 2i;
+      return Registers { accumulator: twice, counter };
+    },
+    Negate => {
+      let negated = -accumulator;
+      return Registers { accumulator: negated, counter };
+    },
+    Increment => {
+      let next_counter = counter + 1i;
+      return Registers { accumulator, counter: next_counter };
+    },
+    Decrement => {
+      let next_counter = counter - 1i;
+      return Registers { accumulator, counter: next_counter };
+    },
+    Reset => Registers { accumulator: 0i, counter },
+    Skip => registers,
+  };
+}
+
+fn execute(program: Program, registers: Registers) -> Registers {
+  return match program {
+    Done => registers,
+    Step { instruction, rest } => {
+      let next_registers = apply(instruction, registers);
+      return execute(rest, next_registers);
+    },
+  };
+}
+
+fn build() -> Program {
+  let step_skip = Step { instruction: Skip, rest: Done };
+  let step_reset = Step { instruction: Reset, rest: step_skip };
+  let step_decrement = Step { instruction: Decrement, rest: step_reset };
+  let step_negate = Step { instruction: Negate, rest: step_decrement };
+  let step_double = Step { instruction: Double, rest: step_negate };
+  let step_halve = Step { instruction: Halve, rest: step_double };
+  let multiplier = Multiply(Accumulator);
+  let step_multiply = Step { instruction: multiplier, rest: step_halve };
+  let subtraction = Subtract(Counter);
+  let step_subtract = Step { instruction: subtraction, rest: step_multiply };
+  let counter_add = Add(Counter);
+  let step_counter_add = Step { instruction: counter_add, rest: step_subtract };
+  let constant = Constant(7i);
+  let constant_add = Add(constant);
+  let step_constant_add = Step { instruction: constant_add, rest: step_counter_add };
+  return Step { instruction: Increment, rest: step_constant_add };
+}
+
+fn repeat(rounds: Int, program: Program, registers: Registers) -> Registers {
+  return match rounds == 0i {
+    true => registers,
+    false => {
+      let next_registers = execute(program, registers);
+      let remaining = rounds - 1i;
+      return repeat(remaining, program, next_registers);
+    },
+  };
+}
+
+fn main() -> Unit {
+  let program = build();
+  let start = Registers { accumulator: 1i, counter: 0i };
+  let finish = repeat(300_000i, program, start);
+  let accumulator = finish.accumulator;
+  let counter = finish.counter;
+  with terminal();
+  Console.print("{accumulator} {counter}");
+}

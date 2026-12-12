@@ -1,0 +1,31 @@
+from "host/console" import { Console, terminal };
+from "std/core" import { Int, Unit };
+
+fn count_down(count: Int, total: Int) -> Int {
+  return match count <= 0i {
+    true => total,
+    false => {
+      let remaining = count - 1i;
+      let sum = total + count;
+      return count_down(remaining, sum);
+    },
+  };
+}
+
+fn repeat(rounds: Int, total: Int) -> Int {
+  return match rounds <= 0i {
+    true => total,
+    false => {
+      let part = count_down(100_000i, 0i);
+      let next_total = total + part;
+      let next_rounds = rounds - 1i;
+      return repeat(next_rounds, next_total);
+    },
+  };
+}
+
+fn main() -> Unit {
+  let total = repeat(200i, 0i);
+  with terminal();
+  Console.print("{total}");
+}

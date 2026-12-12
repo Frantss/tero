@@ -1,0 +1,30 @@
+from "host/console" import { Console, terminal };
+from "std/core" import { Int, Unit };
+
+fn even_steps(count: Int, total: Int) -> Int {
+  return match count == 0i {
+    true => total,
+    false => {
+      let remaining = count - 1i;
+      let sum = total + count;
+      return odd_steps(remaining, sum);
+    },
+  };
+}
+
+fn odd_steps(count: Int, total: Int) -> Int {
+  return match count == 0i {
+    true => total,
+    false => {
+      let remaining = count - 1i;
+      let sum = total + 1i;
+      return even_steps(remaining, sum);
+    },
+  };
+}
+
+fn main() -> Unit {
+  let total = even_steps(10_000_000i, 0i);
+  with terminal();
+  Console.print("{total}");
+}

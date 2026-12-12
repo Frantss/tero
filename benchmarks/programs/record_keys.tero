@@ -1,0 +1,51 @@
+from "host/console" import { Console, terminal };
+from "std/core" import { Array, Int, Map, Set, Some, None, Unit };
+
+type Cell = { column: Int, row: Int };
+
+type Marker =
+  | Wall
+  | Door(Int)
+  | Key { column: Int, row: Int };
+
+fn cell_at(index: Int) -> Cell {
+  return Cell { column: Int.modulo(index, 300i), row: index / 300i };
+}
+
+fn marker_at(index: Int) -> Marker {
+  let kind = Int.modulo(index, 3i);
+  return match kind {
+    0i => Wall,
+    1i => {
+      let door = Int.modulo(index, 50i);
+      return Door(door);
+    },
+    _ => Key { column: Int.modulo(index, 40i), row: Int.modulo(index, 30i) },
+  };
+}
+
+fn main() -> Unit {
+  let indexes = Array.range(0i, 30_000i);
+  let empty_costs: Map<Cell, Int> = #{};
+  let costs = Array.reduce(indexes, empty_costs, (found, index) => {
+    let cell = cell_at(index);
+    return #{...found, cell: index};
+  });
+  let empty_markers: Set<Marker> = #[];
+  let markers = Array.reduce(indexes, empty_markers, (seen, index) => {
+    let marker = marker_at(index);
+    return #[...seen, marker];
+  });
+  let total = Array.reduce(indexes, 0i, (sum, index) => {
+    let cell = cell_at(index);
+    let found = Map.get(costs, cell);
+    return match found {
+      Some(cost) => sum + cost,
+      None => sum,
+    };
+  });
+  let cell_count = Map.size(costs);
+  let marker_count = Set.size(markers);
+  with terminal();
+  Console.print("{total} {cell_count} {marker_count}");
+}

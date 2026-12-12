@@ -1,0 +1,14 @@
+from "host/console" import { Console, terminal };
+from "std/core" import { Array, Int, Printable, String, Unit };
+
+fn label<T: Printable>(name: String, value: T) -> String {
+  return "{name}: {value}";
+}
+
+fn main() -> Unit {
+  let indexes = Array.range(0i, 500_000i);
+  let labels = Array.map(indexes, index => label("item", index));
+  let total = Array.reduce(labels, 0i, (accumulator, text) => accumulator + String.length(text));
+  with terminal();
+  Console.print("{total}");
+}
