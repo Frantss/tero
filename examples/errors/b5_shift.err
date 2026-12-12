@@ -1,0 +1,1 @@
+Tero has no shift operators; use the bitwise functions in `Int`'s namespace

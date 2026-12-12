@@ -1,0 +1,7 @@
+layer domain;
+
+from "std/core" import { Int };
+
+export {
+  Point,
+};

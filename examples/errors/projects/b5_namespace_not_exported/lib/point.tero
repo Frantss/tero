@@ -1,0 +1,9 @@
+type Point = { x: Int, y: Int };
+
+fn Point.origin() -> Point {
+  return Point { x: 0i, y: 7i };
+}
+
+fn Point.hidden() -> Int {
+  return 99i;
+}

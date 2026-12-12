@@ -1,0 +1,5 @@
+from "std/core" import { Result, Unit };
+
+fn main() -> Unit {
+  let value: Result<Unit, Unit> = Ok(());
+}

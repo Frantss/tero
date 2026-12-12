@@ -1,0 +1,6 @@
+from "std/core" import { Int, None, Option, Unit };
+
+fn main() -> Unit {
+  let value: Option<Int> = None;
+  let other = value ?? 1i;
+}

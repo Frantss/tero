@@ -1,0 +1,1 @@
+Tero has no method calls; call the namespace function instead, such as `Array.length(xs)`

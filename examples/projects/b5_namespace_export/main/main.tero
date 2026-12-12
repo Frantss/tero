@@ -1,0 +1,5 @@
+fn main() -> Unit {
+  let point = Point.origin();
+  with terminal();
+  Console.print("{point.y}");
+}

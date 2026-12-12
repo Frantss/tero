@@ -1,0 +1,18 @@
+from "std/core" import { Int, None, NonZero, Option, Some, Unit };
+from "host/console" import { Console, terminal };
+
+type Cfg = { div: NonZero<Int> };
+
+fn main() -> Unit {
+  let config = Cfg { div: -4i };
+  let quotient = 9i / config.div;
+  let remainder = Int.modulo(-7i, 2i);
+  let option = Some(-42i);
+  let value = match option {
+    Some(number) => number,
+    None => 0i,
+  };
+  let ratio = -0.5f;
+  with terminal();
+  Console.print("{quotient} {remainder} {value} {ratio}");
+}

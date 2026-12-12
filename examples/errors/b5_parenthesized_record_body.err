@@ -1,0 +1,1 @@
+a body that starts with `{` is a block; write `x => { return { total: x }; }`

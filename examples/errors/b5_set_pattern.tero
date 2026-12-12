@@ -1,0 +1,8 @@
+from "std/core" import { Int, Unit };
+
+fn main() -> Unit {
+  let result = match #[1i] {
+    #[value] => 1i,
+    _ => 0i,
+  };
+}
