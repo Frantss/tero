@@ -1,5 +1,20 @@
 const { test, expect, afterAll } = require("bun:test");
+const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const runtime = require("./load.js");
+
+const loader = JSON.stringify(path.join(__dirname, "load.js"));
+
+function runChild(source) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "tero-runtime-"));
+  const file = path.join(directory, "program.js");
+  fs.writeFileSync(file, source);
+  const result = spawnSync(process.execPath, [file], { encoding: "utf8", timeout: 20000 });
+  fs.rmSync(directory, { recursive: true, force: true });
+  return result;
+}
 
 const realEquals = runtime.equals;
 runtime.equals = structuralEquals;
@@ -194,6 +209,28 @@ test("a cancellation during a transition waits for the transition to end", async
   });
   expect(outcome.error).toBeNull();
   expect(log).toEqual(["transition start", "transition end", "after send", "sender finally"]);
+});
+
+test("an abort that leaves then work panics with a clear message", () => {
+  const source = [
+    "const runtime = require(" + loader + ");",
+    "runtime.run(function* () {",
+    "  function* initial() { return 0; }",
+    "  function* transition(evidence, state, event) {",
+    '    if (event.kind === "start") {',
+    '      return runtime.then(1, function* () { runtime.abort(runtime.marker(), "stopped"); });',
+    "    }",
+    "    return state;",
+    "  }",
+    "  const machine = yield* runtime.machine(undefined, initial, transition);",
+    '  yield* machine.send({ kind: "start" });',
+    "  yield runtime.waitForTimer(10);",
+    "  yield* machine.$finally(true);",
+    "}, true);",
+  ].join("\n");
+  const result = runChild(source);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toBe("tero: panic: an abort left a machine's then work\n");
 });
 
 test("closing a machine cancels and waits for its work", async () => {

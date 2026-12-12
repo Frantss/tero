@@ -43,7 +43,13 @@
     }
 
     function* workFiber(tag, action) {
-      const event = yield* invoke(action, evidence);
+      let event;
+      try {
+        event = yield* invoke(action, evidence);
+      } catch (error) {
+        if (!(error instanceof runtime.Abort)) throw error;
+        runtime.panic("an abort left a machine's then work");
+      }
       yield* hold(tag, event);
     }
 

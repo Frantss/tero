@@ -286,14 +286,12 @@ fn plain_function_turns_a_self_tail_call_into_a_loop() {
     main.parameters = vec![count.clone(), total.clone()];
     main.loops = true;
     let source = emit(&program(vec![main], 0));
-    assert!(
-        source.contains("function $f4_sum_to(count$1, total$2) {\n  $restart: while (true) {\n")
-    );
+    assert!(source.contains(
+        "function $f4_sum_to(count$1, total$2) {\n  let $loop_count$1 = count$1;\n  let $loop_total$2 = total$2;\n  $restart: while (true) {\n    const count$1 = $loop_count$1;\n    const total$2 = $loop_total$2;\n"
+    ));
     assert!(source.contains("if (!test$4) break $arm_"));
     assert!(source.contains("result$3 = total$2;"));
-    assert!(source.contains(
-        "const $next_0 = next$5; const $next_1 = sum$6; count$1 = $next_0; total$2 = $next_1;"
-    ));
+    assert!(source.contains("$loop_count$1 = next$5; $loop_total$2 = sum$6;"));
     assert!(source.contains("continue $restart;"));
     assert!(source.contains("return result$3;"));
 }

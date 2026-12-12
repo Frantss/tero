@@ -202,3 +202,33 @@ test("startFiber returns a fiber that has not run yet", () => {
   expect(fiber.done).toBe(false);
   expect(ran).toBe(false);
 });
+
+test("every fiber gets a higher id than the one before", () => {
+  const before = runtime.fiberSequence();
+  runtime.startFiber((function* () { return 1; })());
+  runtime.startFiber((function* () { return 2; })());
+  expect(runtime.fiberSequence()).toBe(before + 2);
+});
+
+test("complete leaves fibers started before it to the scheduler", () => {
+  const seen = [];
+  runtime.startFiber((function* () { seen.push("earlier"); })());
+  const callable = function* () {
+    const value = yield new runtime.Wait((resolve) => resolve(2));
+    return value + 1;
+  };
+  expect(runtime.complete(callable())).toBe(3);
+  expect(seen).toEqual([]);
+});
+
+test("complete works while many fibers are live", () => {
+  const fibers = [];
+  for (let index = 0; index < 5000; index += 1) {
+    fibers.push(runtime.startFiber((function* () { return index; })()));
+  }
+  const callable = function* () {
+    const value = yield new runtime.Wait((resolve) => resolve(4));
+    return value + 1;
+  };
+  expect(runtime.complete(callable())).toBe(5);
+});

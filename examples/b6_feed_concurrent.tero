@@ -1,0 +1,32 @@
+from "std/core" import { Array, Int, String, Unit };
+from "std/generator" import { End, Feed, Generator, Item, feed_from };
+from "std/task" import { Task, native_tasks };
+from "host/console" import { Console, terminal };
+
+fn producer() needs [Generator<Int>] -> Unit {
+  Generator.yield(1i);
+  Generator.yield(2i);
+}
+
+fn grab() needs [Feed<Int>] -> Int {
+  let step = Feed.next();
+  return match step {
+    End => 0i,
+    Item { value } => value,
+  };
+}
+
+fn pull() needs [Task, Feed<Int>, Console] -> Unit {
+  let actions = [() => grab(), () => grab()];
+  let values = Task.all(actions);
+  let texts = Array.map(values, value => "{value}");
+  let joined = String.join(texts, ",");
+  Console.print("pulled {joined}");
+}
+
+fn main() -> Unit {
+  with terminal();
+  with native_tasks();
+  with feed_from(() => producer());
+  pull();
+}

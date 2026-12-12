@@ -414,8 +414,15 @@
     return value.toString();
   }
 
+  function errorText(error) {
+    if (error instanceof Error) return error.message;
+    if (runtime.Abort !== undefined && error instanceof runtime.Abort) return "an abort";
+    if (typeof error === "object" && error !== null) return "a value that is not an error";
+    return String(error);
+  }
+
   function printFloat(value) {
-    const text = String(value);
+    const text = Object.is(value, -0) ? "-0" : String(value);
     return /^-?[0-9]+$/.test(text) ? text + ".0" : text;
   }
 
@@ -478,7 +485,7 @@
     decimalCompare, decimalEquals, decimalRound, decimalFromInt,
     equals, hash,
     compareInt, compareFloat, compareString, compareDecimal, compareDescending, compareFields,
-    printInt, printFloat, printDecimal, printBool, printUnit, printString,
+    printInt, printFloat, printDecimal, printBool, printUnit, printString, errorText,
     numberInt, numberFloat, numberDecimal,
     normalizeInt,
   });

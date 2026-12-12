@@ -5,8 +5,12 @@
     }
   }
 
+  let nextFiberId = 0;
+
   class Fiber {
     constructor(generator) {
+      this.id = nextFiberId;
+      nextFiberId += 1;
       this.generator = generator;
       this.status = "ready";
       this.wait = null;
@@ -133,6 +137,7 @@
     pumping = false;
     stopped = false;
     completedFibers = 0;
+    nextFiberId = 0;
     root = null;
     if (!waits) {
       try {
@@ -246,11 +251,11 @@
     }
   }
 
-  function fiberSnapshot() {
-    return new Set(liveFibers);
+  function fiberSequence() {
+    return nextFiberId;
   }
 
-  function completeNested(generator, pending, existing) {
+  function completeNested(generator, pending, firstFreshFiber) {
     if (!(pending instanceof Wait)) runtime.panic("plain code tried to wait for the host");
     const wasStopped = stopped;
     const fiber = new Fiber(generator);
@@ -265,7 +270,7 @@
     else if (detach) detach();
     while (!fiber.done) {
       if (!wasStopped && stopped) return fiber.value;
-      const index = readyQueue.findIndex((queued) => !existing.has(queued));
+      const index = readyQueue.findIndex((queued) => queued.id >= firstFreshFiber);
       if (index < 0) {
         const stop = fiber.detach;
         fiber.wait = null;
@@ -292,7 +297,7 @@
   }
 
   function reportPanic(error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = runtime.errorText(error);
     if (typeof process !== "undefined") {
       process.stderr.write("tero: panic: " + message + "\n");
       process.exitCode = 1;
@@ -302,6 +307,6 @@
 
   Object.assign(runtime, {
     Fiber, Wait, Signal, waitFor, waitForTimer, startFiber, cancelFiber, joinFibers,
-    run, shield, unshield, fiberSnapshot, completeNested,
+    run, shield, unshield, fiberSequence, completeNested,
   });
 }

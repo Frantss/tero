@@ -13,6 +13,7 @@ use super::runtime_source;
 
 const ERROR_VARIABLE: &str = "$error";
 const RESTART_LABEL: &str = "$restart";
+const LOOP_PREFIX: &str = "$loop_";
 
 pub struct Emitter<'a> {
     program: &'a Program,
@@ -161,8 +162,19 @@ impl Emitter<'_> {
         ));
         self.indented(|emitter| {
             if function.loops {
+                let parameters: Vec<String> = function
+                    .parameters
+                    .iter()
+                    .map(|parameter| emitter.local(parameter.id))
+                    .collect();
+                for parameter in &parameters {
+                    emitter.line(&format!("let {LOOP_PREFIX}{parameter} = {parameter};"));
+                }
                 emitter.line(&format!("{RESTART_LABEL}: while (true) {{"));
                 emitter.indented(|emitter| {
+                    for parameter in &parameters {
+                        emitter.line(&format!("const {parameter} = {LOOP_PREFIX}{parameter};"));
+                    }
                     emitter.returning_block(&function.body);
                     if matches!(function.body.result, Atom::Unit) {
                         emitter.line("return;");
@@ -621,16 +633,13 @@ impl Emitter<'_> {
     fn restart(&mut self, arguments: &[Atom]) {
         if !self.current_parameters.is_empty() {
             let parameters = self.current_parameters.clone();
-            let mut text = String::from("{ ");
+            let mut text = String::new();
             for (index, argument) in arguments.iter().enumerate() {
                 let value = self.atom(argument);
-                text.push_str(&format!("const $next_{index} = {value}; "));
+                let parameter = self.local(parameters[index]);
+                text.push_str(&format!("{LOOP_PREFIX}{parameter} = {value}; "));
             }
-            for (index, parameter) in parameters.iter().enumerate() {
-                text.push_str(&format!("{} = $next_{index}; ", self.local(*parameter)));
-            }
-            text.push('}');
-            self.line(&text);
+            self.line(text.trim_end());
         }
         self.line(&format!("continue {RESTART_LABEL};"));
     }

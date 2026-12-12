@@ -6,7 +6,7 @@ const {
   decimal, decimalAdd, decimalSubtract, decimalMultiply, decimalDivide, decimalNegate,
   decimalCompare, decimalEquals, decimalRound, decimalFromInt,
   equals, hash, compareInt, compareFloat, compareString, compareDecimal, compareDescending, compareFields,
-  printInt, printFloat, printDecimal, printBool, printUnit, printString,
+  printInt, printFloat, printDecimal, printBool, printUnit, printString, errorText,
   numberInt, numberFloat, numberDecimal,
   mapEmpty, mapInsert, setEmpty, setInsert,
 } = runtime;
@@ -190,12 +190,20 @@ test("printers produce the language's text", () => {
   expect(printInt(42)).toBe("42");
   expect(printInt(9007199254740992n)).toBe("9007199254740992");
   expect(printFloat(1)).toBe("1.0");
+  expect(printFloat(-0)).toBe("-0.0");
   expect(printFloat(-0.5)).toBe("-0.5");
   expect(printFloat(1e21)).toBe("1e+21");
   expect(printBool(true)).toBe("true");
   expect(printBool(false)).toBe("false");
   expect(printUnit()).toBe("()");
   expect(printString("text")).toBe("text");
+});
+
+test("errorText describes errors and other thrown values", () => {
+  expect(errorText(new Error("boom"))).toBe("boom");
+  expect(errorText(new runtime.Abort(runtime.marker(), "stopped"))).toBe("an abort");
+  expect(errorText({ marker: {} })).toBe("a value that is not an error");
+  expect(errorText("plain")).toBe("plain");
 });
 
 test("numeric witnesses add and detect zero", () => {

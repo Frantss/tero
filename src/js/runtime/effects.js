@@ -51,10 +51,10 @@
   }
 
   function complete(generator) {
-    const existing = runtime.fiberSnapshot();
+    const firstFreshFiber = runtime.fiberSequence();
     const step = generator.next();
     if (step.done) return step.value;
-    return runtime.completeNested(generator, step.value, existing);
+    return runtime.completeNested(generator, step.value, firstFreshFiber);
   }
 
   function then(state, action) {

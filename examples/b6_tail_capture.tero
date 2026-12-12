@@ -1,0 +1,35 @@
+from "std/core" import { Array, Int, Unit };
+from "std/task" import { Spawn, spawn_scope };
+from "host/console" import { Console, terminal };
+
+fn build(count: Int, actions: Array<() -> Int>) -> Array<() -> Int> {
+  return match count == 0i {
+    true => actions,
+    false => {
+      let action = () => count;
+      let next = count - 1i;
+      return build(next, [...actions, action]);
+    },
+  };
+}
+
+fn start_jobs(count: Int) needs [Spawn<[Console]>] -> Unit {
+  match count == 0i {
+    true => (),
+    false => {
+      Spawn.start(() => Console.print("job {count}"));
+      let next = count - 1i;
+      start_jobs(next);
+    },
+  };
+}
+
+fn main() -> Unit {
+  let actions = build(3i, []);
+  let values = Array.map(actions, action => action());
+  let total = Array.sum(values);
+  with terminal();
+  Console.print("total {total}");
+  with spawn_scope<[Console]>();
+  start_jobs(3i);
+}

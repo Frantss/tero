@@ -336,6 +336,66 @@ test("a crashing job panics", () => {
   expect(result.stderr).toBe("tero: panic: a job crashed: boom\n");
 });
 
+test("an abort that leaves a spawned job panics with a clear message", () => {
+  const source = [
+    "const runtime = require(" + loader + ");",
+    "runtime.run(function* () {",
+    "  const scope = yield* runtime.handlers.spawn_scope(undefined);",
+    '  yield* scope.start(function* () { runtime.abort(runtime.marker(), "stopped"); });',
+    "  yield* scope.$finally(true);",
+    "}, true);",
+  ].join("\n");
+  const result = runChild(source);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toBe("tero: panic: an abort left a spawned job\n");
+});
+
+test("feed_from gives concurrent consumers different values", async () => {
+  const outcome = await withProgram(function* () {
+    const producer = function* (evidence) {
+      const generator = evidence["Generator<Int>"];
+      yield* generator.yield(1);
+      yield* generator.yield(2);
+    };
+    const feed = yield* runtime.handlers.feed_from(undefined, "Int", producer);
+    const consumers = [0, 1].map(() => runtime.startFiber((function* () {
+      return yield* feed.next();
+    })()));
+    yield runtime.joinFibers(consumers);
+    yield* feed.$finally(true);
+    return consumers.map((fiber) => fiber.value);
+  });
+  expect(outcome.error).toBeNull();
+  expect(outcome.value).toEqual([
+    { $tag: 0, value: 1 },
+    { $tag: 0, value: 2 },
+  ]);
+});
+
+test("feed_from delivers every value when several fibers yield", async () => {
+  const outcome = await withProgram(function* () {
+    const producer = function* (evidence) {
+      const generator = evidence["Generator<Int>"];
+      const fibers = [1, 2, 3].map((value) => runtime.startFiber((function* () {
+        yield* generator.yield(value);
+      })()));
+      yield runtime.joinFibers(fibers);
+    };
+    const feed = yield* runtime.handlers.feed_from(undefined, "Int", producer);
+    const steps = [];
+    for (let index = 0; index < 4; index += 1) steps.push(yield* feed.next());
+    yield* feed.$finally(true);
+    return steps;
+  });
+  expect(outcome.error).toBeNull();
+  expect(outcome.value).toEqual([
+    { $tag: 0, value: 1 },
+    { $tag: 0, value: 2 },
+    { $tag: 0, value: 3 },
+    { $tag: 1 },
+  ]);
+});
+
 test("feed_from pulls values in order and then reports End", async () => {
   const outcome = await withProgram(function* () {
     const producer = function* (evidence) {

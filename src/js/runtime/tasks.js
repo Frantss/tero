@@ -39,15 +39,20 @@
     let started = false;
     let ended = false;
     let failure = null;
-    let value = undefined;
     let producerFiber = null;
-    const resumed = new Signal();
-    const yielded = new Signal();
+    const items = [];
+    const consumers = [];
+
+    function wakeConsumers() {
+      const waiting = consumers.splice(0, consumers.length);
+      for (const consumer of waiting) consumer.send(undefined);
+    }
 
     function* park(item) {
-      value = item;
-      yielded.send(undefined);
-      yield resumed.wait();
+      const entry = { value: item, taken: new Signal() };
+      items.push(entry);
+      wakeConsumers();
+      yield entry.taken.wait();
     }
 
     const yielder = { *yield(item) { yield* park(item); } };
@@ -59,26 +64,33 @@
         failure = { error };
       }
       ended = true;
-      yielded.send(undefined);
+      wakeConsumers();
     }
 
     return {
       *next() {
-        if (!ended) {
-          if (started) resumed.send(undefined);
-          else {
-            started = true;
-            producerFiber = startFiber(produce());
+        if (!started) {
+          started = true;
+          producerFiber = startFiber(produce());
+        }
+        while (true) {
+          if (items.length > 0) {
+            const entry = items.shift();
+            entry.taken.send(undefined);
+            return { $tag: 0, value: entry.value };
           }
-          yield yielded.wait();
+          if (ended) {
+            if (failure !== null) {
+              const error = failure.error;
+              failure = null;
+              throw error;
+            }
+            return end;
+          }
+          const consumer = new Signal();
+          consumers.push(consumer);
+          yield consumer.wait();
         }
-        if (failure !== null) {
-          const error = failure.error;
-          failure = null;
-          throw error;
-        }
-        if (ended) return end;
-        return { $tag: 0, value };
       },
       *$finally(completed) {
         if (producerFiber === null) return;
@@ -163,7 +175,8 @@
     try {
       yield* invoke(job, evidence);
     } catch (error) {
-      runtime.panic("a job crashed: " + messageOf(error));
+      if (error instanceof Abort) runtime.panic("an abort left a spawned job");
+      runtime.panic("a job crashed: " + runtime.errorText(error));
     }
   }
 
@@ -265,10 +278,6 @@
 
   function isCaught(fiber, marker) {
     return fiber.error instanceof Abort && fiber.error.marker === marker;
-  }
-
-  function messageOf(error) {
-    return error instanceof Error ? error.message : String(error);
   }
 
   function lowBits(seed) {
