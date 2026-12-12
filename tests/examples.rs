@@ -28,10 +28,11 @@ fn cases(directory: &str, expectation: &str) -> Vec<Case> {
 fn case(path: &Path, expectation: &str) -> Option<Case> {
     let name = path.display().to_string();
     if path.is_dir() {
-        return Some(Case {
+        let expected = path.join(format!("expected.{expectation}"));
+        return expected.exists().then(|| Case {
             name,
             entry: path.join("main"),
-            expected: path.join(format!("expected.{expectation}")),
+            expected,
         });
     }
     if path.extension().is_some_and(|extension| extension == "tero") {
