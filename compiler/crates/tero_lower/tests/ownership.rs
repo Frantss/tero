@@ -15,7 +15,9 @@ fn project(source: &str) -> Program {
         "{:?}\n{source}",
         built.diagnostics
     );
-    built.core.unwrap()
+    let program = built.core.unwrap();
+    assert_ownership_predicates_agree(&program);
+    program
 }
 
 const TYPES: &str = "type P = { x: Int, y: Int };

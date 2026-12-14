@@ -15,6 +15,7 @@ tero_types = { path = "../tero_types" }
 tero_core = { path = "../tero_core" }
 
 [dev-dependencies]
+tero_core = { path = "../tero_core", features = ["test-support"] }
 tero_lexer = { path = "../tero_lexer" }
 tero_parser = { path = "../tero_parser" }
 tero_check = { path = "../tero_check" }

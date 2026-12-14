@@ -286,14 +286,7 @@ impl Proof<'_> {
         if let Some(local) = reuse {
             return Ok(Storage::Private(ArgMode::Reuses(local)));
         }
-        let scalar = |t| super::scalar(self.program, t);
-        let flat = match &self.program.types[ty.0 as usize].kind {
-            TypeKind::Array(t) | TypeKind::Set(t) => scalar(*t),
-            TypeKind::Map(k, v) => scalar(*k) && scalar(*v),
-            TypeKind::Record { fields } => fields.iter().all(|f| scalar(f.ty)),
-            _ => false,
-        };
-        if !flat && source != Storage::Outside {
+        if !super::flat(self.program, ty) && source != Storage::Outside {
             if let Operand::Local { local, .. } = base {
                 self.path.shared.insert(*local);
             }

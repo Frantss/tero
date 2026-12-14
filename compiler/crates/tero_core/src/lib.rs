@@ -15,6 +15,23 @@ pub use analysis::{
 pub use print::print_program;
 pub use validate::validate;
 
+#[cfg(feature = "test-support")]
+pub fn assert_ownership_predicates_agree(program: &Program) {
+    for (index, definition) in program.types.iter().enumerate() {
+        let id = TypeId(index as u32);
+        assert_eq!(
+            analysis::is_scalar_type(&program.types, id),
+            validate::scalar(program, id),
+            "scalar: {definition:?}"
+        );
+        assert_eq!(
+            analysis::flat(&program.types, id),
+            validate::flat(program, id),
+            "flat: {definition:?}"
+        );
+    }
+}
+
 use tero_base::{Decimal, Span, TimeValue, Value};
 use tero_library::{HostCapability, IntrinsicFunction};
 use tero_rules::RuleId;

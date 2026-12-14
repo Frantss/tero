@@ -543,6 +543,10 @@ fn a_tail_group_is_a_connected_component() {
         f.tail_group = group;
         f
     };
+    refused(
+        &program_with(vec![step("a", 1, Some(0)), step("b", 2, Some(0))]),
+        "tail_group",
+    );
     validate(&program_with(vec![
         step("a", 2, Some(0)),
         step("b", 1, Some(0)),

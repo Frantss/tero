@@ -20,7 +20,7 @@ pub fn is_scalar_type(types: &[TypeDef], ty: TypeId) -> bool {
     }
 }
 
-fn flat(types: &[TypeDef], ty: TypeId) -> bool {
+pub(crate) fn flat(types: &[TypeDef], ty: TypeId) -> bool {
     match &types[ty.0 as usize].kind {
         TypeKind::Record { fields } => fields.iter().all(|f| is_scalar_type(types, f.ty)),
         TypeKind::Array(item) | TypeKind::Set(item) => is_scalar_type(types, *item),

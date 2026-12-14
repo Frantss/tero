@@ -4,7 +4,6 @@ use tero_library::{Intrinsic, host_defects};
 
 mod ownership;
 mod regions;
-use crate::analysis::assign_tail_groups;
 use crate::{
     ArrayIndex, Block, BlockEnd, Call, Callee, CapabilityId, Case, CaseTest, Catch, Element,
     EvidenceRef, Expr, FailAction, FailExit, FailRoute, Function, FunctionId, FunctionKind, GrowOp,
@@ -17,7 +16,7 @@ pub fn validate(program: &Program) -> Result<(), String> {
     validator.program()
 }
 
-fn scalar(program: &Program, ty: TypeId) -> bool {
+pub(crate) fn scalar(program: &Program, ty: TypeId) -> bool {
     match &program.types[ty.0 as usize].kind {
         TypeKind::Bool
         | TypeKind::Int
@@ -27,6 +26,16 @@ fn scalar(program: &Program, ty: TypeId) -> bool {
         | TypeKind::Never => true,
         TypeKind::Time(t) => !matches!(t, TimeKind::ZonedDateTime | TimeKind::TimeZone),
         TypeKind::Sum { variants } => variants.iter().all(|v| v.fields.is_empty()),
+        _ => false,
+    }
+}
+
+pub(crate) fn flat(program: &Program, ty: TypeId) -> bool {
+    let scalar = |t| scalar(program, t);
+    match &program.types[ty.0 as usize].kind {
+        TypeKind::Array(t) | TypeKind::Set(t) => scalar(*t),
+        TypeKind::Map(k, v) => scalar(*k) && scalar(*v),
+        TypeKind::Record { fields } => fields.iter().all(|f| scalar(f.ty)),
         _ => false,
     }
 }
@@ -148,14 +157,19 @@ impl Validator<'_> {
                 ));
             }
         }
-        self.tail_groups()?;
+        let mut edges = vec![Vec::new(); program.functions.len()];
         let mut undecided = Vec::new();
         for (index, function) in program.functions.iter().enumerate() {
             let mut context = FunctionContext::new(index, function);
             self.function(&mut context)
                 .map_err(|message| format!("f{index} {}: {message}", function.name))?;
             undecided.extend(context.undecided);
+            for target in context.tail_targets {
+                edges[index].push(target);
+                edges[target].push(index);
+            }
         }
+        self.tail_groups(&edges)?;
         let mut declared: Vec<(usize, u32, u32)> = program
             .undecided
             .iter()
@@ -282,14 +296,30 @@ impl Validator<'_> {
         Ok(())
     }
 
-    fn tail_groups(&self) -> Checked {
-        let mut copy: Vec<Function> = self.program.functions.clone();
-        assign_tail_groups(&mut copy);
-        for (index, (actual, expected)) in self.program.functions.iter().zip(&copy).enumerate() {
-            if actual.tail_group != expected.tail_group {
+    fn tail_groups(&self, edges: &[Vec<usize>]) -> Checked {
+        let mut groups = vec![None; edges.len()];
+        let mut next = 0;
+        for root in 0..edges.len() {
+            if edges[root].is_empty() || groups[root].is_some() {
+                continue;
+            }
+            let mut pending = vec![root];
+            groups[root] = Some(next);
+            while let Some(i) = pending.pop() {
+                for &neighbor in &edges[i] {
+                    if groups[neighbor].is_none() {
+                        groups[neighbor] = Some(next);
+                        pending.push(neighbor);
+                    }
+                }
+            }
+            next += 1;
+        }
+        for (i, (f, expected)) in self.program.functions.iter().zip(groups).enumerate() {
+            if f.tail_group != expected {
                 return fail(format!(
-                    "f{index} {}: tail_group is {:?}, the connected components of the tail calls give {:?}",
-                    actual.name, actual.tail_group, expected.tail_group
+                    "f{i} {}: tail_group is {:?}, expected {expected:?}",
+                    f.name, f.tail_group
                 ));
             }
         }
@@ -611,10 +641,7 @@ impl Validator<'_> {
         if tail.arg_modes.len() != tail.call.args.len() {
             return fail("a tail call has one argument mode per argument");
         }
-        match (context.function.tail_group, target_function.tail_group) {
-            (Some(own), Some(other)) if own == other => {}
-            _ => return fail("a tail call stays in its tail group"),
-        }
+        context.tail_targets.push(target.0 as usize);
         self.call(context, &tail.call)
     }
 
@@ -1321,6 +1348,7 @@ struct FunctionContext<'a> {
     function: &'a Function,
     defined: Vec<LocalId>,
     ever_defined: HashSet<LocalId>,
+    tail_targets: Vec<usize>,
     regions: Vec<RegionId>,
     installed: Vec<(RegionId, CapabilityId)>,
     catches: Vec<(RegionId, Vec<TypeId>)>,
@@ -1334,6 +1362,7 @@ impl<'a> FunctionContext<'a> {
             function,
             defined: Vec::new(),
             ever_defined: HashSet::new(),
+            tail_targets: Vec::new(),
             regions: Vec::new(),
             installed: Vec::new(),
             catches: Vec::new(),
