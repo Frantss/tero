@@ -148,7 +148,7 @@ fn run_on(javascript: &str, name: &str, bytes: &[u8]) -> Run {
                 r#"{{"event":"output","stream":"{stream}","text":""#
             ))
             .and_then(|tail| tail.strip_suffix(r#""}"#))
-            .map(|text| text.replace("\\n", "\n"))
+            .map(unescape_json)
         };
         if let Some(text) = output_of("stdout") {
             run.stdout.push_str(&text);
@@ -178,4 +178,59 @@ pub fn run_everywhere(name: &str, bytes: &[u8]) -> Run {
 
 pub fn exit_line(code: i32) -> String {
     format!(r#"{{"event":"exit","code":{code}}}"#)
+}
+
+fn unescape_json(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('r') => out.push('\r'),
+            Some('u') => {
+                let code: String = chars.by_ref().take(4).collect();
+                let unit = u32::from_str_radix(&code, 16).expect("a \\u escape");
+                out.push(char::from_u32(unit).unwrap_or(char::REPLACEMENT_CHARACTER));
+            }
+            Some(other) => out.push(other),
+            None => {}
+        }
+    }
+    out
+}
+
+fn json_field<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    let start = line.find(&format!("\"{key}\":"))? + key.len() + 3;
+    let rest = &line[start..];
+    let rest = rest.strip_prefix('"').unwrap_or(rest);
+    let end = rest.find(['"', ',', '}']).unwrap_or(rest.len());
+    Some(&rest[..end])
+}
+
+impl Run {
+    pub fn end_text(&self) -> String {
+        let line = self.end.as_str();
+        match json_field(line, "event") {
+            Some("exit") => format!("exit {}", json_field(line, "code").unwrap_or("?")),
+            Some("defect") => {
+                let rule = json_field(line, "rule").unwrap_or("?");
+                match (
+                    json_field(line, "path"),
+                    json_field(line, "line"),
+                    json_field(line, "column"),
+                ) {
+                    (Some(path), Some(row), Some(column)) => {
+                        format!("defect {rule} {path}:{row}:{column}")
+                    }
+                    _ => format!("defect {rule}"),
+                }
+            }
+            _ => line.to_string(),
+        }
+    }
 }
