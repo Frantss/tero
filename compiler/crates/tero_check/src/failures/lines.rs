@@ -40,12 +40,24 @@ pub(super) fn compare(
     }
     let mut seen: Vec<TyId> = Vec::new();
     let mut missing: Vec<TyId> = Vec::new();
+    let mut timed_out_unhandled = false;
     for site in sink {
         if !seen.contains(&site.ty) {
             seen.push(site.ty);
         }
         if !declared.contains(&site.ty) && !site.reported && !missing.contains(&site.ty) {
             missing.push(site.ty);
+            if site.within {
+                timed_out_unhandled = true;
+                diagnostics.push(Diagnostic::rule(
+                    tero_rules::tasks::within::CALLER,
+                    site.span,
+                    format!(
+                        "`Tasks.within` fails with `TimedOut`: `{name}` handles it with `catch` or lists it in its `fails` line"
+                    ),
+                ));
+                continue;
+            }
             diagnostics.push(Diagnostic::rule(
                 tero_rules::failures::fails::COMPLETE,
                 site.span,
@@ -58,6 +70,7 @@ pub(super) fn compare(
     }
     for (index, ty) in declared.iter().enumerate() {
         if outcome.exact
+            && !timed_out_unhandled
             && valid.contains(ty)
             && !seen.contains(ty)
             && declared[..index].iter().all(|earlier| earlier != ty)

@@ -63,6 +63,29 @@ fn shape(name: &str, n: usize) -> String {
                 .collect();
             main_with("", &lets)
         }
+        "tasks" => {
+            let functions: String = (0..n)
+                .map(|i| {
+                    format!(
+                        "needs Tasks\nfn run_{i}(items: Array<Int>) -> Array<Int> {{\n  return Tasks.all(items, 2i, (n) => n + 1i);\n}}\n\n"
+                    )
+                })
+                .collect();
+            main_with(&functions, "")
+        }
+        "within" => {
+            let lets: String = (0..n)
+                .map(|_| {
+                    "  let _ = catch Tasks.within(Duration.seconds(1i), () => 7i);\n".to_string()
+                })
+                .collect();
+            main_with(
+                &format!(
+                    "from \"@tero/host\" import {{ Clock }};\n\nneeds Clock, Tasks\nfn waits() -> Unit {{\n{lets}}}\n"
+                ),
+                "",
+            )
+        }
         "literals" => {
             let items: Vec<String> = (0..n).map(|i| format!("{}.5d", digits(i))).collect();
             main_with("", &format!("let _ = #[{}];", items.join(", ")))
@@ -106,7 +129,7 @@ fn measure(name: &str, n: usize) -> [usize; 5] {
     let outcome = compile_app(&source, Stop::AfterCheck);
     let mut counts = work_counters::take();
     for (count, library) in counts.iter_mut().zip(base) {
-        *count -= library;
+        *count = count.saturating_sub(library);
     }
     assert!(
         outcome.findings.is_empty() && outcome.checked,
@@ -127,6 +150,8 @@ fn the_checks_grow_linearly_with_the_program() {
                 ("arms", 0),
                 ("guards", 1),
                 ("statements", 0),
+                ("tasks", 0),
+                ("within", 0),
                 ("literals", 2),
                 ("obligations", 3),
                 ("records", 4),

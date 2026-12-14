@@ -31,6 +31,7 @@ pub(super) struct Site {
     pub ty: TyId,
     pub span: Span,
     pub reported: bool,
+    pub within: bool,
 }
 
 pub(super) struct Walker<'c, 'a> {
@@ -192,6 +193,7 @@ impl<'c, 'a> Walker<'c, 'a> {
             ty,
             span,
             reported: false,
+            within: false,
         });
     }
 
@@ -200,6 +202,15 @@ impl<'c, 'a> Walker<'c, 'a> {
         if let Some(site) = self.sink.last_mut() {
             site.reported = true;
         }
+    }
+
+    fn is_within(&self, info: &CallInfo) -> bool {
+        crate::tasks::is_tasks_operation(
+            self.ctx.typed,
+            self.ctx.input.resolved,
+            &info.target,
+            "within",
+        )
     }
 
     fn callee_name(&self, info: &CallInfo) -> String {
@@ -318,6 +329,12 @@ impl<'c, 'a> Walker<'c, 'a> {
                         ),
                     )
                     .with_label(outer, "this mark covers only its own call")
+                } else if info.is_some_and(|info| self.is_within(info)) {
+                    Diagnostic::rule(
+                        tero_rules::tasks::within::CALLER,
+                        call.span,
+                        "`Tasks.within` fails with `TimedOut`, so the call is marked with `try` or `catch`",
+                    )
                 } else {
                     Diagnostic::rule(
                         tero_rules::failures::r#try::MARKED,
@@ -361,8 +378,15 @@ impl<'c, 'a> Walker<'c, 'a> {
                 match otherwise {
                     Some(mapper) => self.mapped_failure(mapper, call.span),
                     None => {
+                        let within = self
+                            .ctx
+                            .call(call.id)
+                            .is_some_and(|info| self.is_within(info));
                         for failure in failures {
                             self.add(failure, call.span);
+                            if let Some(site) = self.sink.last_mut() {
+                                site.within = within;
+                            }
                         }
                     }
                 }

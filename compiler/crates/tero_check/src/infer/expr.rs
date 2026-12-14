@@ -846,15 +846,20 @@ impl Checker<'_> {
                 self.body.locals.insert(local, ty.clone());
             }
         }
+        let result_ctx = self
+            .body
+            .function_result_ctx
+            .take()
+            .unwrap_or(Ctx::FunctionResult);
         self.body.lambda_depth += 1;
         self.body.fail_scopes.push(Vec::new());
         match body {
             Body::Expr(value) => {
                 let ty = self.expr(value, Some(&result));
-                self.expect(value.span, &ty, &result, Ctx::FunctionResult, Some(value));
+                self.expect(value.span, &ty, &result, result_ctx, Some(value));
             }
             Body::Block(block) => {
-                self.block(block, Some(&result), Ctx::FunctionResult);
+                self.block(block, Some(&result), result_ctx);
             }
         }
         self.body.fail_scopes.pop();

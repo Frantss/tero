@@ -92,7 +92,7 @@ impl Checker<'_> {
                 return (T::Error, Vec::new());
             }
         };
-        self.check_arguments(expr, &call.args, &params);
+        self.check_arguments(expr, &call.args, &params, None);
         self.body.calls.push((
             expr.id,
             PendingCall {
@@ -105,8 +105,23 @@ impl Checker<'_> {
         (result, Vec::new())
     }
 
-    fn check_arguments(&mut self, expr: &Expr, args: &[Expr], params: &[T]) {
+    fn check_arguments(
+        &mut self,
+        expr: &Expr,
+        args: &[Expr],
+        params: &[T],
+        tasks_operation: Option<&str>,
+    ) {
         if args.len() != params.len() {
+            if matches!(tasks_operation, Some("all" | "first")) && args.len() + 1 == params.len() {
+                self.report(
+                    tero_rules::tasks::limit::REQUIRED,
+                    expr.span,
+                    "`Tasks.all` and `Tasks.first` take a limit on how many runs happen at a time",
+                );
+                self.args_untyped(args);
+                return;
+            }
             let message = format!(
                 "the call gives {} argument(s) but {} are needed",
                 args.len(),
@@ -125,7 +140,12 @@ impl Checker<'_> {
                 if matches!(arg.kind, ExprKind::Function { .. }) != pass {
                     continue;
                 }
+                if tasks_operation == Some("first") && matches!(arg.kind, ExprKind::Function { .. })
+                {
+                    self.body.function_result_ctx = Some(Ctx::TasksFirstResult);
+                }
                 let ty = self.expr(arg, Some(param));
+                self.body.function_result_ctx = None;
                 self.expect(arg.span, &ty, param, Ctx::Default, Some(arg));
             }
         }
@@ -211,7 +231,13 @@ impl Checker<'_> {
         {
             self.vars.hint(&result, expected);
         }
-        self.check_arguments(expr, &call.args, &params);
+        let tasks_operation = match kind {
+            DefKind::Operation { effect, .. } if effect == self.b.tasks => {
+                Some(self.def_name(def).to_string())
+            }
+            _ => None,
+        };
+        self.check_arguments(expr, &call.args, &params, tasks_operation.as_deref());
         if call.args.len() != params.len() {
             for argument in &type_args {
                 self.vars.unify(argument, &T::Error);

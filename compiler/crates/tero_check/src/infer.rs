@@ -82,6 +82,7 @@ pub(crate) struct BodyState {
     pub(crate) fail_scopes: Vec<Vec<T>>,
     pub(crate) pipe_input: Option<T>,
     pub(crate) lambda_depth: u32,
+    pub(crate) function_result_ctx: Option<mismatch::Ctx>,
     pub(crate) unknown_calls: u32,
     pub(crate) reported_vars: HashSet<u32>,
     pub(crate) reported_spans: Vec<(u8, Span)>,

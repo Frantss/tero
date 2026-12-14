@@ -295,7 +295,11 @@ pub(super) fn compare(
         let shown = ctx.display(used.cap);
         let (rule, message, label) = match used.origin {
             Origin::Direct => (
-                subject.missing_rule,
+                if crate::tasks::is_tasks(ctx.typed, used.cap.capability) {
+                    tero_rules::tasks::capability::NEEDS
+                } else {
+                    subject.missing_rule
+                },
                 format!(
                     "`{}` uses `{shown}` but its `needs` line doesn't list it",
                     subject.name
