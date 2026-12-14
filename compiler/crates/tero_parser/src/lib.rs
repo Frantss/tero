@@ -1,6 +1,18 @@
+mod effects;
+mod exprs;
+mod items;
+mod machines;
+mod parser;
+mod patterns;
+mod stmts;
+mod testing;
+mod types;
+
 use tero_ast::{FileAst, NodeIdGen};
-use tero_base::{Diagnostic, Diagnostics, Pass, SourceFile, Span};
-use tero_lexer::Token;
+use tero_base::{Diagnostics, SourceFile};
+use tero_lexer::{Token, TokenKind};
+
+use crate::parser::Parser;
 
 pub fn parse(
     file: &SourceFile,
@@ -8,14 +20,23 @@ pub fn parse(
     ids: &mut NodeIdGen,
     diagnostics: &mut Diagnostics,
 ) -> FileAst {
-    let _ = (tokens, ids);
-    diagnostics.push(Diagnostic::not_implemented(
-        Pass::Parse,
-        Span::start_of(file.id),
-    ));
-    FileAst {
-        file: file.id,
-        imports: Vec::new(),
-        items: Vec::new(),
+    let fallback;
+    let tokens = if tokens.is_empty() {
+        fallback = [Token {
+            kind: TokenKind::Eof,
+            span: file.whole(),
+            space_before: false,
+            line: 0,
+            end_line: 0,
+        }];
+        &fallback[..]
+    } else {
+        tokens
+    };
+    let mut parser = Parser::new(file.kind, tokens, ids);
+    let ast = parser.parse_file(file.id);
+    for diagnostic in parser.diagnostics {
+        diagnostics.push(diagnostic);
     }
+    ast
 }
