@@ -1,4 +1,4 @@
-use crate::pool::{segment_previous, segment_size, set_segment_previous};
+use crate::pool::{link_stack, previous_sp, segment_previous, segment_size};
 use crate::stack::StackTop;
 use crate::{Platform, Runtime, Stop};
 use tero_abi::{FrameRoot, SEGMENT_HEADER_SIZE, SEGMENT_SIZE};
@@ -121,11 +121,11 @@ impl<P: Platform> Runtime<P> {
                 break;
             }
             bytes += end - base;
+            end = previous_sp(p, seg);
             seg = segment_previous(p, seg);
             if seg == 0 {
                 return Err(Stop::corrupt());
             }
-            end = seg + segment_size(p, seg);
         }
         let high = peak.max(bytes);
         self.peak.set((floor, high));
@@ -193,7 +193,7 @@ impl<P: Platform> Runtime<P> {
                 if link == 0 {
                     self.set_stack_top(top);
                 } else {
-                    set_segment_previous(p, link, seg);
+                    link_stack(p, link, seg, top.sp);
                 }
                 if last {
                     return Ok(());

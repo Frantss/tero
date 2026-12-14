@@ -2,7 +2,7 @@ use tero_abi::{SEGMENT_HEADER_SIZE, SEGMENT_SIZE, offset};
 
 use crate::int_text::IntText;
 use crate::platform::Platform;
-use crate::pool::{segment_previous, segment_size, set_segment_previous};
+use crate::pool::{link_stack, segment_previous, segment_size};
 use crate::runtime::{Runtime, Stop};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,7 +114,7 @@ impl<P: Platform> Runtime<P> {
             .ok()
             .and_then(|count| self.pool.acquire(&self.platform, count))
             .ok_or(Stop::out_of_memory(site))?;
-        set_segment_previous(&self.platform, segment, previous);
+        link_stack(&self.platform, segment, previous, top.sp);
         let size = segment_size(&self.platform, segment);
         let linked = StackTop::in_segment(segment, size);
         self.set_stack_top(linked);

@@ -14,7 +14,16 @@ pub fn segment_previous<P: Platform>(platform: &P, segment: u32) -> u32 {
     platform.load(segment + PREVIOUS_OFFSET)
 }
 
-pub fn set_segment_previous<P: Platform>(platform: &P, segment: u32, previous: u32) {
+const PREVIOUS_SP: u32 = offset_of!(SegmentHeader, previous_sp) as u32;
+pub fn previous_sp(p: &impl Platform, seg: u32) -> u32 {
+    p.load(seg + PREVIOUS_SP)
+}
+pub fn link_stack(p: &impl Platform, seg: u32, previous: u32, sp: u32) {
+    set_segment_previous(p, seg, previous);
+    p.store(seg + PREVIOUS_SP, sp);
+}
+
+fn set_segment_previous<P: Platform>(platform: &P, segment: u32, previous: u32) {
     platform.store(segment + PREVIOUS_OFFSET, previous);
 }
 
