@@ -78,7 +78,7 @@ fn an_import_of_a_declared_name_is_accepted() {
 }
 
 #[test]
-fn a_name_imported_from_a_module_that_does_not_declare_it_is_not_in_scope() {
+fn a_name_imported_from_a_module_that_does_not_declare_it_is_reported_once_at_the_import() {
     let (mut world, billing, app) = billing_world();
     world.source(app, "app/a.tero", &[(billing, &[("Receipt", None)])], |k| {
         vec![k.function(
@@ -88,13 +88,7 @@ fn a_name_imported_from_a_module_that_does_not_declare_it_is_not_in_scope() {
             k.block(vec![k.ret(k.var("receipt"))]),
         )]
     });
-    assert_eq!(
-        world.run().rules(),
-        vec![
-            modules::visible::DECLARATIONS,
-            tero_rules::prelude::NO_IMPORT
-        ]
-    );
+    assert_eq!(world.run().rules(), vec![modules::visible::DECLARATIONS]);
 }
 #[test]
 fn a_rename_is_checked_even_when_the_module_does_not_declare_the_name() {

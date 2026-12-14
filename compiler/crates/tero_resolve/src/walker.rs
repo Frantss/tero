@@ -315,6 +315,14 @@ impl<'r, 'a> Walker<'r, 'a> {
 
     pub(crate) fn unresolved(&mut self, name: &Name, usage: Usage) {
         let text = name.text.as_str();
+        if self
+            .r
+            .failed_imports
+            .get(&self.file)
+            .is_some_and(|names| names.contains(text))
+        {
+            return;
+        }
         if self.frames.iter().any(|frame| frame.pending.contains(text)) {
             self.report(
                 names::scope::LET,

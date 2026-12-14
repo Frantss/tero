@@ -346,3 +346,30 @@ fn a_trailing_comma_in_a_list_on_one_line_still_breaks_the_one_line_rule() {
         "a list on one line has no trailing comma"
     );
 }
+
+#[test]
+fn the_uses_of_a_name_whose_import_failed_stay_silent() {
+    let source = "from \"billing\" import { Stagee };\n\nfn first(_: Stagee) -> Int {\n  return 1i;\n}\n\nfn second(_: Stagee) -> Stagee {\n  return Stagee.NotDue;\n}\n";
+    let mut changes = with_billing(source);
+    changes.pop();
+    changes.push(("app/uses.tero", source.to_string()));
+    let compilation = compile_owned(&changes);
+    assert_eq!(
+        rule_names(&compilation),
+        [rule(tero_rules::modules::visible::DECLARATIONS)],
+        "{:?}",
+        rendered(&compilation)
+    );
+}
+
+#[test]
+fn a_name_that_is_never_imported_is_still_reported_at_each_use() {
+    let source = "fn first(_: Stagee) -> Int {\n  return 1i;\n}\n\nfn second(_: Stagee) -> Int {\n  return 2i;\n}\n";
+    let compilation = compile_files(&[("app/uses.tero", source)]);
+    assert_eq!(
+        rule_names(&compilation).len(),
+        2,
+        "{:?}",
+        rendered(&compilation)
+    );
+}

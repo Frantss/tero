@@ -45,6 +45,13 @@ impl Resolver<'_> {
             };
             for item in &import.items {
                 let def = self.first_top(target, &item.name.text);
+                if def.is_none() {
+                    let effective = item.alias.as_ref().unwrap_or(&item.name);
+                    self.failed_imports
+                        .entry(file.file)
+                        .or_default()
+                        .insert(effective.text.clone());
+                }
                 match def {
                     Some(def) => {
                         self.out.names.insert(item.name.id, Res::Def(def));

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use tero_ast::Program;
 use tero_base::{Diagnostic, Diagnostics, FileId, Origin, SourceMap, Span};
@@ -21,6 +21,7 @@ pub(crate) struct Resolver<'a> {
     pub out: Resolved,
     pub tops: Vec<HashMap<String, Vec<DefId>>>,
     pub imports: HashMap<FileId, HashMap<String, DefId>>,
+    pub failed_imports: HashMap<FileId, HashSet<String>>,
     pub file_modules: HashMap<FileId, ModuleId>,
     pub module_files: HashMap<ModuleId, Vec<FileId>>,
     pub children: HashMap<DefId, Vec<DefId>>,
@@ -58,6 +59,7 @@ impl<'a> Resolver<'a> {
             out: Resolved::default(),
             tops: vec![HashMap::new(); graph.modules.len()],
             imports: HashMap::new(),
+            failed_imports: HashMap::new(),
             file_modules,
             module_files,
             children: HashMap::new(),
