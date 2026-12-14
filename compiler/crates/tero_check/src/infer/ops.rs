@@ -1,0 +1,298 @@
+use tero_ast::{BinaryOp, Expr, UnaryOp};
+use tero_base::Span;
+use tero_types::ObligationKind;
+
+use super::mismatch::Ctx;
+use super::{Checker, T};
+
+impl Checker<'_> {
+    pub(crate) fn unary(&mut self, expr: &Expr, op: UnaryOp, operand: &Expr) -> T {
+        match op {
+            UnaryOp::Not => {
+                let bool_t = self.bool_t();
+                let ty = self.expr(operand, Some(&bool_t));
+                self.require_bool(operand.span, &ty);
+                bool_t
+            }
+            UnaryOp::Negate => {
+                let ty = self.expr(operand, None);
+                let shown = self.shallow(&ty);
+                match &shown {
+                    T::Var(_) | T::Error => {}
+                    _ if self.number_of(&shown).is_some() => {}
+                    _ if self.brand_inner(&shown).is_some() => self.report(
+                        tero_rules::expressions::arithmetic::BRAND_LIMITS,
+                        expr.span,
+                        "unary `-` doesn't apply to a brand",
+                    ),
+                    _ if self.is_def(&shown, self.b.non_zero) => self.report_undecided(
+                        tero_rules::expressions::arithmetic::NONZERO,
+                        expr.span,
+                        "arithmetic on a NonZero value",
+                    ),
+                    _ => {
+                        let message = format!(
+                            "unary `-` applies to Int, Float and Decimal, not `{}`",
+                            self.show(&shown)
+                        );
+                        self.report(
+                            tero_rules::expressions::arithmetic::OPERATORS,
+                            expr.span,
+                            message,
+                        );
+                    }
+                }
+                ty
+            }
+        }
+    }
+
+    fn require_bool(&mut self, span: Span, ty: &T) {
+        let bool_t = self.bool_t();
+        if self.is_never(ty) || self.vars.unify(ty, &bool_t) {
+            return;
+        }
+        let message = format!(
+            "a logic operator needs Bool operands, found `{}`",
+            self.show(&self.vars.deep(ty))
+        );
+        self.report(tero_rules::expressions::logic::BOOL, span, message);
+    }
+
+    pub(crate) fn binary(&mut self, expr: &Expr, op: BinaryOp, left: &Expr, right: &Expr) -> T {
+        match op {
+            BinaryOp::And | BinaryOp::Or => {
+                let bool_t = self.bool_t();
+                let left_ty = self.expr(left, Some(&bool_t));
+                self.require_bool(left.span, &left_ty);
+                let right_ty = self.expr(right, Some(&bool_t));
+                self.require_bool(right.span, &right_ty);
+                bool_t
+            }
+            BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply => {
+                self.arithmetic(expr, op, left, right)
+            }
+            BinaryOp::Divide => self.division(expr, left, right),
+            BinaryOp::Equal | BinaryOp::NotEqual => self.equality(expr, left, right),
+            BinaryOp::Less | BinaryOp::LessEqual | BinaryOp::Greater | BinaryOp::GreaterEqual => {
+                self.ordering(expr, left, right)
+            }
+        }
+    }
+
+    fn operands(&mut self, left: &Expr, right: &Expr, rule: tero_rules::RuleId) -> (T, bool) {
+        let left_ty = self.expr(left, None);
+        let right_ty = self.expr(right, Some(&left_ty));
+        if self.is_error(&left_ty) || self.is_error(&right_ty) {
+            return (left_ty, false);
+        }
+        if self.vars.unify(&left_ty, &right_ty) {
+            return (left_ty, true);
+        }
+        let message = format!(
+            "the operands have different types, `{}` and `{}`",
+            self.show(&self.vars.deep(&left_ty)),
+            self.show(&self.vars.deep(&right_ty))
+        );
+        self.report(rule, right.span, message);
+        (left_ty, false)
+    }
+
+    fn arithmetic(&mut self, expr: &Expr, op: BinaryOp, left: &Expr, right: &Expr) -> T {
+        let (ty, same) = self.operands(left, right, tero_rules::expressions::arithmetic::SAME_TYPE);
+        if !same {
+            return if self.is_error(&ty) { T::Error } else { ty };
+        }
+        let shown = self.shallow(&ty);
+        let additive = matches!(op, BinaryOp::Add | BinaryOp::Subtract);
+        if matches!(shown, T::Var(_)) || self.number_of(&shown).is_some() {
+            return ty;
+        }
+        if self.is_def(&shown, self.b.non_zero) {
+            self.report_undecided(
+                tero_rules::expressions::arithmetic::NONZERO,
+                expr.span,
+                "arithmetic on a NonZero value",
+            );
+            return T::Error;
+        }
+        if let Some(inner) = self.brand_inner(&shown) {
+            if !additive {
+                self.report(
+                    tero_rules::expressions::arithmetic::BRAND_LIMITS,
+                    expr.span,
+                    "`*` doesn't apply to brands",
+                );
+                return T::Error;
+            }
+            if self.number_of(&inner).is_none() {
+                let message = format!(
+                    "`+` and `-` on `{}` need a wrapped number, but it wraps `{}`",
+                    self.show(&shown),
+                    self.show(&inner)
+                );
+                self.report(
+                    tero_rules::expressions::arithmetic::BRAND_INNER,
+                    expr.span,
+                    message,
+                );
+                return T::Error;
+            }
+            return ty;
+        }
+        if self.is_def(&shown, self.b.string) && additive {
+            self.report(
+                tero_rules::expressions::arithmetic::STRINGS,
+                expr.span,
+                "`+` doesn't join Strings: use an interpolation",
+            );
+            return T::Error;
+        }
+        let message = format!(
+            "arithmetic applies to Int, Float and Decimal, not `{}`",
+            self.show(&shown)
+        );
+        self.report(
+            tero_rules::expressions::arithmetic::OPERATORS,
+            expr.span,
+            message,
+        );
+        T::Error
+    }
+
+    fn division(&mut self, expr: &Expr, left: &Expr, right: &Expr) -> T {
+        let left_ty = self.expr(left, None);
+        let shown = self.shallow(&left_ty);
+        let valid = match &shown {
+            T::Var(_) | T::Error => true,
+            _ if self.number_of(&shown).is_some() => true,
+            _ if self.brand_inner(&shown).is_some() => {
+                self.report(
+                    tero_rules::expressions::arithmetic::BRAND_LIMITS,
+                    expr.span,
+                    "`/` doesn't apply to brands",
+                );
+                false
+            }
+            _ if self.is_def(&shown, self.b.non_zero) => {
+                self.report_undecided(
+                    tero_rules::expressions::arithmetic::NONZERO,
+                    expr.span,
+                    "arithmetic on a NonZero value",
+                );
+                false
+            }
+            _ => {
+                let message = format!(
+                    "arithmetic applies to Int, Float and Decimal, not `{}`",
+                    self.show(&shown)
+                );
+                self.report(
+                    tero_rules::expressions::arithmetic::OPERATORS,
+                    expr.span,
+                    message,
+                );
+                false
+            }
+        };
+        if !valid || matches!(shown, T::Error) {
+            self.expr(right, None);
+            return T::Error;
+        }
+        let divisor = T::Named(self.b.non_zero, vec![left_ty.clone()]);
+        let right_ty = self.expr(right, Some(&divisor));
+        if !self.is_error(&right_ty) {
+            self.expect(right.span, &right_ty, &divisor, Ctx::Divisor, Some(right));
+        }
+        left_ty
+    }
+
+    fn equality(&mut self, expr: &Expr, left: &Expr, right: &Expr) -> T {
+        let (ty, same) = self.operands(left, right, tero_rules::expressions::comparison::SAME_TYPE);
+        if same {
+            self.check_comparable(expr.span, &ty);
+        }
+        self.bool_t()
+    }
+
+    fn check_comparable(&mut self, span: Span, ty: &T) {
+        let shown = self.vars.deep(ty);
+        if matches!(shown, T::Fun(..)) {
+            self.report(
+                tero_rules::expressions::comparison::FUNCTIONS,
+                span,
+                "function values can't be compared",
+            );
+            return;
+        }
+        let dependency = self.dependency(&shown);
+        if dependency.definite {
+            let message = format!(
+                "`{}` holds a function value and can't be compared",
+                self.show(&shown)
+            );
+            self.report(
+                tero_rules::expressions::comparison::FUNCTION_FIELDS,
+                span,
+                message,
+            );
+            return;
+        }
+        self.note_param_obligations(
+            dependency.params,
+            ObligationKind::NoFunctionInside,
+            tero_rules::types::generic::EQUALITY,
+            span,
+        );
+    }
+
+    pub(crate) fn note_param_obligations(
+        &mut self,
+        params: Vec<(tero_resolve::DefId, u32)>,
+        kind: ObligationKind,
+        rule: tero_rules::RuleId,
+        span: Span,
+    ) {
+        let saved = self.conv_owner;
+        self.conv_owner = self.body.owner;
+        self.record_param_obligations(params, kind, rule, span);
+        self.conv_owner = saved;
+    }
+
+    fn ordering(&mut self, expr: &Expr, left: &Expr, right: &Expr) -> T {
+        let (ty, same) = self.operands(left, right, tero_rules::expressions::comparison::SAME_TYPE);
+        if same {
+            let shown = self.vars.deep(&ty);
+            let orderable = match &shown {
+                T::Var(_) | T::Error => true,
+                T::Named(def, _) => {
+                    self.number_of(&shown).is_some()
+                        || [
+                            self.b.string,
+                            self.b.instant,
+                            self.b.zoned_date_time,
+                            self.b.date_time,
+                            self.b.date,
+                            self.b.time,
+                            self.b.year_month,
+                            self.b.duration,
+                        ]
+                        .contains(def)
+                        || self.brand_inner(&shown).is_some_and(|inner| {
+                            self.number_of(&inner).is_some() || self.is_def(&inner, self.b.string)
+                        })
+                }
+                _ => false,
+            };
+            if !orderable {
+                let message = format!("`{}` has no built-in ordering", self.show(&shown));
+                self.report(
+                    tero_rules::expressions::comparison::ORDERING,
+                    expr.span,
+                    message,
+                );
+            }
+        }
+        self.bool_t()
+    }
+}
