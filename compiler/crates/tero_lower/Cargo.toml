@@ -17,3 +17,5 @@ tero_core = { path = "../tero_core" }
 [dev-dependencies]
 tero_lexer = { path = "../tero_lexer" }
 tero_parser = { path = "../tero_parser" }
+tero_check = { path = "../tero_check" }
+tero_driver = { path = "../tero_driver" }

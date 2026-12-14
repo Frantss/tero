@@ -1,0 +1,113 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 Unit
+  t3 String
+  t4 sum RefundFailure = TooLarge { limit: Int } | Negative
+  t5 sum Result = Ok { value: Int } | Err { error: RefundFailure }
+capabilities
+  c0 Console host Console
+    slot 0 print<>(String) -> Unit
+handlers
+  h0 native_console -> c0 host Console
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _call: String owned
+  local l1 _call: String owned
+  local l2 _call: String owned
+  local l3 _variant: ExitCode owned
+  body source {
+    yield with r0 h0() evidence [] suspends false -> ExitCode {
+      body source {
+        let l0 = call f1(40i) -> String
+        do call operation c0.0 via region 0(l0!) -> Unit defects [host.console.no_fail]
+        let l1 = call f1(-5i) -> String
+        do call operation c0.0 via region 0(l1!) -> Unit defects [host.console.no_fail]
+        let l2 = call f1(500i) -> String
+        do call operation c0.0 via region 0(l2!) -> Unit defects [host.console.no_fail]
+        let l3 = variant ExitCode#0 ()
+        yield l3!
+      }
+    }
+  }
+fn f1 describe(l0: Int) -> String
+  kind Declared; suspends false; tail_group -
+  instance describe <> []
+  evidence []; captures []; fails []
+  local l0 amount: Int scalar
+  local l1 result: Result owned
+  local l2 value: Int scalar
+  local l3 _text: String owned
+  local l4 error: RefundFailure borrowed
+  local l5 limit: Int scalar
+  local l6 _text: String owned
+  body source {
+    let l1 = catch r0 handled [RefundFailure] error RefundFailure -> Result {
+      body source {
+        yield call f2(l0!) -> Int on_failure [RefundFailure => catch r0]
+      }
+    }
+    yield switch l1: Result -> String {
+      case variant 0 source {
+        let l2 = variant_field l1!#0.0 of Result
+        let l3 = interpolate "refunded " {l2!: Int}
+        yield l3!
+      }
+      case variant 1 synthetic {
+        let l4 = variant_field l1#1.0 of Result
+        yield switch l4: RefundFailure -> String {
+          case variant 0 source {
+            let l5 = variant_field l4!#0.0 of RefundFailure
+            let l6 = interpolate "above " {l5!: Int}
+            yield l6!
+          }
+          case variant 1 source {
+            yield "negative amount"
+          }
+        }
+      }
+    }
+  }
+fn f2 refund_twice(l0: Int) -> Int
+  kind Declared; suspends false; tail_group -
+  instance refund_twice <> []
+  evidence []; captures []; fails [RefundFailure]
+  local l0 amount: Int scalar
+  local l1 first: Int scalar
+  local l2 second: Int scalar
+  local l3 _value: Int scalar
+  body source {
+    let l1 = call f3(l0!) -> Int on_failure [RefundFailure => function]
+    let l2 = call f3(l1) -> Int on_failure [RefundFailure => function]
+    let l3 = intadd l1!, l2! defect memory.defect.overflow
+    yield l3!
+  }
+fn f3 refund(l0: Int) -> Int
+  kind Declared; suspends false; tail_group -
+  instance refund <> []
+  evidence []; captures []; fails [RefundFailure]
+  local l0 amount: Int scalar
+  local l1 _variant: RefundFailure owned
+  local l2 _variant: RefundFailure owned
+  body source {
+    yield switch l0: Int -> Int {
+      case -9223372036854775808..=-1 source {
+        let l1 = variant RefundFailure#1 ()
+        fail l1! as RefundFailure to function
+      }
+      default synthetic {
+        yield switch l0: Int -> Int {
+          case 0..=100 source {
+            yield l0!
+          }
+          default source {
+            let l2 = variant RefundFailure#0 (100i)
+            fail l2! as RefundFailure to function
+          }
+        }
+      }
+    }
+  }

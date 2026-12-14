@@ -11,8 +11,6 @@ use crate::builder::BlockBuilder;
 use crate::function::FnLower;
 use crate::state::{Lowered, Subst, Work, internal, unsupported};
 
-const MAX_TYPE_DEPTH: usize = 24;
-
 pub enum RoutePlan<'e> {
     Unmarked,
     Exit(FailExit),
@@ -49,14 +47,11 @@ impl FnLower<'_, '_> {
         type_args: Vec<TypeId>,
         bits: Vec<bool>,
     ) -> Lowered<tero_core::FunctionId> {
-        if type_args
-            .iter()
-            .any(|ty| self.l.type_depth(*ty) > MAX_TYPE_DEPTH)
-        {
-            return unsupported(
-                "an instance whose type arguments grow without end ([modules.program.specialise])",
-                Some(self.l.def(def).span),
-            );
+        if !self.l.reachable.contains(&(def, type_args.clone())) {
+            return internal(format!(
+                "TypedProgram.reachable lacks the instance of {} that a call needs",
+                self.l.qualified_name(def)
+            ));
         }
         let key = InstanceKey {
             source: self.l.qualified_name(def),

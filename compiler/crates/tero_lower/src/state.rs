@@ -7,7 +7,7 @@ use tero_core::{
     InstanceKey, OperationSig, TimeKind, TypeDef, TypeId, TypeKind, UndecidedUse, VariantDef,
 };
 use tero_library::{HostCapability, Intrinsic, IntrinsicType};
-use tero_resolve::{Def, DefId, DefKind, Res};
+use tero_resolve::{Def, DefId, DefKind};
 use tero_types::{CapRef, Ty, TyId, TypeDefKind};
 
 use crate::LowerInput;
@@ -109,6 +109,7 @@ pub struct Lowering<'a> {
     constant_ids: HashMap<DefId, ConstantId>,
     pub undecided: Vec<UndecidedUse>,
     pub closures: HashMap<FunctionId, ClosureInfo>,
+    pub reachable: HashSet<(DefId, Vec<TypeId>)>,
     pub handler_environment: HashMap<HandlerId, Vec<crate::handlers::EnvironmentField>>,
 }
 
@@ -132,6 +133,7 @@ impl<'a> Lowering<'a> {
             constant_ids: HashMap::new(),
             undecided: Vec::new(),
             closures: HashMap::new(),
+            reachable: HashSet::new(),
             handler_environment: HashMap::new(),
         }
     }
@@ -467,23 +469,6 @@ impl<'a> Lowering<'a> {
         }
     }
 
-    pub fn type_depth(&self, ty: TypeId) -> usize {
-        1 + match &self.types[ty.0 as usize].kind {
-            TypeKind::Array(item) | TypeKind::Set(item) => self.type_depth(*item),
-            TypeKind::Map(key, value) => self.type_depth(*key).max(self.type_depth(*value)),
-            TypeKind::Function { params, result } => params
-                .iter()
-                .map(|p| self.type_depth(*p))
-                .chain(std::iter::once(self.type_depth(*result)))
-                .max()
-                .unwrap_or(0),
-            _ => match &self.origins[ty.0 as usize] {
-                Some((_, args)) => args.iter().map(|a| self.type_depth(*a)).max().unwrap_or(0),
-                None => 0,
-            },
-        }
-    }
-
     pub fn type_label(&self, ty: TypeId) -> String {
         match &self.types[ty.0 as usize].kind {
             TypeKind::Array(item) => format!("Array<{}>", self.type_label(*item)),
@@ -513,30 +498,11 @@ impl<'a> Lowering<'a> {
         }
     }
 
-    pub fn handler_need_set(&self, def: DefId) -> BTreeSet<CapRef> {
-        if let Some(signature) = self.input.typed.signatures.get(&def) {
-            return signature.needs.clone();
+    pub fn handler_need_set(&self, def: DefId) -> Lowered<BTreeSet<CapRef>> {
+        match self.input.typed.signatures.get(&def) {
+            Some(signature) => Ok(signature.needs.clone()),
+            None => internal(format!("handler {} has no signature", self.def(def).name)),
         }
-        let lines = match self.item(def) {
-            Item::Handler(decl) => &decl.lines,
-            Item::HandlerGroup(decl) => &decl.lines,
-            _ => return BTreeSet::new(),
-        };
-        let mut needs = BTreeSet::new();
-        for cap in lines.needs.iter().flatten() {
-            if let Some(Res::Def(capability)) = self.input.resolved.res(cap.name.id) {
-                let tag = match cap
-                    .tag
-                    .as_ref()
-                    .and_then(|tag| self.input.resolved.res(tag.id))
-                {
-                    Some(Res::Def(tag)) => Some(tag),
-                    _ => None,
-                };
-                needs.insert(CapRef { capability, tag });
-            }
-        }
-        needs
     }
 
     pub fn host_of(&self, effect: DefId) -> Option<HostCapability> {
@@ -692,5 +658,18 @@ impl<'a> Lowering<'a> {
             }),
             _ => internal("a handler group is not a handler group"),
         }
+    }
+}
+
+impl Lowering<'_> {
+    pub fn load_reachable(&mut self) -> Lowered<()> {
+        for instance in &self.input.typed.reachable {
+            let mut args = Vec::new();
+            for arg in &instance.type_args {
+                args.push(self.ty(*arg, &Subst::default())?);
+            }
+            self.reachable.insert((instance.def, args));
+        }
+        Ok(())
     }
 }

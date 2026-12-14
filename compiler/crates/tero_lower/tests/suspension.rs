@@ -1,6 +1,8 @@
 use tero_core::{FailAction, HandlerKind};
 
-use super::*;
+mod support;
+
+use support::*;
 
 const SLOW: &str = r#"from "@tero/host" import { Console, native_console };
 

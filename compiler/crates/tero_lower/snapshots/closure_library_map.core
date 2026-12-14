@@ -1,7 +1,7 @@
 types
-  t0 sum ExitCode = Success | Failure { code: Int }
-  t1 Int
-  t2 Array<Int>
+  t0 Int
+  t1 Array<Int>
+  t2 sum ExitCode = Success | Failure { code: Int }
   t3 (Int) => Int
   t4 (Array<Int>, Int) => Array<Int>
 capabilities

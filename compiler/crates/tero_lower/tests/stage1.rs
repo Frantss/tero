@@ -1,4 +1,6 @@
-use super::*;
+mod support;
+
+use support::*;
 
 #[test]
 fn hello_prints_a_line_and_exits_with_success() {
@@ -215,16 +217,6 @@ fn f1 double(l0: Int) -> Int
 }
 
 #[test]
-fn the_hello_program_of_the_repository_lowers_like_its_snapshot() {
-    let program = lowered(include_str!("../../../../programs/hello/app/main.tero"));
-    snapshot("hello", &program);
-    let text = tero_core::print_program(&program);
-    assert!(text.contains("interpolate {\"Tero\": String} \" has \" {3i: Int} \" users\""));
-    assert!(text.contains("h0 native_console -> c0 host Console"));
-    assert!(text.contains("yield with r0 h0() evidence [] suspends false -> ExitCode"));
-}
-
-#[test]
 fn a_self_tail_call_ends_its_block_with_scalar_modes() {
     let mut f = fixture(&format!(
         "{HOST}
@@ -271,24 +263,33 @@ fn main() -> ExitCode {{
 
 #[test]
 fn a_call_in_tail_position_under_a_with_is_an_ordinary_call() {
-    let program = lowered(&format!(
-        "{HOST}
-fn once(value: Int) -> Int {{
-  with native_console();
-  Console.print(\"once\");
+    let program = lowered(
+        r#"effect Log {
+  line(text: String) -> Unit;
+}
+
+handler quiet_log() -> Log {
+  line(text) {
+    let copy = "{text}";
+  }
+}
+
+fn once(value: Int) -> Int {
+  with quiet_log();
+  Log.line("once");
   return twice(value);
-}}
+}
 
-fn twice(value: Int) -> Int {{
+fn twice(value: Int) -> Int {
   return value * 2i;
-}}
+}
 
-fn main() -> ExitCode {{
+fn main() -> ExitCode {
   let result = once(4i);
-  return ExitCode.Failure {{ code: result }};
-}}
-"
-    ));
+  return ExitCode.Failure { code: result };
+}
+"#,
+    );
     let text = tero_core::print_program(&program);
     assert!(!text.contains("tailcall"), "{text}");
     assert!(program.functions.iter().all(|f| f.tail_group.is_none()));

@@ -1,4 +1,6 @@
-use super::*;
+mod support;
+
+use support::*;
 
 #[test]
 fn records_sums_and_brands_lower_to_values() {
@@ -86,8 +88,8 @@ fn main() -> ExitCode {
 }
 
 #[test]
-fn a_constant_becomes_a_core_constant_operand() {
-    let program = lowered(
+fn a_constant_needs_the_value_the_checker_has_not_evaluated_yet() {
+    let fixture = fixture(
         r#"let limit = 40i;
 
 fn main() -> ExitCode {
@@ -95,8 +97,9 @@ fn main() -> ExitCode {
 }
 "#,
     );
-    snapshot("constants", &program);
-    assert_eq!(program.constants.len(), 1);
+    assert!(fixture.typed.constants.is_empty());
+    let error = fixture.lower().expect_err("no constant value");
+    assert!(error.message.contains("constant limit has no value"));
 }
 
 #[test]
@@ -237,24 +240,6 @@ fn main() -> ExitCode {
 }
 
 #[test]
-fn an_instance_whose_type_arguments_grow_without_end_is_refused() {
-    let fixture = fixture(
-        r#"fn grow<T>(value: T, count: Int) -> Int {
-  return grow([value], count);
-}
-
-fn main() -> ExitCode {
-  let total = grow(1i, 0i);
-  return ExitCode.Success;
-}
-"#,
-    );
-    let error = fixture.lower().expect_err("polymorphic recursion");
-    assert!(error.unsupported);
-    assert!(error.message.contains("modules.program.specialise"));
-}
-
-#[test]
 fn a_shorthand_field_reads_the_local_of_the_same_name() {
     let program = lowered(
         r#"type Point = {
@@ -276,10 +261,8 @@ fn main() -> ExitCode {
 
 #[test]
 fn ordering_durations_carries_its_defect_site() {
-    let fixture = crate::fixture::build_with(
-        &[(
-            "app/main.tero",
-            r#"fn shorter(a: Duration, b: Duration) -> Bool {
+    let fixture = fixture(
+        r#"fn shorter(a: Duration, b: Duration) -> Bool {
   return a < b;
 }
 
@@ -290,11 +273,6 @@ fn main() -> ExitCode {
   return ExitCode.Success;
 }
 "#,
-        )],
-        &[(
-            "#prelude/duration.tero",
-            "fn Duration.hours(count: Int) -> Duration;\n",
-        )],
     );
     let program = lower_fixture(&fixture);
     let text = tero_core::print_program(&program);

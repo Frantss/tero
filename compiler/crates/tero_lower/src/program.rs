@@ -32,6 +32,7 @@ type Outcome = (Program, Vec<tero_ast::NodeId>, Vec<String>);
 
 fn lower_once(input: &LowerInput, oracle: &Oracle) -> Lowered<Outcome> {
     let mut l = Lowering::new(input, oracle);
+    l.load_reachable()?;
     let Some(main) = input.resolved.main else {
         return internal("the program has no main function");
     };

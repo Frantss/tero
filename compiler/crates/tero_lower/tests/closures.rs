@@ -1,7 +1,9 @@
 use tero_types::Constructor;
 use tero_types::Projection;
 
-use super::*;
+mod support;
+
+use support::*;
 
 #[test]
 fn a_function_value_captures_what_it_uses_and_is_called_through_its_closure() {
@@ -103,7 +105,7 @@ fn main() -> ExitCode {
 
 #[test]
 fn a_library_style_map_through_reduce_lowers_with_instances_per_callback_and_type() {
-    let mut f = fixture_with_array(
+    let mut f = fixture(
         r#"fn reduce<T, A>(items: Array<T>, initial: A, combine: (A, T) => A) -> A {
   return match items {
     [first, ...rest] => reduce(rest, combine(initial, first), combine),

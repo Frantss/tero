@@ -1,6 +1,6 @@
 types
-  t0 sum ExitCode = Success | Failure { code: Int }
-  t1 Int
+  t0 Int
+  t1 sum ExitCode = Success | Failure { code: Int }
   t2 Array<Int>
   t3 Bool
 capabilities

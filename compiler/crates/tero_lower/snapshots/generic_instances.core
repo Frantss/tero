@@ -1,8 +1,8 @@
 types
-  t0 sum ExitCode = Success | Failure { code: Int }
-  t1 Int
-  t2 String
-  t3 sum Option = Some { value: Int } | None
+  t0 Int
+  t1 String
+  t2 sum Option = Some { value: Int } | None
+  t3 sum ExitCode = Success | Failure { code: Int }
 capabilities
 handlers
 entry f0

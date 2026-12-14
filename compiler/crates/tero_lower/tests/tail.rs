@@ -1,7 +1,9 @@
 use tero_core::{ArgMode, BlockEnd, Expr, FunctionKind, Ownership};
 use tero_types::{Constructor, Projection};
 
-use super::*;
+mod support;
+
+use support::*;
 
 fn tail_modes(function: &tero_core::Function) -> Vec<Vec<ArgMode>> {
     fn walk(block: &tero_core::Block, found: &mut Vec<Vec<ArgMode>>) {
@@ -54,7 +56,7 @@ fn bool_switch(on_true: u32, on_false: u32) -> Decision {
 
 #[test]
 fn an_accumulator_loop_that_appends_to_an_array_reuses_the_accumulator() {
-    let mut f = fixture_with_array(
+    let mut f = fixture(
         "fn build(acc: Array<Int>, i: Int, n: Int) -> Array<Int> {
   return match i >= n {
     true => acc,
@@ -239,7 +241,7 @@ fn main() -> ExitCode {
 
 #[test]
 fn a_dead_temporary_between_the_accumulator_and_the_piece_keeps_the_reuse() {
-    let mut f = fixture_with_array(
+    let mut f = fixture(
         "fn build(acc: Array<Int>, i: Int, n: Int) -> Array<Int> {
   let scratch = [i, i, i];
   return match i >= n {

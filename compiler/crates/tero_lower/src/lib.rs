@@ -14,11 +14,6 @@ mod suspension;
 mod tasks;
 mod withs;
 
-#[cfg(test)]
-mod fixture;
-#[cfg(test)]
-mod tests;
-
 pub use builder::{BlockBuilder, FunctionBuilder, TypeMap};
 pub use state::LowerError;
 

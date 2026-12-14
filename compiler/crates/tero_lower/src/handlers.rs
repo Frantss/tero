@@ -16,9 +16,9 @@ pub struct EnvironmentField {
     pub name: String,
 }
 
-fn handler_needs(l: &mut Lowering, def: DefId) -> Vec<tero_core::CapabilityId> {
-    let needs = l.handler_need_set(def);
-    l.capability_set(&needs)
+fn handler_needs(l: &mut Lowering, def: DefId) -> Lowered<Vec<tero_core::CapabilityId>> {
+    let needs = l.handler_need_set(def)?;
+    Ok(l.capability_set(&needs))
 }
 
 fn evidence_providers(
@@ -37,7 +37,7 @@ pub fn lower_handler_setup(l: &mut Lowering, handler: HandlerId) -> Lowered<()> 
     let Some(body) = &decl.body else {
         return internal(format!("handler {} has no body", decl.name.text));
     };
-    let needs = handler_needs(l, def);
+    let needs = handler_needs(l, def)?;
     let id = l.reserve_function(None);
     let source = format!("{}.setup", decl.name.text);
     let mut inner = FnLower::new(l, def, id, source.clone(), Subst::default(), Vec::new());
@@ -331,7 +331,7 @@ fn lower_operation(l: &mut Lowering, handler: HandlerId, slot: usize) -> Lowered
             decl.name.text, signature.name
         ));
     };
-    let needs = handler_needs(l, def);
+    let needs = handler_needs(l, def)?;
     let environment = l.handlers[handler.0 as usize]
         .environment
         .expect("environment");

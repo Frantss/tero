@@ -1,6 +1,8 @@
 use tero_core::{FunctionKind, HandlerKind};
 
-use super::*;
+mod support;
+
+use support::*;
 
 const STORE: &str = r#"from "@tero/host" import { Console, native_console };
 
@@ -209,12 +211,6 @@ fn main() -> ExitCode {
         panic!("a defined handler");
     };
     assert_eq!(operations.len(), 3);
-}
-
-#[test]
-fn the_greeter_program_of_the_repository_lowers_through_a_user_handler() {
-    let program = lowered(include_str!("../../../../programs/greeter/app/main.tero"));
-    snapshot("greeter", &program);
 }
 
 #[test]

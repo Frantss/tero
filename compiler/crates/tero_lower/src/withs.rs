@@ -135,7 +135,7 @@ impl<'l, 'a> FnLower<'l, 'a> {
             }
         }
         let mut evidence = Vec::new();
-        for cap in self.l.handler_need_set(def) {
+        for cap in self.l.handler_need_set(def)? {
             let needed = self.l.capability(cap);
             evidence.push(self.provider(needed)?);
         }

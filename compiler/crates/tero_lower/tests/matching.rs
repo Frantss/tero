@@ -1,7 +1,9 @@
 use tero_base::Value;
 use tero_types::{Binding, Constructor, Decision, Projection, Test};
 
-use super::*;
+mod support;
+
+use support::*;
 
 #[test]
 fn a_match_on_an_option_switches_on_the_variant_and_binds_the_field() {
@@ -61,8 +63,8 @@ fn int_ranges_and_equality_tests_become_switches_and_ifs() {
 }
 
 fn main() -> ExitCode {
-  let stage = stage(20i);
-  return ExitCode.Failure { code: stage };
+  let level = stage(20i);
+  return ExitCode.Failure { code: level };
 }
 "#,
     );

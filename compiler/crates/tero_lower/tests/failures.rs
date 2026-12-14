@@ -1,6 +1,8 @@
 use tero_core::{ArgMode, BlockEnd, Expr, FailAction, FailExit};
 
-use super::*;
+mod support;
+
+use support::*;
 
 const BANK: &str = r#"type PayFailure =
   | Declined

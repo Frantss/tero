@@ -555,7 +555,7 @@ impl FnLower<'_, '_> {
                     };
                     let operand = match value {
                         Some(value) => self.expr(value, b)?,
-                        None => self.shorthand_operand(name)?,
+                        None => self.name_operand(name)?,
                     };
                     values.push((reference.index, operand));
                 }
@@ -891,28 +891,4 @@ fn field_id(fields: &[FieldInit]) -> tero_ast::NodeId {
         }
     }
     tero_ast::NodeId(u32::MAX)
-}
-
-impl FnLower<'_, '_> {
-    fn shorthand_operand(&mut self, name: &tero_ast::Name) -> Lowered<Operand> {
-        if self.l.input.resolved.res(name.id).is_some() {
-            return self.name_operand(name);
-        }
-        let resolved = self.l.input.resolved;
-        let mut best: Option<(u32, tero_resolve::LocalId)> = None;
-        for local in self.env.keys() {
-            let info = resolved.local(*local);
-            if info.name == name.text
-                && info.span.file == name.span.file
-                && info.span.start < name.span.start
-                && best.is_none_or(|(start, _)| info.span.start > start)
-            {
-                best = Some((info.span.start, *local));
-            }
-        }
-        match best {
-            Some((_, local)) => Ok(self.env[&local].clone()),
-            None => internal(format!("shorthand field {} names no local", name.text)),
-        }
-    }
 }
