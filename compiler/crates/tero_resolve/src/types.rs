@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+
 use tero_ast::{CapabilityRef, Name, SignatureLines, TypeExpr, TypeExprKind};
 use tero_rules::names;
 
@@ -98,15 +101,19 @@ impl Walker<'_, '_> {
     }
 
     pub(crate) fn distinct(&mut self, items: &[&Name], what: &str) {
-        for (index, name) in items.iter().enumerate() {
-            if let Some(first) = items[..index].iter().find(|other| other.text == name.text) {
-                self.r.report_with_label(
+        let mut first_seen: HashMap<&str, &Name> = HashMap::new();
+        for name in items {
+            match first_seen.entry(name.text.as_str()) {
+                Entry::Occupied(first) => self.r.report_with_label(
                     names::space::MEMBER_UNIQUE,
                     name.span,
                     format!("{what} `{}` is declared twice", name.text),
-                    first.span,
+                    first.get().span,
                     "first declared here",
-                );
+                ),
+                Entry::Vacant(slot) => {
+                    slot.insert(name);
+                }
             }
         }
     }

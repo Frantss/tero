@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use tero_ast::Name;
 use tero_base::{FileId, FileKind, Span};
@@ -92,6 +93,7 @@ pub(crate) struct Walker<'r, 'a> {
     pub module: ModuleId,
     pub library: bool,
     pub frames: Vec<Frame>,
+    pub bound: HashMap<String, Vec<LocalId>>,
     pub grave: HashMap<String, RuleId>,
     pub generics: Vec<GenericScope>,
     pub machine: Option<MachineScope>,
@@ -113,6 +115,7 @@ impl<'r, 'a> Walker<'r, 'a> {
             module,
             library,
             frames: Vec::new(),
+            bound: HashMap::new(),
             grave: HashMap::new(),
             generics: Vec::new(),
             machine: None,
@@ -157,6 +160,12 @@ impl<'r, 'a> Walker<'r, 'a> {
             };
             unused.push((info.span, rule, info.name.clone(), info.kind));
         }
+        for id in frame.locals.iter().rev() {
+            let name = &self.r.out.locals[id.0 as usize].name;
+            if let Some(stack) = self.bound.get_mut(name) {
+                stack.pop();
+            }
+        }
         unused.sort_by_key(|(span, ..)| span.start);
         for (span, rule, name, kind) in unused {
             let message = match kind {
@@ -186,14 +195,7 @@ impl<'r, 'a> Walker<'r, 'a> {
     }
 
     pub(crate) fn find_bound(&self, text: &str) -> Option<LocalId> {
-        for frame in self.frames.iter().rev() {
-            for id in frame.locals.iter().rev() {
-                if self.r.out.locals[id.0 as usize].name == text {
-                    return Some(*id);
-                }
-            }
-        }
-        None
+        self.bound.get(text).and_then(|stack| stack.last()).copied()
     }
 
     pub(crate) fn lookup_local(&mut self, text: &str) -> Option<LocalId> {
@@ -266,6 +268,7 @@ impl<'r, 'a> Walker<'r, 'a> {
         self.r.flags.push(LocalFlags { used: false, quiet });
         self.r.out.binders.insert(name.id, id);
         self.current_frame().locals.push(id);
+        self.bound.entry(name.text.clone()).or_default().push(id);
         id
     }
 
@@ -280,19 +283,19 @@ impl<'r, 'a> Walker<'r, 'a> {
         }
     }
 
-    pub(crate) fn scope_defs(&self) -> Vec<DefId> {
+    pub(crate) fn scope_defs(&self) -> Rc<Vec<DefId>> {
         self.r.defs_in_scope(self.file, self.module)
     }
 
     fn state_in_scope(&self, text: &str) -> bool {
-        self.scope_defs().into_iter().any(|def| {
+        self.scope_defs().iter().copied().any(|def| {
             self.r.def(def).kind == DefKind::Machine
                 && self.r.out.members.contains_key(&(def, text.to_string()))
         })
     }
 
     fn variant_in_scope(&self, text: &str) -> bool {
-        self.scope_defs().into_iter().any(|def| {
+        self.scope_defs().iter().copied().any(|def| {
             self.r.def(def).kind == DefKind::Type
                 && self.r.out.members.contains_key(&(def, text.to_string()))
         })

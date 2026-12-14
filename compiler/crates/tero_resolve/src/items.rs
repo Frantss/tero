@@ -206,18 +206,22 @@ impl Walker<'_, '_> {
         }
         self.pop();
         let state_names: Vec<_> = decl.states.iter().map(|state| &state.name).collect();
-        for (index, name) in state_names.iter().enumerate() {
-            if let Some(first_state) = state_names[..index]
-                .iter()
-                .find(|other| other.text == name.text)
-            {
-                self.r.report_with_label(
-                    tero_rules::machines::state::UNIQUE,
-                    name.span,
-                    format!("the machine already has a state `{}`", name.text),
-                    first_state.span,
-                    "first declared here",
-                );
+        let mut first_states: std::collections::HashMap<&str, &tero_ast::Name> =
+            std::collections::HashMap::new();
+        for name in &state_names {
+            match first_states.entry(name.text.as_str()) {
+                std::collections::hash_map::Entry::Occupied(first) => {
+                    self.r.report_with_label(
+                        tero_rules::machines::state::UNIQUE,
+                        name.span,
+                        format!("the machine already has a state `{}`", name.text),
+                        first.get().span,
+                        "first declared here",
+                    );
+                }
+                std::collections::hash_map::Entry::Vacant(slot) => {
+                    slot.insert(name);
+                }
             }
         }
         for state in &decl.states {
@@ -225,12 +229,10 @@ impl Walker<'_, '_> {
             let field_names: Vec<_> = state.fields.iter().map(|field| &field.name).collect();
             self.distinct(&field_names, "the field");
             self.push(FrameKind::Fields);
-            for (index, field) in state.fields.iter().enumerate() {
+            let mut declared_fields = HashSet::new();
+            for field in &state.fields {
                 self.type_expr(&field.ty);
-                if field_names[..index]
-                    .iter()
-                    .all(|other| other.text != field.name.text)
-                {
+                if declared_fields.insert(field.name.text.as_str()) {
                     self.declare(&field.name, LocalKind::StateField);
                 }
             }

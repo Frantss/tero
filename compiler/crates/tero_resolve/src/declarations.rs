@@ -83,10 +83,9 @@ impl Resolver<'_> {
     }
 
     pub(crate) fn declared_elsewhere(&self, module: tero_project::ModuleId, text: &str) -> bool {
-        self.tops
-            .iter()
-            .enumerate()
-            .any(|(index, table)| index != module.0 as usize && table.contains_key(text))
+        self.top_owners
+            .get(text)
+            .is_some_and(|owners| owners.iter().any(|owner| *owner != module))
     }
 
     pub(crate) fn check_duplicates(&mut self) {
@@ -181,7 +180,8 @@ impl Resolver<'_> {
         text: &str,
     ) -> bool {
         self.defs_in_scope(file, module)
-            .into_iter()
+            .iter()
+            .copied()
             .any(|def| match self.def(def).kind {
                 DefKind::Type | DefKind::Effect => {
                     self.out.members.contains_key(&(def, text.to_string()))

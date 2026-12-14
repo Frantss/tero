@@ -1,4 +1,6 @@
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use tero_ast::Program;
 use tero_base::{Diagnostic, Diagnostics, FileId, Origin, SourceMap, Span};
@@ -20,6 +22,8 @@ pub(crate) struct Resolver<'a> {
     pub diagnostics: &'a mut Diagnostics,
     pub out: Resolved,
     pub tops: Vec<HashMap<String, Vec<DefId>>>,
+    pub top_owners: HashMap<String, Vec<ModuleId>>,
+    pub scope_cache: RefCell<HashMap<FileId, Rc<Vec<DefId>>>>,
     pub imports: HashMap<FileId, HashMap<String, DefId>>,
     pub failed_imports: HashMap<FileId, HashSet<String>>,
     pub file_modules: HashMap<FileId, ModuleId>,
@@ -58,6 +62,8 @@ impl<'a> Resolver<'a> {
             diagnostics,
             out: Resolved::default(),
             tops: vec![HashMap::new(); graph.modules.len()],
+            top_owners: HashMap::new(),
+            scope_cache: RefCell::new(HashMap::new()),
             imports: HashMap::new(),
             failed_imports: HashMap::new(),
             file_modules,
@@ -123,6 +129,10 @@ impl<'a> Resolver<'a> {
     }
 
     pub(crate) fn add_top(&mut self, module: ModuleId, name: &str, def: DefId) {
+        let owners = self.top_owners.entry(name.to_string()).or_default();
+        if owners.last() != Some(&module) {
+            owners.push(module);
+        }
         self.tops[module.0 as usize]
             .entry(name.to_string())
             .or_default()
@@ -155,7 +165,18 @@ impl<'a> Resolver<'a> {
             .copied()
     }
 
-    pub(crate) fn defs_in_scope(&self, file: FileId, module: ModuleId) -> Vec<DefId> {
+    pub(crate) fn defs_in_scope(&self, file: FileId, module: ModuleId) -> Rc<Vec<DefId>> {
+        if let Some(cached) = self.scope_cache.borrow().get(&file) {
+            return Rc::clone(cached);
+        }
+        let computed = Rc::new(self.collect_defs_in_scope(file, module));
+        self.scope_cache
+            .borrow_mut()
+            .insert(file, Rc::clone(&computed));
+        computed
+    }
+
+    fn collect_defs_in_scope(&self, file: FileId, module: ModuleId) -> Vec<DefId> {
         let mut defs: Vec<DefId> = self.tops[module.0 as usize]
             .values()
             .filter_map(|list| list.first().copied())
