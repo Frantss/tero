@@ -27,6 +27,8 @@
 08-bindings#10 c3c045d6 reference-error Response is never declared, and a function in the namespace of a type from another module breaks [functions.namespace.owner_module]
 08-bindings#16 f7aa7e68 place app/example.tero
 08-bindings#17 7c62e17e place app/example.tero
+08-bindings#18 92d05d46 place app/example.tero
+08-bindings#19 304410f4 place app/example.tero
 08-bindings#17 7c62e17e import @tero/host Clock
 10-functions#5 6a0cbacd import @tero/host Clock
 10-functions#6 b37998fa import @tero/host Clock

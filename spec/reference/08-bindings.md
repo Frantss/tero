@@ -227,7 +227,7 @@ ConstantDecl = "let" snake_name "=" Expression ";" .
 
 [bindings.constant.form] **Approved.** `let name = value;` at the top level of a file declares a constant. It's visible in the module and can be imported like any top-level name.
 
-[bindings.constant.value] **Approved.** A constant's value is built only from literals, constructors, other constants and calls to pure prelude functions (functions with no `needs` line). It's a compile error to call a user function or a capability operation in a constant's value.
+[bindings.constant.value] **Approved.** A constant's value is built only from literals, constructors, other constants, calls to pure prelude functions (functions with no `needs` line), operators and string interpolation. An operator here is any operator that the expressions chapter defines on values allowed in a constant: unary and binary arithmetic, comparison and logic. Every operand, and every name in an interpolation, must itself be allowed in a constant. It's a compile error to call a user function or a capability operation in a constant's value. A value that would stop at run time, such as an `Int` overflow, is a compile error ([bindings.constant.compile_time]).
 
 [bindings.constant.compile_time] **Approved.** An implementation works out each constant's value while compiling. A call that would fail, such as `TimeZone.from("Europe/Madird")`, is a compile error, so a constant's value needs no `try`. It's a compile error for constants to refer to each other in a cycle.
 
@@ -241,4 +241,17 @@ let madrid = TimeZone.from("Europe/Madrid");
 ```tero
 // Invalid: [bindings.constant.value]
 let today = Clock.date(madrid);
+```
+
+```tero
+// Valid
+let name = "Tero";
+let low = -1i;
+let seconds_per_hour = 60i * 60i;
+let greeting = "Hello, {name}";
+```
+
+```tero
+// Invalid: [bindings.constant.compile_time]
+let bad = 9_223_372_036_854_775_807i + 1i;
 ```
