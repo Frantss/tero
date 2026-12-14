@@ -26,7 +26,7 @@ Sources of the decisions here:
 | Crate or folder | Single responsibility | May depend on |
 |---|---|---|
 | `tero_abi` | Every constant, name, status, signature and `#[repr(C)]` record that the emitter, the runtime and the host share. `no_std`, no logic. | nothing |
-| `tero_wasm` | Core IR to one program module: layouts, the module builder, function emission, generated per-type functions, the link section. | abi, base, core, rules, `wasm-encoder` |
+| `tero_wasm` | Core IR to one program module: layouts, the module builder, function emission, generated per-type functions, the link section. | abi, base, core, library (`HostCapability`, intrinsic tables), rules, `wasm-encoder` |
 | `tero_rt` | The runtime, written in Rust, compiled once to `tero_rt.wasm`: segment pool, data-stack slow paths, scheduler, timers, text and number formatting, collections, Decimal, time. `no_std` on wasm32. | abi |
 | `tero_web` | The compiler for the browser: the raw C-ABI exports of `tero_compiler.wasm`, the wire format, `compile_project`, and the renderer of `web/src/abi.ts`. | abi, base, driver, wasm |
 | `compiler/web/` | The TypeScript package `@tero/web` that the site imports: compile worker, run worker, host, protocol types. | nothing at run time |
@@ -123,13 +123,13 @@ The emitter imports a function only when the program uses it. `ModuleBuilder` re
 
 | Name | Signature | Meaning | Since |
 |---|---|---|---|
-| `rt_init` | `(args: i32) -> i32` | Read `InitArgs` at `args`. Return the address of the register file, or 0 on an ABI mismatch. | M1 |
+| `rt_init` | `(args: i32) -> i32` | Read `InitArgs` at `args`. Return the address of the register file, or 0 on an ABI mismatch or when `InitArgs.main_task` is outside `[table_base, table_base + table_size)`. `main_task` is an absolute table index. | M1 |
 | `rt_run`* | `(fuel: i32) -> i32` | The scheduler. Returns a `RunStatus`. | M1 |
 | `rt_exit_code` | `() -> i32` | The exit status set by `rt_set_exit`. | M1 |
 | `rt_set_exit` | `(code: i32)` | Set the exit status. | M1 |
 | `rt_stack_grow`* | `(size: i32, site: i32) -> i32` | Slow path of a data-stack allocation: link a new segment, return the block address. | M1 |
 | `rt_stack_reset`* | `(mark: i32)` | Slow path of a scope release across segments. | M1 |
-| `rt_write_int`* | `(value: i64, site: i32)` | Append the decimal text of `value` at the stack top. | M1 |
+| `rt_write_int`* | `(value: i64, site: i32)` | Append the decimal text of `value` at the stack top and advance `$sp` by its exact length (1 to 20 bytes). The caller reserves 20 bytes per Int before the call, so text built in one storage stays contiguous. | M1 |
 | `rt_next_deadline` | `() -> i64` | The steady time of the next timer, or -1. | M3 |
 | `rt_op_buffer` | `(ticket: i32, len: i32) -> i32` | Space for the answer of a host operation, on the waiting task's stack. | M3 |
 | `rt_op_complete` | `(ticket: i32, status: i32)` | The host operation ended; make its task ready. | M3 |
@@ -359,17 +359,16 @@ pool_base .... memory end   the segment pool; grows with memory.grow, never shri
 
 ### 4.2 Segments and data stacks
 
-- The **segment pool** hands out whole segments of `SEGMENT_SIZE` (64 KiB) to data stacks and regions, never to single values. A request larger than one segment's payload gets a **span** of adjacent segments. Released segments go to a free list. The runtime keeps one spare segment per stack, so a stack that crosses a segment boundary back and forth does not thrash. Section 11, question 1, asks the owner to confirm that this is not a heap allocator in the sense of [memory.alloc.model].
+- The **segment pool** hands out whole segments of `SEGMENT_SIZE` (64 KiB) to data stacks and regions, never to single values. A request larger than one segment's payload gets a **span** of adjacent segments. Released segments go to a free list; its head is reused first, so a stack that crosses a segment boundary back and forth takes the same segment again. A released span is split for smaller requests. Free segments never merge: acceptable for M2, which has one task; B11 owns merging adjacent free segments before many task stacks and machine regions exist (M3). Section 11, question 1, asks the owner to confirm that this is not a heap allocator in the sense of [memory.alloc.model].
 - A segment starts with `SegmentHeader { previous, size }`. The payload follows.
 - A **data stack** is a chain of segments with a bump pointer. Each task has one (section 4.7).
 - Every allocation is 8-aligned and its size is rounded up to 8. The emitted fast path:
 
 ```wasm
 ;; size is a constant or a computed i32
-global.get $sp  local.tee $block  local.get $size  i32.add  local.tee $end
-global.get $limit  i32.gt_u
+global.get $limit  global.get $sp  i32.sub  local.get $size  i32.lt_u   ;; size > limit - sp: cannot wrap in 32 bits
 if  local.get $size  i32.const site  call $rt_stack_grow  local.set $block   ;; syncs registers
-else  local.get $end  global.set $sp  end
+else  global.get $sp  local.tee $block  local.get $size  i32.add  global.set $sp  end
 ```
 
 - A **mark** is a saved `$sp`. Releasing to a mark: when `$base <= mark <= $sp`, `$sp = mark`; else `rt_stack_reset(mark)`. Segments never overlap, so the test is exact for marks in the current segment, and a mark in an earlier segment goes to the slow path.
@@ -435,7 +434,7 @@ Cost: one record (12 bytes plus the closure and its captures) per pending mapper
 
 ### 4.7 Tasks and machines
 
-**Tasks.** Each task has a `TaskControlBlock` and its own data stack ([tasks.memory.separate]).
+**Tasks.** Each task has a `TaskControlBlock` and its own data stack ([tasks.memory.separate]). The values of `TaskControlBlock.state` (new, ready, running, waiting, done) are ABI: suspendable code (B10) and the scheduler (B11) both read the block. They move from `tero_rt/src/task.rs` to `tero_abi` in a `feat(abi)` commit, the first commit of B11, before B10 starts.
 
 - A child task borrows its captures from its parent: the parent is parked in `Tasks.all`, `Tasks.first` or `Tasks.within` until every child has ended ([tasks.scope.own]), and values are immutable. A program cannot tell this from a copy ([memory.copy.invisible]). Section 11, question 9.
 - A result leaves a child by `copy_T` onto the parent's stack, into the slot of its item ([tasks.all.order]). Then the child's segments go back to the pool.
@@ -727,6 +726,7 @@ Run worker (`run-worker.ts`), one per run:
 | [memory.machine.free] | Open | Tombstone with the final snapshot until the machine's scope ends (section 7). Owner. |
 | [memory.defect.report] | Open | Playground: rule ID and `path:line:column`, no exit status (2.10). Native: undecided. Owner. |
 | [memory.defect.proven] | Open | No compile-time diagnostic; the defect happens at run time. |
+| Every rule in `Program.undecided` | Open | `Expr::Undecided` compiles to a stop that reports its Open rule and span through `tero_host.defect`, like a defect (`CONTRACT.md` 6.9). A program that never reaches it runs normally. |
 | [failures.defect.list] | Open | Only the rules in the Reference are defects; anything else that stops the program is an internal error (2.10). |
 | [functions.tail.handlers] | Open | The front end makes no `TailCall` under a `With`; the backend makes an ordinary call. |
 | [functions.tail.function_values] | Open | Closure calls are ordinary calls, never `return_call_indirect`. |
@@ -769,7 +769,7 @@ Each track works in its own worktree and branch from the integration branch, edi
 | B6 Function values | M2 | `closures.rs` | closures, captures, evidence capture, descriptors, `call_indirect` | `Array.map` written in Tero with a capturing lambda runs | other emitter files | B4, B5, B7, B8 |
 | B7 Numbers and text | M2 | `arith.rs`, `tero_rt/src/{decimal,float,int}.rs` | checked Int, Float, Decimal; text forms | [memory.defect.overflow] at each operator; Decimal and Float differential tests against an oracle | other files | B4, B5, B6, B8 |
 | B8 Storage and intrinsics | M2 | `intrinsics.rs`, `tero_rt/src/{storage,string,map}.rs`, time records in `tero_abi` by `feat(abi)` | section 3.3, `Grow`, `MatchTemplate`, the Core-tier intrinsics | Map and Set order and lookup tests; append loops linear at n = 10^5 | `frame.rs` | B4 to B7 |
-| B9 Frames and tail calls | M2 | `frame.rs` | sections 4.4 to 4.6 | The S1 programs P1 to P5 and P7, written in Tero, run flat in memory and linear in time; a `try ... else` tail loop at depth 10^6 | other files | after B4 starts `relocate_T`; in parallel otherwise |
+| B9 Frames and tail calls | M2 | `frame.rs` | sections 4.4 to 4.6: releasing an activation whose result or failure holds addresses (M1 keeps them until the caller's activation ends), and `TailCall` with `Fresh`, `Reuses` and `OwnedPassThrough` arguments (M1 lowers only `Scalar` and `Borrowed`) | Both are lowered; the S1 programs P1 to P5 and P7, written in Tero, run flat in memory and linear in time; a function returning a string 10^5 times in a tail loop keeps memory flat; a `try ... else` tail loop at depth 10^6 | other files | after B4 starts `relocate_T`; in parallel otherwise |
 | B10 Suspension | M3 | `suspend.rs` | section 5.6, 5.8 | A hand-built state machine resumes from three depths; cancellation runs cleanups in order | runtime scheduler | B11 |
 | B11 Scheduler and Clock | M3 | `tero_rt/src/{scheduler,timers,ops}.rs`, the M3 host imports in `web/` | section 7 (tasks, timers, host operations), `Idle` in the host | `Clock.wait` works in a browser and under a fake clock with exact settle order | `suspend.rs` | B10 |
 | B12 Tasks | M3 | `tero_rt/src/tasks.rs`, `native_tasks` operations in `handlers.rs` | `Tasks.all`, `first`, `within` | Chapter 14 examples, including cancellation and `TimedOut` | other files | after B10 and B11 |
@@ -828,7 +828,7 @@ The prose of section 6 still describes the old IR (`Call.tail`, "every `Block` i
 | R5 | Mark the operations of host capabilities that wait (`Clock.wait`, `Console.read_line` when interactive, `Http`, `Fs`), in `tero_library` next to `host_defects`, and set `Call.suspends` from that table. | The backend and the front end must agree on which host operation is a suspendable leaf (2.7). | 7 | M3 |
 | R6 | Every implicit invocation that can wait sets the matching flag: handler setup and cleanup (`With.suspends`), mappers (`FailAction::Map.suspends`), callbacks (`callback_suspends`), machine-region teardown and the joins of `Tasks`. A function with any such flag true has `suspends: true`. | A direct frame must never be on the stack at a suspension (5.6). | 7, 26 | M3 |
 | R7 | The machine callbacks' conventions: for each `FunctionKind::Machine*`, its parameters (machine parameters, context, state fields record, event), its result (the outcome sum with the context update and the target state's fields), and that `MachineWorkStart` and timer durations take the evidence captured at `run()` as their evidence parameters. | The runtime calls them through the table with a fixed signature (section 7). | 30 | M3 |
-| R8 | `Program.undecided`: say what the backend must do with an `UndecidedUse`. The backend's choice: nothing at run time; the playground may show them as notes. | Not described yet. | 34 | M1 |
+| R8 | Done in `CONTRACT.md` 6.9: `Expr::Undecided` stops the program and reports its rule like a defect; `Program.undecided` lets the playground show the uses before a run. | — | 34 | M1 |
 | R9 | Keep `TypeDef.name` the name a program writes in a literal, without type arguments, and `VariantDef.name` the variant's name. | `literal_T` prints `Option.Some { value: 3i }` for the main failure report ([host.test.report]). | — | M2 |
 | R10 | Give `Stmt::Do` and `Expr::Grow`, `RecordUpdate` and `Closure` a span, or state that the enclosing statement's span is the defect site for an allocation. | Every allocation can break [memory.defect.memory]; the backend uses the nearest span (2.10). | 31 | M2 |
 
