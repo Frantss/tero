@@ -448,3 +448,60 @@ fn a_type_mismatch_cites_the_rule_that_says_what_was_broken() {
         &["[types.subtype.none] app/case.tero:2"],
     );
 }
+#[test]
+fn rules_without_an_earlier_direct_test_are_broken_through_the_real_driver() {
+    rejects(
+        "type Money = Decimal;\n",
+        &["[types.alias.none] app/case.tero:1"],
+    );
+    rejects(
+        "type Stage =\n  | Gentle\n  | Firm;\nfn pick(stage: Stage.Gentle) -> Int {\n  let _ = stage;\n  return 0i;\n}\n",
+        &["[types.sum.variant.notype] app/case.tero:4"],
+    );
+    rejects(
+        "fn first(a: Array<Int>) -> Int {\n  return a[0i];\n}\n",
+        &["[expressions.form.no_index] app/case.tero:2"],
+    );
+    rejects(
+        "fn rest(a: Int, b: Int) -> Int {\n  return a % b;\n}\n",
+        &["[expressions.arithmetic.no_remainder] app/case.tero:2"],
+    );
+    rejects(
+        "fn pick() -> Int {\n  let f = (x: Int) => x;\n  return f(1i);\n}\n",
+        &["[expressions.function.inferred] app/case.tero:2"],
+    );
+    rejects(
+        "fn pick() -> Int {\n  fn inner() -> Int { return 1i; }\n  return 0i;\n}\n",
+        &["[functions.declaration.nested] app/case.tero:2"],
+    );
+    rejects(
+        "fn pick(x) -> Int {\n  return 0i;\n}\n",
+        &["[functions.declaration.annotated] app/case.tero:1"],
+    );
+    rejects(
+        "fn pick() -> Unit {\n  return ();\n}\n",
+        &["[bindings.block.unit] app/case.tero:2"],
+    );
+}
+
+#[test]
+fn an_ill_typed_body_is_rejected_even_when_nothing_calls_it() {
+    rejects(
+        "fn never_used() -> Int {\n  return true;\n}\n",
+        &["[types.literal.type] app/case.tero:2"],
+    );
+}
+
+#[test]
+fn nonzero_and_brand_arithmetic_follow_their_form_rules() {
+    accepts("fn nz() -> Option<NonZero<Int>> {\n  return NonZero.from(3i);\n}\n");
+    rejects(
+        "fn nz() -> NonZero<Int> {\n  return NonZero.from(3i);\n}\n",
+        &["[types.subtype.none] app/case.tero:2"],
+    );
+    accepts("type Cents = brand Int;\nfn add(a: Cents, b: Cents) -> Cents {\n  return a + b;\n}\n");
+    rejects(
+        "type Cents = brand Int;\nfn add(a: Cents, b: Int) -> Cents {\n  return a + b;\n}\n",
+        &["[expressions.arithmetic.same_type] app/case.tero:3"],
+    );
+}
