@@ -360,7 +360,11 @@ fn the_failure_facts_of_each_body_are_recorded() {
 
 #[test]
 fn the_parser_reports_the_syntax_rules_of_failures_and_effects() {
-    let cases: [(&str, &str); 8] = [
+    let cases: [(&str, &str); 9] = [
+        (
+            "fn describe(failure: MailFailure | StoreFailure) -> Unit {\n  let _ = ();\n}",
+            "[failures.union.where]",
+        ),
         (
             "fails MailFailure | StoreFailure\nfn deliver() -> Unit {\n  let _ = ();\n}",
             "[failures.fails.no_union]",
