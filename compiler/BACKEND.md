@@ -148,6 +148,9 @@ Frame rows (B9, M2, ABI 3). All arguments and results are i32. The mapper calls 
 
 | Name | Signature | Meaning |
 |---|---|---|
+| `rt_walk_top` | () → address | Top live value-walk slot, or 0. Save it as the walk's floor. |
+| `rt_walk_push` | (site) → address | Push 16 scratch bytes on a separate segment chain, or raise [memory.defect.memory] at site. |
+| `rt_walk_pop` | () → address | Invalidate the top slot, release its segment if empty, and return the new top. |
 | `rt_copy_lookup` | (address, length) → address | Find a forwarded block (length 0) or view. Different slices can start at the same byte. Zero means missing. |
 | `rt_copy_record` | (address, length, destination, site) | Add a forwarding entry to the scratch table. |
 | `rt_copy_end` | () | Return the forwarding table to the pool. |

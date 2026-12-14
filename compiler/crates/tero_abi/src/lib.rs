@@ -126,6 +126,9 @@ pub enum RuntimeImport {
     FrameSlide,
     FrameRoom,
     FramePeak,
+    WalkTop,
+    WalkPush,
+    WalkPop,
     MapperFrame,
     MapperEnter,
     MapperLeave,
@@ -165,7 +168,7 @@ pub enum RuntimeImport {
 }
 
 impl RuntimeImport {
-    pub const ALL: [RuntimeImport; 51] = [
+    pub const ALL: [RuntimeImport; 54] = [
         RuntimeImport::Init,
         RuntimeImport::Run,
         RuntimeImport::ExitCode,
@@ -181,6 +184,9 @@ impl RuntimeImport {
         RuntimeImport::FrameSlide,
         RuntimeImport::FrameRoom,
         RuntimeImport::FramePeak,
+        RuntimeImport::WalkTop,
+        RuntimeImport::WalkPush,
+        RuntimeImport::WalkPop,
         RuntimeImport::MapperFrame,
         RuntimeImport::MapperEnter,
         RuntimeImport::MapperLeave,
@@ -240,6 +246,9 @@ impl RuntimeImport {
             }
             RuntimeImport::FrameRoom => spec("rt_frame_room", &[I32], &[I32], Milestone::M2),
             RuntimeImport::FramePeak => spec("rt_frame_peak", &[I32, I32], &[I32], Milestone::M2),
+            RuntimeImport::WalkTop => spec("rt_walk_top", &[], &[I32], Milestone::M2),
+            RuntimeImport::WalkPush => spec("rt_walk_push", &[I32], &[I32], Milestone::M2),
+            RuntimeImport::WalkPop => spec("rt_walk_pop", &[], &[I32], Milestone::M2),
             RuntimeImport::MapperFrame => {
                 spec("rt_mapper_frame", &[I32, I32], &[I32], Milestone::M2)
             }
