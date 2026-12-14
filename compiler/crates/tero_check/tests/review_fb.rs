@@ -59,3 +59,12 @@ fn a_block_that_ends_with_a_unit_call_gives_no_value_for_an_int() {
     );
     accepts("fn tick() -> Unit { let _ = 0i; }\nfn fine() -> Unit { tick(); }\n");
 }
+
+#[test]
+fn a_never_function_cannot_end_normally() {
+    rejects(
+        "fn impossible() -> Never { let _ = 0i; }\nfn broken() -> Int { return impossible(); }\n",
+        &["[functions.body.return_type] app/case.tero:1"],
+    );
+    accepts("type Stop = | Halt;\nfails Stop\nfn impossible() -> Never { fail Stop.Halt; }\n");
+}

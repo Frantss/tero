@@ -83,7 +83,21 @@ impl Checker<'_> {
                 unit
             }
             T::Error => unit,
-            _ if self.is_unit(&shown) || self.is_never(&shown) => unit,
+            _ if self.is_unit(&shown) => unit,
+            _ if self.is_never(&shown) => {
+                let (rule, what) = match ctx {
+                    Ctx::Arm => (
+                        tero_rules::matching::arm::TYPE,
+                        "this arm block ends without `fail`, so it gives a Unit value where `Never` is expected",
+                    ),
+                    _ => (
+                        tero_rules::functions::body::RETURN_TYPE,
+                        "this block ends normally, but its type must be `Never`: end it with `fail`",
+                    ),
+                };
+                self.report(rule, span, what);
+                T::Error
+            }
             _ => {
                 let message = format!(
                     "this block gives no value: end it with `return` of a `{}`",
