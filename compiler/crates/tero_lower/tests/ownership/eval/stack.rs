@@ -156,6 +156,23 @@ impl Stack {
         }
     }
 
+    pub fn update_text(
+        &mut self,
+        base: Value,
+        text: String,
+        consumes: bool,
+        mark: usize,
+    ) -> Run<Value> {
+        if let Value::Address(i, _) = base {
+            self.cell(&base)?;
+            if consumes && i >= mark {
+                self.data[i].kind = Kind::Text(text);
+                return Ok(base);
+            }
+        }
+        Ok(self.alloc(Kind::Text(text), vec![]))
+    }
+
     pub fn return_value(&mut self, mark: usize, value: &mut Value) -> Run<()> {
         if let Value::Address(i, _) = &*value
             && *i >= mark

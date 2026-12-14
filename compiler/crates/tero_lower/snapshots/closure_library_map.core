@@ -72,7 +72,6 @@ fn f4 reduce<Int, Array<Int>>(l0: Array<Int>, l1: Array<Int>, l2: (Array<Int>, I
   local l4 rest: Array<Int> borrowed
   local l5 _call: Array<Int> borrowed
   local l6 _copy: Array<Int> owned
-  local l7 _copy: (Array<Int>, Int) => Array<Int> owned
   body source {
     yield switch l0: Array<Int> -> Array<Int> {
       case length 1+ source {
@@ -80,8 +79,7 @@ fn f4 reduce<Int, Array<Int>>(l0: Array<Int>, l1: Array<Int>, l2: (Array<Int>, I
         let l4 = array_slice l0! skip 1..0 of Array<Int>
         let l5 = call closure l2(l1!, l3!) -> Array<Int>
         let l6 = call f5(l5!) -> Array<Int>
-        let l7 = call f6(l2) -> (Array<Int>, Int) => Array<Int>
-        tailcall call f4(l4!, l6!, l7!) -> Array<Int> modes [borrowed, fresh, fresh]
+        tailcall call f4(l4!, l6!, l2) -> Array<Int> modes [borrowed, fresh, owned_pass_through]
       }
       default source {
         yield l1!
@@ -93,14 +91,6 @@ fn f5 copy<Array>(l0: Array<Int>) -> Array<Int>
   instance $copy <Array<Int>> []
   evidence []; captures []; fails []
   local l0 value: Array<Int> borrowed
-  body source {
-    yield l0!
-  }
-fn f6 copy<Function>(l0: (Array<Int>, Int) => Array<Int>) -> (Array<Int>, Int) => Array<Int>
-  kind Declared; suspends false; tail_group -
-  instance $copy <(Array<Int>, Int) => Array<Int>> [wait]
-  evidence []; captures []; fails []
-  local l0 value: (Array<Int>, Int) => Array<Int> borrowed
   body source {
     yield l0!
   }

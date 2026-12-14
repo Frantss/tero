@@ -44,6 +44,15 @@ impl Trials {
             .position(|m| matches!(m, ArgMode::Reuses(_)))
             .unwrap();
         let unchanged = 1 - updated;
+        let held = modes.len() - 2;
+        assert_eq!(
+            modes[held],
+            ArgMode::OwnedPassThrough,
+            "the pinned callback is passed on as it is"
+        );
+        self.mutate(&p, "pinned-borrowed", |p| {
+            tail(arm(&mut p.functions[hop].body)).arg_modes[held] = ArgMode::Borrowed;
+        });
         for (i, mode) in modes.iter().enumerate() {
             let (name, drop_or_keep, equivalent) = match mode {
                 ArgMode::Borrowed => ("borrowed", ArgMode::Fresh, ArgMode::Scalar),
@@ -113,6 +122,45 @@ impl Trials {
                 updates.len() - 1
             };
             *updates[i] = false;
+        });
+    }
+
+    fn strings(&mut self, seed: &mut Seed) {
+        let p = compile(&seed.strings());
+        self.mutate(&p, "concat-live", |p| {
+            let sample = root(p, "sample");
+            for statement in &mut p.functions[sample.0 as usize].body.statements {
+                let Stmt::Let { value, .. } = statement else {
+                    continue;
+                };
+                let grown = match &*value {
+                    Expr::Interpolate { parts } => match parts.as_slice() {
+                        [
+                            TextPart::Value {
+                                value:
+                                    base @ Operand::Local {
+                                        last_use: false, ..
+                                    },
+                                ty,
+                            },
+                            TextPart::Text(text),
+                        ] => Some(Expr::Grow {
+                            op: GrowOp::Concat,
+                            ty: *ty,
+                            base: base.clone(),
+                            args: vec![Operand::Literal(Literal::String(text.clone()))],
+                            consumes: true,
+                        }),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let Some(grown) = grown {
+                    *value = grown;
+                    return;
+                }
+            }
+            unreachable!("no live string base");
         });
     }
 
@@ -224,6 +272,7 @@ fn ownership_mutations() {
         trials.mapper(&mut seed);
         trials.handler(&mut seed);
         trials.collections(&mut seed);
+        trials.strings(&mut seed);
     }
     for (name, rate) in &trials.0 {
         eprintln!(
@@ -231,7 +280,7 @@ fn ownership_mutations() {
             rate.different, rate.faults, rate.tried
         );
     }
-    assert_eq!(trials.0.len(), 15);
+    assert_eq!(trials.0.len(), 17);
     for (name, rate) in trials.0 {
         assert!(
             rate.tried >= 64 && (rate.different + rate.faults) * 2 >= rate.tried,

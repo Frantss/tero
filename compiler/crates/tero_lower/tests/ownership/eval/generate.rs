@@ -129,7 +129,12 @@ impl Seed {
             1 => (
                 "String",
                 "\"start {seed.x}\"",
-                "\"piece {n}\"",
+                [
+                    "\"piece {n}\"",
+                    "\"{piece}{n};\"",
+                    "\"{piece}[{n}]{piece}\"",
+                    "\"{piece}piece {n}\"",
+                ][self.next(4)],
                 "String.length(piece)",
             ),
             2 => (
@@ -167,11 +172,11 @@ impl Seed {
         source += &format!(
             "fn sample() -> Int {{
   let seed = {};
-  let direct = hop0(seed, seed, seed, {initial}, [1i], 0i);
+  let direct = hop0(seed, seed, seed, {initial}, [1i], keep(seed), 0i);
   return launch(seed) + seed.x + direct;
 }}
 fn launch(seed: P) -> Int {{
-  return hop0({}, {}, seed, {initial}, [1i], 0i);
+  return hop0({}, {}, seed, {initial}, [1i], keep(seed), 0i);
 }}\n",
             self.point(),
             self.point(),
@@ -185,15 +190,52 @@ fn launch(seed: P) -> Int {{
                 ("P { ...left, x: next }", "right")
             };
             let target = (i + 1) % count;
-            source += &format!("fn hop{i}(left: P, right: P, seed: P, piece: {ty}, items: Array<Int>, n: Int) -> Int {{
-  let size = {size};\n  let next = n + {offset}i + size;
+            source += &format!("fn hop{i}(left: P, right: P, seed: P, piece: {ty}, items: Array<Int>, held: () => P, n: Int) -> Int {{
+  let size = {size};
+  let probe = held();
+  let next = n + {offset}i + size;
   return match n >= {limit}i {{
-    true => left.x + 3i * right.x + seed.x + next + Array.length(items),
-    false => hop{target}({first}, {second}, seed, {fresh}, [...items, n], n + 1i),
+    true => left.x + 3i * right.x + seed.x + next + Array.length(items) + probe.x,
+    false => hop{target}({first}, {second}, seed, {fresh}, [...items, n], held, n + 1i),
   }};
 }}\n");
         }
         source
+    }
+
+    pub(super) fn strings(&mut self) -> String {
+        let mut body = format!(
+            "let seed = {};\nlet s0 = \"start {{seed.x}}\";\n",
+            self.point()
+        );
+        let len = 2 + self.next(5);
+        let mut used = vec![false; len + 1];
+        used[0] = true;
+        for i in 1..=len {
+            let fresh = (0..i).rev().find(|j| !used[*j]);
+            let base = match fresh {
+                Some(j) if i > 1 && self.next(3) != 0 => j,
+                _ if i == 1 => 0,
+                _ => self.next(i),
+            };
+            used[base] = true;
+            let tail = match self.next(3) {
+                0 => ";".to_string(),
+                1 => format!("-{i}"),
+                _ => "+".to_string(),
+            };
+            body += &format!("let s{i} = \"{{s{base}}}{tail}\";\n");
+        }
+        let mut terms = vec!["String.length(s0)".to_string()];
+        for (j, taken) in used.iter().enumerate().skip(1) {
+            if !taken || self.next(3) == 0 {
+                terms.push(format!("String.length(s{j})"));
+            }
+        }
+        format!(
+            "fn sample() -> Int {{\n{body}return {};\n}}",
+            terms.join(" + ")
+        )
     }
 
     pub(super) fn mappers(&mut self, fail: bool, handler: bool) -> String {
@@ -258,11 +300,12 @@ fn sample() -> Int {{
     }
 
     fn generate(&mut self) -> String {
-        match self.next(8) {
+        match self.next(10) {
             0 | 1 => self.aliases(),
             2 => self.collections(),
             3 | 4 => self.loops(),
             5 => self.handling(),
+            8 | 9 => self.strings(),
             _ => {
                 let fail = self.next(4) != 0;
                 self.mappers(fail, self.0 & 4 != 0)
@@ -313,4 +356,42 @@ fn generated_programs() {
 #[ignore]
 fn extended_programs() {
     cases(2048, 32768);
+}
+
+#[test]
+fn generated_programs_cover_the_shapes_that_recover_reuse() {
+    let (mut concats, mut passes, mut hops) = (0, 0, 0);
+    for seed in 0..512 {
+        let p = compile(&Seed(seed).generate());
+        let text = print_program(&p);
+        concats +=
+            usize::from(text.lines().any(|line| {
+                line.contains("grow concat String") && line.ends_with("consumes true")
+            }));
+        let copies: Vec<usize> = p
+            .functions
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.instance.source == "$copy" && f.name == "copy<Function>")
+            .map(|(i, _)| i)
+            .collect();
+        let loops = text
+            .split("\nfn ")
+            .filter(|b| b.contains(" hop") && !b.contains("piece: () => P"));
+        for block in loops {
+            hops += 1;
+            passes += usize::from(block.contains("owned_pass_through"));
+            for id in &copies {
+                assert!(
+                    !block.contains(&format!("call f{id}(")),
+                    "seed {seed}: a loop copies its callback\n{block}"
+                );
+            }
+        }
+    }
+    assert!(concats >= 20, "consuming string appends: {concats}");
+    assert!(
+        hops >= 100 && passes * 2 >= hops,
+        "pass-through: {passes} of {hops}"
+    );
 }

@@ -50,6 +50,18 @@ impl Vm<'_> {
     }
 
     fn grow(&mut self, base: Value, op: GrowOp, args: Vec<Value>, consumes: bool) -> Run<Value> {
+        let is_text = match &base {
+            Value::Text(_) => true,
+            Value::Address(..) => matches!(self.stack.cell(&base)?.kind, Kind::Text(_)),
+            Value::Num(_) => false,
+        };
+        if op == GrowOp::Concat && is_text {
+            let mut text = self.stack.text(&base)?;
+            text.push_str(&self.stack.text(&args[0])?);
+            return self
+                .stack
+                .update_text(base, text, self.reuse && consumes, self.frame.mark);
+        }
         let mut fields = self.stack.cell(&base)?.fields.clone();
         match op {
             GrowOp::Append => fields.extend(args),

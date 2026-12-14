@@ -1354,6 +1354,7 @@ impl Validator<'_> {
 struct FunctionContext<'a> {
     function: &'a Function,
     defined: Vec<LocalId>,
+    in_scope: HashSet<LocalId>,
     ever_defined: HashSet<LocalId>,
     tail_targets: Vec<usize>,
     regions: Vec<RegionId>,
@@ -1361,7 +1362,6 @@ struct FunctionContext<'a> {
     catches: Vec<(RegionId, Vec<TypeId>)>,
     needs_suspension: bool,
     undecided: Vec<(usize, u32, u32)>,
-    in_scope: HashSet<LocalId>,
 }
 
 impl<'a> FunctionContext<'a> {
@@ -1369,6 +1369,7 @@ impl<'a> FunctionContext<'a> {
         FunctionContext {
             function,
             defined: Vec::new(),
+            in_scope: HashSet::new(),
             ever_defined: HashSet::new(),
             tail_targets: Vec::new(),
             regions: Vec::new(),
@@ -1376,7 +1377,6 @@ impl<'a> FunctionContext<'a> {
             catches: Vec::new(),
             needs_suspension: false,
             undecided: Vec::new(),
-            in_scope: HashSet::new(),
         }
     }
 
@@ -1385,6 +1385,7 @@ impl<'a> FunctionContext<'a> {
             return false;
         }
         self.defined.push(local);
+        self.in_scope.insert(local);
         true
     }
 
@@ -1392,7 +1393,6 @@ impl<'a> FunctionContext<'a> {
         self.in_scope.contains(&local)
     }
 
-        self.in_scope.insert(local);
     fn scope_mark(&self) -> usize {
         self.defined.len()
     }

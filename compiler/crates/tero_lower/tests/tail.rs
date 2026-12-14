@@ -109,7 +109,32 @@ fn main() -> ExitCode {
 }
 
 #[test]
-fn a_string_build_passes_the_interpolated_string_as_fresh() {
+fn a_report_built_line_by_line_appends_each_line_in_place() {
+    let program = lowered(
+        r#"fn report(text: String, line: Int, last: Int) -> String {
+  return match line > last {
+    true => text,
+    false => report("{text}line {line}: ok\n", line + 1i, last),
+  };
+}
+
+fn main() -> ExitCode {
+  let text = report("", 1i, 3i);
+  return ExitCode.Success;
+}
+"#,
+    );
+    snapshot("tail_string_report", &program);
+    let printed = tero_core::print_program(&program);
+    assert!(printed.contains("consumes true"), "{printed}");
+    assert!(
+        printed.contains("modes [reuses l0, scalar, scalar]"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn a_string_build_over_an_owned_accumulator_appends_to_it_in_place() {
     let f = fixture(
         r#"fn build(acc: String, i: Int, n: Int) -> String {
   return match i >= n {
@@ -130,7 +155,15 @@ fn main() -> ExitCode {
     assert_eq!(build.locals[0].ownership, Ownership::Owned);
     assert_eq!(
         tail_modes(build),
-        vec![vec![ArgMode::Fresh, ArgMode::Scalar, ArgMode::Scalar]]
+        vec![vec![
+            ArgMode::Reuses(tero_core::LocalId(0)),
+            ArgMode::Scalar,
+            ArgMode::Scalar
+        ]]
+    );
+    assert!(
+        tero_core::print_program(&program)
+            .contains("grow concat String base l0! args [l6!] consumes true")
     );
 }
 

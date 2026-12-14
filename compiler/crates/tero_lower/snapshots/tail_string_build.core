@@ -27,6 +27,7 @@ fn f1 build(l0: String, l1: Int, l2: Int) -> String
   local l3 _value: Bool scalar
   local l4 _text: String owned
   local l5 _value: Int scalar
+  local l6 _text: String owned
   body source {
     let l3 = ge<Int> l1, l2
     yield switch l3!: Bool -> String {
@@ -34,9 +35,10 @@ fn f1 build(l0: String, l1: Int, l2: Int) -> String
         yield l0!
       }
       default source {
-        let l4 = interpolate {l0!: String} {l1: Int}
+        let l6 = interpolate {l1: Int}
+        let l4 = grow concat String base l0! args [l6!] consumes true
         let l5 = intadd l1!, 1i defect memory.defect.overflow
-        tailcall call f1(l4!, l5!, l2!) -> String modes [fresh, scalar, scalar]
+        tailcall call f1(l4!, l5!, l2!) -> String modes [reuses l0, scalar, scalar]
       }
     }
   }

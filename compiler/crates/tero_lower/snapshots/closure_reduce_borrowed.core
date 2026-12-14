@@ -1,0 +1,57 @@
+types
+  t0 Int
+  t1 sum ExitCode = Success | Failure { code: Int }
+  t2 Array<Int>
+  t3 (Int, Int) => Int
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _array: Array<Int> owned
+  local l1 _closure: (Int, Int) => Int owned
+  local l2 total: Int scalar
+  local l3 _variant: ExitCode owned
+  body source {
+    let l0 = array Array<Int> [1i, 2i, 3i]
+    let l1 = closure f1 captures [] evidence []
+    let l2 = call f2(l0!, 0i, l1!) -> Int
+    let l3 = variant ExitCode#1 (l2!)
+    yield l3!
+  }
+fn f1 main.closure0(l0: Int, l1: Int) -> Int
+  kind FunctionValue; suspends false; tail_group -
+  instance main#0.closure0 <> []
+  evidence []; captures []; fails []
+  local l0 sum: Int scalar
+  local l1 item: Int scalar
+  local l2 _value: Int scalar
+  body source {
+    let l2 = intadd l0!, l1! defect memory.defect.overflow
+    yield l2!
+  }
+fn f2 reduce<Int, Int>(l0: Array<Int>, l1: Int, l2: (Int, Int) => Int) -> Int
+  kind Declared; suspends false; tail_group 0
+  instance reduce <Int, Int> [direct]
+  evidence []; captures []; fails []
+  local l0 items: Array<Int> borrowed
+  local l1 initial: Int scalar
+  local l2 combine: (Int, Int) => Int borrowed
+  local l3 first: Int scalar
+  local l4 rest: Array<Int> borrowed
+  local l5 _call: Int scalar
+  body source {
+    yield switch l0: Array<Int> -> Int {
+      case length 1+ source {
+        let l3 = array_item l0 front 0 of Array<Int>
+        let l4 = array_slice l0! skip 1..0 of Array<Int>
+        let l5 = call closure l2(l1!, l3!) -> Int
+        tailcall call f2(l4!, l5!, l2) -> Int modes [borrowed, scalar, borrowed]
+      }
+      default source {
+        yield l1!
+      }
+    }
+  }

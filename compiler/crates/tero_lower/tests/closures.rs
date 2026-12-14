@@ -129,6 +129,37 @@ fn main() -> ExitCode {
         .find(|f| f.instance.source == "reduce")
         .unwrap();
     assert!(reduce.tail_group.is_some());
+    let printed = tero_core::print_program(&program);
+    assert!(!printed.contains("copy<Function>"), "{printed}");
+    assert!(
+        printed.contains("modes [borrowed, fresh, owned_pass_through]"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn a_reduce_entered_by_an_ordinary_call_borrows_its_callback() {
+    let program = lowered(
+        r#"fn reduce<T, A>(items: Array<T>, initial: A, combine: (A, T) => A) -> A {
+  return match items {
+    [first, ...rest] => reduce(rest, combine(initial, first), combine),
+    [] => initial,
+  };
+}
+
+fn main() -> ExitCode {
+  let total = reduce([1i, 2i, 3i], 0i, (sum, item) => sum + item);
+  return ExitCode.Failure { code: total };
+}
+"#,
+    );
+    snapshot("closure_reduce_borrowed", &program);
+    let printed = tero_core::print_program(&program);
+    assert!(!printed.contains("copy<"), "{printed}");
+    assert!(
+        printed.contains("modes [borrowed, scalar, borrowed]"),
+        "{printed}"
+    );
 }
 
 #[test]
