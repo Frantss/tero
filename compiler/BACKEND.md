@@ -899,7 +899,7 @@ Ready order, timer order and machine order are explicit data in the runtime, so 
 
 - `Tasks.all(items, limit, run)`: a suspendable runtime-backed operation. It allocates the result storage with `len(items)` slots on the parent's stack, starts at most `limit` child tasks (a limit below 1 is [tasks.limit.below_one]), each calling the closure on its item through the suspendable closure signature, copies each result into its slot when the child ends, starts the next item, and resumes the parent when all have ended.
 - `Tasks.first`: the same, but the first `Result.Ok` cancels the other children; the parent resumes only after every child has ended ([tasks.first.form], [tasks.scope.own]).
-- `Tasks.within(limit, run)`: runs `run` in the caller's task under a frame that owns a timer from the `Clock` evidence passed at the call site ([tasks.within.clock]). When the timer fires, the task is cancelled up to that frame, which then fails with `TimedOut`. A late value stops under [tasks.within.late_value] (section 9).
+- `Tasks.within(limit, run)`: runs `run` in the caller's task under a frame that owns a timer from the `Clock` evidence passed at the call site ([tasks.within.clock]). When the timer fires, the task is cancelled up to that frame, which then fails with `TimedOut`. A value that returns after the timer fired but before any capability call stopped the work is returned, and the pending cancellation of that frame is dropped ([tasks.within.late_value]).
 - The front end rejects a Tero handler for `Tasks` under [tasks.capability.handler_form].
 
 The group allocates one worker slot per active item, bounded by the limit. Each slot holds a control block, result spill and 1 KiB initial stack segment. Overflow segments come from the pool. A completed worker copies its result through a type-specific table function with the parent's stack active, then returns its overflow segments and can run another item. The parent keeps all captured values live through the join. Cancellation walks the worker tree iteratively and removes outstanding waits by ticket or heap index. A cleanup already in progress defers cancellation until it ends.
@@ -1019,7 +1019,7 @@ Run worker (`run-worker.ts`), one per run:
 | [types.map.duplicate] | Open | At run time a duplicate key in a map value keeps the first position and the last value; a set keeps the first item. Owner. |
 | [tasks.first.error_order] | Provisional | Each run that fails writes its error into the slot of its item, so the errors are in item order. |
 | [tasks.first.empty] | Provisional | An empty input gives `Result.Err` with an empty array at once; no group, task or timer is created. |
-| [tasks.within.late_value] | Open | Stop on a late value before the next operation. |
+| [tasks.within.late_value] | Provisional | A value returned after the limit and before a capability call stopped the work is returned; the pending cancellation of that scope is dropped. |
 | [tasks.within.stop_point] | Draft | Followed by construction (5.8). |
 | [tasks.limit.below_one] | Provisional | Defect, raised by the runtime with the call's site. |
 | [machines.after.same_moment] | Open | Stop as undecided when timers for the same state have equal deadlines. |

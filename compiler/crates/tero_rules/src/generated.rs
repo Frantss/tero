@@ -690,7 +690,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "tasks.within.caller", status: Status::Approved, kind: Kind::CompileError, section: "14.4 Tasks.within and TimedOut" },
     RuleInfo { id: "tasks.within.limit_field", status: Status::Draft, kind: Kind::Uncatalogued, section: "14.4 Tasks.within and TimedOut" },
     RuleInfo { id: "tasks.within.stop_point", status: Status::Draft, kind: Kind::Uncatalogued, section: "14.4 Tasks.within and TimedOut" },
-    RuleInfo { id: "tasks.within.late_value", status: Status::Open, kind: Kind::Uncatalogued, section: "14.4 Tasks.within and TimedOut" },
+    RuleInfo { id: "tasks.within.late_value", status: Status::Provisional, kind: Kind::Uncatalogued, section: "14.4 Tasks.within and TimedOut" },
     RuleInfo { id: "tasks.within.clock", status: Status::Approved, kind: Kind::CompileError, section: "14.4 Tasks.within and TimedOut" },
     RuleInfo { id: "tasks.limit.required", status: Status::Approved, kind: Kind::CompileError, section: "14.5 The limit" },
     RuleInfo { id: "tasks.limit.type", status: Status::Open, kind: Kind::Uncatalogued, section: "14.5 The limit" },

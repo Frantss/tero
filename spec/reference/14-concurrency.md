@@ -178,7 +178,7 @@ See [failures.builtin.types].
 
 [tasks.within.stop_point] **Draft.** When the limit passes, the function stops at its next capability call. Forced by: cancelled work stops at its next capability call ([tasks.cancel.stop]).
 
-[tasks.within.late_value] **Open.** When the function returns after the limit has passed but before a capability call stops it, does `Tasks.within` return the value or fail with `TimedOut`?
+[tasks.within.late_value] **Provisional.** When the function returns after the limit has passed but before any capability call stopped it, `Tasks.within` returns the value. It fails with `TimedOut` only when the work is stopped at a capability call ([tasks.within.stop_point]).
 
 [tasks.within.clock] **Approved.** `Tasks.within` waits through the `Clock` handler in place where it's called. A function that calls it lists `Clock` in its `needs` line, with `Tasks`. The limit measures steady time ([host.clock.steady]). A fake clock drives it in tests ([host.test.fake_clock]).
 
@@ -199,6 +199,15 @@ needs Clock, Tasks, Suppliers
 fn quote(request: QuoteRequest) -> QuoteOutcome {
   let priced = catch Tasks.within(Duration.seconds(2i), () => catch price_of(request));
   return QuoteOutcome { request, priced };
+}
+```
+
+```tero
+// Valid
+// late_sum() gives Result.Ok with the length, however long the work takes
+needs Clock, Tasks
+fn late_sum() -> Result<Int, TimedOut> {
+  return catch Tasks.within(Duration.milliseconds(1i), () => Array.length(Array.range(0i, 1_000_000i)));
 }
 ```
 

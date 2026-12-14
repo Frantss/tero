@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 241 Provisional, 125 Draft and 96 Open. None is On hold.
+Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 242 Provisional, 125 Draft and 95 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -785,7 +785,7 @@ Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 241 Provis
 | [tasks.within.caller] | Approved | 14.4 Tasks.within and TimedOut |
 | [tasks.within.limit_field] | Draft | 14.4 Tasks.within and TimedOut |
 | [tasks.within.stop_point] | Draft | 14.4 Tasks.within and TimedOut |
-| [tasks.within.late_value] | Open | 14.4 Tasks.within and TimedOut |
+| [tasks.within.late_value] | Provisional | 14.4 Tasks.within and TimedOut |
 | [tasks.within.clock] | Approved | 14.4 Tasks.within and TimedOut |
 | [tasks.limit.required] | Approved | 14.5 The limit |
 | [tasks.limit.type] | Open | 14.5 The limit |
