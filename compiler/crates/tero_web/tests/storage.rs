@@ -10,8 +10,12 @@ fn with_main(main: &str) -> VirtualProject {
 }
 
 fn printed(name: &str, body: &str) -> String {
+    printed_with(name, "", body)
+}
+
+fn printed_with(name: &str, items: &str, body: &str) -> String {
     let main = format!(
-        "from \"@tero/host\" import {{ Console, native_console }};\n\nfn main() -> ExitCode {{\n  with native_console();\n{body}\n  return ExitCode.Success;\n}}\n"
+        "from \"@tero/host\" import {{ Console, native_console }};\n\n{items}\nfn main() -> ExitCode {{\n  with native_console();\n{body}\n  return ExitCode.Success;\n}}\n"
     );
     let bytes = compile_valid(&with_main(&main));
     let run = run_everywhere(name, &bytes);
@@ -267,4 +271,134 @@ fn a_map_with_many_keys_forgets_exactly_the_removed_ones() {
         "  let size = Map.size({previous});\n  Console.print(\"{{size}}\");\n"
     ));
     assert_eq!(printed("map-removals", &body), "30\n");
+}
+
+#[test]
+fn options_from_array_get_map_get_and_templates_carry_the_item_or_nothing() {
+    let out = printed(
+        "options",
+        r#"  let words = ["a", "b", "c"];
+  let present = match Array.get(words, 1i) {
+    Option.Some { value } => value,
+    Option.None => "none",
+  };
+  let past = match Array.get(words, 3i) {
+    Option.Some { value } => value,
+    Option.None => "none",
+  };
+  let negative = match Array.get(words, -1i) {
+    Option.Some { value } => value,
+    Option.None => "none",
+  };
+  let ages = Map.insert(Map.insert(Map.empty<String, Int>(), "ada", 36i), "grace", 45i);
+  let found = match Map.get(ages, "grace") {
+    Option.Some { value } => value,
+    Option.None => 0i,
+  };
+  let missing = match Map.get(ages, "alan") {
+    Option.Some { value } => value,
+    Option.None => 0i,
+  };
+  Console.print(present);
+  Console.print(past);
+  Console.print(negative);
+  Console.print("{found} {missing}");"#,
+    );
+    assert_eq!(out, "b\nnone\nnone\n45 0\n");
+}
+
+#[test]
+fn string_templates_bind_their_placeholders_to_the_shortest_text() {
+    let out = printed(
+        "templates",
+        r#"  let id = "inv_12-7-9";
+  let label = match id {
+    "inv_{number}-{rest}" => "{number} then {rest}",
+    _ => "no match",
+  };
+  let other = match "bill_1" {
+    "inv_{number}-{rest}" => "{number} then {rest}",
+    _ => "no match",
+  };
+  Console.print(label);
+  Console.print(other);"#,
+    );
+    assert_eq!(out, "12 then 7-9\nno match\n");
+}
+
+#[test]
+fn records_and_arrays_are_keys_by_structure() {
+    let out = printed_with(
+        "structural-keys",
+        "type Point = {\n  x: Int,\n  y: Int,\n};\n",
+        r#"  let origin = Point { x: 0i, y: 0i };
+  let seen = Set.insert(Set.insert(Set.insert(Set.empty<Point>(), origin), Point { x: 3i, y: 4i }), Point { x: 0i, y: 0i });
+  let size = Set.size(seen);
+  let names = Map.insert(Map.empty<Point, String>(), Point { x: 3i, y: 4i }, "far");
+  let named = match Map.get(names, Point { x: 3i, y: 4i }) {
+    Option.Some { value } => value,
+    Option.None => "unknown",
+  };
+  let lost = match Map.get(names, Point { x: 4i, y: 3i }) {
+    Option.Some { value } => value,
+    Option.None => "unknown",
+  };
+  Console.print("{size}");
+  Console.print(named);
+  Console.print(lost);"#,
+    );
+    assert_eq!(out, "2\nfar\nunknown\n");
+}
+
+#[test]
+fn an_array_as_a_key_stops_at_the_open_rule_for_comparing_collections() {
+    let main = "from \"@tero/host\" import { Console, native_console };\n\nfn main() -> ExitCode {\n  with native_console();\n  let lists = Set.insert(Set.insert(Set.empty<Array<String>>(), [\"a\"]), [\"a\"]);\n  let count = Set.size(lists);\n  Console.print(\"{count}\");\n  return ExitCode.Success;\n}\n";
+    let run = run_everywhere("array-keys", &compile_valid(&with_main(main)));
+    assert_eq!(run.stdout, "");
+    assert_eq!(
+        run.end,
+        r#"{"event":"defect","end":{"kind":"defect","defect":{"rule":"expressions.comparison.collections","site":null}}}"#
+    );
+}
+
+#[test]
+fn map_entries_and_set_items_come_back_in_insertion_order() {
+    let out = printed(
+        "ordered-reads",
+        r#"  let ages = Map.insert(Map.insert(Map.insert(Map.empty<String, Int>(), "ada", 36i), "grace", 45i), "ada", 37i);
+  let entries = Map.entries(ages);
+  let second = match Array.get(entries, 1i) {
+    Option.Some { value } => "{value.key}={value.value}",
+    Option.None => "none",
+  };
+  let first = match Array.get(entries, 0i) {
+    Option.Some { value } => "{value.key}={value.value}",
+    Option.None => "none",
+  };
+  let items = Set.to_array(Set.insert(Set.insert(Set.insert(Set.empty<Int>(), 30i), 10i), 20i));
+  let middle = match Array.get(items, 1i) {
+    Option.Some { value } => value,
+    Option.None => 0i,
+  };
+  let count = Array.length(entries);
+  Console.print(first);
+  Console.print(second);
+  Console.print("{middle} {count}");"#,
+    );
+    assert_eq!(out, "ada=37\ngrace=45\n10 2\n");
+}
+
+#[test]
+fn a_chain_of_arrays_that_die_as_they_grow_keeps_every_item() {
+    let out = printed(
+        "dead-chain",
+        r#"  let first = ["a", "b"];
+  let second = [...first, "c"];
+  let third = [...second, "d"];
+  let fourth = [...third, "e"];
+  let size = Array.length(fourth);
+  Console.print(String.join(fourth, ","));
+  Console.print("{size}");"#,
+    );
+    assert_eq!(out, "a,b,c,d,e\n5\n");
 }
