@@ -727,6 +727,7 @@ fn host_operations_that_wait_must_suspend() {
             UNIT,
         );
         c.suspends = suspends;
+        c.defects = tero_library::host_defects(HostCapability::Clock).to_vec();
         program.functions[0]
             .locals
             .push(local("u", UNIT, Ownership::Scalar));
@@ -938,4 +939,54 @@ fn f0 main() -> ExitCode
 ";
     assert_eq!(text, expected);
     assert_eq!(minimal().dump(), text);
+}
+
+#[test]
+fn finalize_completes_a_hand_built_program() {
+    let mut program = minimal();
+    program.capabilities.push(Capability {
+        name: "Console".into(),
+        tag: None,
+        host: Some(HostCapability::Console),
+        operations: vec![OperationSig {
+            name: "print".into(),
+            declaration_index: 0,
+            type_args: vec![],
+            implicit_evidence: vec![],
+            params: vec![INT],
+            result: UNIT,
+            fails: vec![],
+        }],
+    });
+    program.handlers.push(Handler {
+        name: "native_console".into(),
+        capability: CapabilityId(0),
+        kind: HandlerKind::Host(HostCapability::Console),
+        span: span(),
+    });
+    program.functions[0].evidence = vec![CapabilityId(0)];
+    program.functions[0]
+        .locals
+        .push(local("x", INT, Ownership::Scalar));
+    program.functions[0].body = block(
+        vec![
+            let_(0, Expr::Operand(int(1))),
+            Stmt::Do {
+                value: Expr::Call(call(
+                    Callee::Operation {
+                        capability: CapabilityId(0),
+                        operation: 0,
+                        handler: EvidenceRef::Param(0),
+                    },
+                    vec![read(0)],
+                    UNIT,
+                )),
+                span: span(),
+            },
+        ],
+        yield_(success()),
+    );
+    assert!(validate(&program).is_err());
+    program.finalize();
+    validate(&program).unwrap();
 }

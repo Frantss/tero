@@ -825,3 +825,40 @@ pub fn rederive(
     });
     problems
 }
+
+pub fn for_each_call(block: &mut Block, visit: &mut dyn FnMut(&mut crate::Call)) {
+    fn expr(expression: &mut Expr, visit: &mut dyn FnMut(&mut crate::Call)) {
+        match expression {
+            Expr::Call(call) => visit(call),
+            Expr::Switch(switch) => {
+                for case in &mut switch.cases {
+                    for_each_call(&mut case.body, visit);
+                }
+                if let Some(default) = &mut switch.default {
+                    for_each_call(default, visit);
+                }
+            }
+            Expr::If {
+                then, otherwise, ..
+            } => {
+                for_each_call(then, visit);
+                for_each_call(otherwise, visit);
+            }
+            Expr::Block(block) => for_each_call(block, visit),
+            Expr::With(with) => for_each_call(&mut with.body, visit),
+            Expr::Catch(catch) => for_each_call(&mut catch.body, visit),
+            Expr::Undecided { operation, .. } => expr(operation, visit),
+            _ => {}
+        }
+    }
+    for statement in &mut block.statements {
+        match statement {
+            Stmt::Let { value, .. } | Stmt::Do { value, .. } => expr(value, visit),
+        }
+    }
+    match &mut block.end {
+        BlockEnd::Yield(value) => expr(value, visit),
+        BlockEnd::TailCall(tail) => visit(&mut tail.call),
+        BlockEnd::Fail { .. } | BlockEnd::Unreachable(_) => {}
+    }
+}

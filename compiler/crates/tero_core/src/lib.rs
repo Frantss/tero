@@ -657,6 +657,7 @@ pub struct Work {
 
 impl Program {
     pub fn finalize(&mut self) {
+        fill_defects(self);
         finalize_ownership(&mut self.functions, &self.types, &self.constants);
     }
 
@@ -690,6 +691,41 @@ pub fn host_operation_waits(capability: HostCapability, operation: &str) -> bool
             true
         }
         HostCapability::Args | HostCapability::Env | HostCapability::Random => false,
+    }
+}
+
+fn fill_defects(program: &mut Program) {
+    let capabilities = program.capabilities.clone();
+    for function in program.functions.iter_mut() {
+        struct Fill<'c> {
+            capabilities: &'c [Capability],
+        }
+        impl Fill<'_> {
+            fn call(&self, call: &mut Call) {
+                match &call.callee {
+                    Callee::Operation { capability, .. } => {
+                        call.defects = self.capabilities[capability.0 as usize]
+                            .host
+                            .map(|host| tero_library::host_defects(host).to_vec())
+                            .unwrap_or_default();
+                    }
+                    Callee::Intrinsic(function) => {
+                        call.defects = tero_library::INTRINSICS
+                            .iter()
+                            .find(|entry| {
+                                entry.intrinsic == tero_library::Intrinsic::Function(*function)
+                            })
+                            .map(|entry| entry.defects.to_vec())
+                            .unwrap_or_default();
+                    }
+                    _ => call.defects.clear(),
+                }
+            }
+        }
+        let fill = Fill {
+            capabilities: &capabilities,
+        };
+        analysis::for_each_call(&mut function.body, &mut |call| fill.call(call));
     }
 }
 
