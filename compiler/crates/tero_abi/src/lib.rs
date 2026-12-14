@@ -445,6 +445,7 @@ pub enum DecimalOp {
     Ceil = 6,
     Truncate = 7,
     ToInt = 8,
+    Normalize = 9,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
