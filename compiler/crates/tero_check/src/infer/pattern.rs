@@ -182,12 +182,17 @@ impl Checker<'_> {
                 _ => T::Error,
             },
             PatternKind::Or(alternatives) => {
-                let mut first = None;
-                for alternative in alternatives {
-                    let ty = self.pattern(alternative, scrutinee);
-                    first.get_or_insert(ty);
+                let types: Vec<T> = alternatives
+                    .iter()
+                    .map(|alternative| self.pattern(alternative, scrutinee))
+                    .collect();
+                match types.split_first() {
+                    Some((first, rest)) if rest.iter().all(|ty| self.same_type(first, ty)) => {
+                        first.clone()
+                    }
+                    Some(_) => scrutinee.clone(),
+                    None => T::Error,
                 }
-                first.unwrap_or(T::Error)
             }
             PatternKind::As {
                 pattern: inner,

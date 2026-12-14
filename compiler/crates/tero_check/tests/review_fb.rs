@@ -142,3 +142,16 @@ fn a_map_key_or_set_item_resolved_later_is_checked() {
         "fn fine() -> Int {\n  let items = (k) => #[k];\n  let _ = items(1i);\n  return 0i;\n}\n",
     );
 }
+#[test]
+fn a_binding_over_an_or_pattern_of_two_members_keeps_the_whole_union() {
+    rejects(
+        "type A = | One;\ntype B = | Two;\nfn broken(r: Result<Int, A | B>) -> Int {\n  return match r {\n    Result.Ok { value } => value,\n    Result.Err { error: A.One | B.Two as e } => match e { A.One => 0i },\n  };\n}\n",
+        &["[matching.coverage.complete] app/case.tero:6"],
+    );
+    accepts(
+        "type A = | One;\ntype B = | Two;\nfn fine(r: Result<Int, A | B>) -> Int {\n  return match r {\n    Result.Ok { value } => value,\n    Result.Err { error: A.One | B.Two as e } => match e { A.One => 0i, B.Two => 1i },\n  };\n}\n",
+    );
+    accepts(
+        "type A = | One | Three;\ntype B = | Two;\nfn fine(r: Result<Int, A | B>) -> Int {\n  return match r {\n    Result.Ok { value } => value,\n    Result.Err { error: A.One | A.Three as e } => match e { A.One => 0i, A.Three => 1i },\n    Result.Err { error: B.Two } => 2i,\n  };\n}\n",
+    );
+}
