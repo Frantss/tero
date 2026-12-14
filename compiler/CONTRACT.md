@@ -1,38 +1,61 @@
 # Tero compiler contract
 
-Status: skeleton, for M1 and M2. Branch `feat/compiler`.
+Status: skeleton for M1 and M2, amended after review 1. Branch `feat/compiler`.
+
+This contract is the only shared understanding between the tracks that build the first Tero compiler. Read it fully before you change code.
 
 ## Changes since 7d3a9b2
 
-Read this first if your branch started from `7d3a9b2`.
+Read this first if your branch started from `7d3a9b2`. The amendment answers review 1 (`contract-review-1.md`); section 11 gives the verdict on each finding.
 
 ### Shared types
 
-- `tero_base::StringPart::Interpolation.path` is now `Vec<PathSegment>` (text and byte span of each name). `StringLiteral` is used only by tokens.
-- `tero_base::TimeValue` has all nine time types and is no longer `Copy`. New `DurationValue`. New module `tero_base::calendar`.
-- `tero_base::Code` has a new variant `Unsupported(RuleId)`. New constructors `Diagnostic::syntax` (grammar fallback, never panics) and `Diagnostic::unsupported`.
-- `tero_ast`: new `Text`, `TextPart`, `Template`, `TemplatePart`. `Literal::String` holds `Text`; `PatternKind::Template` holds `Template`. `Outcome` is gone: `OnItem.outcome` and `AfterItem.outcome` are `Expr`, and `ExprKind::Reject` is new. `TestDecl.name` and `SuiteCase.name` are `String` with a `name_span`.
+- `tero_base`: `StringPart::Interpolation.path` is `Vec<PathSegment>` (text and span of each name). `TimeValue` has all nine time types and is no longer `Copy`; new `DurationValue`. New `BuildMode`. `SourceMap::from_project` takes a `BuildMode`; in `BuildMode::Program` test files stay in the map with the new `Origin::Excluded` and are not lexed. `Code::Unsupported` is new. New constructors `Diagnostic::syntax` and `Diagnostic::unsupported`. `Pass` has `Tests` and `Tasks`. New modules `calendar` (frozen), `decimal` and `text` (empty, owned by T8).
+- `tero_rules`: `Kind::Duty` is now `Kind::Uncatalogued`.
+- `tero_ast`: new `Text`, `TextPart`, `Template`, `TemplatePart`; `Literal::String(Text)`; `PatternKind::Template(Template)`. `Outcome` is gone: `OnItem.outcome` and `AfterItem.outcome` are `Expr`; new `ExprKind::Reject`. `TestDecl.name` and `SuiteCase.name` are `String` with `name_span`. New module `tero_ast::visit`.
+- `tero_resolve`: `Res::Field` is gone; the checker resolves fields into `TypedProgram.fields`. The binders of all alternatives of an or-pattern map to one `LocalId`.
+- `tero_types`: `Ty::Var` and `VarId` are gone (inference keeps its own variables). New `Ty::FinalSnapshot`. Unions are made only by `TypeTable::union` (canonical order, no duplicates). `Builtins` has the time, machine and task types. `CallInfo.implicit_needs` is new. `CatchInfo.error`, `CatchError`, `FieldRef`, `ObligationKind`, `Obligation`, `ParamObligation`, `Use` and the decision plan types (`DecisionPlan`, `Decision`, `Place`, `Projection`, `Constructor`, `Test`, `TemplatePiece`, `Binding`) are new. `TypedProgram` gains `constant_types`, `fields`, `operation_impls`, `matches`, `obligations`, `param_obligations` and `uses`; `instances` is renamed `reachable`.
+- `tero_check`: every pass takes `&mut TypedProgram`. `CheckInput.mode` is new. New passes `tests` and `tasks`; `whole_program` runs last. `matching`, `constants`, `tests`, `tasks` and `machines` report `NotImplemented` only when the user program has their constructs. `catch_result` has a new, implemented signature.
+- `tero_library`: depends on `tero_rules`. `IntrinsicEntry.defects`, `host_defects`, `intrinsic_entry`. `HostCapability::Tasks`. New intrinsic types for time, `Machine`, `Address`, `Snapshot`; new `IntrinsicFunction::MatchTemplate`. New library files: `prelude/failures.tero`, `prelude/time.tero`, `prelude/machines.tero` (with `effect Tasks`), `host/tasks.tero`.
+- `tero_driver`: `compile(project, mode, stop)` and `sources_for(project, mode)`.
+- `tero_lower`: `LowerInput.mode`; new frozen `FunctionBuilder`, `BlockBuilder`, `TypeMap`; pre-registered modules `decision`, `machines`, `tasks`.
+
+### Core IR changes
+
+For the backend contract (`track/backend-contract`):
+
+1. `Program` gains `tests: Vec<TestEntry>`, `suites: Vec<SuiteDef>` and `undecided: Vec<UndecidedUse>`; new `SuiteId`.
+2. `Function` gains `instance: InstanceKey` (source, type arguments, one suspension bit per function-typed parameter) and `tail_group: Option<u32>`.
+3. `FunctionKind`: `Test`, `SuiteCase`; `Operation { handler, slot }`; `MachineStep` is replaced by `MachineOnEvent`, `MachineTimerDuration`, `MachineTimerOutcome`, `MachineWorkStart`, `MachineWorkOutcome`.
+4. `LocalDecl.ownership: Ownership` (`Scalar`, `Borrowed`, `Owned`).
+5. `Block.scope: ScopeKind` (`Source` or `Synthetic`). `Stmt::Let` has a `span`.
+6. `BlockEnd::TailCall(TailCall)` with `arg_modes: Vec<ArgMode>` (`Scalar`, `Borrowed`, `OwnedPassThrough`, `Fresh`, `Reuses(local)`). `Call.tail` is removed: a tail call is the node, not a flag.
+7. `Operand::Local { local, last_use }`.
+8. New expressions: `ArrayItem`, `ArraySlice` (array patterns), `MatchTemplate`, `Grow { op: GrowOp, consumes }` (append, prepend, concat, map and set insert), `RecordUpdate { consumes }`, `Check` (suite checks in test builds). New `ArrayIndex`, `TemplatePiece`, `GrowOp`.
+9. `Call.defects: Vec<RuleId>`; `UNIVERSAL_DEFECTS`.
+10. `FailAction::Map.suspends`; `With.suspends`.
+11. `Capability.host: Option<HostCapability>`; `OperationSig.declaration_index`, `type_args`, `implicit_evidence`.
+12. `tero_core::validate` exists (ranges only so far; T10 extends it).
 
 ### Rule assignments
 
-- T2 (parser) now owns these rules that only the parser can see: [lexical.token.angle], [bindings.let.notype], [bindings.let.immutable], [types.value.immutable], [functions.parameter.required], [functions.parameter.no_patterns], [functions.lines.position], [expressions.call.no_dot_call], [modules.import.member], [modules.import.top], [capabilities.with.fails_form], [matching.template.separated], and the undecided rejections of section 8 marked "parser".
-- T1 (lexer) now owns [types.literal.int.fraction] and no longer owns [lexical.token.angle].
-- Keywords after a dot: section 3.4. A keyword as a namespace function name (`NonZero.from`) is accepted.
-- The grammar fallback is `Diagnostic::syntax` (section 3.2). It never cites an Open rule.
-- `tero_driver/tests/walking_skeleton.rs` no longer expects the lexer to be missing: it checks that `hello` breaks no rule.
-
-The rest of this section is completed by the later commits of the amendment.
-
-This contract is the only shared understanding between the tracks that build the first Tero compiler. Read it fully before you change code.
+- `rule-owners.txt` now gives every one of the 414 Annex B rules exactly one track and milestone, and a test checks it. It overrides the prefixes of section 9 where they differ.
+- T2 (parser) owns the rules only the parser can see: [lexical.token.angle], [bindings.let.notype], [bindings.let.immutable], [types.value.immutable], [functions.parameter.required], [functions.parameter.no_patterns], [functions.lines.position], [expressions.call.no_dot_call], [modules.import.member], [modules.import.top], [capabilities.with.fails_form], [matching.template.separated], [bindings.block.only], [expressions.logic.no_mixing], [expressions.function.form], the comma, terminator, precedence, pipe-form and keyword rules, and the parser rejections of section 8.
+- T1 (lexer) owns [types.literal.int.fraction] and no longer owns [lexical.token.angle].
+- Keywords after a dot: section 3.4. A keyword as a namespace function name (`NonZero.from`) is accepted; as a field or operation name it is undecided.
+- The grammar fallback is `Diagnostic::syntax` (3.2). It never cites an Open rule.
+- New track T14 (tests, after M3). Defects moved to T10 (lowering) except intrinsic and host defects (T9).
+- Passing lists are per track: `conformance/passing/<track>.txt`.
+- `tero_driver/tests/walking_skeleton.rs` checks that `hello` breaks no rule; it doesn't expect any pass to be missing.
 
 ## 0. Rules for every track
 
 1. The Reference in `spec/` decides. When the code and the Reference disagree, the code is wrong. Do not edit `spec/` or `examples/`. Report a Reference error in your track report.
 2. Follow `AGENTS.md`: no code comments, conventional commits, linear history, never push.
 3. Every diagnostic names one rule ID (section 3). There are no generic errors.
-4. Do not decide an Open rule. Section 8 says what the compiler does for each Open rule that it meets. Follow Draft rules.
+4. Do not decide an Open rule. Section 8 says what the compiler does for each Open rule. Follow Draft rules. Section 12 lists what waits for the language owner.
 5. The core crates use no file system, no threads, no clock and no external crates. They build for the host and for `wasm32-unknown-unknown`.
-6. The shared types in this contract are frozen. To change one, make a separate commit `feat(contract): ...` that changes only that type and this file, and list it in your report. The integrator applies these commits first.
+6. Edit only the files your track owns (section 9.3). The shared types and the frozen interfaces in this contract change only by a separate commit `feat(contract): ...` that changes the type and this file and nothing else, listed in your report. The integrator applies these commits first.
 7. Before you finish: `cargo build`, `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `cargo build --target wasm32-unknown-unknown -p tero_driver` pass. Use `CARGO_BUILD_JOBS=4`. Run `cargo clean` when you finish.
 
 The code blocks in this contract are copied from the skeleton without their `impl` blocks and functions. The source is authoritative.
@@ -44,45 +67,43 @@ The workspace is `compiler/`. Every crate is in `compiler/crates/`.
 | Crate | Single responsibility | May depend on |
 |---|---|---|
 | `tero_rules` | The table of all 991 rule IDs, their status, kind and section, with one constant per rule. | nothing |
-| `tero_base` | Spans, the virtual project, the source map, diagnostics, literal values. | rules |
-| `tero_library` | The prelude and standard modules as embedded Tero source, and the intrinsic table. | nothing |
+| `tero_base` | Spans, the virtual project, build modes, the source map, diagnostics, literal values, calendar, decimal and text helpers. | rules |
+| `tero_library` | The prelude and standard modules as embedded Tero source, the intrinsic table and the defect catalogue. | rules |
 | `tero_lexer` | Tokens and the lexer. | base, rules |
-| `tero_ast` | The syntax tree types. No logic. | base |
-| `tero_parser` | Tokens to syntax tree, and the layout rules that need tokens. | base, rules, lexer, ast |
-| `tero_project` | Build files, the module graph, imports, visibility, `uses`, layers, cycles. | base, rules, ast, library |
+| `tero_ast` | The syntax tree types and a read-only visitor. | base |
+| `tero_parser` | Tokens to syntax tree, and every rule only the parser can see. | base, rules, lexer, ast |
+| `tero_project` | Build files, the module graph, imports, visibility, `uses`, layers, cycles, packages. | base, rules, ast, library |
 | `tero_resolve` | Definitions, scopes, name resolution, shadowing and unused names. | base, rules, ast, library, project |
-| `tero_types` | Type representation and the typed side tables. No logic beyond interning. | base, ast, resolve |
+| `tero_types` | Type representation, the typed side tables and the decision plan. No logic beyond interning. | base, rules, ast, resolve |
 | `tero_check` | All static checks after resolution, as ordered passes. | base, rules, ast, library, project, resolve, types |
-| `tero_core` | The Core IR types and their printer and validator. | base, rules, library |
-| `tero_lower` | Checked program to Core IR: specialisation, decision trees, evidence, failure routes, tail calls, suspension. | base, rules, ast, library, project, resolve, types, core |
-| `tero_driver` | The public API: virtual project in, diagnostics and Core IR out. | all crates above |
+| `tero_core` | The Core IR types, the defect constants, the printer and the validator. | base, rules, library |
+| `tero_lower` | Checked program to Core IR. | base, rules, ast, library, project, resolve, types, core |
+| `tero_driver` | The public API: virtual project and build mode in, diagnostics and Core IR out. | all crates above |
 | `tero_conformance` | Host-only. Harvests the Reference examples and runs them. Uses `std::fs`. | base, rules, driver |
 
-Other folders:
+Other files:
 
+- `compiler/rule-owners.txt`: one line `<rule> <track> <milestone>` for each Annex B rule.
 - `compiler/conformance/`: the data of the conformance suite (section 7).
 - `compiler/programs/<name>/`: complete virtual projects used as end-to-end tests. `programs/hello` is the M1 program.
 
 ## 2. Pipeline
 
 ```
-VirtualProject ─▶ SourceMap ─▶ lex ─▶ parse ─▶ build_graph ─▶ resolve ─▶ check ─▶ lower ─▶ core::Program
-                  (+ library)   per file  per file   ProjectGraph   Resolved   TypedProgram
+VirtualProject + BuildMode ─▶ SourceMap ─▶ lex ─▶ parse ─▶ build_graph ─▶ resolve ─▶ check ─▶ lower ─▶ core::Program
+                               (+ library)   per file  per file   ProjectGraph   Resolved   TypedProgram
 ```
 
-The driver runs the phases in this order (`tero_driver::compile`):
+`tero_driver::compile(project, mode, stop)` runs:
 
-1. `sources_for(project)` makes the `SourceMap`. File 0 is always `project.tero`. When the project has no `project.tero`, file 0 has empty text and `Origin::Missing`, and the project track reports [modules.project.file] at its start. User files follow in path order, then the library files of `tero_library::FILES` with `FileKind::Library`.
-2. `tero_lexer::lex` for each file that is not missing. The mode comes from the file kind.
-3. `tero_parser::parse` for each file. One `NodeIdGen` serves all files, so every `NodeId` is unique in the program. `Program.files` has the files in source-map order.
-4. `tero_project::build_graph`.
-5. `tero_resolve::resolve`.
-6. `tero_check::check`.
-7. `tero_lower::lower`.
+1. `sources_for(project, mode)`. File 0 is always `project.tero`; when it is absent, file 0 is empty with `Origin::Missing` and the project track reports [modules.project.file] at its start. User files follow in path order. In `BuildMode::Program`, test files are present with `Origin::Excluded` ([host.test.form]: normal builds leave them out); the project track can still see that a test-only module exists. Then the library files of `tero_library::FILES`.
+2. `tero_lexer::lex` for each file that is neither missing nor excluded.
+3. `tero_parser::parse` for each lexed file. One `NodeIdGen` serves all files.
+4. `tero_project::build_graph`, 5. `tero_resolve::resolve`, 6. `tero_check::check`, 7. `tero_lower::lower`.
 
-The driver stops after the first phase that adds a diagnostic. Inside `check`, all passes run. A pass that meets a node with type `Ty::Error`, or with no entry in a side table, skips that node and reports nothing about it. One mistake gives one diagnostic.
+The driver stops after the first phase that adds a diagnostic. Inside `check`, all passes run; a pass that meets `Ty::Error` or a missing side-table entry skips that node and reports nothing about it.
 
-`Stop::AfterCheck` is what the conformance suite and the playground's "check" use. `Stop::AfterLower` gives Core IR.
+`BuildMode::Tests { integration }` includes test files, makes `test`, `suite` and `check` available, and roots lowering at every test as well as `main` ([host.test.run]).
 
 ### 2.1 Sources and diagnostics
 
@@ -105,6 +126,12 @@ pub struct VirtualProject {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BuildMode {
+    Program,
+    Tests { integration: bool },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FileKind {
     Project,
     Module,
@@ -118,6 +145,7 @@ pub enum Origin {
     User,
     Library,
     Missing,
+    Excluded,
 }
 
 #[derive(Clone, Debug)]
@@ -137,8 +165,6 @@ pub struct SourceMap {
     files: Vec<SourceFile>,
 }
 ```
-
-`FileKind::of_user_path` gives `Project` for `project.tero`, `Module` for any `mod.tero`, `Test` for `*_test.tero`, and `Source` otherwise. Paths are relative to the project root and use `/`.
 
 ### 2.2 Literal values
 
@@ -244,11 +270,11 @@ pub enum Value {
 }
 ```
 
-- `Decimal` is `coefficient × 10^-scale`, with the sign apart, so `2.50d` keeps scale 2 ([types.decimal.precision]).
-- `StringPart::Interpolation.start` and `end` are byte offsets in the file of `{` and one past `}`. Each `PathSegment` has the byte span of one name of the path, so the parser can make a `Name` for each.
-- `TimeValue` has one variant for each of the nine time types ([prelude.time.types]). `Instant` and `ZonedDateTime` hold nanoseconds since the epoch. A time literal gives only `Date`, `Time`, `DateTime` or `Instant` ([lexical.time.form]); the other variants exist for constants such as `Duration.seconds(5i)` and `TimeZone.from("Europe/Madrid")` ([bindings.constant.compile_time]).
-- `tero_base::calendar` gives `is_leap_year` and `days_in_month` for [lexical.time.checked]. It is frozen; T8 owns it.
-- `Value` is the compile-time value of a constant ([bindings.constant.compile_time]). Records and variants list fields in declaration order.
+- `Decimal` is `coefficient × 10^-scale`, sign apart, so `2.50d` keeps scale 2. A scale above 28 is `Unsupported` (question 8).
+- `StringPart::Interpolation.start`/`end` are the byte offsets of `{` and one past `}`; each `PathSegment` has the span of one name.
+- `TimeValue` has one variant per time type ([prelude.time.types]). Literals give only `Date`, `Time`, `DateTime` and `Instant` ([lexical.time.form]); the rest serve constants such as `Duration.seconds(5i)` ([bindings.constant.compile_time]).
+- `Value` is a compile-time value. Records and variants list fields in declaration order; maps and sets keep insertion order.
+- `tero_base::calendar` (frozen) gives `is_leap_year` and `days_in_month` for [lexical.time.checked].
 
 ### 2.3 Tokens
 
@@ -360,18 +386,14 @@ pub enum Punct {
 }
 ```
 
-What the lexer guarantees:
+The lexer guarantees:
 
-- Comments are dropped. A comment counts as whitespace.
-- `space_before` is true when whitespace, a line break or a comment comes directly before the token. The parser uses it for [lexical.token.angle] (a `<` with `space_before == false` after a name or `catch` opens type arguments) and for [lexical.number.negative] (a `-` directly before a number in a pattern).
-- `line` is the 0-based line of the first byte. `end_line` is the line of the last byte. A multi-line string has `end_line > line`. The parser uses the lines of the brackets for [lexical.comma.multi_line], [lexical.comma.one_line] and [lexical.comma.breaking].
-- A keyword is `TokenKind::Keyword` only when `Keyword::reserved_in(mode)` is true. Otherwise the word is a `SnakeName`. The machine words of [names.keyword.contextual] are always `SnakeName`: the parser treats them as keywords inside a `machine` block.
-- `Int` holds the magnitude. The sign is the parser's job. The lexer reports a magnitude above 2^63 with [lexical.number.range]. The parser reports 2^63 when it is not the literal of a negative pattern.
-- `String` is already split into text and interpolations, with escapes applied and the indentation of a backtick string removed. A string token is the same whether it is later an expression or a template pattern: the parser makes `ast::Text` or `ast::Template` from it.
-- A keyword after `.` is still `TokenKind::Keyword`. The parser decides (section 3.4).
-- `1.5i` is one malformed number token: the lexer reports [types.literal.int.fraction].
-- `Time` is checked against the calendar ([lexical.time.checked]).
-- The last token is always `Eof`.
+- Comments are dropped and count as whitespace. `space_before` is true when whitespace, a line break or a comment comes directly before the token.
+- `line` and `end_line` are the 0-based lines of the first and last byte.
+- A keyword is `TokenKind::Keyword` only when `Keyword::reserved_in(mode)`; otherwise it is a `SnakeName`. Machine words are always `SnakeName`; the parser reserves them inside a `machine` ([names.keyword.contextual_inside]). A keyword after `.` is still a keyword token; the parser decides (3.4).
+- `Int` holds the magnitude; the lexer reports a magnitude above 2^63 ([lexical.number.range]) and the parser reports 2^63 unless it is a negative pattern literal. `1.5i` is reported by the lexer with [types.literal.int.fraction].
+- A string token is split into text and interpolations, escapes applied, backtick indentation removed. The parser turns it into `ast::Text` or `ast::Template`.
+- `Time` is checked against the calendar ([lexical.time.checked]). The last token is `Eof`.
 
 ### 2.4 Syntax tree
 
@@ -977,16 +999,13 @@ pub struct FieldPattern {
 
 Conventions:
 
-- Every `Name`, `Expr`, `Pattern`, `TypeExpr` and `WithClause` has a `NodeId`. Side tables use these IDs as keys.
-- `fn main` is an ordinary `FunctionDecl`. The checker applies [host.entry.main] and [host.entry.signature].
-- Build files parse as `FileAst` with the full source grammar plus the words `project` and `module` as function names. The project track checks [modules.build.form], [modules.build.literal] and [modules.build.other] on that tree.
-- `body: None` on a type, function or handler occurs only in library files (section 4). In a user file the parser requires the body.
-- `ExprKind::Paren` stays in the tree, because [expressions.logic.no_mixing] and [matching.match.scrutinee_literal] depend on parentheses.
-- `ExprKind::Try.call` holds a `Call` or a `Catch`. `ExprKind::Catch.call` holds a `Call`.
-- `PatternKind::Literal.negative` is the `-` of [lexical.number.negative]. `Range` bounds are already signed.
-- A string expression is `Literal::String(Text)`. Each interpolation is `TextPart::Interpolation { root, fields }`: `root` is a `Name` that the resolver resolves, and each of `fields` is a `Name` that the checker resolves to a field. A string pattern without placeholders is `PatternKind::Literal` with a `Text` of text parts only. A string pattern with placeholders is `PatternKind::Template`; each `TemplatePart::Placeholder` is a binder `Name`.
-- A machine outcome is an `Expr`: `ExprKind::Transition`, `ExprKind::Reject` or `ExprKind::Match` whose arm values are transitions or rejections ([machines.target.type], [machines.outcome.match]). The parser accepts `reject` and transitions as expressions only on the right of `on`, `after` and work arms and in the arms of a `match` there; the checker enforces [machines.reject.events_only].
-- Test and suite case names are plain `String`s with their span.
+- Every `Name`, `Expr`, `Pattern`, `TypeExpr` and `WithClause` has a `NodeId`, unique in the program.
+- `fn main` is an ordinary `FunctionDecl` ([host.entry.main] is a checker rule). Build files parse with the full grammar plus `project` and `module` as function names; the project track checks [modules.build.form], [modules.build.literal] and [modules.build.other].
+- `body: None` occurs only in library files (section 4).
+- `ExprKind::Paren` stays in the tree ([expressions.logic.no_mixing], [matching.match.scrutinee_literal]).
+- A string expression is `Literal::String(Text)`. An interpolation is `TextPart::Interpolation { root, fields }`: the resolver resolves `root`, the checker resolves each of `fields` into `TypedProgram.fields`. A string pattern with placeholders is `PatternKind::Template`; each `TemplatePart::Placeholder` is a binder. A string pattern without placeholders is `PatternKind::Literal`.
+- A machine outcome is an `Expr`: `Transition`, `Reject`, or a `Match` whose arms give those ([machines.target.type], [machines.outcome.match]). The checker enforces placement and [machines.reject.events_only].
+- `tero_ast::visit` walks every item, statement, expression and pattern in source order.
 
 ### 2.5 Module graph
 
@@ -1056,10 +1075,9 @@ pub struct ResolvedImport {
 }
 ```
 
-- The prelude and each standard module are modules with `ModuleKind::Standard`. Their paths are `#prelude`, `@tero/build`, `@tero/host`, `@tero/json` and `@tero/test`. A user can't write `#prelude`: `#` can't appear in a module path.
-- `file_modules` maps every source, test and library file to its module. Build files map to no module ([modules.build.apart]).
-- `imports` has one entry for each import declaration that names an existing, visible, listed module. `import_index` is the index in `FileAst.imports`.
-- `layer` is `None` for standard modules ([modules.layer.packages]).
+- The prelude and each standard module are modules with `ModuleKind::Standard`: `#prelude`, `@tero/build`, `@tero/host`, `@tero/json`, `@tero/test`. `#` can't appear in a user path.
+- `file_modules` maps every source, test and library file to its module; build files map to none ([modules.build.apart]). `imports` has one entry per import that names an existing, visible, listed module. `layer` is `None` for standard modules ([modules.layer.packages]).
+- A module whose files are all test files is test-only ([host.test.form]); importing it from a source file is reported with [host.test.form].
 
 ### 2.6 Resolved names
 
@@ -1130,7 +1148,6 @@ pub enum Res {
     Def(DefId),
     Local(LocalId),
     TypeParam { owner: DefId, index: u32 },
-    Field { owner: DefId, index: u32 },
     MachineOp(MachineOp),
     Context,
 }
@@ -1156,14 +1173,10 @@ pub struct Resolved {
 }
 ```
 
-Keys of the side tables:
-
-- `names`: the `Name.id` of every name that refers to something. That is the name of `ExprKind::Name`, the callee name and namespace of a `Call`, the type and variant names of record and variant values and patterns, the name of a `TypeExprKind::Named`, `TypePattern` names, capability and tag names, handler call names, transition targets and import items. Field names are not resolved here: the checker resolves them with types.
-- `binders`: the `Name.id` of every binding site (parameters, `let` and pattern names, `as` names, array rests, function value and operation parameters, handler setup names) to its `LocalId`.
-- `members`: `(namespace type, function name)` to the function, for `fn Type.name` declarations ([functions.namespace.owner_module]), and `(effect, operation name)` to the operation.
-- `main`: the function named `main` in a user module, when there is exactly one.
-
-Library declarations get `DefId`s like user declarations. `Def.intrinsic` is set for bodiless library declarations.
+- `names`: the `Name.id` of every name that refers to a definition or a local, including interpolation roots, callee names, type and variant names, capability and tag names, handler names, transition targets and import items. Field names are left to the checker.
+- `binders`: the `Name.id` of every binding site, including template placeholders, to its `LocalId`. All alternatives of one or-pattern map the same name to one `LocalId`.
+- `members`: `(namespace, name)` for `fn Type.name` and `(effect, operation)`.
+- A keyword-named call `Cap.kw(...)` that resolves to an operation is rejected here with [names.keyword.after_dot] (3.4).
 
 ### 2.7 Typed program
 
@@ -1171,17 +1184,20 @@ Library declarations get `DefId`s like user declarations. `Def.intrinsic` is set
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TyId(pub u32);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct VarId(pub u32);
-
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Ty {
     Named { def: DefId, args: Vec<TyId> },
     Function { params: Vec<TyId>, result: TyId },
     Param { owner: DefId, index: u32 },
-    Var(VarId),
     Union(Vec<TyId>),
+    FinalSnapshot { machine: DefId },
     Error,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UnionError {
+    Duplicate(TyId),
+    NotASumType(TyId),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1207,6 +1223,22 @@ pub struct Builtins {
     pub result: DefId,
     pub ordering: DefId,
     pub exit_code: DefId,
+    pub instant: DefId,
+    pub zoned_date_time: DefId,
+    pub date_time: DefId,
+    pub date: DefId,
+    pub time: DefId,
+    pub year_month: DefId,
+    pub month_day: DefId,
+    pub duration: DefId,
+    pub time_zone: DefId,
+    pub machine: DefId,
+    pub address: DefId,
+    pub snapshot: DefId,
+    pub tasks: DefId,
+    pub timed_out: DefId,
+    pub machine_ended: DefId,
+    pub temporal_failure: DefId,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -1253,6 +1285,12 @@ pub struct TypeDefInfo {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FieldRef {
+    pub owner: DefId,
+    pub index: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CallTarget {
     Function(DefId),
     Operation {
@@ -1271,6 +1309,7 @@ pub struct CallInfo {
     pub target: CallTarget,
     pub type_args: Vec<TyId>,
     pub fails: Vec<TyId>,
+    pub implicit_needs: Vec<CapRef>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1291,7 +1330,15 @@ pub struct WithInfo {
 pub struct CatchInfo {
     pub handled: Vec<TyId>,
     pub rest: Vec<TyId>,
+    pub error: TyId,
     pub result: TyId,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CatchError {
+    NothingToCatch,
+    NotFailedWith(Vec<TyId>),
+    Union(UnionError),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1300,10 +1347,43 @@ pub struct BodyFacts {
     pub fails: BTreeSet<TyId>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ObligationKind {
+    NoFunctionInside,
+    SumType,
+    NoForeignOpaque,
+    Generatable,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Obligation {
+    pub kind: ObligationKind,
+    pub ty: TyId,
+    pub rule: RuleId,
+    pub owner: DefId,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParamObligation {
+    pub kind: ObligationKind,
+    pub param: u32,
+    pub rule: RuleId,
+    pub span: Span,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Instance {
     pub def: DefId,
     pub type_args: Vec<TyId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Use {
+    pub instance: Instance,
+    pub caller: DefId,
+    pub site: NodeId,
+    pub span: Span,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1312,41 +1392,117 @@ pub struct TypedProgram {
     pub builtins: Option<Builtins>,
     pub type_defs: HashMap<DefId, TypeDefInfo>,
     pub signatures: HashMap<DefId, FnSig>,
+    pub constant_types: HashMap<DefId, TyId>,
     pub expr_types: HashMap<NodeId, TyId>,
     pub pattern_types: HashMap<NodeId, TyId>,
     pub local_types: HashMap<LocalId, TyId>,
+    pub fields: HashMap<NodeId, FieldRef>,
     pub calls: HashMap<NodeId, CallInfo>,
     pub withs: HashMap<NodeId, WithInfo>,
     pub catches: HashMap<NodeId, CatchInfo>,
+    pub operation_impls: HashMap<NodeId, DefId>,
+    pub matches: HashMap<NodeId, DecisionPlan>,
     pub bodies: HashMap<DefId, BodyFacts>,
     pub function_values: HashMap<NodeId, BodyFacts>,
     pub constants: HashMap<DefId, Value>,
-    pub instances: Vec<Instance>,
+    pub obligations: Vec<Obligation>,
+    pub param_obligations: HashMap<DefId, Vec<ParamObligation>>,
+    pub uses: Vec<Use>,
+    pub reachable: Vec<Instance>,
 }
 ```
 
-- Primitive types are `Ty::Named` with the `DefId` of their prelude declaration. `Builtins` holds these IDs, found by name in `#prelude` after resolution.
-- `Ty::Var` appears only during inference of one body. No `Ty::Var` remains in `TypedProgram` after `infer`.
-- `Ty::Union` appears only as the error type of `Result` and in `catch<...>` ([failures.union.where]).
-- `expr_types` has every `Expr.id`. `pattern_types` has every `Pattern.id`. The `%` placeholder has the type of the value that the pipe passes.
-- `calls` has the `Expr.id` of every `ExprKind::Call`, including pipe steps. `CallInfo.fails` is the failure set of that call after type arguments are applied.
-- `withs` has every `WithClause.id`. `catches` has the `Expr.id` of every `Catch` and `CatchBlock`.
-- `bodies` has the `DefId` of every function, handler, handler group and machine. `function_values` has the `Expr.id` of every `ExprKind::Function`: the capabilities of a function value are charged to the body that writes it ([expressions.function.effects]), and also kept here for lowering.
-- `signatures`: functions, operations and handlers. For a handler, `params` are the handler parameters and `result` is `Unit`.
-- `instances`: every generic declaration with the type arguments it is used with, reachable from `main` (filled by `whole_program`).
+```rust
+#[derive(Clone, Debug, PartialEq)]
+pub struct DecisionPlan {
+    pub scrutinees: Vec<TyId>,
+    pub arms: u32,
+    pub templates: Vec<Vec<TemplatePiece>>,
+    pub tree: Decision,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Decision {
+    Unreachable,
+    Arm {
+        arm: u32,
+        bindings: Vec<Binding>,
+        guarded: bool,
+        otherwise: Option<Box<Decision>>,
+    },
+    Switch {
+        place: Place,
+        cases: Vec<(Constructor, Decision)>,
+        default: Option<Box<Decision>>,
+    },
+    Test {
+        place: Place,
+        test: Test,
+        then: Box<Decision>,
+        otherwise: Box<Decision>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Binding {
+    pub local: LocalId,
+    pub place: Place,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Place {
+    pub scrutinee: u32,
+    pub path: Vec<Projection>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Projection {
+    Field(u32),
+    VariantField { variant: u32, field: u32 },
+    UnionMember(u32),
+    BrandValue,
+    ArrayItem(u32),
+    ArrayItemFromEnd(u32),
+    ArrayRest { skip_front: u32, skip_back: u32 },
+    TemplateCapture { template: u32, capture: u32 },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Constructor {
+    Bool(bool),
+    Variant(u32),
+    UnionMember(u32),
+    ArrayLength { length: u32, or_more: bool },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Test {
+    Equal(Value),
+    IntRange { low: i64, high: i64 },
+    Template(u32),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum TemplatePiece {
+    Text(String),
+    Capture,
+}
+```
+
+- Primitive and prelude types are `Ty::Named` with the `DefId` of their prelude declaration; `Builtins` holds these IDs.
+- `TypeTable` holds no inference variables. `infer` keeps its own variables and writes only final types.
+- A union is made only by `TypeTable::union`: members sorted by `union_key`, a duplicate rejected ([failures.union.identity]), a single member returned as itself. Core keeps this member order for `InjectUnion`, `UnionMember` and switches.
+- Keys: `expr_types` every `Expr.id`; `pattern_types` every `Pattern.id`; `fields` the `Name.id` of every field name (field reads, interpolation fields, field inits, field patterns, `set` clauses, transition fields); `calls` every `ExprKind::Call`; `withs` every `WithClause.id`; `catches` every `Catch`, `CatchBlock` and `Try` over a `Catch`; `operation_impls` the `OperationImpl.name.id`; `matches` the `Expr.id` of a `match`, the `Pattern.id` of a refutable-checked `let` and of an `on` line, and the `Expr.id` of a work call; `function_values` every `ExprKind::Function`; `bodies`, `signatures`, `constant_types`, `constants` and `param_obligations` by `DefId`.
+- `CallInfo.implicit_needs` lists capabilities a call needs beyond its signature: `Clock` for `Tasks.within` ([tasks.within.clock]).
+- `uses` is every instantiation written anywhere in source, reachable or not. `reachable` is the set of instances lowering emits.
 
 ## 3. Diagnostics
 
 ### 3.1 The rule table
 
-`tero_rules` holds the table. It is a checked-in generated file, `crates/tero_rules/src/generated.rs`, made by `tero_rules::render_table` from two annexes:
+`tero_rules` holds a checked-in generated file, `crates/tero_rules/src/generated.rs`, made by `tero_rules::render_table` from Annex D.2 (ID, status, section) and Annex B (kind). A rule not in Annex B has `Kind::Uncatalogued`; that doesn't mean it can't be broken (question 10). `generated_table_matches_the_reference` fails when the file is stale (`TERO_REGENERATE=1 cargo test -p tero_rules` writes it); `chapter_headers_match_the_index` checks the chapters against D.2.
 
-- Annex D.2 gives each ID, its status and its section.
-- Annex B gives the kind, compile error or defect. A rule that Annex B doesn't list has `Kind::Duty`.
-
-The test `generated_table_matches_the_reference` renders the table again from `spec/reference` and fails when the file is stale. `TERO_REGENERATE=1 cargo test -p tero_rules` writes it. The test `chapter_headers_match_the_index` checks that the rule headers in the chapters agree with D.2.
-
-Why a checked-in file and not a build script: the core crates stay free of build-time file access, a Reference change shows up as a reviewable diff, and the test catches drift. Each rule is a constant whose path is its ID: `tero_rules::lexical::number::SUFFIX`. A segment that is a Rust keyword is a raw identifier: `tero_rules::failures::r#try::MARKED`. Code cites rules only through these constants, so a cited ID that doesn't exist doesn't compile. The test `every_cited_rule_exists` (in `tero_conformance`) also scans every `.md`, `.txt` and `.tero` file under `compiler/` and every string literal in `.rs` files for bracketed IDs, and fails on an unknown one.
+A checked-in file keeps the core crates free of build-time file access and shows a Reference change as a reviewable diff. Each rule is a constant whose path is its ID (`tero_rules::lexical::number::SUFFIX`, `tero_rules::failures::r#try::MARKED`), so code that cites a missing ID doesn't compile. `every_cited_rule_exists` also scans `.md`, `.txt`, `.tero` files and `.rs` string literals under `compiler/`.
 
 ### 3.2 Making a diagnostic
 
@@ -1364,6 +1520,8 @@ pub enum Pass {
     Failures,
     Constants,
     Entry,
+    Tests,
+    Tasks,
     WholeProgram,
     Machines,
     Lower,
@@ -1397,40 +1555,44 @@ pub struct Diagnostics {
 }
 ```
 
-- `Diagnostic::rule(rule, span, message)` reports a broken rule. It asserts that the rule is Approved, Provisional or Draft.
-- `Diagnostic::undecided(rule, span, construct)` rejects a construct whose rule is Open (section 8). It asserts that the rule is Open.
-- `Diagnostic::syntax(form, span, message)` reports text that doesn't fit the grammar. `form` is the `*.form` rule of the construct being parsed, if one exists. When `form` is `None`, or names a rule that doesn't bind (Open), it cites [notation.grammar]. It never panics. Use `Diagnostic::undecided` instead when the text is well formed and only its rule is Open.
-- `Diagnostic::unsupported(rule, span, what)` says the compiler can't yet do what an Approved or Provisional rule requires, such as specialising expanding polymorphic recursion ([modules.program.specialise]). It is not a language rule and appears in the questions of section 11.
-- `Diagnostic::not_implemented(pass, span)` exists only while a pass is missing. No `NotImplemented` may remain in a pass that a milestone needs.
-- The span is the smallest part of the source that breaks the rule. Use labels for the other parts, for example the first declaration of a duplicate name.
-- The message is one plain sentence that says what is wrong in this program, with names from the program. It doesn't repeat the rule ID: the renderer adds it.
-- A grammar mismatch uses `Diagnostic::syntax` with the `*.form` rule of the construct being parsed (for example [functions.declaration.form] or [capabilities.handler.form]). See gap 2.
+- `Diagnostic::rule(rule, span, message)`: a broken rule. Asserts that the rule is Approved, Provisional or Draft.
+- `Diagnostic::undecided(rule, span, construct)`: a well-formed construct whose rule is Open (section 8). Asserts that the rule is Open.
+- `Diagnostic::syntax(form, span, message)`: text that doesn't fit the grammar. `form` is the `*.form` rule of the construct being parsed, if any; when it is `None` or doesn't bind, the diagnostic cites [notation.grammar]. It never panics (gap 2).
+- `Diagnostic::unsupported(rule, span, what)`: the compiler can't yet do what a binding rule requires. Not a language rule; every use is listed in section 12.
+- `Diagnostic::not_implemented(pass, span)`: only while a pass is missing, and only when the program uses what the pass checks.
+- The span is the smallest part of the source that breaks the rule; labels mark the other parts. The message is one plain sentence about this program, without the rule ID.
+
+### 3.3 Run-time defects
+
+Every place that can stop the program names its rule in the Core IR:
+
+- `Expr::Prim.defect` for primitive checks such as [memory.defect.overflow].
+- `Call.defects` for a call to an intrinsic (`IntrinsicEntry.defects`, such as [prelude.int.defects] for `Int.abs`) or to an operation of a host capability (`tero_library::host_defects`, such as [host.console.no_fail]).
+- `tero_core::UNIVERSAL_DEFECTS` ([memory.defect.memory], [functions.recursion.stack]) can happen at any `Stmt::Let` or `Call`; the backend reports the span of the nearest one.
+- [host.entry.exit_code] is reported at the span of the entry function.
+
+`tero_core::validate` checks that every intrinsic call carries its catalogue defects. What else a backend prints, and the exit status, are Open ([memory.defect.report]).
 
 ### 3.4 Keywords after a dot
 
 [names.keyword.after_dot] asks whether a keyword can be a **field or operation** name. The prelude itself declares namespace functions named by keywords: `NonZero.from` ([prelude.nonzero.signature]), the time `from` functions ([prelude.time.from], [prelude.time_zone.from]) and `Option.or`. So:
 
-- A keyword is accepted as the name of a namespace function, in a declaration `fn Type.from(...)` and in a call `Type.from(...)`. The parser makes a `Name` with the keyword's text.
-- A keyword as a record or variant field name, in a declaration or after `.` on a value, is rejected by the parser with `Diagnostic::undecided` and [names.keyword.after_dot].
-- A keyword as the name of an effect operation is rejected with the same rule: by the parser in the `effect` declaration, and by the resolver when a call `Cap.kw(...)` resolves to an operation.
+- A keyword is accepted as a namespace function name, in `fn Type.from(...)` and in `Type.from(...)`.
+- A keyword as a field name, in a declaration or after `.` on a value, is rejected by the parser with `Diagnostic::undecided` and [names.keyword.after_dot].
+- A keyword as an operation name is rejected with the same rule: by the parser in an `effect` declaration, and by the resolver when `Cap.kw(...)` resolves to an operation.
 
-### 3.3 Run-time defects
+### 3.5 Which rule when several apply
 
-The Core IR marks each place that can stop the program with a `DefectSite { rule, span }` (section 6). The backend reports the rule ID and the source position. What else it prints, and the exit status, are Open ([memory.defect.report]).
+- A phase reports only what it owns; the driver stops at the first phase with diagnostics, so a later phase never reports on text an earlier phase rejected. The parser reports [matching.template.separated], so the resolver never sees the unused placeholder of 09#18.
+- A value that only a guarded arm covers is [matching.guard.no_coverage]; any other missing value is [matching.coverage.complete].
+- A refutable `let` pattern is [bindings.let.pattern]. The Reference also cites [matching.let.definition] for the same fault (09#30); `conformance/equivalent.txt` accepts either (question 16).
+- A failure missing from `fails` is [failures.fails.complete] at the call or `fail`; one listed but unused is [failures.fails.used] at the `fails` line. The same shape holds for `needs`.
 
 ## 4. Prelude and standard modules
 
 The library is Tero source embedded in `tero_library` (`src/tero/<module>/<section>.tero`), listed in `tero_library::FILES`. It goes through the same lexer, parser, resolver and checker as user code.
 
-Library files may use one extra form, a bodiless declaration that ends with `;`:
-
-```tero
-type Array<T>;
-fn Int.abs(value: Int) -> Int;
-handler native_console() -> Console;
-```
-
-Each bodiless declaration has exactly one entry in `tero_library::INTRINSICS`, keyed by its module and its qualified name. The test `every_bodiless_declaration_has_one_intrinsic` checks both directions.
+Library files may use one extra form, a bodiless declaration ending with `;`: `type Array<T>;`, `fn Int.abs(value: Int) -> Int;`, `handler native_console() -> Console;`. Each has exactly one entry in `tero_library::INTRINSICS`, keyed by module and qualified name; the test `every_bodiless_declaration_has_one_intrinsic` uses a declaration-aware scanner, so `type Primary = {};` is not bodiless.
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1453,18 +1615,32 @@ pub enum IntrinsicType {
     Map,
     Set,
     NonZero,
+    Instant,
+    ZonedDateTime,
+    DateTime,
+    Date,
+    Time,
+    YearMonth,
+    MonthDay,
+    Duration,
+    TimeZone,
+    Machine,
+    Address,
+    Snapshot,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum IntrinsicFunction {
     IntAbs,
     IntToString,
+    MatchTemplate,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum HostCapability {
     Console,
     Clock,
+    Tasks,
     Args,
     Env,
     Fs,
@@ -1477,24 +1653,19 @@ pub struct IntrinsicEntry {
     pub module: StdModule,
     pub key: &'static str,
     pub intrinsic: Intrinsic,
+    pub defects: &'static [RuleId],
 }
 ```
 
-Rules for library files:
+- Copy each signature from the Reference table unchanged, one file per Reference section.
+- A function that Tero can express is written in Tero with a body and checked like user code. A function that can't is bodiless with an `IntrinsicFunction` and its `defects`.
+- Host handlers (`native_*`) are bodiless with `Intrinsic::NativeHandler`. `Tasks` is the prelude effect of [tasks.signature.exact]; `native_tasks` is its host handler.
+- These rules don't apply inside library files: [names.unused.binding], [names.unused.parameter], [prelude.name_clash], [host.entry.real_handlers], [modules.layer.downward].
+- Prelude names are in scope everywhere ([prelude.no_import]); standard modules are imported by path ([modules.path.standard]) and listed in `uses` ([modules.uses.list]).
 
-- Copy each signature from the signature column of the Reference table, unchanged. Use one file for each Reference section (`prelude/int.tero` for 17.3).
-- A function that Tero can express is written in Tero with a body, such as `Option.map`. It is then checked like user code.
-- A function that Tero can't express is bodiless and gets an `IntrinsicFunction`: anything generic over `==` or ordering, text and number formatting and parsing, Decimal and time arithmetic, the JSON codec ([json.codec.shape]).
-- Host handlers (`native_*`) are bodiless and get `Intrinsic::NativeHandler`.
-- These rules don't apply to library files: [names.unused.binding], [names.unused.parameter], [prelude.name_clash], [host.entry.real_handlers], [modules.layer.downward].
-
-Why this and not Rust tables: the signatures stay in Tero syntax, so a reviewer can compare them with the Reference line by line; library and user code share one checker; and the intrinsic table, which the backend needs anyway, is the only place where Rust gives meaning to a name.
-
-Prelude names are in scope in every user file without an import ([prelude.no_import]). Standard modules are imported by path ([modules.path.standard]) and must be in `uses` ([modules.uses.list]).
+The signatures stay in Tero syntax, so a reviewer compares them with the Reference line by line; library and user code share one checker; the intrinsic table is the only place where Rust gives meaning to a name.
 
 ## 5. Type checking
-
-`tero_check::check` runs these passes in this order. Each pass is one module with one owner (section 9).
 
 ```rust
 mod capabilities;
@@ -1505,10 +1676,13 @@ mod failures;
 mod infer;
 mod machines;
 mod matching;
+mod tasks;
+mod tests;
 mod whole_program;
 
-use tero_ast::Program;
-use tero_base::{Diagnostic, Diagnostics, Pass, SourceMap, Span};
+use tero_ast::visit::{Visit, walk_file};
+use tero_ast::{Expr, ExprKind, Item, PatternKind, Program, Stmt};
+use tero_base::{BuildMode, Diagnostic, Diagnostics, FileId, Origin, Pass, SourceMap, Span};
 use tero_project::ProjectGraph;
 use tero_resolve::Resolved;
 use tero_types::TypedProgram;
@@ -1520,6 +1694,7 @@ pub struct CheckInput<'a> {
     pub program: &'a Program,
     pub graph: &'a ProjectGraph,
     pub resolved: &'a Resolved,
+    pub mode: BuildMode,
 }
 
 impl CheckInput<'_> {
@@ -1527,75 +1702,165 @@ impl CheckInput<'_> {
         Span::start_of(self.sources.project_file().id)
     }
 
+    pub fn is_user_file(&self, file: FileId) -> bool {
+        self.sources.get(file).origin == Origin::User
+    }
+
     fn not_implemented(&self, pass: Pass, diagnostics: &mut Diagnostics) {
         diagnostics.push(Diagnostic::not_implemented(pass, self.anchor()));
     }
+
+    fn user_program_has(&self, mut wanted: impl FnMut(Construct) -> bool) -> bool {
+        let mut finder = ConstructFinder {
+            wanted: &mut wanted,
+            found: false,
+        };
+        for file in self
+            .program
+            .files
+            .iter()
+            .filter(|file| self.is_user_file(file.file))
+        {
+            walk_file(&mut finder, file);
+        }
+        finder.found
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Construct<'a> {
+    Item(&'a Item),
+    Expr(&'a Expr),
+    RefutableLet,
+}
+
+struct ConstructFinder<'w, W: FnMut(Construct) -> bool> {
+    wanted: &'w mut W,
+    found: bool,
+}
+
+impl<W: FnMut(Construct) -> bool> Visit for ConstructFinder<'_, W> {
+    fn item(&mut self, item: &Item) {
+        self.found |= (self.wanted)(Construct::Item(item));
+    }
+
+    fn stmt(&mut self, stmt: &Stmt) {
+        if let Stmt::Let(binding) = stmt
+            && !matches!(
+                binding.pattern.kind,
+                PatternKind::Bind(_) | PatternKind::Wildcard
+            )
+        {
+            self.found |= (self.wanted)(Construct::RefutableLet);
+        }
+    }
+
+    fn expr(&mut self, expr: &Expr) {
+        self.found |= (self.wanted)(Construct::Expr(expr));
+    }
+}
+
+fn is_match(construct: Construct) -> bool {
+    matches!(construct, Construct::RefutableLet)
+        || matches!(
+            construct,
+            Construct::Expr(Expr {
+                kind: ExprKind::Match(_),
+                ..
+            })
+        )
 }
 
 pub fn check(input: &CheckInput, diagnostics: &mut Diagnostics) -> TypedProgram {
     let mut typed = TypedProgram::default();
     collect::collect(input, &mut typed, diagnostics);
     infer::infer(input, &mut typed, diagnostics);
-    matching::check(input, &typed, diagnostics);
+    matching::check(input, &mut typed, diagnostics);
     capabilities::check(input, &mut typed, diagnostics);
-    failures::check(input, &typed, diagnostics);
+    failures::check(input, &mut typed, diagnostics);
     constants::evaluate(input, &mut typed, diagnostics);
-    entry::check(input, &typed, diagnostics);
+    entry::check(input, &mut typed, diagnostics);
+    tests::check(input, &mut typed, diagnostics);
+    tasks::check(input, &mut typed, diagnostics);
+    machines::check(input, &mut typed, diagnostics);
     whole_program::check(input, &mut typed, diagnostics);
-    machines::check(input, &typed, diagnostics);
     typed
 }
 ```
 
-| Pass | File | Reads | Writes |
+### 5.1 Passes and who writes what
+
+| Pass | Track | Creates or fills | Silent when absent |
 |---|---|---|---|
-| collect | `collect.rs` | tree, `Resolved` | `builtins`, `type_defs`, `signatures` |
-| infer | `infer.rs` (+ `infer/`) | all of the above | `expr_types`, `pattern_types`, `local_types`, `calls`, `withs`, `catches`, constant types |
-| matching | `matching.rs` (+ `matching/`) | types | diagnostics only |
-| capabilities | `capabilities.rs` | types, calls, withs | `bodies.uses`, `function_values` |
-| failures | `failures.rs` | types, calls, catches | `bodies.fails` |
-| constants | `constants.rs` | types | `constants` |
-| entry | `entry.rs` | all | diagnostics only |
-| whole_program | `whole_program.rs` | all | `instances` |
-| machines | `machines.rs` | all | diagnostics only (M3) |
+| `collect` | T5 | `builtins`, `type_defs`, `signatures`, one empty `BodyFacts` per body, `param_obligations` from declarations | no |
+| `infer` | T5 | `constant_types`, `expr_types`, `pattern_types`, `local_types`, `fields`, `calls`, `withs`, `catches`, `operation_impls`, `uses`, concrete `obligations` | no |
+| `matching` | T6 | `matches` | yes: no `match` and no refutable-checked `let` |
+| `capabilities` | T7 | `bodies[*].uses`, `function_values` | no |
+| `failures` | T7 | `bodies[*].fails` | no |
+| `constants` | T8 | `constants` | yes: no constant |
+| `entry` | T7 | nothing | no |
+| `tests` | T14 | nothing | yes: no test or suite |
+| `tasks` | T13 | nothing | yes: no `Tasks.` call |
+| `machines` | T12 | nothing | yes: no machine |
+| `whole_program` | T5 | `reachable`; checks `obligations` and `param_obligations` at every `Use` | no |
 
-### 5.1 collect
-
-- Lower every `TypeDecl` to `TypeDefInfo`, every signature to `FnSig`. Type parameters become `Ty::Param { owner, index }`.
-- Checks: [types.decl.recursive], [types.decl.form], [types.generic.params] where it applies, `needs` lines refer to capabilities, `fails` lines hold sum types ([failures.type.only_sum]) and no unions ([failures.fails.no_union]).
+A pass writes only its own fields and never removes another pass's entries.
 
 ### 5.2 infer
 
-One body at a time: function bodies, handler setups and operations, constant values, machine bodies. Inside one body:
-
-- Unification with a union-find over `VarId`, local to `infer`. No generalisation: a `let` never makes a generic value.
-- Bidirectional checking: `check(expr, expected)` and `infer(expr)`. The expected type flows into function values, empty collections ([types.collection.empty.literal]), variant values of generic types such as `Option.None` ([types.variant.generic]) and literals for `NonZero<T>` ([types.nonzero.literal]).
-- Calls: instantiate the callee's `FnSig` with fresh variables, or with explicit type arguments. Check the arguments that are not function values first, left to right, then the function values. Then a parameter type of a function value is known in `Array.map(xs, (x) => x.id)` ([expressions.function.inferred]).
-- Operators make deferred constraints, solved at the end of the body: `+` and `-` on one number type or a brand of one ([expressions.arithmetic.brand], [expressions.arithmetic.brand_inner]); `*` and unary `-` on numbers ([expressions.arithmetic.brand_limits]); `/` as `T` by `NonZero<T>` ([expressions.arithmetic.divisor]); no `+` on `String` ([expressions.arithmetic.strings]); `==` on a type with no function value at any depth ([expressions.comparison.function_fields]); ordering on the listed types or brands of them ([expressions.comparison.ordering]). A constraint on a type parameter is checked later, per instance ([types.generic.equality]).
-- `Never` fits every expected type ([failures.fail.never], [matching.arm.type]). Nothing else converts ([types.conversion.none], [types.subtype.none]).
-- `try` and `catch` take their failure set from `CallInfo.fails`. The type of a `catch` comes from `failures::catch_result`, which the failures track owns.
-- At the end of a body every variable must have one type. Otherwise report [types.infer.unresolved] at the first expression whose type is unknown, or the Open rule of section 8 for a function value.
+- One body at a time: function bodies, handler setups and operations, constant values, machine bodies, test bodies. Every body is checked, reachable from `main` or not ([types.static.checked]).
+- Unification with its own variables, no generalisation. Bidirectional: the expected type flows into function values, empty collections ([types.collection.empty.literal]), generic variants ([types.variant.generic]) and `NonZero` literals ([types.nonzero.literal]).
+- Calls: instantiate the callee's signature (or explicit type arguments); check arguments that aren't function values first, left to right, then the function values ([expressions.function.inferred]). Record a `Use` for every generic callee.
+- Operators: `+ - * /` and unary `-` on `Int`, `Float`, `Decimal` or a brand of one ([expressions.arithmetic.operators], [expressions.arithmetic.brand], [expressions.arithmetic.brand_limits]); `/` takes `NonZero<T>` on the right ([expressions.arithmetic.divisor]); no `+` on `String`. Ordering on the types of [expressions.comparison.ordering]. On a type parameter, arithmetic and ordering are rejected at the definition with those rules ([types.generic.noclass]; question 5). `==` and `!=` on a type parameter add a `ParamObligation` of kind `NoFunctionInside` ([types.generic.equality]).
+- `Never` fits every expected type; nothing else converts.
+- `try` and `catch` use `CallInfo.fails`. The type of a `catch` comes from `catch_result` (frozen, implemented): `NothingToCatch` gives [failures.catch.nothing] undecided; `NotFailedWith` gives [failures.catch.unknown] undecided; `Union` errors give [failures.union.identity].
+- A constant's value is checked in constant mode: only literals, constructors, constants and pure prelude calls ([bindings.constant.value]); a pure prelude call that can fail needs no mark there ([bindings.constant.compile_time]).
+- At the end of a body every variable has one type, else [types.infer.unresolved] (or [expressions.function.inference_fails] for a function value's parameters).
 
 ### 5.3 matching
 
-- Usefulness over a pattern matrix (Maranget). Constructors: `true`/`false`, the variants of a sum, the members of a failure union (type patterns), one constructor for a record or brand, i64 intervals for Int ([matching.coverage.int], [matching.coverage.int_bounds]), array lengths "exactly n" and "n or more" ([matching.coverage.arrays]), and literal strings and templates over an infinite domain.
-- A guarded row never counts toward coverage ([matching.guard.no_coverage]).
-- A row that adds no value is [matching.arm.unreachable]. A missing value is [matching.coverage.complete], with the missing value in the message.
-- Extra rules: [matching.coverage.no_wildcard_variants], [matching.coverage.sole_name], [matching.coverage.position], [matching.coverage.ignored_fields], [matching.or.same_names], [matching.record.all_fields], [matching.let.definition].
-- The same matrix code builds the decision trees in `tero_lower/src/decision.rs`. Both files belong to the matching track.
+- Exact usefulness over the values of the types ([matching.coverage.by_values]). Constructors: `true`/`false`; `Unit` (one value); the variants of a sum; one constructor for a record or brand; union members; Int as i64 intervals ([matching.coverage.int], [matching.coverage.int_bounds]); array lengths "exactly n" and "n or more" ([matching.coverage.arrays]).
+- Strings: a literal is one string and a template is the language `t0 * t1 * … tn` (`*` any text, [matching.template.empty]). A row is useful when its language isn't covered by the union of earlier rows; inclusion of such languages is decidable and must be computed, so `"inv_7"` after `"inv_{number}"` is [matching.arm.unreachable]. Time literals and `String` without a catch-all are infinite domains compared by equality.
+- Uninhabited cases are no cases: `Never`, `Result.Err` of `Result<T, Never>` ([machines.work.cant_fail]), and non-final states for a `done` snapshot ([matching.coverage.final_states]). Recursive types are expanded only as deep as the patterns go.
+- Guarded rows never cover ([matching.guard.no_coverage]). Extra rules: [matching.coverage.no_wildcard_variants], [matching.coverage.sole_name], [matching.coverage.position], [matching.coverage.ignored_fields], [matching.or.same_names], [matching.record.all_fields], [matching.let.definition].
+- The pass writes a `DecisionPlan` for every match, refutable-checked `let`, `on` line and work call. `Place` is a path from a scrutinee; `Projection::ArrayRest` gives `...rest`; `TemplateCapture` reads a capture of `templates[template]`; `Decision::Arm.guarded` continues at `otherwise` when the guard is false; `Unreachable` appears only for uninhabited values. Bindings are bound in pattern order before the guard. `tero_lower::decision::lower_plan` (T6, frozen signature) turns a plan into Core.
 
 ### 5.4 capabilities and failures
 
-- A capability is a `CapRef`: an effect, a machine or `Tasks`, with an optional tag. Each tag is a different capability ([capabilities.tag.listed]).
-- The used set of a body is the union of: operation calls, the `needs` of called functions, the `needs` of handlers it puts in place ([capabilities.with.handler_needs]), and the used sets of the function values it writes ([expressions.function.effects]). Inside a `with` region, subtract what the `with` provides ([capabilities.with.provides]).
-- Exactness: a used capability missing from `needs` is [capabilities.needs.complete]. A listed capability that is not used is [capabilities.needs.used].
-- Failures work the same way: the set of a body is the failures of its `try` calls (after `else` mapping) and its `fail` statements, minus what `catch` handles. Missing is [failures.fails.complete], extra is [failures.fails.used].
+- A capability is a `CapRef`: an effect, a machine or `Tasks`, with an optional tag ([capabilities.tag.listed]).
+- Used set of a body: operation calls, the `needs` of called functions, `CallInfo.implicit_needs`, the `needs` of handlers it puts in place ([capabilities.with.handler_needs]), and the used sets of the function values it writes ([expressions.function.effects]); inside a `with` region, minus what the `with` provides ([capabilities.with.provides]). Missing is [capabilities.needs.complete]; extra is [capabilities.needs.used].
+- Failure set, computed per statement and per boundary: a `try` call adds the call's failures, or the `else` function's result type when there is `else` ([failures.try.else]); `fail e` adds the type of `e`; `with try h()` adds the setup failures (`WithInfo.setup_fails`, and a group's `fails` line, [capabilities.with.fails], [capabilities.group.try]). A `catch` call or `catch` block is a boundary: inside it nothing passes out except the rest of a partial `catch<...>` marked `try` ([failures.catch.rest]). A function value adds nothing ([failures.lambda.no_fail]). The body's set is the union outside boundaries. Missing is [failures.fails.complete]; extra is [failures.fails.used].
 - Marks: [failures.try.marked], [failures.try.one_call], [failures.try.one_per_statement], [failures.try.pipe], [failures.catch.rest].
-- Escape: a function value that is stored or returned uses no capability ([capabilities.lambda.escape], [capabilities.lambda.escape_check]).
+- Escape: storing or returning a function-typed parameter is [capabilities.lambda.escape_check]; a function value written where it is stored or returned must use no capabilities ([capabilities.lambda.escape]) and, meanwhile, must not capture a function-typed parameter (question 6).
+
+### 5.5 Obligations
+
+Only these checks are deferred from a generic definition to its uses:
+
+| Kind | Rule | Made by |
+|---|---|---|
+| `NoFunctionInside` | [types.generic.equality], [types.map.key], [prelude.array.equality] | `==`/`!=` on a type parameter, map keys, set items, library functions that compare |
+| `SumType` | [failures.generic.fill] | `fails E` ([failures.generic.param]) |
+| `NoForeignOpaque` | [json.codec.opaque] | `Json.to_value`, `Json.decode` |
+| `Generatable` | [host.test.generation] | `any T` |
+
+`whole_program` substitutes each `Use` into the callee's `param_obligations`. When the argument is itself a type parameter of the caller, the obligation moves to the caller's `param_obligations`; this repeats to a fixed point. A concrete breach is reported at the `Use` span, reachable or not (12#24).
+
+### 5.6 constants
+
+Evaluates each constant to a `Value` with the intrinsics' compile-time implementations (T8 provides Decimal and time arithmetic in `tero_base::decimal` and `text`). A failure during evaluation, or a cycle, is [bindings.constant.compile_time].
+
+### 5.7 Specialisation and reachability
+
+`whole_program` computes `reachable` from `main` (and from every test in a test build). When an instance needs an instance whose type arguments strictly contain its own (`grow<T>` calling `grow<Array<T>>`), the compiler reports `Diagnostic::unsupported` with [modules.program.specialise] at the call (question 4).
+
+### 5.8 Every declaration is checked
+
+Reachability only selects code for lowering ([modules.program.drop_unused]). Every body and every use is checked first. A compiler that skips unreachable code fails conformance examples such as 12#24.
 
 ## 6. Core IR
 
-The Core IR is the output of the front end. A wasm backend and a later C backend both read it. It holds nothing that is specific to a target.
+The Core IR is what the front end gives a backend. A wasm backend and a later C backend both read it. It holds nothing specific to a target: no sizes, offsets or layouts.
 
 ```rust
 ids!(
@@ -1606,7 +1871,8 @@ ids!(
     MachineId,
     ConstantId,
     LocalId,
-    RegionId
+    RegionId,
+    SuiteId
 );
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1618,6 +1884,36 @@ pub struct Program {
     pub machines: Vec<Machine>,
     pub constants: Vec<Constant>,
     pub entry: FunctionId,
+    pub tests: Vec<TestEntry>,
+    pub suites: Vec<SuiteDef>,
+    pub undecided: Vec<UndecidedUse>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TestEntry {
+    pub name: String,
+    pub integration: bool,
+    pub function: FunctionId,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SuiteDef {
+    pub name: String,
+    pub params: Vec<TypeId>,
+    pub cases: Vec<SuiteCase>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SuiteCase {
+    pub name: String,
+    pub function: FunctionId,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UndecidedUse {
+    pub rule: RuleId,
+    pub span: Span,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1675,12 +1971,16 @@ pub struct VariantDef {
 pub struct Capability {
     pub name: String,
     pub tag: Option<String>,
+    pub host: Option<HostCapability>,
     pub operations: Vec<OperationSig>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct OperationSig {
     pub name: String,
+    pub declaration_index: u32,
+    pub type_args: Vec<TypeId>,
+    pub implicit_evidence: Vec<CapabilityId>,
     pub params: Vec<TypeId>,
     pub result: TypeId,
     pub fails: Vec<TypeId>,
@@ -1709,6 +2009,7 @@ pub enum HandlerKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Function {
     pub name: String,
+    pub instance: InstanceKey,
     pub kind: FunctionKind,
     pub span: Span,
     pub params: Vec<LocalId>,
@@ -1717,8 +2018,16 @@ pub struct Function {
     pub result: TypeId,
     pub fails: Vec<TypeId>,
     pub suspends: bool,
+    pub tail_group: Option<u32>,
     pub locals: Vec<LocalDecl>,
     pub body: Block,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct InstanceKey {
+    pub source: String,
+    pub type_args: Vec<TypeId>,
+    pub callback_suspends: Vec<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1726,36 +2035,82 @@ pub enum FunctionKind {
     Entry,
     Declared,
     FunctionValue,
+    Test,
+    SuiteCase,
     HandlerSetup(HandlerId),
-    Operation { handler: HandlerId, index: u32 },
+    Operation {
+        handler: HandlerId,
+        slot: u32,
+    },
     Cleanup(HandlerId),
     MachineInitial(MachineId),
-    MachineStep(MachineId),
+    MachineOnEvent {
+        machine: MachineId,
+        state: u32,
+    },
+    MachineTimerDuration {
+        machine: MachineId,
+        state: u32,
+        timer: u32,
+    },
+    MachineTimerOutcome {
+        machine: MachineId,
+        state: u32,
+        timer: u32,
+    },
+    MachineWorkStart {
+        machine: MachineId,
+        state: u32,
+    },
+    MachineWorkOutcome {
+        machine: MachineId,
+        state: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LocalDecl {
     pub name: String,
     pub ty: TypeId,
+    pub ownership: Ownership,
     pub span: Span,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ownership {
+    Scalar,
+    Borrowed,
+    Owned,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Block {
+    pub scope: ScopeKind,
     pub statements: Vec<Stmt>,
     pub end: BlockEnd,
     pub span: Span,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScopeKind {
+    Source,
+    Synthetic,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stmt {
-    Let { local: LocalId, value: Expr },
+    Let {
+        local: LocalId,
+        value: Expr,
+        span: Span,
+    },
     Do(Expr),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum BlockEnd {
     Yield(Box<Expr>),
+    TailCall(Box<TailCall>),
     Fail {
         value: Operand,
         failure: TypeId,
@@ -1767,7 +2122,7 @@ pub enum BlockEnd {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Operand {
-    Local(LocalId),
+    Local { local: LocalId, last_use: bool },
     Literal(Literal),
     Constant(ConstantId),
 }
@@ -1821,9 +2176,38 @@ pub enum Expr {
         ty: TypeId,
         member: u32,
     },
+    ArrayItem {
+        value: Operand,
+        ty: TypeId,
+        index: ArrayIndex,
+    },
+    ArraySlice {
+        value: Operand,
+        ty: TypeId,
+        skip_front: u32,
+        skip_back: u32,
+    },
+    MatchTemplate {
+        value: Operand,
+        pieces: Vec<TemplatePiece>,
+        result: TypeId,
+    },
     Array {
         ty: TypeId,
         items: Vec<Element>,
+    },
+    Grow {
+        op: GrowOp,
+        ty: TypeId,
+        base: Operand,
+        args: Vec<Operand>,
+        consumes: bool,
+    },
+    RecordUpdate {
+        ty: TypeId,
+        base: Operand,
+        fields: Vec<(u32, Operand)>,
+        consumes: bool,
     },
     Map {
         ty: TypeId,
@@ -1852,6 +2236,32 @@ pub enum Expr {
     Block(Block),
     With(With),
     Catch(Catch),
+    Check {
+        suite: SuiteId,
+        args: Vec<Operand>,
+        span: Span,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GrowOp {
+    Append,
+    Prepend,
+    Concat,
+    MapInsert,
+    SetInsert,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArrayIndex {
+    FromFront(u32),
+    FromBack(u32),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TemplatePiece {
+    Text(String),
+    Capture,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1906,8 +2316,23 @@ pub struct Call {
     pub result: TypeId,
     pub on_failure: Vec<FailRoute>,
     pub suspends: bool,
-    pub tail: bool,
+    pub defects: Vec<RuleId>,
     pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TailCall {
+    pub call: Call,
+    pub arg_modes: Vec<ArgMode>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArgMode {
+    Scalar,
+    Borrowed,
+    OwnedPassThrough,
+    Fresh,
+    Reuses(LocalId),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1955,6 +2380,7 @@ pub enum FailAction {
         mapper: Operand,
         mapped: TypeId,
         exit: FailExit,
+        suspends: bool,
     },
 }
 
@@ -1996,6 +2422,7 @@ pub struct With {
     pub args: Vec<Operand>,
     pub evidence: Vec<EvidenceRef>,
     pub setup_failure: Vec<FailRoute>,
+    pub suspends: bool,
     pub body: Block,
     pub result: TypeId,
     pub span: Span,
@@ -2053,54 +2480,101 @@ pub struct Work {
     pub start: FunctionId,
     pub outcome: FunctionId,
 }
+
+pub const UNIVERSAL_DEFECTS: [RuleId; 2] = [
+    tero_rules::memory::defect::MEMORY,
+    tero_rules::functions::recursion::STACK,
+];
 ```
 
-Meaning:
+### 6.1 Program and values
 
-- **Whole program, no generics.** Every generic declaration is specialised once for each instance. Brands and `NonZero<T>` are their inner type. There are no type parameters and no unused functions ([modules.program.whole]).
-- **Values and scopes.** Values are immutable. `Stmt::Let` creates a value. A local's scope ends at the end of the `Block` that declares it. `Operand::Local` reads (borrows) a local. Moves and copies are the backend's choice under chapter 15.
-- **Blocks.** A block runs its statements, then its `end`. `Yield` gives the block's value. The body's `Yield` is the function's result.
-- **Tail calls.** `Call.tail` is true when the call is the `Yield` expression of a block that is itself in tail position of the function ([functions.tail.position]). It is false when a `With` of the same function encloses the call ([functions.tail.handlers] is Open) and for closure calls ([functions.tail.function_values] is Open). The backend must make every `tail` call a tail call ([functions.tail.guaranteed]).
-- **Capabilities and handlers.** `Function.evidence` lists the capabilities that a function receives from its caller. `EvidenceRef::Param(i)` is the i-th of them. `EvidenceRef::Installed(region)` is the handler of an enclosing `With` of the same function. A `Call` to a function passes `evidence` in the callee's order. An operation call names its handler with `Callee::Operation.handler` ([capabilities.with.region], [capabilities.with.same_capability]). A `Closure` captures evidence where it is written ([expressions.function.effects]). A `With` passes the evidence that the handler's own `needs` take at the `with` site ([capabilities.with.handler_needs]).
-- **Handlers.** A `With` runs the handler's `setup` function with `args` and `evidence`. The setup gives the environment record. The operation functions take the environment as their first parameter. At the end of the region, for any reason, the backend runs `cleanup` once ([capabilities.cleanup.runs]), innermost region first ([capabilities.cleanup.order]), and not when the setup failed ([capabilities.cleanup.setup_failed]).
-- **Suspension.** `Call.suspends` is true when the call may wait. An operation call may wait when any handler of that capability in the program may wait (host operations that wait, `Tasks`, machine operations). A function call may wait when the callee's `suspends` is true. A closure call may wait when any closure of a matching function type in the program may wait. `Function.suspends` is true when any call in it may wait. `true` is always safe; `false` is a promise.
-- **Failures.** Each `Call` lists one `FailRoute` for each failure type the callee can fail with. `FailAction::Exit(FailExit::Function)` ends the function with that failure. `FailExit::Catch(region)` ends the enclosing `Catch` with `Result.Err`. `FailAction::Map` calls the `else` function value, then fails with its result ([failures.try.else]). A failure that leaves `With` regions runs their cleanups. `BlockEnd::Fail` is `fail value;`.
-- **Cancellation** is not in the IR. It is a run-time unwind at a suspending call that runs cleanups, and `Catch` never stops it ([tasks.cancel.stop], [tasks.cancel.cleanup]).
-- **Defects.** `Expr::Prim.defect` names the rule of the check that the operation makes, such as [memory.defect.overflow]. An intrinsic's defects are listed in the intrinsic table. Reaching `BlockEnd::Unreachable` is a compiler bug.
-- **Equality and order.** `PrimOp::Equal(ty)` is structural equality for `ty`. Decimal compares by value ([types.equality.decimal]).
-- **Matching.** `Switch` tests one operand. Patterns become `Switch`, `If` (guards, ranges, templates through intrinsics) and `Let` of `Field`, `VariantField` and `UnionMember`.
-- **Text.** `Interpolate` writes each value in the form of [lexical.interpolation.text].
-- **Machines** (M3) are a sketch. `Machine.outcome` is a sum type that lowering makes, with one variant to stay, one to enter each state and one to reject. The machines track may change this part.
+- Whole program, no generics. Every generic declaration is specialised per `InstanceKey`. Brands and `NonZero<T>` are their inner type. No unused function remains ([modules.program.drop_unused]).
+- Values are immutable. `Stmt::Let` creates one. A local belongs to the nearest enclosing `ScopeKind::Source` block; a `Synthetic` block made by lowering is not a scope.
+- `LocalDecl.ownership`: `Scalar` for values with no out-of-line storage (`Bool`, `Int`, `Float`, `Decimal`, `Unit`, and the time types except `ZonedDateTime` and `TimeZone`); `Borrowed` for a parameter the caller owns; `Owned` for a value created in this frame, and for a parameter that a tail group passes owned (6.3).
+- `Operand::Local.last_use` is true at the last read of the local on its path. A last-use read of an `Owned` local may move it.
+- `Grow` and `RecordUpdate` are the forms that may reuse their base in place: `[...acc, item]` (`Append`), `[item, ...acc]` (`Prepend`), `[...first, ...second]` (`Concat`), `Map.insert`, `Set.insert`, `Array.append` and `Record { ...base, field }`. `consumes` is true when the base is the last use of an `Owned` local; otherwise the backend copies. Other spreads stay `Array` with `Element::Spread`.
 
-The lowering track also writes `tero_core::validate(&Program) -> Result<(), String>` (every ID in range, every local defined before use, `Yield` types match) and a stable text printer used by snapshot tests.
+### 6.2 Blocks, calls and tail calls
+
+- A block runs its statements, then its end. `Yield` gives the block's value; the body's `Yield` is the function's result.
+- `BlockEnd::TailCall` is a tail call ([functions.tail.guaranteed]). It appears exactly where [functions.tail.position] puts a call, including `try` calls ([functions.tail.marked]) and `try … else` calls ([functions.tail.else]); never for `catch`. It ends every scope of the frame. Exceptions, until the owner answers question 3: a call inside a `With` of the same function, and a call to a function value, are ordinary `Call`s.
+- `TailCall.arg_modes` has one mode per argument: `Scalar`, `Borrowed` (a borrowed parameter passed on unchanged), `OwnedPassThrough` (an owned parameter passed on unchanged), `Fresh` (built in this frame), `Reuses(local)` (derived by a consuming `Grow` or `RecordUpdate` from `local`, whose last use it is).
+- `Function.tail_group` numbers the strongly connected groups of functions linked by `TailCall`s. Members share the ownership convention of their owned parameters; a backend gives a group an external entry (which copies borrowed arguments) and an internal one.
+- A `TailCall` with `FailAction::Map` routes keeps the mapper: the backend keeps a chain of pending mappers outside the control stack, applies them innermost first when a failure leaves, and drops them on a normal return (question 2).
+
+### 6.3 Failures
+
+- `Call.on_failure` has one `FailRoute` per failure type the callee can fail with. `Exit(Function)` ends the function with the failure; `Exit(Catch(region))` makes the enclosing `Catch` yield `Result.Err`; `Map` calls the `else` function value and fails with its result.
+- A failure that leaves `With` regions runs their cleanups, innermost first. `BlockEnd::Fail` is `fail value;`.
+
+### 6.4 Handlers
+
+- `Function.evidence` lists the capabilities a function receives. `EvidenceRef::Param(i)` is the i-th; `Installed(region)` is an enclosing `With` of the same function. A `Call` to a function passes `evidence` in the callee's order. An operation call names its handler in `Callee::Operation.handler`, and passes in `Call.evidence` the `implicit_evidence` of the operation (the `Clock` of `Tasks.within`, [tasks.within.clock]). A `Closure` captures evidence where it is written ([expressions.function.effects]). A `With` passes the evidence its handler's `needs` take at the `with` site ([capabilities.with.handler_needs]).
+- A `With` runs the handler's setup with `args` and `evidence`; the setup gives the environment; operation functions take it first. At region end, for any reason, `cleanup` runs once ([capabilities.cleanup.runs]), in reverse order ([capabilities.cleanup.order]), not when setup failed ([capabilities.cleanup.setup_failed]).
+- A handler group becomes nested `With`s in the order of its lines. When the setup of line i fails, the regions of lines before it end, cleanups in reverse order, before the failure leaves.
+
+### 6.5 Capability identity and slots
+
+- One Core `Capability` per (effect or machine, tag). `Capability.host` names a host capability (`Console`, `Clock`, `Tasks` …).
+- `Capability.operations` holds one slot per (operation, type arguments) used in the program, sorted by `declaration_index`, then by `type_args` compared as `TypeId` lists. Every handler of the capability implements every slot: `HandlerKind::Defined.operations[slot]`.
+- One Core `Handler` per (handler declaration, capability). A handler put in place under two tags ([capabilities.tag.install]) is two Core handlers.
+
+### 6.6 Suspension
+
+`suspends` is computed over a graph whose edges are every way control can enter code:
+
+- a `Call` to a function; an operation call to every function in that slot of every handler of the capability, and to host operations that wait (`Clock.wait`, `Console.read_line`, `Tasks`, machine `wait`, `snapshot`, `done`);
+- a `With` to its handler's setup and cleanup (`With.suspends`, [capabilities.cleanup.needs]), and the end of a `MachineRun` region (always `true`);
+- a `FailAction::Map` to its mapper (`Map.suspends`);
+- a closure call, or a callback given to an intrinsic, to every closure that may flow there. `InstanceKey.callback_suspends` has one bit per function-typed parameter; lowering specialises a function per bit pattern and sets a bit to `true` when it can't see which closures flow in.
+
+`Function.suspends` is true when any edge out of it may wait. `true` is always safe; `false` is a promise.
+
+### 6.7 Cancellation
+
+A capability call is a `Call` whose callee is `Operation` or `Machine`, whether or not it suspends. A cancelled task stops at its next capability call ([tasks.cancel.stop], [tasks.within.stop_point]). It leaves every frame by a third exit, besides return and failure: cleanups of the `With` regions it crosses run innermost first ([tasks.cancel.cleanup]); `Catch` never stops it; `Map` mappers don't run. Cancellation that arrives while a cleanup runs waits until that cleanup ends (question 9).
+
+### 6.8 Machines (M3)
+
+- `MachineInitial(params) -> context`.
+- `MachineOnEvent(context, state fields, event) -> outcome`; `MachineTimerDuration(context, state fields) -> Duration` and `MachineTimerOutcome(context, state fields) -> outcome` per `after` line; `MachineWorkStart(context, state fields) -> Result<T, E>` (runs the work call) and `MachineWorkOutcome(context, state fields, Result<T, E>) -> outcome`.
+- `Machine.outcome` is a sum type: `Stay { context }`, one `Enter<State> { context, fields }` per state, `Reject { rejection }`. `set` is already applied to `context` ([machines.set.form]). `Stay` keeps work and timers ([machines.stay.keeps]); `Enter` of the current state restarts them ([machines.leave.reenter]).
+- Machine functions take the evidence of the `With` that ran `M.run()` ([machines.work.handlers]).
+- The runtime counts state entries; a work result or timer from an earlier entry is dropped ([machines.leave.cancel]); results queue behind events ([machines.work.ordering]); reaching a final state drops the queue and fails pending `wait`s ([machines.ops.final_queued]).
+
+### 6.9 Tests and open semantics
+
+- In a test build, `Program.tests` lists every `test` (`integration` only when asked) and `Program.suites` every suite; `Expr::Check` runs a suite's cases with the handlers in place ([host.test.check_suite]).
+- `Program.undecided` lists every use whose run-time meaning the Reference leaves Open, such as `==` on a type holding a collection. A backend must refuse to run a program with a non-empty list.
 
 ## 7. Tests
 
 ### 7.1 Conformance suite
 
-The harvester reads every chapter file `spec/reference/NN-*.md` and takes each fenced ```tero block ([notation.examples]).
+The harvester reads each chapter `spec/reference/NN-*.md` and takes each ```tero block ([notation.examples]).
 
-- **Key.** `<chapter stem>#<n>`, where n counts the `tero` blocks of the chapter from 1, such as `06-types#12`. A hash (FNV-1a, 8 hex digits) of the code detects a changed example.
-- **Expectation.** The first line `// Valid` or `// Invalid: [id]`. Another first line makes the block unmarked: it is not a test. An Invalid ID not in the table is a Reference error and the example fails.
-- **Context.** An unmarked block within three lines after a line that says "assume these declarations" holds the chapter's context declarations.
-- **Placement.** A line `// In <path>:` starts a new file. `<path>` is a file (`billing/mod.tero`), a folder (`billing/invoices`) or `module <folder>`. A folder gets `<folder>/example.tero`. Code before any `// In` line goes to `app/example.tero`, or `app/example_test.tero` for tests.
-- **Shape.** From the lines at column 0: tests, declarations (every line starts a declaration or closes one), machine items, or statements.
-- **Project.** The base project in `conformance/project/` (layers `App`, `Adapters`, `Domain`; modules `app`, `mail`, `billing`), then the example's files over it. Then fixture declarations go into `<folder of the first file>/fixtures.tero`: every declaration of the chapter context and of `conformance/fixtures.tero` that the example mentions, and what those mention, except names the example declares itself. Build-file examples get no fixtures. When the example has no `fn main(`, `app/entry.tero` adds `fn main() -> ExitCode { return ExitCode.Success; }`.
-- **Overrides.** `conformance/overrides.txt` has one line for each example that needs help: `<key> <hash> skip <reason>` or `<key> <hash> wrap <wrapper>`. A wrapper is `conformance/wrappers/<wrapper>.tero` with `{{example}}` where the example code goes. Statement and machine-item examples without an override are skipped. The test `overrides_match_current_examples` fails on an override whose key or hash no longer matches.
-- **Pass.** Valid: the program compiles through `Stop::AfterCheck` with no diagnostic. Invalid: there is at least one diagnostic and every diagnostic is `Code::Rule(expected)`.
-- **Ratchet.** `conformance/passing/<chapter>.txt` lists the keys that pass. `passing_examples_keep_passing` fails when a listed key fails or no longer exists, and prints newly passing keys. Add your keys in the same commit as the code that makes them pass.
-- **Report.** `cargo run -p tero_conformance -- --failures` prints the table per chapter and the reason for every failure and skip.
+- **Key** `<chapter stem>#<n>`, such as `06-types#24`. **Hash**: FNV-1a (8 hex digits) of the whole block, marker and `// In` lines included.
+- **Expectation** from the first line: `// Valid` or `// Invalid: [id]`; any other first line makes the block unmarked. An Invalid ID not in the table fails as a Reference error.
+- **Context**: an unmarked block within three lines after "assume these declarations" gives the chapter's context declarations.
+- **Placement**: `// In <file>:`, `// In <folder>:` and `// In module <folder>:` start files. Other code goes to `app/example.tero` (`app/example_test.tero` for tests). The shape decides only clear cases: declarations without a top-level `let`, and tests. A top-level `let`, statements and machine items need a `place` or `wrap` entry, or the example fails with "needs placement". An Invalid example of a `lexical.*` rule is compiled as written.
+- **Metadata** `conformance/examples.txt`, one line per action, `<key> <hash> <action>`: `place <path>`, `wrap <wrapper>`, `import <module> <A, B>` (prepends an import to the example's first file), `nomain`, `exclude <milestone> <reason>`, `reference-error <reason>`. A wrapper (`conformance/wrappers/<name>.tero`) must hold `{{example}}` exactly once. `metadata_matches_current_examples` fails on a stale key, hash or companion.
+- **Companions** `conformance/companions/<chapter stem>_<n>/` add files the example needs in other modules (06-types#24 needs `ValidInvoice` in `billing/invoices`).
+- **Project**: the base project `conformance/project/` (layers `App`, `Adapters`, `Domain`; modules `app`, `mail`, `billing`, `billing/invoices`, `billing/reminders`, the private `billing/pricing`), then companions, then the example's files. A file of the example may replace a build file; replacing any other file is a harness failure. Fixtures from the chapter context and `conformance/fixtures.tero` that the example mentions, and does not declare or import, go to `<folder of the first file>/fixtures.tero`. When no line starts with `fn main(` and there is no `nomain`, `app/entry.tero` adds `main`. `base_project_breaks_no_rule` checks the base project alone.
+- **Build mode**: tests use `BuildMode::Tests { integration: true }`, everything else `BuildMode::Program`.
+- **Pass**: Valid compiles through `Stop::AfterCheck` with no diagnostic. Invalid has at least one diagnostic, every diagnostic is the expected rule or an equivalent (`conformance/equivalent.txt`), and at least one lies in a file of the example or at the start of `project.tero`.
+- **Outcomes**: Pass, Fail (with reason; unplaced and harness errors are failures), Excluded (reviewed metadata), Unmarked. Nothing is skipped silently.
+- **Ratchet**: `conformance/passing/<track>.txt` lists the keys a track made pass; `passing_examples_keep_passing` fails when one fails or disappears. The ignored test `chapters_three_to_twelve_have_no_failure` is the M2 gate.
+- `cargo run -p tero_conformance -- --failures` prints the table and every failure and exclusion.
 
-Current harvest (skeleton): 214 Valid, 212 Invalid, 19 unmarked; 0 pass, 400 fail, 26 skipped.
+Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 0 pass, 399 fail, 27 excluded (27 M3 or later: machines, `Tasks`, tests). Of the failures, 24 are "needs placement" and the rest wait for the lexer.
 
 ### 7.2 Other layers
 
-1. Unit tests inside each crate, for logic that is hard to reach through whole programs.
-2. `programs/<name>/`: complete virtual projects. The test in `tero_driver/tests` compiles them. From M1 on, each has an `expected.core` snapshot made by the Core printer.
-3. `tero_rules` tests: the table is current and agrees with the chapters.
-4. `tero_library` test: bodiless declarations and intrinsics match.
-5. `every_cited_rule_exists`.
-6. The wasm build of `tero_driver`.
+1. Unit tests inside each crate.
+2. `programs/<name>/`: complete virtual projects compiled by `tero_driver/tests`; from M1 on each has an `expected.core` snapshot.
+3. `tero_rules` tests; `tero_library` tests; `every_cited_rule_exists`; `every_annex_b_rule_has_exactly_one_owner`.
+4. The wasm build of `tero_driver`.
 
 ## 8. Open and Draft rules
 
@@ -2122,175 +2596,548 @@ Current harvest (skeleton): 214 Valid, 212 Invalid, 19 unmarked; 0 pass, 400 fai
 - **host** (1): `host.clock.exact_duration`
 - **prelude** (12): `prelude.time_zone.offset`, `prelude.time_zone.id`, `prelude.duration.more`, `prelude.date.more_fields`, `prelude.date.more`, `prelude.time_of_day.operations`, `prelude.date_time.more`, `prelude.zoned.more`, `prelude.instant.more`, `prelude.year_month.operations`, `prelude.month_day.operations`, `prelude.time.later`
 
-Two Drafts touch Open rules: [lexical.string.escape_closed] makes a numeric escape an error, so [lexical.string.unicode_escape] never applies; [modules.uses.covers] and [modules.uses.own] are followed as written.
+**Open rules.** The compiler doesn't decide them:
 
-**Open rules.** The compiler doesn't decide them. The principle:
-
-- Where the question is "is this form allowed, or what does it mean", the compiler rejects the form with `Diagnostic::undecided` (R).
-- Where the question is only "is this also a compile error", the compiler reports nothing, because no binding rule forbids it (N).
-- Where the question is about run-time behaviour and no compile-time form shows it, the compiler can't reject. It takes the conservative choice in the table and the owner must decide (O).
-- Rules the front end doesn't meet before M3 are marked "later" and rejected at the first use (R).
+- **R**: the question is "is this form allowed, or what does it mean"; the compiler rejects the form with `Diagnostic::undecided`.
+- **N**: the question is only "is this also a compile error"; no binding rule forbids it, so no diagnostic.
+- **A**: the form is approved elsewhere; only a detail is Open; the compiler accepts the form and keeps the detail out of reach.
+- **O**: a run-time or backend behaviour no compile-time form shows; the table gives the temporary choice, listed in section 12.
+- **—**: not reached, or settled by a Draft or the grammar.
 
 | Rule | Action | What the compiler does |
 |---|---|---|
-| [lexical.source.line_end] | R | A carriage return outside a string is rejected. |
-| [lexical.space.tab] | R | A tab outside strings and comments is rejected. |
-| [lexical.name.letters] | R | A non-ASCII letter in a name is rejected. |
-| [lexical.name.acronym] | R | A PascalCase name with a one-letter word followed by another word (`HTTPClient`) is rejected. A one-letter name (`T`) is fine. |
-| [lexical.number.fraction_grouping] | R | `_` in a fraction is rejected. |
-| [lexical.number.leading_zero] | R | A multi-digit integer part that starts with `0` is rejected. |
-| [lexical.number.bases] | R | `0x`, `0o`, `0b` prefixes are rejected. |
-| [lexical.number.exponent] | R | An exponent is rejected. |
-| [lexical.string.close_brace] | R | A `}` that closes no interpolation is rejected. |
+| [lexical.source.line_end] | R | A carriage return outside a string is rejected (lexer). |
+| [lexical.space.tab] | R | A tab outside strings and comments is rejected (lexer). |
+| [lexical.name.letters] | R | A non-ASCII letter in a name is rejected (lexer). |
+| [lexical.name.acronym] | R | A PascalCase name with a one-letter word followed by another word (`HTTPClient`) is rejected (lexer). A one-letter name (`T`) is accepted. |
+| [lexical.number.fraction_grouping] | R | `_` in a fraction is rejected (lexer). |
+| [lexical.number.leading_zero] | R | A multi-digit integer part that starts with `0` is rejected (lexer). |
+| [lexical.number.bases] | R | `0x`, `0o`, `0b` prefixes are rejected (lexer). |
+| [lexical.number.exponent] | R | An exponent is rejected (lexer). |
+| [lexical.string.close_brace] | R | A `}` that closes no interpolation is rejected (lexer). |
 | [lexical.string.unicode_escape] | — | Covered by the Draft [lexical.string.escape_closed]. |
-| [lexical.multi_line.blank_lines] | R | Rejected when counting blank or whitespace-only lines would change the common indentation. |
-| [lexical.multi_line.escapes] | R | A backslash or a backtick inside a backtick string is rejected. |
-| [lexical.multi_line.mixed_indent] | R | Indentation that mixes tabs and spaces is rejected. |
-| [lexical.interpolation.spacing] | R | Whitespace inside interpolation braces is rejected. |
-| [lexical.token.hash] | R | `#` followed by whitespace is rejected. |
+| [lexical.multi_line.blank_lines] | R | Rejected when counting blank or whitespace-only lines would change the common indentation (lexer). |
+| [lexical.multi_line.escapes] | R | A backslash or a backtick inside a backtick string is rejected (lexer). |
+| [lexical.multi_line.mixed_indent] | R | Indentation that mixes tabs and spaces is rejected (lexer). |
+| [lexical.interpolation.spacing] | R | Whitespace inside interpolation braces is rejected (lexer). |
+| [lexical.token.hash] | R | `#` followed by whitespace is rejected (lexer). |
 | [modules.import.repeat] | R | A second import of one module in a file, or one name imported twice, is rejected. |
 | [modules.import.unused] | N | No diagnostic. |
 | [modules.path.relative] | R | A path that starts with `.` is rejected. |
-| [modules.project.version_form] | R | Not reached: see [modules.project.source]. |
-| [modules.project.source] | R | A non-empty `packages` list is rejected at its first item. |
+| [modules.project.version_form] | R | A version that is three dot-separated decimal numbers (`2.4.1`) is accepted as exact; any other version is rejected with this rule. See question 14. |
+| [modules.project.source] | R | A package declaration is checked and accepted ([modules.project.packages], [modules.project.package_unique]). An import from a package path is rejected, because no source can be fetched. |
 | [modules.project.name_use] | N | The name is read and not used. |
-| [modules.project.transitive] | R | Not reached: see [modules.project.source]. |
+| [modules.project.transitive] | — | Not reached: no package is ever loaded. |
 | [names.case.project] | N | The project name is not checked. |
 | [names.unused.top_level] | N | No diagnostic. |
-| [names.keyword.after_dot] | R | A keyword as a field name or an operation name is rejected (parser, resolver). A keyword as a namespace function name is accepted, as the prelude declares them (section 3.4). |
-| [names.keyword.contextual_field] | R | A machine word after `.` inside a machine is rejected. |
-| [types.record.spread.form] | R | More than one spread, or a spread that is not first, is rejected. One spread first is accepted, as every Valid example writes it. A useless spread gets no diagnostic. See gap 15. |
-| [types.sum.variant.empty] | R | A variant with empty braces is rejected. |
+| [names.keyword.after_dot] | R | A keyword as a field name or an operation name is rejected (parser, resolver). A keyword as a namespace function name is accepted (section 3.4, question 12). |
+| [names.keyword.contextual_field] | R | A machine word after `.` inside a machine is rejected (parser). |
+| [types.record.spread.form] | R | More than one spread, or a spread that is not first, is rejected. One spread first is accepted, as every Valid example writes it. A useless spread gets no diagnostic. |
+| [types.sum.variant.empty] | R | A variant with empty braces is rejected (parser). |
 | [types.variant.spread] | R | A spread in a variant value is rejected. |
-| [types.brand.inner] | R | A brand of a type other than a primitive type is rejected. |
+| [types.brand.inner] | R | A brand of a type other than a primitive type, or a generic brand, is rejected. |
 | [types.opaque.sum] | R | `opaque` on a sum type is rejected. |
-| [types.generic.explicit] | R | Explicit type arguments are rejected where inference finds the same types without them, and on record values. |
+| [types.generic.explicit] | R | Explicit type arguments on a call are accepted, as [prelude.array.empty] writes them. Explicit type arguments on a record value (`Page<Invoice> { ... }`) are rejected. |
 | [types.array.spread.count] | R | More than one spread in an array value is rejected. |
-| [types.map.duplicate] | R/O | Literal-equal keys or items in one map or set value are rejected. At run time the backend keeps the last entry; the owner must decide. |
+| [types.map.duplicate] | R/O | Literal-equal keys or items in one map or set value are rejected. Computed duplicates: the last entry wins at run time, as a temporary policy (question 13). |
 | [types.nonzero.args] | R | `NonZero<T>` with `T` other than `Int`, `Float` or `Decimal` is rejected. |
-| [expressions.arithmetic.nonzero] | R | Arithmetic on a `NonZero` operand is rejected. |
-| [expressions.comparison.collections] | R | `==` and `!=` on a type that holds an `Array`, `Map` or `Set` are rejected. See gap 28. |
+| [expressions.arithmetic.nonzero] | R | Arithmetic with a `NonZero` operand is rejected, except the divisor of `/`, which must be `NonZero<T>` ([expressions.arithmetic.divisor]). A literal divisor is checked against the expected `NonZero<T>` first ([types.nonzero.literal]). |
+| [expressions.comparison.collections] | A/O | The checker accepts `==` and `!=` on every type with no function inside ([expressions.comparison.equality]). Core keeps the typed `PrimOp::Equal`. Each use on a type that holds an Array, Map or Set is listed in `Program.undecided`, and a backend refuses to run such a program until the owner answers (question 1). |
 | [expressions.field.sum] | R | A field read on a sum type is rejected. |
 | [expressions.function.inference_fails] | R | A function value whose parameter types nothing determines is rejected with this rule. |
-| [bindings.block.empty] | R | A block with no statements is rejected. |
-| [matching.match.scrutinee_literal] | R | A record or variant value with braces, not in parentheses, as the matched value is rejected. |
+| [bindings.block.empty] | R | A block with no statements is rejected (parser). |
+| [matching.match.scrutinee_literal] | R | A record or variant value with braces, not in parentheses, as the matched value is rejected (parser). |
 | [matching.literal.float] | R | A Float or Decimal literal pattern is rejected. |
 | [matching.range.types] | — | The grammar allows Int bounds only. |
 | [matching.range.empty] | R | `a..=b` with `a > b` is rejected. |
 | [matching.variant.braces] | R | A variant that has fields, matched without braces, is rejected. |
 | [matching.record.field_order] | N | No diagnostic. |
 | [matching.brand.pattern] | R | A record pattern on a brand type is rejected. |
-| [matching.array.rest_position] | R | `...` not last, or without a name, is rejected. |
+| [matching.array.rest_position] | R | `...` not last, or without a name, is rejected (parser). |
 | [matching.template.alone] | R | A template pattern that is only one placeholder is rejected. |
-| [matching.several.or_rows] | — | The grammar has no row-level `\|`. |
+| [matching.several.or_rows] | — | The grammar has no row-level `|`. |
 | [functions.lines.order_in_line] | N | No diagnostic for order or repeats. |
-| [functions.tail.handlers] | O | Not marked `tail` (section 6). |
-| [functions.tail.function_values] | O | Not marked `tail` (section 6). |
-| [capabilities.effect.generic] | R | Type parameters on `effect` are rejected. |
+| [functions.tail.handlers] | O | A call in tail position inside a `with` region of the same function is an ordinary `Call`, not a `TailCall` (question 3). |
+| [functions.tail.function_values] | O | A call to a function value in tail position is an ordinary `Call` (question 3). |
+| [capabilities.effect.generic] | R | Type parameters on `effect` are rejected (parser). |
 | [capabilities.tag.mixed] | R | A body that needs a capability both with and without a tag is rejected. |
-| [capabilities.handler.setup_statements] | R | A setup statement other than `let` is rejected. |
-| [capabilities.handler.machine_in_setup] | R | A machine operation in handler setup is rejected. |
+| [capabilities.handler.setup_statements] | R | A setup statement other than `let` is rejected (parser). |
+| [capabilities.handler.machine_in_setup] | R | `M.start(...)` in handler setup is rejected. Other machine operations there are checked as usual. |
 | [capabilities.handler.parameter_names] | N | Names may differ. |
-| [capabilities.cleanup.defect] | — | Not reached: no server in the playground. |
+| [capabilities.cleanup.defect] | O | When a defect stops the program, no cleanup runs in the playground (question 15). |
 | [capabilities.with.placement] | R | `with` in a match arm block, a function value body or handler setup is rejected. |
 | [capabilities.with.unused] | N | No diagnostic. |
 | [failures.fail.unreachable] | N | No diagnostic. |
 | [failures.try.extra] | N | No diagnostic. |
-| [failures.catch.unknown] | N | No diagnostic; the type is left out of the result. |
-| [failures.catch.nothing] | R | `catch` on a call that can't fail is rejected, because its error type is undefined. |
+| [failures.catch.unknown] | R | A type in `catch<...>` that the call can't fail with is rejected, because the Result type would be undefined when nothing is left (question 7). |
+| [failures.catch.nothing] | R | `catch` on a call that can't fail is rejected, because its error type is undefined. Machine work keeps its own rule, [machines.work.cant_fail]. |
 | [failures.union.fail] | R | `fail` of a union-typed value is rejected. |
 | [failures.generic.union] | R | Filling a failure type parameter with a union or `Never` is rejected. |
-| [failures.generic.report] | O | Reported at the use. |
-| [failures.defect.list] | O | Only the listed defects exist. |
-| [machines.decl.generic] | R | Later. |
-| [machines.initial.unit] | R | Later. |
-| [machines.state.unreachable] | N | Later. |
-| [machines.state.item_order] | N | Later. |
-| [machines.work.count] | R | Later: a second `work` in a state. |
-| [machines.work.machines] | R | Later. |
-| [machines.after.same_moment] | R | Later: a state with two `after` items. |
-| [machines.after.not_positive] | R/O | Later: a literal duration that is not positive is rejected; the owner decides the run-time case. |
-| [machines.capability.fake_form] | R | Later. |
-| [machines.capability.other_region] | O | Later; owner. |
-| [machines.done.type] | R | Later. |
-| [machines.done.already_ended] | O | Later; owner. |
-| [machines.address.equality] | R | Later. |
-| [tasks.capability.handler_form] | R | Later. |
-| [tasks.first.error_order] | O | Later; owner. |
-| [tasks.first.empty] | O | Later; owner. |
-| [tasks.within.late_value] | O | Later; owner. |
-| [tasks.limit.type] | — | The `Tasks` declaration in 14 gives `limit: Int`; the compiler follows it. See gap 13. |
-| [memory.scope.extent] | O | Backend: every `Block` is a scope. |
+| [failures.generic.report] | O | Reported at the use, whether or not the use is reachable from `main`. |
+| [failures.defect.list] | O | Only the defects that rules name exist. |
+| [machines.decl.generic] | R | Type parameters on a machine are rejected (M3). |
+| [machines.initial.unit] | R | An `initial` block on a machine whose context is `Unit` is rejected (M3). |
+| [machines.state.unreachable] | N | No diagnostic (M3). |
+| [machines.state.item_order] | N | No diagnostic (M3). |
+| [machines.work.count] | R | A second `work` in a state is rejected (M3). |
+| [machines.work.machines] | R | A machine operation as the call of `work` is rejected (M3). |
+| [machines.after.same_moment] | O | Several `after` lines are accepted ([machines.after.several]). When two timers pass at the same moment, the earlier `after` line wins, as a temporary policy (question 15). |
+| [machines.after.not_positive] | R/O | A literal duration that isn't positive is rejected (M3). A computed one: question 15. |
+| [machines.capability.fake_form] | R | A handler declared for a machine capability is rejected (M3). |
+| [machines.capability.other_region] | O | M3; question 15. |
+| [machines.done.type] | A | `done` is accepted. Its result has the internal type `Ty::FinalSnapshot`, which has no source name; a source type name for it is not offered ([matching.coverage.final_states]). |
+| [machines.done.already_ended] | O | M3; question 15. |
+| [machines.address.equality] | R | `==` on `Address` is rejected (M3). |
+| [tasks.capability.handler_form] | R | A handler declared for `Tasks` is rejected (M3). |
+| [tasks.first.error_order] | O | M3; question 15. |
+| [tasks.first.empty] | O | M3; question 15. |
+| [tasks.within.late_value] | O | M3; question 15. |
+| [tasks.limit.type] | — | The `Tasks` declaration ([tasks.signature.exact]) gives `limit: Int`; the compiler follows it, with [tasks.limit.below_one]. |
+| [memory.scope.extent] | O | Core marks source scopes (`ScopeKind::Source`: blocks, bodies, arms, function values, `with` regions, handler setup). A backend may free a value at any source scope end after its last use, never before. Synthetic blocks are not scopes. |
 | [memory.scope.captured] | O | Backend. |
 | [memory.copy.cost] | O | Backend. |
-| [memory.machine.free] | O | Later. |
+| [memory.machine.free] | O | M3. |
 | [memory.defect.proven] | N | No diagnostic; the defect happens at run time. |
-| [memory.defect.report] | O | The playground shows the rule ID and position. Owner. |
+| [memory.defect.report] | O | The playground shows the rule ID and the source position (question 15). |
 | [memory.defect.explicit] | — | No such form exists. |
-| [host.clock.not_positive] | O | Later; owner. |
-| [host.wasm] | R/O | `with native_console()` is accepted (the owner's M1 decision). Every other `native_*` handler is rejected with this rule until the owner lists what the playground provides. |
-| [host.defect.response] | — | Not reached. |
+| [host.clock.not_positive] | O | M3; question 15. |
+| [host.wasm] | R | `with native_console()` is accepted (the owner's M1 plan). Every other `native_*` handler is rejected with this rule until the owner lists what the playground provides (question 11). |
+| [host.defect.response] | — | Not reached: no server. |
 | [host.boundary.validation] | — | Not reached. |
 | [host.cancel.signal] | — | Not reached. |
 | [host.net.fake] | R | Later. |
 
 ## 9. Tracks
 
-Each track works in its own worktree and branch from `feat/compiler`. A track edits only the files it owns. "Done" means the listed conformance examples pass after integration with the other tracks of the same milestone, and the keys are in `conformance/passing/`.
+### 9.1 Track list
 
-| Track | Owns (files) | Rules (prefixes) | In → Out | M1 |
+Each track works in its own worktree and branch from `feat/compiler`. `rule-owners.txt` names the primary owner of each Annex B rule; the prefixes below are a summary.
+
+| Track | Owns (files) | Rules (summary) | In → out | Milestone |
 |---|---|---|---|---|
-| T1 Lexer | `tero_lexer/src/*` except `token.rs` | `lexical.*` except `lexical.comma`, `lexical.end`, `lexical.token.angle`, `lexical.interpolation.printable`, `.not_printable`, `.text`; plus [types.literal.int.fraction] | `SourceFile` → `Vec<Token>` | yes: names, keywords, punctuation, Int, plain strings |
-| T2 Parser | `tero_parser/src/*` | `lexical.comma`, `lexical.end`, `lexical.token.angle`, `expressions.precedence`, `expressions.logic.no_mixing`, `expressions.pipe` (form), `expressions.function.form`, `bindings.block.only`, `names.keyword`, `modules.import.top`, `modules.import.member`, `bindings.let.notype`, `bindings.let.immutable`, `types.value.immutable`, `functions.parameter.required`, `functions.parameter.no_patterns`, `functions.lines.position`, `expressions.call.no_dot_call`, `capabilities.with.fails_form`, `matching.template.separated`; `*.form` rules only as grammar fallback | tokens → `FileAst` | yes: imports, `type`, `fn`, `effect`, bodiless forms, `with`, calls, record, variant and array values, `return` |
-| T3 Project | `tero_project/src/*` | `modules.*` except `modules.module.unique`, `modules.import.rename`, `modules.import.type_namespace`, `modules.import.top`, `modules.import.member` | `Program` → `ProjectGraph` | yes: build literals, `uses`, import targets |
-| T4 Resolve | `tero_resolve/src/*` | `names.*` except `names.keyword`, `expressions.call.qualified`, `.function_value`, `functions.namespace`, `prelude.no_import`, `prelude.name_clash`, `modules.module.unique`, `modules.import.rename`, `modules.import.type_namespace` | → `Resolved` | yes: imports, prelude, members, locals |
-| T5 Types | `tero_check/src/{collect,infer,whole_program}.rs` and `infer/` | `types.*`, `expressions.*` not owned above, `bindings.*` except `bindings.block.only`, `bindings.let.notype`, `bindings.let.immutable` and `bindings.constant`, `functions.*` except `functions.namespace` and `functions.tail`, `lexical.interpolation.printable`, `.not_printable` | → `TypedProgram` | yes: calls, literals, variants, records |
-| T6 Matching | `tero_check/src/matching.rs`, `matching/`, `tero_lower/src/decision.rs` | `matching.*` | typed tree → diagnostics, decision trees | no |
-| T7 Effects | `tero_check/src/{capabilities,failures,entry}.rs` | `capabilities.*`, `failures.*`, `host.entry`, `types.function.effects`, `expressions.function.effects` | → `bodies`, `function_values` | yes: `with` of a host handler, `main` rules, empty `needs` |
-| T8 Values | `tero_check/src/constants.rs`, `tero_base/src/{decimal,calendar,text}.rs` (new) | `bindings.constant`, `types.decimal`, `lexical.interpolation.text`, compile-time library calls | → `constants`, value helpers for T1, T10 | no |
-| T9 Library | `tero_library/**` | `prelude.*` Core tier, `library.*`, `host.console`, `prelude.build` | embedded files, intrinsic table | yes: what exists now |
-| T10 Lowering | `tero_lower/src/*` except `decision.rs` and `machines.rs`, `tero_core/src/*` beyond the types | `functions.tail`, `memory.*` duties, `modules.program` | → `core::Program` | yes: `hello` end to end |
-| T11 Harness | `tero_driver/**`, `tero_conformance/**`, `conformance/**` except `passing/` keys of other tracks, `programs/**` | `notation.examples` | fixtures, wrappers, overrides, snapshots | yes: `hello` snapshot |
-| T12 Machines (M3) | `tero_check/src/machines.rs`, `tero_lower/src/machines.rs` | `machines.*` | | no |
-| T13 Tasks and Clock (M3) | new files in `tero_check` and `tero_lower` | `tasks.*`, `host.clock` | | no |
+| T1 Lexer | `tero_lexer/src/*` except `token.rs` | `lexical.*` except comma, end, angle and interpolation printing; [types.literal.int.fraction] | `SourceFile` → `Vec<Token>` | M1 |
+| T2 Parser | `tero_parser/src/*` | comma, end, angle, precedence, pipe form, keywords, the parser-only rules of the changes section, parser rejections of section 8 | tokens → `FileAst` | M1 |
+| T3 Project | `tero_project/src/*` | `modules.*` except those of T2 and T4 | `Program` → `ProjectGraph` | M1 |
+| T4 Resolve | `tero_resolve/src/*` | `names.*` except keywords, qualified calls, namespaces, prelude names, [modules.module.unique], [modules.import.rename], [modules.import.type_namespace] | → `Resolved` | M1 |
+| T5 Types | `tero_check/src/{collect,infer,whole_program}.rs`, `infer/` | `types.*`, `expressions.*`, `bindings.*`, `functions.*` not owned elsewhere, interpolation printability, obligations | → `TypedProgram` | M1 thin, M2 |
+| T6 Matching | `tero_check/src/matching.rs`, `matching/`, `tero_lower/src/decision.rs` | `matching.*` except [matching.template.separated] | → `matches` | M2 |
+| T7 Effects | `tero_check/src/{capabilities,failures,entry}.rs` | `capabilities.*`, `failures.*`, `host.entry.*` except the exit code, [host.reach.capability], [host.reach.foreign], function effects | → `bodies`, `function_values` | M1 thin, M2 |
+| T8 Values | `tero_check/src/constants.rs`, `tero_base/src/{decimal,text}.rs` | `bindings.constant.*`, `types.decimal.*`, [lexical.interpolation.text] | → `constants`; Decimal, time and text helpers | M2 |
+| T9 Library | `tero_library/**` | `prelude.*`, `library.*`, `json.*` and host-module rules (the Core tier first), intrinsic and host defects | library files, intrinsics | M1 thin, M2 |
+| T10 Lowering | `tero_lower/src/{lib,builder}.rs` and new modules, `tero_core/src/*` beyond the types | `functions.tail.*`, `memory.*`, run-time defects of the language | → `core::Program` | M1 thin, M2 |
+| T11 Harness | `tero_driver/**`, `tero_conformance/**`, `conformance/**`, `programs/**` | [notation.examples] | placement, wrappers, companions, snapshots | M1, M2 |
+| T12 Machines | `tero_check/src/machines.rs`, `tero_lower/src/machines.rs` | `machines.*` | | M3 |
+| T13 Tasks and Clock | `tero_check/src/tasks.rs`, `tero_lower/src/tasks.rs` | `tasks.*`, `host.clock.*` | | M3 |
+| T14 Tests | `tero_check/src/tests.rs` and later lowering files | `host.test.*` | | after M3 |
 
-Frozen shared files, changed only by `feat(contract)` commits: `tero_base/src/{span,source,diagnostic,value}.rs`, `tero_lexer/src/token.rs`, `tero_ast/src/lib.rs`, `tero_project`, `tero_resolve` and `tero_types` type definitions, `tero_core` type definitions, `tero_check/src/lib.rs`, `tero_library/src/intrinsic.rs` enums (T9 may add variants and entries).
+Dependency order (who needs whose output, not who may start): T1 → T2 → T3 → T4 → T5 → {T6, T7, T8} → T10. T9 and T11 serve all.
 
-**M1 done:** `programs/hello` compiles with no diagnostic. Its Core IR has an entry function with one `With` of the `Host(Console)` handler whose body calls operation `print` with a string literal and yields `ExitCode.Success`. The snapshot test `programs/hello/expected.core` passes. M1 needs T1, T2, T3, T4, T5, T7, T9, T10 and T11, each only as thin as `hello` needs.
+### 9.2 Milestones
 
-**M2 done:** every Valid and Invalid example of chapters 3 to 12 passes, or has an override whose reason names a Reference error, an Open rule or a missing wrapper that T11 owes. The Core tier of chapter 17 is declared and lowers.
+**M1**: `programs/hello` compiles in `BuildMode::Program` with no diagnostic. Its Core IR has an entry function with one `With` of the `Host(Console)` handler whose body calls slot `print` with a string literal and yields `ExitCode.Success`; the snapshot `programs/hello/expected.core` passes. Needed: T1 (names, keywords, punctuation, Int, plain strings), T2 (imports, `type`, `fn`, `effect`, bodiless library forms, `with`, calls, record, variant and array values, `return`), T3 (build literals, `uses`, import targets), T4 (imports, prelude, members), T5 (collect; infer for calls, literals, variants, records; whole_program with no generics), T7 (with of a host handler, `main`, empty `needs` and `fails`), T9 (what exists), T10 (`hello`), T11 (snapshot). `matching`, `constants`, `tests`, `tasks` and `machines` stay silent because `hello` uses none of them.
 
-Done for a track in M2: every Invalid example whose rule is in the track's prefixes passes.
+**M2**: for chapters 3 to 12, every example passes or is excluded by a reviewed line of `examples.txt`; the 27 current exclusions are M3 or later work (machines, `Tasks`, tests). The test `chapters_three_to_twelve_have_no_failure` is enabled. For each track: every Invalid example of a rule it owns passes, and every Valid example of its chapters passes once the M2 tracks are integrated. The Core tier of chapter 17 is declared and lowers.
+
+**M3**: `Clock`, `Tasks`, then machines, including the excluded examples of chapters 5 to 12.
+
+### 9.3 Pre-registered modules and frozen interfaces
+
+No track edits another's files. These modules exist already, registered in their crate roots:
+
+| Module | Owner | Frozen interface |
+|---|---|---|
+| `tero_base::calendar` | T8 | `is_leap_year`, `days_in_month` (used by T1) |
+| `tero_base::decimal`, `tero_base::text` | T8 | none yet; T8 adds functions |
+| `tero_ast::visit` | skeleton | `Visit`, `walk_*` |
+| `tero_check::{tests, tasks, machines}` | T14, T13, T12 | `check(input, typed, diagnostics)` |
+| `tero_check::failures::catch_result` | T7 | signature in 2.7 and 5.2; called by T5 |
+| `tero_lower::builder` | T10 | `FunctionBuilder::local`, `region`; `BlockBuilder::new`, `bind`, `run`, `finish`; `TypeMap::get`, `add` |
+| `tero_lower::decision::lower_plan` | T6 | `(function, types, plan, scrutinees, arm_body) -> Expr` |
+| `tero_lower::machines::lower_machine` | T12 | `(input, types, machine) -> Option<MachineId>` |
+| `tero_lower::tasks::lower_tasks_call` | T13 | `(function, tasks, call) -> Option<Call>` |
+
+Integration files (`tero_check/src/lib.rs`, `tero_lower/src/lib.rs`, `tero_base/src/lib.rs`) change only through `feat(contract)` commits.
 
 ## 10. Gaps
 
-Places where the Reference left me guessing, with the choice made.
+Places where the Reference leaves the compiler guessing, with the choice made. Language questions are in section 12.
 
-1. **Rule counts.** `spec/README.md`, the heading of D.2 and Annex C say 101 Open and 236 Provisional. The rows of D.2 and the chapter headers give 100 Open and 237 Provisional; Annex C has 225 rows. One rule changed status without the counts. The tests follow the rows.
-2. **No rule for a grammar mismatch.** No rule says that text that doesn't match the grammar is a compile error. The parser cites the `*.form` rule of the construct, else [notation.grammar], which is a notation rule and not in Annex B. The owner should add a rule such as "a program must match the grammar of Annex A".
-3. **Not-implemented diagnostic.** `Code::NotImplemented` has no rule. It is temporary and disappears per milestone.
-4. **Wasm host.** [host.target] allows WebAssembly. [host.wasm] is Open. Following the owner's M1 plan, `native_console` is accepted and the other `native_*` handlers are rejected with [host.wasm] until the owner lists them.
-5. **Intrinsics.** The Reference has no way to mark a library function as built in. The compiler adds bodiless declarations to library files only.
-6. **Prelude path.** The prelude has no module path. The compiler uses `#prelude` internally.
-7. **`Clock` without import.** Examples in 16.1 and 17.16 use `Clock` without importing it, but [host.capability.module] puts it in `"@tero/host"`. These examples will fail; they are Reference errors.
-8. **Examples are fragments.** Most examples need declarations they don't show. The harvest adds chapter context, fixtures, a base project and a `main` (section 7). A Valid example is valid only in that project.
-9. **`main` in a fixture project.** [host.entry.count] needs one `main`, so the harvest adds one. Its effect on examples that test `main` is avoided by the `fn main(` test.
-10. **`fn main() -> Int`.** `MainDecl` in Annex A can't parse it, but the chapter's example expects [host.entry.main]. The parser treats `main` as a `FunctionDecl`.
-11. **Most negative Int.** `-9_223_372_036_854_775_808i` in an expression is unary minus on an out-of-range literal, so [lexical.number.range] rejects it. In a pattern it is valid ([lexical.number.negative]). Programs use `Int.min_value()`, which is Common tier.
-12. **Annex A vs Open rules.** `IntBound` already makes range patterns Int-only ([matching.range.types] is Open) and `"-" NumberLiteral` allows Float and Decimal literal patterns ([matching.literal.float] is Open). The compiler follows the Open rules (rejects Float and Decimal patterns).
-13. **Tasks limit.** [tasks.limit.type] is Open, but the `Tasks` declaration in chapter 14 gives `limit: Int`. The compiler follows the declaration.
-14. **Escapes.** [lexical.string.unicode_escape] is Open while the Draft [lexical.string.escape_closed] already rejects other escapes. The compiler follows the Draft.
-15. **Record spreads.** [types.record.spread.form] is Open, but the Valid examples need one spread, written first: `Invoice { ...invoice, amount }`. The compiler accepts exactly that form and rejects the others.
-16. **Tail calls inside `with` and of function values.** Open, and they can't be rejected without rejecting almost every `main`. The IR doesn't mark them as tail calls. The owner must decide, because with no loops the stack depth matters.
-17. **Run-time Open rules** can't be rejected at compile time: [memory.defect.report], [types.map.duplicate] for computed keys, the machine and task timing rules. The table in section 8 gives the conservative choice; each needs the owner.
-18. **`catch` on a call that can't fail.** Its type needs an error type, so the compiler can't say "no diagnostic" for [failures.catch.nothing]; it rejects.
-19. **Annex C rows cut short.** An unescaped `|` cuts the question text of [types.sum.variant.empty] and [matching.several.or_rows].
-20. **Missing project file.** The source map keeps file 0 for `project.tero` even when it is missing, so the diagnostic for [modules.project.file] has a span.
-21. **Contextual keywords.** The lexer can't know it is inside a `machine`, so the machine words are names in the token stream and the parser reserves them ([names.keyword.contextual_inside]).
-22. **`// In` lines.** Examples write `// In app/mod.tero:`, `// In billing/invoices:` and `// In module billing/reminders:`. Notation 2.5 doesn't define them. The harvest reads all three.
-23. **Duties.** Annex B lists only rules a program can break. Every other rule has `Kind::Duty` in the table.
-24. **No rule for an unsupported host capability.** The compiler uses [host.wasm] with `Code::Undecided`.
-25. **Function types carry no capabilities** ([types.function.effects]), so suspension of closure calls is decided over the whole program and is conservative.
-26. **Machine IR.** Chapter 13 gives behaviour, not representation. The Core IR shape for machines is a sketch for M3.
-27. **Library tables mix tiers.** M2 implements the Core tier only, as [prelude.library.tiers] allows ("Core first").
-28. **`==` on collections** is Open ([expressions.comparison.collections]). Map keys and set items of collection types, `Array.contains` on nested arrays and the `Expect` checks all need it. Rejecting it blocks many programs. This is the most urgent owner decision for M2.
+1. **Rule counts.** `spec/README.md`, the D.2 heading and Annex C say 101 Open and 236 Provisional; the rows and the chapter headers give 100 and 237. The tests follow the rows.
+2. **No rule for a grammar mismatch.** `Diagnostic::syntax` cites a `*.form` rule or [notation.grammar] (question 17).
+3. **Not-implemented diagnostic.** `Code::NotImplemented` has no rule; it is temporary.
+4. **Intrinsics.** The Reference has no way to mark a library function as built in; library files may hold bodiless declarations.
+5. **Prelude path.** The prelude has no module path; the compiler uses `#prelude`.
+6. **Examples assume things in prose.** Chapters 7, 11 and others say in prose which declarations and imports their examples assume. The harness supplies them with fixtures, companions and `import` entries; they are not Reference errors.
+7. **Examples are fragments.** A Valid example is valid in the harness project (7.1).
+8. **`fn main() -> Int`.** `MainDecl` can't parse it, but the chapter expects [host.entry.main]; the parser treats `main` as a `FunctionDecl`.
+9. **Most negative Int.** `-9_223_372_036_854_775_808i` in an expression is unary minus on an out-of-range literal, so [lexical.number.range] rejects it; in a pattern it is valid ([lexical.number.negative]). `Int.min_value()` is Common tier.
+10. **Annex A and Open rules.** `IntBound` makes range patterns Int-only ([matching.range.types] is Open) and `"-" NumberLiteral` admits Float and Decimal patterns ([matching.literal.float] is Open). The compiler follows the Open rules.
+11. **Tasks limit.** [tasks.limit.type] is Open; the declaration gives `limit: Int`; followed.
+12. **Escapes.** The Draft [lexical.string.escape_closed] covers [lexical.string.unicode_escape].
+13. **Annex C rows cut short** by an unescaped `|`: [types.sum.variant.empty], [matching.several.or_rows].
+14. **Missing project file.** File 0 is kept so [modules.project.file] has a span.
+15. **Contextual keywords.** The lexer can't know it is inside a `machine`; the parser reserves the words.
+16. **`// In` forms** are not defined in 2.5; the harvest reads all three.
+17. **Uncatalogued rules.** Annex B misses rules that state errors or defects, such as [host.test.generation] and [types.decimal.precision] (question 10).
+18. **Function types carry no capabilities** ([types.function.effects]); suspension of closure calls is decided over the whole program.
+19. **Machine IR** is a convention of this contract (6.8); chapter 13 gives behaviour only.
+20. **Tiers.** M2 implements the Core tier only, as [prelude.library.tiers] allows.
+21. **Keyword-named prelude functions.** `NonZero.from`, `Date.from`, `Option.or` need a keyword after a dot, which [names.keyword.after_dot] leaves Open for fields and operations (question 12).
+22. **Two IDs for one fault.** 08#4 cites [bindings.let.pattern] and 09#30 cites [matching.let.definition] for a refutable `let` (question 16).
+23. **Test-only modules in normal builds.** [host.test.form] leaves test files out of normal builds; excluded files stay visible to the project graph so the right rule is reported.
+
+## 11. Review 1 triage
+
+Every finding of `contract-review-1.md`, checked against the Reference text.
+
+| # | Verdict | Reason |
+|---|---|---|
+| 1 | Confirmed | [prelude.nonzero.signature] and [prelude.time.from] declare `NonZero.from` and the time `from` functions; [names.keyword.after_dot] asks only about field and operation names. Fixed in 3.4. |
+| 2 | Confirmed | `hello` ran passes that always reported `NotImplemented`, and the skeleton test required a missing lexer. Gated passes and a rule-only test; M1 pass list in 9.2. |
+| 3 | Confirmed | `failures::check` took `&TypedProgram` but had to write `bodies[*].fails` ([failures.fails.complete]). All passes now take `&mut`; 5.1 says who creates each entry. |
+| 4 | Confirmed | Interpolations and templates held strings only, so [names.unused.binding] and [matching.template.binds] had nothing to key. New `Text` and `Template` nodes with `Name`s. |
+| 5 | Confirmed | 12#23 declares `fails E` ([failures.generic.param]); 12#24 needs [failures.generic.fill] on an unreachable use. Obligations are checked at every use; reachability only selects code. |
+| 6 | Confirmed | 08#16 makes a `Duration` and a `TimeZone` constant ([bindings.constant.compile_time]). `TimeValue` has all nine types; `constant_types`; constant mode in 5.6. |
+| 7 | Confirmed | [capabilities.cleanup.needs] lets cleanup wait; setup and `else` mappers too. Suspension graph in 6.6; `With.suspends`, `FailAction::Map.suspends`. |
+| 8 | Partly confirmed | [functions.tail.else] makes it a tail call; the IR now has a `TailCall` node that keeps `Map` routes, with a mapper chain off the control stack. Whether that memory meets [functions.tail.guaranteed] is question 2. |
+| 9 | Confirmed | [machines.outcome.match] lets a `match` arm give `reject`. `Outcome` is replaced by `Expr` with `ExprKind::Reject`. |
+| 10 | Confirmed | No interface carried rests, templates or bindings to lowering. `DecisionPlan` in `tero_types`, written by matching, read by `decision::lower_plan`. |
+| 11 | Confirmed | `billing/mod.tero` exported children with no files ([modules.export.children], [modules.module.empty_folder]). Child files added; test `base_project_breaks_no_rule`. |
+| 12 | Confirmed | [host.test.form]: normal builds leave test files out. `BuildMode`; excluded files stay in the source map; `Program.tests` and `suites`. |
+| 13 | Confirmed | Prefixes left 20 Annex B rules without owner and 4 with two. `rule-owners.txt` gives all 414 one owner, tested. |
+| 14 | Confirmed | [lexical.token.angle], [bindings.let.notype], [capabilities.with.fails_form] and others are visible only to the lexer or parser. Reassigned (changes section). |
+| 15 | Confirmed | The contract named an Open rule as a grammar fallback, and `Diagnostic::rule` asserts on Open rules ([notation.status]). `Diagnostic::syntax` never panics. |
+| 16 | Confirmed | [machines.after.several] is Approved; only [machines.after.same_moment] is Open. Several timers accepted. |
+| 17 | Confirmed | 07#6 divides by `NonZero<Decimal>` ([expressions.arithmetic.divisor]). The divisor is exempt. |
+| 18 | Confirmed | [expressions.comparison.equality] approves `==` on all data; only the meaning on collections is Open. Checker accepts; run waits (question 1). |
+| 19 | Confirmed | A body-wide "minus what catch handles" is wrong for two calls ([failures.catch.rest], [capabilities.with.fails]). Boundary-sensitive algorithm in 5.4. |
+| 20 | Confirmed | With `catch<X>` naming only types the call can't fail with, the handled set is empty ([failures.catch.error_type]). Now rejected as undecided ([failures.catch.unknown]). |
+| 21 | Confirmed | [failures.union.identity] makes `A | B` and `B | A` one type. `TypeTable::union` sorts and rejects duplicates. |
+| 22 | Confirmed | No rule forbids expanding recursion ([functions.recursion.allowed], [modules.program.specialise]). Detected and reported as `Unsupported` (question 4). |
+| 23 | Confirmed | [types.generic.equality] covers only `==` and `!=`; [types.generic.noclass] forbids per-type behaviour. Generic arithmetic and ordering rejected at the definition. |
+| 24 | Confirmed | `"inv_7"` after `"inv_{number}"` is unreachable by [matching.arm.unreachable]; Unit, time literals and uninhabited cases were missing. 5.3 rewritten. |
+| 25 | Confirmed | 09#20 cites [matching.guard.no_coverage]; 08#4 and 09#30 cite two IDs for one fault; 09#18 needs the separation check first. Precedence in 3.5; `equivalent.txt`. |
+| 26 | Partly confirmed | The conservative rule was correct but slow ([types.function.effects]). `InstanceKey.callback_suspends` added; the fallback stays. |
+| 27 | Confirmed | Tags ([capabilities.tag.install]) and generic operations ([capabilities.operation.generic]) had no slot convention. 6.5 defines identities and slots. |
+| 28 | Confirmed | `HostCapability` lacked `Tasks`, and `within` needs the caller's `Clock` ([tasks.within.clock]). `HostCapability::Tasks`, `implicit_needs`, `implicit_evidence`. |
+| 29 | Partly confirmed | The callee kind already identified capability calls, but the text tied cancellation to suspension ([tasks.cancel.stop]). Rewritten in 6.7; cleanup shielding is question 9. |
+| 30 | Confirmed | No callback convention for work, timers or `set` ([machines.set.form], [machines.leave.cancel]). Machine ABI in 6.8; `done` accepted with an internal type. |
+| 31 | Confirmed | `IntrinsicEntry` had no defects ([prelude.int.defects]). `defects` per entry, `host_defects`, `Call.defects`, `UNIVERSAL_DEFECTS`. |
+| 32 | Confirmed | No field, operation-implementation or obligation tables; or-pattern binders unspecified; inference variables in the shared table. All added; `Ty::Var` removed. |
+| 33 | Confirmed | `() => f()` returned from `wrap` escapes a function parameter by capture ([capabilities.lambda.escape_check]). Rejected meanwhile (question 6). |
+| 34 | Confirmed | Each row rechecked: packages, explicit type arguments, map duplicates, machine start in setup, cleanup on defect, `done`, scopes. Section 8 revised. |
+| 35 | Confirmed | Several tracks needed others' files. Pre-registered modules and frozen interfaces (9.3); per-track passing lists. |
+| 36 | Confirmed | 05#18, 11#23, 11#25 and others need M3 or test work. 27 reviewed exclusions in `examples.txt`; M2 criteria in 9.2. |
+| 37 | Confirmed | 12#14 became a constant. A top-level `let` fragment now needs explicit placement. |
+| 38 | Confirmed | Wrappers without a placeholder, silent overwrites, unattributed diagnostics. All are harness errors now; the hash covers the whole block. |
+| 39 | Confirmed | 03#3 and 03#14 need no wrapper; skips were silent. Lexical negatives compile directly; unplaced examples fail with a reason; M2 gate test. |
+| 40 | Confirmed | 06#24 needs `ValidInvoice` in another module; 12#24 needs `unwrap`; 07#19 needs an import. Companions and an `import` action. |
+| 41 | Confirmed | A `fn main(` substring test, and reachability could hide unchecked bodies ([types.static.checked]). Structural main test; every body is checked (5.8). |
+| 42 | Confirmed | `-9223372036854775808i` breaks [lexical.number.grouping]. Gap 11 corrected; `Int.min_value` is Common. |
+| 43 | Partly confirmed | The Reference gives significant digits only ([types.decimal.precision]); `scale: u8` holds 28. A larger scale is `Unsupported` (question 8). |
+| 44 | Confirmed | `type Primary = {};` matched the old scanner ([types.record.empty]). Declaration-aware scanner with its own test. |
+| 45 | Confirmed | [host.test.generation] and [types.decimal.precision] state an error and a defect but are not in Annex B. `Kind::Uncatalogued`; question 10. |
+
+## 12. Questions for the language owner
+
+Each question names its rules, shows one complete Tero example and says what the compiler does meanwhile. None of these is decided in code.
+
+### 1. Collection equality
+
+Rules: [expressions.comparison.collections], [expressions.comparison.equality], [types.map.key], [prelude.array.equality].
+
+```tero
+fn same_amounts(first: Array<Int>, second: Array<Int>) -> Bool {
+  return first == second;
+}
+```
+
+You were asked and haven't answered yet. The checker accepts `==` and `!=` on every type that holds no function ([expressions.comparison.equality] approves equality for all data). Core keeps the typed `PrimOp::Equal(ty)`, and the use is listed in `Program.undecided`, so a backend refuses to run the program. The question is only the run-time meaning: arrays item by item in order, and maps and sets by content whatever the order?
+
+### 2. Tail calls through `try … else`
+
+Rules: [functions.tail.guaranteed], [functions.tail.else], [failures.try.else], [memory.scope.free].
+
+```tero
+type Problem =
+  | End
+  | Step { n: Int, previous: Problem };
+
+fails Problem
+fn descend(n: Int) -> Int {
+  return match n == 0i {
+    true => fail Problem.End,
+    false => try descend(n - 1i) else (error) => Problem.Step { n, previous: error },
+  };
+}
+```
+
+The recursive call is a `TailCall`. Each level leaves a pending mapper that captures its own `n`; the backend keeps these mappers in a chain off the control stack, so memory grows with depth but the stack doesn't. Does that meet "a tail call uses no stack space", or must the mappers also take no memory?
+
+### 3. Tail calls inside `with` and through function values
+
+Rules: [functions.tail.handlers], [functions.tail.function_values], [functions.tail.guaranteed].
+
+```tero
+effect Log {
+  write(text: String) -> Unit;
+}
+
+handler silent_log() -> Log {
+  write(text) {
+    let _ = text;
+  }
+}
+
+needs Log
+fn count(n: Int) -> Unit {
+  match n {
+    0i => Log.write("done"),
+    _ => count(n - 1i),
+  };
+}
+
+fn quiet_count(n: Int) -> Unit {
+  with silent_log();
+  count(n);
+}
+```
+
+`count(n)` in `quiet_count` is in tail position inside a `with` region, and a call to a function value in tail position has the same open question. Meanwhile both are ordinary calls, not tail calls. Since there are no loops, this decides how deep such programs can go.
+
+### 4. Expanding polymorphic recursion
+
+Rules: [modules.program.specialise], [functions.recursion.allowed], [types.generic.infer].
+
+```tero
+fn grow<T>(value: T, depth: Int) -> Int {
+  return match depth {
+    0i => 0i,
+    _ => grow([value], depth - 1i),
+  };
+}
+
+fn start() -> Int {
+  return grow(1i, 3i);
+}
+```
+
+Specialising `grow` needs `grow<Int>`, `grow<Array<Int>>`, and so on without end. Meanwhile the compiler reports `Unsupported` with [modules.program.specialise] at the inner call. Is expanding polymorphic recursion part of the language?
+
+### 5. Generic arithmetic and ordering
+
+Rules: [types.generic.noclass], [types.generic.equality], [expressions.arithmetic.operators], [expressions.comparison.ordering].
+
+```tero
+fn add<T>(first: T, second: T) -> T {
+  return first + second;
+}
+```
+
+[types.generic.equality] defers `==` on a type parameter to the uses; nothing defers `+` or `<`. Meanwhile the compiler rejects arithmetic and ordering on a type parameter at the definition with [expressions.arithmetic.operators] or [expressions.comparison.ordering]. Confirm, or extend the deferral.
+
+### 6. Function values that capture a function parameter and escape
+
+Rules: [capabilities.lambda.escape], [capabilities.lambda.escape_check], [expressions.function.effects].
+
+```tero
+fn wrap(check: (Int) => Bool) -> (Int) => Bool {
+  return (amount) => check(amount);
+}
+```
+
+The returned function value is written where it is returned and uses no capability itself, but it carries `check`, which may use handlers of the caller's region. Meanwhile the compiler rejects a stored or returned function value that captures a function-typed parameter, with [capabilities.lambda.escape_check]. A generic identity `fn same<T>(value: T) -> T` filled with a function type is accepted meanwhile, because the rule is checked inside one function. Which reading is intended?
+
+### 7. `catch<...>` naming a type the call can't fail with
+
+Rules: [failures.catch.unknown], [failures.catch.error_type], [failures.catch.rest].
+
+```tero
+type StoreFailure =
+  | Offline;
+
+type MailFailure =
+  | Rejected { reason: String };
+
+fails MailFailure
+fn send() -> Unit {
+  fail MailFailure.Rejected { reason: "spam" };
+}
+
+fails MailFailure
+fn attempt() -> Result<Unit, StoreFailure> {
+  return try catch<StoreFailure> send();
+}
+```
+
+Nothing is left for the Result's error type. Meanwhile any type in `catch<...>` that the call can't fail with is rejected as undecided ([failures.catch.unknown]).
+
+### 8. Decimal scale
+
+Rules: [lexical.number.range], [types.decimal.precision], [lexical.interpolation.text].
+
+```tero
+let tiny = 0.000000000000000000000000000001d;
+```
+
+The literal has one significant digit and a scale of 30. The Reference limits significant digits only. Meanwhile a scale above 28 is `Unsupported` with [types.decimal.precision]. What range of scale does Decimal have?
+
+### 9. Cancellation during a cleanup
+
+Rules: [tasks.cancel.stop], [tasks.cancel.cleanup], [capabilities.cleanup.runs], [capabilities.cleanup.needs].
+
+```tero
+from "@tero/host" import { Clock };
+
+effect Marker {
+  mark() -> Unit;
+}
+
+needs Clock
+handler slow_marker() -> Marker {
+  mark() {
+    let _ = ();
+  }
+
+  cleanup {
+    Clock.wait(Duration.seconds(5i));
+  }
+}
+
+needs Clock
+fn marked() -> Int {
+  with slow_marker();
+  Marker.mark();
+  return 1i;
+}
+
+needs Clock, Tasks
+fails TimedOut
+fn bounded() -> Int {
+  return try Tasks.within(Duration.seconds(1i), () => marked());
+}
+```
+
+If the limit passes while the cleanup waits, does the cancellation stop the cleanup at its next capability call? Meanwhile the cleanup runs to its end, shielded, so [capabilities.cleanup.runs] holds.
+
+### 10. Rules missing from Annex B
+
+Rules: [host.test.generation], [types.decimal.precision], [notation.wording].
+
+```tero
+from "@tero/test" import { Expect };
+
+suite Applies(apply: (Int) => Int) {
+  "keeps two" {
+    try Expect.equal(apply(2i), 2i);
+  }
+}
+
+test "functions can't be generated" {
+  check Applies(any (Int) => Int);
+}
+```
+
+[host.test.generation] makes this a compile error and [types.decimal.precision] states a defect, but Annex B lists neither. Meanwhile they are `Kind::Uncatalogued`; diagnostics still cite them, but `rule-owners.txt` covers Annex B only. Please add them, or confirm that Annex B is not complete by design.
+
+### 11. Which host capabilities the playground provides
+
+Rules: [host.wasm], [host.native.handlers], [host.target].
+
+```tero
+from "@tero/host" import { Clock, native_clock };
+
+fn main() -> ExitCode {
+  with native_clock();
+  return ExitCode.Success;
+}
+```
+
+Meanwhile only `native_console` is accepted (your M1 plan); every other `native_*` handler is rejected with [host.wasm].
+
+### 12. Keywords as namespace function names
+
+Rules: [names.keyword.after_dot], [prelude.nonzero.signature], [prelude.time.from].
+
+```tero
+fn average(total: Int, count: Int) -> Option<Int> {
+  return match NonZero.from(count) {
+    Option.Some { value } => Option.Some { value: total / value },
+    Option.None => Option.None,
+  };
+}
+```
+
+The prelude needs `NonZero.from`, `Date.from` and `Option.or`. Meanwhile a keyword is accepted as a namespace function name and rejected as a field or operation name. Confirm that the Open question covers fields and operations only.
+
+### 13. Duplicate keys in a map value
+
+Rules: [types.map.duplicate], [types.map.key].
+
+```tero
+fn labels(first: String, second: String) -> Map<String, Int> {
+  return #{first: 1i, second: 2i};
+}
+```
+
+Meanwhile literal-equal duplicates are rejected as undecided, and computed duplicates keep the last entry at run time. That temporary policy treats equivalent inputs differently; which rule applies?
+
+### 14. Version strings
+
+Rules: [modules.project.version_form], [modules.project.exact].
+
+```tero
+from "@tero/build" import { Project, Package };
+
+type Layer =
+  | App;
+
+fn project() -> Project<Layer> {
+  return Project {
+    name: "shop",
+    layers: [Layer.App],
+    packages: [Package { name: "stripe", version: "2.4" }],
+  };
+}
+```
+
+Meanwhile three dot-separated numbers (`2.4.1`) count as exact and anything else is rejected as undecided. Which forms are exact?
+
+### 15. Run-time behaviour the playground must choose
+
+Rules: [memory.defect.report], [capabilities.cleanup.defect], [machines.after.same_moment], [machines.after.not_positive], [machines.done.already_ended], [machines.capability.other_region], [tasks.first.empty], [tasks.first.error_order], [tasks.within.late_value], [host.clock.not_positive].
+
+```tero
+fn main() -> ExitCode {
+  let largest = 9_223_372_036_854_775_807i;
+  let _ = largest + 1i;
+  return ExitCode.Success;
+}
+```
+
+Meanwhile a defect prints its rule ID and position and stops with no cleanup; timers that pass together take the earlier `after` line; the machine and task items wait for M3. Each needs your choice before M3 ships.
+
+### 16. Two rule IDs for one fault
+
+Rules: [bindings.let.pattern], [matching.let.definition].
+
+```tero
+fn first_amount(amounts: Array<Decimal>) -> Decimal {
+  let Option.Some { value } = Array.get(amounts, 0i);
+  return value;
+}
+```
+
+08#4 cites [bindings.let.pattern] and 09#30 cites [matching.let.definition] for a refutable `let`. Meanwhile the compiler reports [bindings.let.pattern] and the harness accepts either. Which one should the examples cite?
+
+### 17. A rule for text that doesn't match the grammar
+
+Rules: [notation.grammar], [notation.rule.id].
+
+```tero
+fn total(amount: Decimal) -> Decimal {
+  return amount +;
+}
+```
+
+No rule says that text which doesn't match Annex A is a compile error. Meanwhile the parser cites the `*.form` rule of the construct, or [notation.grammar]. Could the Reference add one?
