@@ -39,12 +39,13 @@ pub(super) fn compare(
         }
     }
     let mut seen: Vec<TyId> = Vec::new();
+    let mut missing: Vec<TyId> = Vec::new();
     for site in sink {
-        if seen.contains(&site.ty) {
-            continue;
+        if !seen.contains(&site.ty) {
+            seen.push(site.ty);
         }
-        seen.push(site.ty);
-        if !declared.contains(&site.ty) {
+        if !declared.contains(&site.ty) && !site.reported && !missing.contains(&site.ty) {
+            missing.push(site.ty);
             diagnostics.push(Diagnostic::rule(
                 tero_rules::failures::fails::COMPLETE,
                 site.span,
@@ -90,8 +91,10 @@ pub(super) fn operation_failures(
         if seen.contains(&site.ty) {
             continue;
         }
-        seen.push(site.ty);
-        if !declared.contains(&site.ty) {
+        if !site.reported {
+            seen.push(site.ty);
+        }
+        if !declared.contains(&site.ty) && !site.reported {
             diagnostics.push(Diagnostic::rule(
                 tero_rules::capabilities::handler::OPERATION_FAILS,
                 site.span,

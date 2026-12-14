@@ -30,6 +30,7 @@ struct Flow {
 pub(super) struct Site {
     pub ty: TyId,
     pub span: Span,
+    pub reported: bool,
 }
 
 pub(super) struct Walker<'c, 'a> {
@@ -187,7 +188,18 @@ impl<'c, 'a> Walker<'c, 'a> {
             self.poisoned = true;
             return;
         }
-        self.sink.push(Site { ty, span });
+        self.sink.push(Site {
+            ty,
+            span,
+            reported: false,
+        });
+    }
+
+    fn add_reported(&mut self, ty: TyId, span: Span) {
+        self.add(ty, span);
+        if let Some(site) = self.sink.last_mut() {
+            site.reported = true;
+        }
     }
 
     fn callee_name(&self, info: &CallInfo) -> String {
@@ -315,7 +327,7 @@ impl<'c, 'a> Walker<'c, 'a> {
                 };
                 self.diagnostics.push(diagnostic);
                 for fail in info.map(|info| info.fails.clone()).unwrap_or_default() {
-                    self.add(fail, call.span);
+                    self.add_reported(fail, call.span);
                 }
             }
         }
@@ -390,7 +402,7 @@ impl<'c, 'a> Walker<'c, 'a> {
                 "this `catch` leaves failures unhandled, so the call is also marked `try`: `try catch<...> call(...)`",
             ));
             for failure in info.rest.clone() {
-                self.add(failure, call.span);
+                self.add_reported(failure, call.span);
             }
         }
     }
@@ -470,7 +482,11 @@ impl<'c, 'a> Walker<'c, 'a> {
             return;
         }
         for failure in info.setup_fails.clone() {
-            self.add(failure, clause.span);
+            if clause.marked_try {
+                self.add(failure, clause.span);
+            } else {
+                self.add_reported(failure, clause.span);
+            }
         }
     }
 }
