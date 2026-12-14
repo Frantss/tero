@@ -1354,6 +1354,7 @@ struct FunctionContext<'a> {
     catches: Vec<(RegionId, Vec<TypeId>)>,
     needs_suspension: bool,
     undecided: Vec<(usize, u32, u32)>,
+    in_scope: HashSet<LocalId>,
 }
 
 impl<'a> FunctionContext<'a> {
@@ -1368,6 +1369,7 @@ impl<'a> FunctionContext<'a> {
             catches: Vec::new(),
             needs_suspension: false,
             undecided: Vec::new(),
+            in_scope: HashSet::new(),
         }
     }
 
@@ -1380,14 +1382,17 @@ impl<'a> FunctionContext<'a> {
     }
 
     fn is_defined(&self, local: LocalId) -> bool {
-        self.defined.contains(&local)
+        self.in_scope.contains(&local)
     }
 
+        self.in_scope.insert(local);
     fn scope_mark(&self) -> usize {
         self.defined.len()
     }
 
     fn scope_release(&mut self, mark: usize) {
-        self.defined.truncate(mark);
+        for local in self.defined.drain(mark..) {
+            self.in_scope.remove(&local);
+        }
     }
 }

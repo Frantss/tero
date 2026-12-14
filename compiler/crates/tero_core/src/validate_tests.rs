@@ -1,7 +1,7 @@
 use tero_base::{FileId, Span};
 use tero_library::{HostCapability, IntrinsicFunction};
 
-use crate::tests::{block, call, function, int, let_, local, program_with, read, yield_};
+use crate::tests::{block, call, function, int, last, let_, local, program_with, read, yield_};
 use crate::*;
 
 const BOOL: TypeId = TypeId(0);
@@ -734,4 +734,56 @@ fn a_closure_cannot_carry_installed_evidence_past_cleanup() {
         success(),
     );
     refused(&program, "[capabilities.with.region]");
+}
+
+fn straight_line(count: u32) -> Program {
+    let mut statements = vec![let_(
+        0,
+        Expr::Prim {
+            op: PrimOp::IntAdd,
+            args: vec![int(1), int(1)],
+            defect: None,
+        },
+    )];
+    for index in 1..count {
+        statements.push(let_(
+            index,
+            Expr::Prim {
+                op: PrimOp::IntAdd,
+                args: vec![last(index - 1), int(1)],
+                defect: None,
+            },
+        ));
+    }
+    let locals = (0..count)
+        .map(|index| local(&format!("v{index}"), INT, Ownership::Scalar))
+        .collect();
+    let body = block(statements, yield_(Expr::Operand(last(count - 1))));
+    program_with(vec![function(
+        "long",
+        FunctionKind::Declared,
+        vec![],
+        INT,
+        locals,
+        body,
+    )])
+}
+
+#[test]
+fn validating_a_long_straight_line_function_takes_time_in_proportion_to_its_length() {
+    let seconds = |count: u32| {
+        let program = straight_line(count);
+        (0..5)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                validate(&program).unwrap();
+                start.elapsed().as_secs_f64()
+            })
+            .fold(f64::MAX, f64::min)
+    };
+    let ratio = seconds(32_000) / seconds(4_000);
+    assert!(
+        ratio < 20.0,
+        "eight times the statements took {ratio:.1} times as long; a linear pass takes about 8 and a quadratic one about 64"
+    );
 }
