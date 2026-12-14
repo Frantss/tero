@@ -25,36 +25,23 @@ fn Array.contains<T>(items: Array<T>, item: T) -> Bool {
 }
 
 fn Array.find<T>(items: Array<T>, test: (T) => Bool) -> Option<T> {
-  return Array.get(items, array_leading_flags(Array.map(items, test), false, 0i));
+  return Array.first(Array.drop_while(items, (item) => not test(item)));
 }
 
 fn Array.find_index<T>(items: Array<T>, test: (T) => Bool) -> Option<Int> {
-  let flags = Array.map(items, test);
-  let before = array_leading_flags(flags, false, 0i);
-  return match before == Array.length(flags) {
+  let remaining = Array.drop_while(items, (item) => not test(item));
+  return match Array.is_empty(remaining) {
     true => Option.None,
-    false => Option.Some { value: before },
+    false => Option.Some { value: Array.length(items) - Array.length(remaining) },
   };
 }
 
 fn Array.any<T>(items: Array<T>, test: (T) => Bool) -> Bool {
-  let flags = Array.map(items, test);
-  return array_leading_flags(flags, false, 0i) != Array.length(flags);
+  return not Array.is_empty(Array.drop_while(items, (item) => not test(item)));
 }
 
 fn Array.all<T>(items: Array<T>, test: (T) => Bool) -> Bool {
-  let flags = Array.map(items, test);
-  return array_leading_flags(flags, true, 0i) == Array.length(flags);
-}
-
-fn array_leading_flags(flags: Array<Bool>, wanted: Bool, count: Int) -> Int {
-  return match flags {
-    [first, ...rest] => match first == wanted {
-      true => array_leading_flags(rest, wanted, count + 1i),
-      false => count,
-    },
-    [] => count,
-  };
+  return Array.is_empty(Array.drop_while(items, test));
 }
 
 fn Array.map<T, U>(items: Array<T>, change: (T) => U) -> Array<U> {
@@ -140,11 +127,17 @@ fn Array.drop<T>(items: Array<T>, count: Int) -> Array<T> {
 }
 
 fn Array.take_while<T>(items: Array<T>, test: (T) => Bool) -> Array<T> {
-  return Array.take(items, array_leading_flags(Array.map(items, test), true, 0i));
+  return Array.take(items, Array.length(items) - Array.length(Array.drop_while(items, test)));
 }
 
 fn Array.drop_while<T>(items: Array<T>, test: (T) => Bool) -> Array<T> {
-  return Array.drop(items, array_leading_flags(Array.map(items, test), true, 0i));
+  return match items {
+    [first, ...rest] => match test(first) {
+      true => Array.drop_while(rest, test),
+      false => items,
+    },
+    [] => items,
+  };
 }
 
 fn Array.slice<T>(items: Array<T>, start: Int, end: Int) -> Array<T>;

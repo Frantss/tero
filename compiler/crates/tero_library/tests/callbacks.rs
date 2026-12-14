@@ -18,11 +18,11 @@ fn expect(name: &str, statements: &str, expected: &[&str]) {
 }
 
 #[test]
-fn any_calls_its_function_for_every_item_in_order() {
+fn any_stops_calling_its_function_once_the_result_is_known() {
     expect(
         "any",
         "let found = Array.any([1i, 2i, 3i, 4i], (n) => {\n    Console.print(\"visit {n}\");\n    return n == 2i;\n  });\n  Console.print(text(found));",
-        &["visit 1", "visit 2", "visit 3", "visit 4", "true"],
+        &["visit 1", "visit 2", "true"],
     );
     expect(
         "any_empty",
@@ -32,11 +32,11 @@ fn any_calls_its_function_for_every_item_in_order() {
 }
 
 #[test]
-fn all_calls_its_function_for_every_item_in_order() {
+fn all_stops_calling_its_function_once_the_result_is_known() {
     expect(
         "all",
         "let every = Array.all([1i, 2i, 3i, 4i], (n) => {\n    Console.print(\"visit {n}\");\n    return n < 3i;\n  });\n  Console.print(text(every));",
-        &["visit 1", "visit 2", "visit 3", "visit 4", "false"],
+        &["visit 1", "visit 2", "visit 3", "false"],
     );
     expect(
         "all_empty",
@@ -46,11 +46,11 @@ fn all_calls_its_function_for_every_item_in_order() {
 }
 
 #[test]
-fn find_calls_its_function_for_every_item_in_order() {
+fn find_stops_calling_its_function_once_the_result_is_known() {
     expect(
         "find",
         "let found = Array.find([1i, 2i, 3i, 4i], (n) => {\n    Console.print(\"visit {n}\");\n    return n >= 2i;\n  });\n  Console.print(number(found));",
-        &["visit 1", "visit 2", "visit 3", "visit 4", "some 2"],
+        &["visit 1", "visit 2", "some 2"],
     );
     expect(
         "find_none",
@@ -60,29 +60,29 @@ fn find_calls_its_function_for_every_item_in_order() {
 }
 
 #[test]
-fn find_index_calls_its_function_for_every_item_in_order() {
+fn find_index_stops_calling_its_function_once_the_result_is_known() {
     expect(
         "find_index",
         "let found = Array.find_index([5i, 6i, 7i, 8i], (n) => {\n    Console.print(\"visit {n}\");\n    return n >= 7i;\n  });\n  Console.print(number(found));",
-        &["visit 5", "visit 6", "visit 7", "visit 8", "some 2"],
+        &["visit 5", "visit 6", "visit 7", "some 2"],
     );
 }
 
 #[test]
-fn take_while_calls_its_function_for_every_item_in_order() {
+fn take_while_stops_calling_its_function_once_the_result_is_known() {
     expect(
         "take_while",
         "let kept = Array.take_while([1i, 2i, 3i, 1i], (n) => {\n    Console.print(\"visit {n}\");\n    return n < 3i;\n  });\n  let kept_count = Array.length(kept);\n  Console.print(\"kept {kept_count}\");",
-        &["visit 1", "visit 2", "visit 3", "visit 1", "kept 2"],
+        &["visit 1", "visit 2", "visit 3", "kept 2"],
     );
 }
 
 #[test]
-fn drop_while_calls_its_function_for_every_item_in_order() {
+fn drop_while_stops_calling_its_function_once_the_result_is_known() {
     expect(
         "drop_while",
         "let kept = Array.drop_while([1i, 2i, 3i, 1i], (n) => {\n    Console.print(\"visit {n}\");\n    return n < 3i;\n  });\n  let kept_count = Array.length(kept);\n  Console.print(\"kept {kept_count}\");",
-        &["visit 1", "visit 2", "visit 3", "visit 1", "kept 2"],
+        &["visit 1", "visit 2", "visit 3", "kept 2"],
     );
 }
 
@@ -153,35 +153,51 @@ fn a_comparison_function_orders_the_result_whatever_the_number_of_calls() {
     );
 }
 
+fn call_counts(function: &str, test: &str) -> Vec<i64> {
+    let mut calls = Vec::new();
+    for size in [100i64, 400i64] {
+        let callback = format!("(n) => {{\n    Console.print(\"v\");\n    return {test};\n  }}");
+        let statements = match function {
+            "each" => format!(
+                "Array.each(Array.range(0i, {size}i), (n) => {{\n    Console.print(\"v\");\n    let _ = n;\n  }});"
+            ),
+            name => format!("let _ = Array.{name}(Array.range(0i, {size}i), {callback});"),
+        };
+        let printed = lines(&format!("scale_{function}_{size}"), &statements);
+        assert!(printed.iter().all(|line| line == "v" || line.is_empty()));
+        calls.push(printed.len() as i64);
+    }
+    calls
+}
+
 #[test]
 fn the_number_of_calls_grows_with_the_items_and_no_faster() {
-    let functions = [
-        "any",
-        "all",
-        "find",
-        "find_index",
-        "take_while",
-        "drop_while",
-        "filter",
-        "map",
-        "each",
-    ];
-    for function in functions {
-        let mut calls = Vec::new();
-        for size in [100i64, 400i64] {
-            let callback = "(n) => {\n    Console.print(\"v\");\n    return n < 50i;\n  }";
-            let statements = match function {
-                "each" => format!(
-                    "Array.each(Array.range(0i, {size}i), (n) => {{\n    Console.print(\"v\");\n    let _ = n;\n  }});"
-                ),
-                "map" => format!("let _ = Array.map(Array.range(0i, {size}i), {callback});"),
-                name => format!("let _ = Array.{name}(Array.range(0i, {size}i), {callback});"),
-            };
-            let printed = lines(&format!("scale_{function}_{size}"), &statements);
-            assert!(printed.iter().all(|line| line == "v" || line.is_empty()));
-            calls.push(printed.len() as i64);
-        }
-        assert_eq!(calls, [100, 400], "{function}");
+    for (function, test) in [
+        ("any", "n < 0i"),
+        ("find", "n < 0i"),
+        ("find_index", "n < 0i"),
+        ("all", "n >= 0i"),
+        ("take_while", "n >= 0i"),
+        ("drop_while", "n >= 0i"),
+        ("filter", "n < 50i"),
+        ("map", "n < 50i"),
+        ("each", "n < 50i"),
+    ] {
+        assert_eq!(call_counts(function, test), [100, 400], "{function}");
+    }
+}
+
+#[test]
+fn the_number_of_calls_of_a_stopping_function_does_not_grow_with_the_items_after_the_stop() {
+    for (function, test, calls) in [
+        ("any", "n < 50i", 1),
+        ("find", "n < 50i", 1),
+        ("find_index", "n < 50i", 1),
+        ("all", "n < 50i", 51),
+        ("take_while", "n < 50i", 51),
+        ("drop_while", "n < 50i", 51),
+    ] {
+        assert_eq!(call_counts(function, test), [calls, calls], "{function}");
     }
 }
 

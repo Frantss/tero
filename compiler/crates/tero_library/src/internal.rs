@@ -1,7 +1,6 @@
 use crate::StdModule;
 
 pub static INTERNAL_FUNCTIONS: &[(StdModule, &str)] = &[
-    (StdModule::Prelude, "array_leading_flags"),
     (StdModule::Prelude, "array_map_loop"),
     (StdModule::Prelude, "array_map_indexed_loop"),
     (StdModule::Prelude, "array_filter_loop"),
