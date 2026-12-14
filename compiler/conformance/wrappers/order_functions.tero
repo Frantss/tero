@@ -1,0 +1,15 @@
+needs OrderWorkflow
+fn place_order(order_id: OrderId) -> Address<OrderWorkflow> {
+  return OrderWorkflow.start(order_id, Duration.seconds(5i));
+}
+
+needs OrderWorkflow
+fn outcome(order: Address<OrderWorkflow>) -> String {
+  let ended = OrderWorkflow.done(order);
+  return match ended.state {
+    OrderWorkflow.Delivered => "delivered",
+    OrderWorkflow.Cancelled => "cancelled",
+  };
+}
+
+{{example}}

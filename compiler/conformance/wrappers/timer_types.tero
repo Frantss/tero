@@ -1,0 +1,9 @@
+type TimerEvent =
+  | Begin
+  | Halt;
+
+type TimerContext = {
+  limit: Duration,
+};
+
+{{example}}
