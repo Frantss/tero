@@ -57,6 +57,7 @@ pub(crate) enum Deferred {
     Ordering { span: Span, ty: T },
     Equality { span: Span, ty: T },
     Printable { span: Span, ty: T },
+    MapKey { span: Span, ty: T },
 }
 
 #[derive(Debug, Default)]

@@ -695,7 +695,14 @@ impl Checker<'_> {
         whole
     }
 
-    fn check_key(&mut self, span: Span, key: &T) {
+    pub(crate) fn check_key(&mut self, span: Span, key: &T) {
+        if self.is_unresolved(key) {
+            self.defer(Deferred::MapKey {
+                span,
+                ty: key.clone(),
+            });
+            return;
+        }
         let dependency = self.dependency(key);
         if dependency.definite {
             self.report(

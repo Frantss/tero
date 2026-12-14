@@ -128,3 +128,17 @@ fn a_field_read_on_a_type_resolved_later_is_not_accepted_unchecked() {
         &["[expressions.function.inference_fails] undecided app/case.tero:3"],
     );
 }
+#[test]
+fn a_map_key_or_set_item_resolved_later_is_checked() {
+    rejects(
+        "type Run = { run: () => Int };\nfn broken(r: Run) -> Int {\n  let keyed = (k) => #{ k: 1i };\n  let _ = keyed(r);\n  return 0i;\n}\n",
+        &["[types.map.key] app/case.tero:3"],
+    );
+    rejects(
+        "type Run = { run: () => Int };\nfn broken(r: Run) -> Int {\n  let items = (k) => #[k];\n  let _ = items(r);\n  return 0i;\n}\n",
+        &["[types.map.key] app/case.tero:3"],
+    );
+    accepts(
+        "fn fine() -> Int {\n  let items = (k) => #[k];\n  let _ = items(1i);\n  return 0i;\n}\n",
+    );
+}

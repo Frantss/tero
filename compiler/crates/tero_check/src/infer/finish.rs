@@ -76,6 +76,7 @@ impl Checker<'_> {
                 Deferred::Ordering { span, ty } => self.check_orderable(span, &ty),
                 Deferred::Equality { span, ty } => self.check_comparable(span, &ty),
                 Deferred::Printable { span, ty } => self.check_printable(&ty, span),
+                Deferred::MapKey { span, ty } => self.check_key(span, &ty),
             }
         }
     }
