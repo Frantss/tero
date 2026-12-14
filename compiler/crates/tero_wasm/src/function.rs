@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use tero_abi::{HostImport, InternalError, RuntimeImport, VIEW_STORAGE_START, status};
 use tero_base::Span;
 use tero_core::{
-    ArgMode, Block, BlockEnd, Call, Callee, EvidenceRef, Expr, Function, FunctionId, FunctionKind,
-    Literal, LocalId, Operand, Ownership, RegionId, Stmt, TailCall, TypeId,
+    Block, BlockEnd, Call, Callee, EvidenceRef, Expr, Function, FunctionId, FunctionKind, Literal,
+    LocalId, Operand, Ownership, RegionId, Stmt, TailCall, TypeId,
 };
 use tero_rules::RuleId;
 use wasm_encoder::{BlockType, InstructionSink, ValType};
@@ -69,7 +69,7 @@ pub(crate) fn emit_function(emitter: &mut Emitter<'_>, id: FunctionId) -> Result
         Some(inner) => {
             let body = FunctionEmitter::new(emitter, id, true).emit()?;
             emitter.module.define_function(inner, body)?;
-            let wrapper = group_entry(emitter, function, inner);
+            let wrapper = FunctionEmitter::new(emitter, id, false).group_entry(inner)?;
             emitter.module.define_function(entry.entry, wrapper)
         }
     }
@@ -88,13 +88,6 @@ fn reject_unsupported(function: &Function) -> Result<(), EmitError> {
             | FunctionKind::MachineWorkOutcome { .. }
     ) {
         "machine callbacks"
-    } else if function.tail_group.is_some()
-        && function
-            .params
-            .iter()
-            .any(|param| function.locals[param.0 as usize].ownership == Ownership::Owned)
-    {
-        "a tail group with owned parameters"
     } else {
         return Ok(());
     };
@@ -104,25 +97,29 @@ fn reject_unsupported(function: &Function) -> Result<(), EmitError> {
     })
 }
 
-fn group_entry(
-    emitter: &mut Emitter<'_>,
-    function: &Function,
-    inner: u32,
-) -> wasm_encoder::Function {
-    let (params, _) = emitter.function_signature(function);
-    let base = params.len() as u32;
-    let sp = emitter.globals.sp;
-    let mut code = Code::default();
-    let mut sink = code.sink();
-    sink.global_get(sp).local_set(base);
-    for index in 0..base {
-        sink.local_get(index);
-    }
-    sink.local_get(base).call(inner).end();
-    code.finish(vec![ValType::I32])
-}
-
 impl<'e, 'p> FunctionEmitter<'e, 'p> {
+    fn group_entry(mut self, inner: u32) -> Result<wasm_encoder::Function, EmitError> {
+        let base = self.new_local(ValType::I32);
+        let sp = self.emitter.globals.sp;
+        self.ins().global_get(sp).local_set(base);
+        for &param in &self.function.params {
+            let decl = &self.function.locals[param.0 as usize];
+            let start = self.local_map[param.0 as usize];
+            for index in 0..self.emitter.layouts.repr(decl.ty).wasm().len() as u32 {
+                self.ins().local_get(start + index);
+            }
+            if decl.ownership == Ownership::Owned
+                && self.emitter.mutation != Some(crate::Mutation::OuterEntryCopy)
+            {
+                self.independent_copy(decl.ty)?;
+            }
+        }
+        for index in self.evidence_start..self.parameter_locals {
+            self.ins().local_get(index);
+        }
+        self.ins().local_get(base).call(inner).end();
+        Ok(self.code.finish(self.extra_locals))
+    }
     fn new(emitter: &'e mut Emitter<'p>, id: FunctionId, inner: bool) -> FunctionEmitter<'e, 'p> {
         let program: &'p tero_core::Program = emitter.program;
         let function = program.function(id);
@@ -379,8 +376,11 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             }
             Expr::Array { ty, items } => self.array_literal(*ty, items).map(Some),
             Expr::RecordUpdate {
-                ty, base, fields, ..
-            } => self.record_update(*ty, base, fields).map(Some),
+                ty,
+                base,
+                fields,
+                consumes,
+            } => self.record_update(*ty, base, fields, *consumes).map(Some),
             Expr::Switch(switch) => self.switch(switch).map(Some),
             Expr::Interpolate { parts } => self.interpolate(parts).map(Some),
             Expr::Prim { op, args, defect } => self.prim(*op, args, *defect).map(Some),
@@ -583,18 +583,9 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         if !self.failures_pass_through(call, *target) {
             return Err(self.unsupported("a tail call whose failures are mapped or renumbered"));
         }
-        if tail
-            .arg_modes
-            .iter()
-            .any(|mode| !matches!(mode, ArgMode::Scalar | ArgMode::Borrowed))
-        {
-            return Err(self.unsupported("a tail call that keeps an owned value"));
-        }
-        let program = self.emitter.program;
-        let target_group = program.function(*target).tail_group;
-        let same_group = target_group.is_some() && target_group == self.function.tail_group;
-        for arg in &call.args {
-            self.operand(arg)?;
+        let args = self.tail_arguments(tail, *target)?;
+        for arg in args {
+            self.restore_values(&arg);
         }
         self.push_evidence(&call.evidence)?;
         let mark = self.mark_local();
@@ -613,21 +604,15 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
                         self.ins().local_set(local);
                     }
                 }
-                self.release_to(mark)?;
                 let relative = self.depth - 1 - loop_depth;
                 self.ins().br(relative);
             }
-            _ if same_group => {
+            _ => {
                 self.ins().local_get(mark);
-                self.release_to(mark)?;
                 let inner = entry.inner.ok_or_else(|| {
                     EmitError::Internal("a tail group member has no inner function".to_string())
                 })?;
                 self.ins().return_call(inner);
-            }
-            _ => {
-                self.release_to(mark)?;
-                self.ins().return_call(entry.entry);
             }
         }
         Ok(())

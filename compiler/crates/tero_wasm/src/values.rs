@@ -366,6 +366,7 @@ impl FunctionEmitter<'_, '_> {
         ty: TypeId,
         base: &Operand,
         fields: &[(u32, Operand)],
+        consumes: bool,
     ) -> Result<Repr, EmitError> {
         let layout = self.record_layout(ty)?;
         if layout.size == 0 {
@@ -376,17 +377,48 @@ impl FunctionEmitter<'_, '_> {
         let source = self.new_local(ValType::I32);
         self.operand(base)?;
         self.ins().local_set(source);
-        let block = self.allocate_block(layout.size)?;
-        self.ins()
-            .local_get(block)
-            .local_get(source)
-            .i32_const(layout.size as i32)
-            .memory_copy(0, 0);
+        let mut updates = Vec::new();
         for (index, operand) in fields {
             let field = layout.fields.get(*index as usize).ok_or_else(|| {
                 EmitError::Internal(format!("field {index} of type {} is missing", ty.0))
             })?;
-            self.store_operand(block, field.offset, field.repr, operand)?;
+            let repr = self.operand(operand)?;
+            self.check_repr(repr, field.repr)?;
+            updates.push((field, self.keep_values(repr)));
+        }
+        let block = self.new_local(ValType::I32);
+        if consumes {
+            let mark = self.mark_local();
+            let g = self.emitter.globals;
+            self.ins()
+                .local_get(source)
+                .local_get(mark)
+                .i32_ge_u()
+                .local_get(source)
+                .global_get(g.sp)
+                .i32_lt_u()
+                .i32_and()
+                .local_get(mark)
+                .global_get(g.base)
+                .i32_ge_u()
+                .i32_and()
+                .if_(wasm_encoder::BlockType::Empty)
+                .local_get(source)
+                .local_set(block)
+                .else_();
+        }
+        let fresh = self.allocate_block(layout.size)?;
+        self.ins()
+            .local_get(fresh)
+            .local_tee(block)
+            .local_get(source)
+            .i32_const(layout.size as i32)
+            .memory_copy(0, 0);
+        if consumes {
+            self.ins().end();
+        }
+        for (field, values) in updates {
+            self.store_locals(block, field.offset, field.repr, &values);
         }
         self.ins().local_get(block);
         Ok(Repr::Pointer)

@@ -228,7 +228,6 @@ fn main() -> ExitCode {
 "#;
 
 #[test]
-#[ignore = "needs the owned tail arguments of B9 for Array.reduce"]
 fn the_library_maps_filters_and_reduces_with_a_capturing_function_value() {
     assert_prints(
         "closures-library",
@@ -253,7 +252,6 @@ fn main() -> ExitCode {
 "#;
 
 #[test]
-#[ignore = "needs the owned tail arguments of B9 for Array.reduce"]
 fn a_pipe_runs_several_library_calls_that_take_function_values() {
     assert_prints("closures-pipe", PIPE, &["@cy @ann"]);
 }

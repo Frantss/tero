@@ -1,6 +1,6 @@
 use std::mem::offset_of;
 use tero_abi::{MAP_HEADER_SIZE, MapHeader, RuntimeImport, STORAGE_HEADER_SIZE, offset};
-use tero_core::TypeId;
+use tero_core::{ArgMode, FunctionId, TailCall, TypeId};
 use wasm_encoder::{BlockType, ValType};
 
 use crate::function::FunctionEmitter;
@@ -336,6 +336,245 @@ impl FunctionEmitter<'_, '_> {
         }
         self.ins().call(slide);
         self.sync_in();
+        Ok(())
+    }
+}
+
+struct KeptRoot {
+    root: Root,
+    value: u32,
+    address: u32,
+    size: u32,
+}
+
+impl FunctionEmitter<'_, '_> {
+    pub(super) fn tail_arguments(
+        &mut self,
+        tail: &TailCall,
+        target: FunctionId,
+    ) -> Result<Vec<Vec<u32>>, EmitError> {
+        let callee = self.emitter.program.function(target);
+        let mut args = Vec::new();
+        let mut roots = Vec::new();
+        let mut deep = Vec::new();
+        for ((arg, mode), param) in tail
+            .call
+            .args
+            .iter()
+            .zip(&tail.arg_modes)
+            .zip(&callee.params)
+        {
+            let repr = self.operand(arg)?;
+            let words = self.keep_values(repr);
+            let ty = callee.locals[param.0 as usize].ty;
+            if !matches!(mode, ArgMode::Scalar | ArgMode::Borrowed)
+                && self.emitter.holds_addresses(ty)
+            {
+                if let Some(root) = self.flat_root(ty) {
+                    roots.push((root, words[0]));
+                } else {
+                    deep.push((ty, words[0]));
+                }
+            }
+            args.push(words);
+        }
+        let mark = self.mark_local();
+        let roots: Vec<_> = roots
+            .into_iter()
+            .map(|(root, v)| self.measure_root(root, v))
+            .collect();
+        if deep.is_empty() {
+            self.slide_roots(mark, &roots, None)?;
+        } else {
+            self.compact(mark, &roots, &deep)?;
+        }
+        Ok(args)
+    }
+
+    fn measure_root(&mut self, root: Root, value: u32) -> KeptRoot {
+        let address = self.new_local(ValType::I32);
+        let size = self.new_local(ValType::I32);
+        let pool = self.emitter.globals.pool;
+        self.root_address(root, value);
+        self.ins().local_tee(address).global_get(pool).i32_ge_u();
+        if root.header() != 0 {
+            self.ins()
+                .local_get(value)
+                .i64_const(0)
+                .i64_lt_s()
+                .i32_and();
+        }
+        self.ins().if_(BlockType::Empty);
+        self.root_size(root, address);
+        self.ins()
+            .local_set(size)
+            .else_()
+            .i32_const(0)
+            .local_set(size)
+            .end();
+        KeptRoot {
+            root,
+            value,
+            address,
+            size,
+        }
+    }
+
+    fn compact(
+        &mut self,
+        mark: u32,
+        roots: &[KeptRoot],
+        deep: &[(TypeId, u32)],
+    ) -> Result<(), EmitError> {
+        if self.emitter.mutation == Some(Mutation::DeepCopyUp) {
+            return self.slide_roots(mark, roots, None);
+        }
+        let g = self.emitter.globals;
+        let range = self.copy_range(mark);
+        let dest = self.new_local(ValType::I32);
+        let delta = self.new_local(ValType::I32);
+        self.ins().local_get(mark);
+        for root in roots {
+            self.ins().local_get(root.size).i32_add();
+        }
+        self.ins().local_set(dest);
+        self.copy_delta(dest, range.top, delta);
+        let mut copies = Vec::new();
+        for &(ty, value) in deep {
+            copies.push((value, self.copy_up(ty, value, &range, delta)?));
+        }
+        let end = self.new_local(ValType::I32);
+        self.ins()
+            .global_get(g.sp)
+            .local_set(end)
+            .global_get(g.base)
+            .local_get(range.segment)
+            .i32_eq()
+            .local_get(range.low)
+            .local_get(mark)
+            .i32_eq()
+            .i32_and()
+            .if_(BlockType::Empty);
+        self.slide_roots(mark, roots, None)?;
+        self.ins()
+            .local_get(dest)
+            .local_get(range.top)
+            .local_get(end)
+            .local_get(range.top)
+            .i32_sub()
+            .memory_copy(0, 0)
+            .local_get(end)
+            .local_get(delta)
+            .i32_add()
+            .global_set(g.sp);
+        for (value, copy) in copies {
+            self.ins().local_get(copy).local_set(value);
+        }
+        self.ins().else_();
+        let first = self.new_chain(range.top)?;
+        self.ins().i32_const(0).local_set(delta);
+        for &(ty, value) in deep {
+            let moved = self.copy_up(ty, value, &range, delta)?;
+            self.ins().local_get(moved).local_set(value);
+        }
+        self.slide_roots(mark, roots, Some(first))?;
+        self.ins().end();
+        Ok(())
+    }
+
+    fn slide_roots(
+        &mut self,
+        mark: u32,
+        roots: &[KeptRoot],
+        first: Option<u32>,
+    ) -> Result<(), EmitError> {
+        if roots.is_empty() && first.is_none() {
+            return self.release_to(mark);
+        }
+        if self.emitter.mutation == Some(Mutation::RootSlide) && !roots.is_empty() {
+            return Ok(());
+        }
+        let g = self.emitter.globals;
+        let fast = roots.len() == 1 && first.is_none();
+        if fast {
+            let r = &roots[0];
+            self.ins()
+                .local_get(mark)
+                .global_get(g.base)
+                .i32_ge_u()
+                .local_get(mark)
+                .global_get(g.sp)
+                .i32_le_u()
+                .i32_and()
+                .if_(BlockType::Empty)
+                .local_get(r.size)
+                .if_(BlockType::Empty)
+                .local_get(mark)
+                .local_get(r.address)
+                .i32_ne()
+                .if_(BlockType::Empty)
+                .local_get(mark)
+                .local_get(r.address)
+                .local_get(r.size)
+                .memory_copy(0, 0)
+                .local_get(mark)
+                .local_set(r.address)
+                .end()
+                .end()
+                .local_get(mark)
+                .local_get(r.size)
+                .i32_add()
+                .global_set(g.sp)
+                .else_();
+        }
+        if roots.is_empty() {
+            self.slide_segments(mark, None, first)?;
+        } else {
+            let stride = size_of::<tero_abi::FrameRoot>();
+            let table = self
+                .emitter
+                .module
+                .add_static(&vec![0; stride * roots.len()], 4);
+            let base = self.new_local(ValType::I32);
+            self.static_address(table);
+            self.ins().local_set(base);
+            for (i, r) in roots.iter().enumerate() {
+                let at = (i * stride) as u32;
+                self.ins()
+                    .local_get(base)
+                    .local_get(r.address)
+                    .i32_store(memory_argument(at, 2))
+                    .local_get(base)
+                    .local_get(r.size)
+                    .i32_store(memory_argument(at + 4, 2));
+            }
+            self.slide_segments(mark, Some((base, roots.len())), first)?;
+            for (i, r) in roots.iter().enumerate() {
+                self.ins()
+                    .local_get(base)
+                    .i32_load(memory_argument((i * stride) as u32, 2))
+                    .local_set(r.address);
+            }
+        }
+        if fast {
+            self.ins().end();
+        }
+        for r in roots {
+            if r.root.header() == 0 {
+                self.ins().local_get(r.address);
+            } else {
+                self.ins()
+                    .local_get(r.value)
+                    .i64_const(-(1i64 << 32))
+                    .i64_and()
+                    .local_get(r.address)
+                    .i32_const(r.root.header() as i32)
+                    .i32_add()
+                    .i64_extend_i32_u()
+                    .i64_or();
+            }
+            self.ins().local_set(r.value);
+        }
         Ok(())
     }
 }

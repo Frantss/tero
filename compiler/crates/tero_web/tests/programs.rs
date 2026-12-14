@@ -12,6 +12,15 @@ fn hello_from_source_prints_its_expected_stdout_in_node_and_bun() {
     assert_eq!(run.end, exit_line(exit));
 }
 
+#[test]
+fn stages_maps_and_joins_the_expected_labels() {
+    let run = run_everywhere("stages", &compile_valid(&program("stages")));
+    let (stdout, exit) = expected("stages");
+    assert_eq!(run.stdout, stdout, "[functions.tail.guaranteed]");
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(exit));
+}
+
 fn with_main(main: &str) -> tero_base::VirtualProject {
     let mut project = program("hello");
     project.insert("app/main.tero", main);
