@@ -1,3 +1,5 @@
+import { clockFixture } from "./fixtures.ts";
+import { runProgram } from "../src/host.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { createCompiler, runModule } from "../src/index.ts";
 import type { CompileResult, RunEnd } from "../src/index.ts";
@@ -119,4 +121,49 @@ describe("hostile programs end cleanly", () => {
     const next = await compiler.compile(programFiles("hello"));
     expect(next.ok).toBe(true);
   }, 120_000);
+});
+test("[host.test.fake_clock_form] settle on steady deadlines despite early wakes and wall changes", async () => {
+  const bytes = clockFixture(`from "@tero/host" import { Clock, Console, native_console };
+
+fails TemporalFailure
+fn main() -> ExitCode {
+  with native_console();
+  with fixture_clock();
+  let zone = try TimeZone.from("+01:30");
+  let start = Clock.instant();
+  Clock.wait(Duration.nanoseconds(9i));
+  let date = Clock.date(zone);
+  let time = Clock.time(zone);
+  let stamp = Clock.date_time(zone);
+  let zoned = Clock.zoned_date_time(zone);
+  Console.print("{start} {date} {time} {stamp} {zoned}");
+  Clock.wait(Duration.microseconds(2i));
+  let finish = Clock.instant();
+  Console.print("{finish}");
+  return ExitCode.Success;
+}
+`);
+  const runtime = new WebAssembly.Module(await Bun.file(new URL("../dist/tero_rt.wasm", import.meta.url)).arrayBuffer());
+  let steady = 3n;
+  let wall = 100n;
+  const deadlines: bigint[] = [];
+  let output = "";
+  const end = await runProgram({
+    program: new WebAssembly.Module(bytes as Uint8Array<ArrayBuffer>), runtime, fuel: 1,
+    output: (_, text) => { output += text; },
+    shouldStop: () => false, pause: async () => {},
+    clock: {
+      steadyNow: () => steady,
+      wallNow: () => wall,
+      waitUntil: async (deadline) => {
+        deadlines.push(deadline);
+        expect(deadlines.length).toBeLessThanOrEqual(3);
+        steady = deadlines.length === 1 ? deadline - 1n : deadline;
+        wall = deadlines.length === 3 ? -1n : 0n;
+      },
+    },
+  });
+  expect(end).toEqual({ kind: "exit", code: 0 });
+  expect(deadlines).toEqual([12n, 12n, 2012n]);
+  expect(output).toBe("1970-01-01T00:00:00.0000001Z 1970-01-01 01:30:00 1970-01-01T01:30:00 1970-01-01T01:30:00+01:30[+01:30]\n1969-12-31T23:59:59.999999999Z\n");
 });

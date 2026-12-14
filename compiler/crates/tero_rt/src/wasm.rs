@@ -194,3 +194,8 @@ pub extern "C" fn rt_time(operation: i32, a: i64, b: i64, c: u32, site: i32) -> 
     );
     settle(runtime().time_op(op, a, b, c, site))
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rt_wait(duration: u32, site: i32) -> i32 {
+    i32::from(settle(runtime().wait_duration(duration, site)))
+}

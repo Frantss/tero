@@ -144,6 +144,9 @@ The emitter imports a function only when the program uses it. `ModuleBuilder` re
 | `rt_sum` | `(kind: i32, items: i64) -> i32` | `Int.sum` or `Decimal.sum` of an Array view. Returns a `NumberResult`; `DEFECT` when the sum is out of range. | M2 |
 | `rt_write_time`* | `(kind: i32, value: i32, site: i32)` | Append the Temporal text of the time value whose block is at `value` and advance `$sp` by its exact length. `kind` is a `time_kind`. The caller reserves `TIME_TEXT_MAX_BYTES` (192), plus the length of the zone name for `ZonedDateTime` and `TimeZone`. | M2 |
 | `rt_duration_compare` | `(left: i32, right: i32) -> i32` | The order of two `DurationRecord` blocks by length, a day being 24 hours ([expressions.comparison.duration_order]): -1, 0 or 1. `DURATION_UNORDERED` (2) when a duration has years, months or weeks and the two are not equal unit by unit: the caller raises the defect at its site. | M2 |
+| `rt_time`* | `(op: i32, a: i64, b: i64, c: i32, site: i32) -> i32` | `TimeOp` with a count, packed view or zero-extended block pointers. Returns the result block, or zero for a text failure or a [prelude.time.defect] at the call. | M3 |
+| `rt_wait` | `(duration: i32, site: i32) -> i32` | Park the current task until the steady deadline. Zero selects the [host.clock.not_positive] undecided stop. | M3 |
+| `rt_op_begin` | `(response: i32, site: i32) -> i32` | Register the current task and the address of its three response words (pointer, byte length, status). Returns the ticket. | M3 |
 | `rt_next_deadline` | `() -> i64` | The steady time of the next timer, or -1. | M3 |
 | `rt_op_buffer` | `(ticket: i32, len: i32) -> i32` | Space for the answer of a host operation, on the waiting task's stack. | M3 |
 | `rt_op_complete` | `(ticket: i32, status: i32)` | The host operation ended; make its task ready. | M3 |
@@ -856,7 +859,7 @@ The runtime has no global allocator in M1. A runtime track that needs a crate th
 
 ## 7. Scheduler, timers, Tasks and machines
 
-This section is a design for M3. M1 builds the run loop with only task 0, and the ABI above does not change when the rest arrives.
+B11 schedules task 0. Child tasks and machine turns below are the B12 and B13 designs. The ready FIFO uses the task blocks' links. The timer heap and the indexed ticket table grow in segments from the pool. An idle tick reads the heap root at most once and allocates nothing. The host waits for the next absolute steady deadline or a completion, then calls `tero_run` again. A wake can be early; only wasm decides which tasks become ready.
 
 **Tasks.** A `TaskControlBlock` per task. Task 0 runs `$main_task`. `rt_run(fuel)`:
 
@@ -874,7 +877,9 @@ Ready order, timer order and machine order are explicit data in the runtime, so 
 - `Tasks.within(limit, run)`: runs `run` in the caller's task under a frame that owns a timer from the `Clock` evidence passed at the call site ([tasks.within.clock]). When the timer fires, the task is cancelled up to that frame, which then fails with `TimedOut`. A value that the function returns before it is stopped is returned ([tasks.within.late_value] is Open; section 9).
 - A Tero handler for `Tasks` is an ordinary handler ([tasks.capability.replace]).
 
-**Clock.** `native_clock`'s `wait(duration)` puts the task in the timer heap and returns `PENDING`; no host operation is needed. Durations with calendar units are [host.clock.exact_duration]. A fake clock is a Tero handler; timers then use virtual time.
+**Clock.** `native_clock`'s `wait(duration)` puts the task in the timer heap and returns `PENDING`; no host operation is needed. Durations with calendar units are [host.clock.exact_duration]. [host.test.fake_clock_form] orders timers by due time; creation order is this scheduler's fixed order for equal deadlines [host.test.settle]. Competing transitions of one machine remain Open [machines.after.same_moment].
+
+The native Clock binding is exercised through validated Core fixtures while [host.wasm] keeps the source entry check closed. Tests inject a fake clock at the host boundary. Wall reads, parsing and conversions support UTC and fixed offsets [prelude.time_zone.offset]. Named-zone lookup, offset validation, local-time resolution and transitions require compiled data [prelude.time_zone.rules]. An already resolved zoned record carries its instant and offset, so its local projections need no lookup.
 
 **Machines.**
 

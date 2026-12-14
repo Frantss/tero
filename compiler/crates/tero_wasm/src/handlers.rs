@@ -20,6 +20,7 @@ const NEWLINE: &str = "\n";
 
 #[derive(Default)]
 pub(crate) struct HostState {
+    clock_site: Option<u32>,
     pub waiting: HashSet<(CapabilityId, u32)>,
     records: HashMap<HandlerId, u32>,
     tables: HashMap<CapabilityId, u32>,
@@ -31,6 +32,17 @@ impl HostState {
     pub fn new(program: &tero_core::Program) -> Self {
         let mut state = Self::default();
         for handler in &program.handlers {
+            if let HandlerKind::Host(HostCapability::Clock) = &handler.kind {
+                for (i, op) in program.capabilities[handler.capability.0 as usize]
+                    .operations
+                    .iter()
+                    .enumerate()
+                {
+                    if tero_core::host_operation_waits(HostCapability::Clock, &op.name) {
+                        state.waiting.insert((handler.capability, i as u32));
+                    }
+                }
+            }
             if let HandlerKind::Defined { operations, .. } = &handler.kind {
                 for (i, &target) in operations.iter().enumerate() {
                     if program.function(target).suspends {
@@ -55,13 +67,13 @@ impl Emitter<'_> {
                 definition.name
             )));
         };
-        if *host != HostCapability::Console {
+        if !matches!(host, HostCapability::Console | HostCapability::Clock) {
             return Err(EmitError::NotImplemented {
-                feature: "host handlers other than Console",
+                feature: "host handlers other than Console and Clock",
                 span: Some(definition.span),
             });
         }
-        let first_slot = self.console_operations(definition.capability, definition.span)?;
+        let first_slot = self.host_operations(*host, definition.capability, definition.span)?;
         let record = self
             .module
             .add_static(&[0; HANDLER_RECORD_SIZE], HANDLER_RECORD_ALIGN);
@@ -70,8 +82,9 @@ impl Emitter<'_> {
         Ok(record)
     }
 
-    fn console_operations(
+    fn host_operations(
         &mut self,
+        host: HostCapability,
         capability: CapabilityId,
         span: tero_base::Span,
     ) -> Result<u32, EmitError> {
@@ -85,8 +98,14 @@ impl Emitter<'_> {
             .iter()
             .enumerate()
         {
-            let function = self.console_operation(signature, span)?;
-            let slot = self.operation_slot(capability, i, signature, function, false)?;
+            let wait = host == HostCapability::Clock
+                && tero_core::host_operation_waits(host, &signature.name);
+            let function = if host == HostCapability::Clock {
+                self.clock_operation(signature, wait)?
+            } else {
+                self.console_operation(signature, span)?
+            };
+            let slot = self.operation_slot(capability, i, signature, function, wait)?;
             first.get_or_insert(slot);
         }
         let first = first.unwrap_or_else(|| self.module.table_len());
@@ -94,6 +113,73 @@ impl Emitter<'_> {
         Ok(first)
     }
 
+    pub(crate) fn clock_site(&mut self) -> u32 {
+        *self.host.clock_site.get_or_insert_with(|| {
+            self.module.add_global(
+                ValType::I32,
+                true,
+                &wasm_encoder::ConstExpr::i32_const(tero_abi::NO_SITE),
+            )
+        })
+    }
+
+    fn clock_operation(&mut self, signature: &OperationSig, wait: bool) -> Result<u32, EmitError> {
+        use tero_abi::{RuntimeImport, TimeOp, status};
+        let mut code = Code::default();
+        let mut sink = code.sink();
+        let site = self.clock_site();
+        let ty = if wait {
+            let mut params = self.operation_params(signature);
+            params.extend([ValType::I32; 2]);
+            let start = self.module.import_runtime(RuntimeImport::Wait)?;
+            let stop = self.module.import_host(HostImport::Defect)?;
+            let rule = self.module.link.rule(tero_rules::host::clock::NOT_POSITIVE);
+            sink.local_get(1)
+                .global_get(site)
+                .call(start)
+                .i32_eqz()
+                .if_(wasm_encoder::BlockType::Empty)
+                .i32_const(rule)
+                .global_get(site)
+                .call(stop)
+                .unreachable()
+                .end()
+                .i32_const(status::PENDING)
+                .end();
+            self.module.signature(&params, &[ValType::I32])
+        } else {
+            let op = match signature.name.as_str() {
+                "instant" => TimeOp::ClockInstant,
+                "date_time" => TimeOp::ClockDateTime,
+                "zoned_date_time" => TimeOp::ClockZonedDateTime,
+                "date" => TimeOp::ClockDate,
+                "time" => TimeOp::ClockTime,
+                _ => {
+                    return Err(EmitError::Internal(format!(
+                        "unknown Clock operation {}",
+                        signature.name
+                    )));
+                }
+            };
+            let now = self.module.import_host(HostImport::WallNow)?;
+            let time = self.module.import_runtime(RuntimeImport::Time)?;
+            self.sync_out(&mut sink);
+            sink.i32_const(op as i32).call(now);
+            if op == TimeOp::ClockInstant {
+                sink.i64_const(0);
+            } else {
+                sink.local_get(1).i64_extend_i32_u();
+            }
+            sink.i32_const(0).global_get(site).call(time);
+            self.sync_in(&mut sink);
+            sink.end();
+            self.operation_type(signature)?
+        };
+        let entry = self.module.declare_function(ty);
+        self.module
+            .define_function(entry, code.finish(Vec::new()))?;
+        Ok(entry)
+    }
     fn console_operation(
         &mut self,
         signature: &OperationSig,
@@ -403,6 +489,16 @@ impl FunctionEmitter<'_, '_> {
         Ok(produced)
     }
 
+    pub(crate) fn set_clock_site(&mut self, capability: CapabilityId, call: &Call) {
+        if self.emitter.program.capabilities[capability.0 as usize].host
+            == Some(HostCapability::Clock)
+        {
+            let site = self.emitter.site(call.span);
+            let global = self.emitter.clock_site();
+            self.ins().i32_const(site).global_set(global);
+        }
+    }
+
     pub(crate) fn operation_call(
         &mut self,
         call: &Call,
@@ -420,6 +516,7 @@ impl FunctionEmitter<'_, '_> {
                     capability.0
                 ))
             })?;
+        self.set_clock_site(capability, call);
         let record = self.evidence_local(handler)?;
         let type_index = self.emitter.operation_type(signature)?;
         self.ins().local_get(record);

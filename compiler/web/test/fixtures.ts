@@ -163,3 +163,11 @@ export function pendingOperation(): Uint8Array<ArrayBuffer> {
     ...section(0, [...text("tero"), ...new TextEncoder().encode(link)]),
   ]);
 }
+export function clockFixture(source: string): Uint8Array<ArrayBuffer> {
+  const build = Bun.spawnSync(["cargo", "run", "-q", "-p", "tero_wasm", "--example", "clock_fixture"], {
+    cwd: new URL("../../", import.meta.url).pathname,
+    stdin: new TextEncoder().encode(source),
+  });
+  if (!build.success) throw new Error(build.stderr.toString());
+  return new Uint8Array(build.stdout);
+}

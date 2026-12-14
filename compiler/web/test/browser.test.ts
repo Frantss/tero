@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { chromium } from "playwright-core";
 import { createServer, preview } from "vite";
-import { fixture } from "./fixtures.ts";
+import { fixture, clockFixture } from "./fixtures.ts";
 import {
   deep, errors as sourceErrors, expected, expectedRun, forever, hoard, largeSource, manyArms, programFiles, programNames, variant, withMain,
 } from "./programs.ts";
@@ -138,6 +138,30 @@ test.skipIf(!executablePath)("Vite example: real source, diagnostics, stdout, de
       const app = await import(path) as { start(program: Uint8Array): Promise<void> };
       void app.start(new Uint8Array(values));
     }, [...bytes]);
+
+    const wait = (duration: string) => `from "@tero/host" import { Clock, Console, native_console };
+
+fn main() -> ExitCode {
+  with native_console();
+  with fixture_clock();
+  Console.print("waiting");
+  Clock.wait(Duration.${duration});
+  Console.print("awake");
+  return ExitCode.Success;
+}
+`;
+    const short = clockFixture(wait("milliseconds(40i)"));
+    const long = clockFixture(wait("hours(1i)"));
+    const beforeWait = performance.now();
+    await start(short);
+    await page.waitForFunction(() => document.querySelector("#output")?.textContent === "waiting\nawake\nexit 0\n");
+    expect(performance.now() - beforeWait).toBeGreaterThanOrEqual(40);
+    expect(await outputText()).toBe("waiting\nawake\nexit 0\n");
+    await start(long);
+    await page.waitForFunction(() => document.querySelector("#output")?.textContent === "waiting\n");
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector("#output")?.textContent?.includes("stopped"));
+    expect(await outputText()).toBe("waiting\nstopped\n");
 
     await start(fixture());
     await page.waitForFunction(() => document.querySelector("#output")?.textContent?.includes("exit 0"));

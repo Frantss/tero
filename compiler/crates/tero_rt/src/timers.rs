@@ -88,7 +88,22 @@ impl<P: Platform> Runtime<P> {
             .min(i128::from(i64::MAX)) as i64
     }
 
-    pub fn wait(&self, nanos: i128, site: i32) -> Result<(), Stop> {
+    pub fn wait_duration(&self, at: u32, site: i32) -> Result<bool, Stop> {
+        let fields = self.duration_at(at);
+        if fields[..4] != [0; 4] {
+            return Err(Stop::Defect {
+                rule: tero_abi::RuntimeRule::ExactDuration,
+                site,
+            });
+        }
+        let ns = crate::time::compute::total(fields);
+        if ns <= 0 {
+            return Ok(false);
+        }
+        self.wait(ns, site)?;
+        Ok(true)
+    }
+    fn wait(&self, nanos: i128, site: i32) -> Result<(), Stop> {
         let current = self.register(offset::REGISTERS_TASK);
         if current == 0 || nanos <= 0 {
             return Err(Stop::corrupt());

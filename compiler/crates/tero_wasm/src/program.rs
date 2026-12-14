@@ -377,6 +377,16 @@ impl<'p> Emitter<'p> {
         self.module.export_function(export::INIT, init);
         self.module.export_function(export::RUN, run);
         self.module.export_function(export::EXIT_CODE, exit_code);
+        if self.has_suspension {
+            for (name, import) in [
+                (export::NEXT_DEADLINE, RuntimeImport::NextDeadline),
+                (export::OP_BUFFER, RuntimeImport::OpBuffer),
+                (export::OP_COMPLETE, RuntimeImport::OpComplete),
+            ] {
+                let entry = self.module.import_runtime(import)?;
+                self.module.export_function(name, entry);
+            }
+        }
         Ok(())
     }
 

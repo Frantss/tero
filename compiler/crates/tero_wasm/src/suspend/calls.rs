@@ -146,6 +146,7 @@ impl FunctionEmitter<'_, '_> {
                 handler,
             } => {
                 self.safe_point()?;
+                self.set_clock_site(*capability, call);
                 let ops = &self.emitter.program.capabilities[capability.0 as usize].operations;
                 let signature = &ops[*operation as usize];
                 let record = self.frame_evidence(*handler)?;

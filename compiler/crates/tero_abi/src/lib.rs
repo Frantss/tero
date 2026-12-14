@@ -168,13 +168,14 @@ pub enum RuntimeImport {
     Parse,
     Sum,
     Time,
+    Wait,
     WriteTime,
     DurationCompare,
     MapRehash,
 }
 
 impl RuntimeImport {
-    pub const ALL: [RuntimeImport; 60] = [
+    pub const ALL: [RuntimeImport; 61] = [
         RuntimeImport::Init,
         RuntimeImport::Run,
         RuntimeImport::ExitCode,
@@ -232,6 +233,7 @@ impl RuntimeImport {
         RuntimeImport::Parse,
         RuntimeImport::Sum,
         RuntimeImport::Time,
+        RuntimeImport::Wait,
         RuntimeImport::WriteTime,
         RuntimeImport::DurationCompare,
         RuntimeImport::MapRehash,
@@ -392,6 +394,7 @@ impl RuntimeImport {
             RuntimeImport::Time => {
                 spec("rt_time", &[I32, I64, I64, I32, I32], &[I32], Milestone::M3)
             }
+            RuntimeImport::Wait => spec("rt_wait", &[I32, I32], &[I32], Milestone::M3),
             RuntimeImport::WriteTime => spec("rt_write_time", &[I32, I32, I32], &[], Milestone::M2),
             RuntimeImport::DurationCompare => {
                 spec("rt_duration_compare", &[I32, I32], &[I32], Milestone::M2)
