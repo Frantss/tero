@@ -2,7 +2,7 @@ use tero_ast::{CapabilityRef, TypeExpr, TypeExprKind};
 use tero_resolve::{DefKind, Res};
 use tero_types::{CapRef, ObligationKind, ParamObligation, Ty, TyId};
 
-use super::{Checker, res_of};
+use super::{Checker, PendingTypeCheck, res_of};
 
 impl Checker<'_> {
     pub(crate) fn convert_type(&mut self, expr: &TypeExpr) -> TyId {
@@ -147,6 +147,35 @@ impl Checker<'_> {
     }
 
     fn check_type_args(&mut self, def: tero_resolve::DefId, converted: &[TyId], args: &[TypeExpr]) {
+        let spans: Vec<tero_base::Span> = args.iter().map(|arg| arg.span).collect();
+        if let Some(pending) = &mut self.deferred_type_checks {
+            pending.push(PendingTypeCheck {
+                def,
+                converted: converted.to_vec(),
+                spans,
+                owner: self.conv_owner,
+            });
+            return;
+        }
+        self.run_type_check(def, converted, &spans);
+    }
+
+    pub(crate) fn run_deferred_type_checks(&mut self) {
+        let pending = self.deferred_type_checks.take().unwrap_or_default();
+        let saved = self.conv_owner;
+        for check in pending {
+            self.conv_owner = check.owner;
+            self.run_type_check(check.def, &check.converted, &check.spans);
+        }
+        self.conv_owner = saved;
+    }
+
+    fn run_type_check(
+        &mut self,
+        def: tero_resolve::DefId,
+        converted: &[TyId],
+        spans: &[tero_base::Span],
+    ) {
         if def == self.b.non_zero {
             let argument = self.t_from_ty(converted[0], None);
             let accepted = self.number_of(&argument).is_some()
@@ -154,7 +183,7 @@ impl Checker<'_> {
             if !accepted {
                 self.report_undecided(
                     tero_rules::types::nonzero::ARGS,
-                    args[0].span,
+                    spans[0],
                     "a NonZero of a type other than Int, Float or Decimal",
                 );
             }
@@ -165,7 +194,7 @@ impl Checker<'_> {
             if dependency.definite {
                 self.report(
                     tero_rules::types::map::KEY,
-                    args[0].span,
+                    spans[0],
                     "a type that holds a function value can't be a map key or a set item",
                 );
             }
@@ -173,7 +202,7 @@ impl Checker<'_> {
                 dependency.params,
                 ObligationKind::NoFunctionInside,
                 tero_rules::types::map::KEY,
-                args[0].span,
+                spans[0],
             );
         }
     }

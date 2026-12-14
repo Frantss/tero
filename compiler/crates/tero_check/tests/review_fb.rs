@@ -243,3 +243,23 @@ fn a_finite_generic_specialisation_is_accepted_and_an_unbounded_one_is_unsupport
     let same = "fn same<T>(x: T, n: Int) -> Int {\n  return match n { 0i => 0i, _ => same(x, 0i) };\n}\nfn main() -> ExitCode {\n  let _ = same(1i, 1i);\n  return ExitCode.Success;\n}\n";
     assert_eq!(run_until(same, "", Stop::AfterLower), Vec::<String>::new());
 }
+#[test]
+fn a_map_key_or_set_item_type_declared_later_is_checked() {
+    rejects(
+        "type Index = { keys: Set<Key> };\ntype Key = { run: () => Int };\n",
+        &["[types.map.key] app/case.tero:1"],
+    );
+    rejects(
+        "type Index = { entries: Map<Key, Int> };\ntype Key = | Run { run: () => Int };\n",
+        &["[types.map.key] app/case.tero:1"],
+    );
+    rejects(
+        "type Index = { entries: Map<Outer, Int> };\ntype Outer = { inner: Inner };\ntype Inner = { run: () => Int };\n",
+        &["[types.map.key] app/case.tero:1"],
+    );
+    accepts("type Index = { keys: Set<Key> };\ntype Key = { name: String };\n");
+    rejects(
+        "type Key = { run: () => Int };\ntype Index = { keys: Set<Key> };\n",
+        &["[types.map.key] app/case.tero:2"],
+    );
+}

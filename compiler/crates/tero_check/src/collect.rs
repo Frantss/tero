@@ -26,6 +26,7 @@ impl Checker<'_> {
     pub(crate) fn collect_declarations(&mut self) {
         let input = self.input;
         self.register_types();
+        self.deferred_type_checks = Some(Vec::new());
         for (file_index, file) in input.program.files.iter().enumerate() {
             for (item_index, item) in file.items.iter().enumerate() {
                 let Some(def) = self.items.def_of(file_index, item_index, item) else {
@@ -36,6 +37,7 @@ impl Checker<'_> {
                 }
             }
         }
+        self.run_deferred_type_checks();
         for (file_index, file) in input.program.files.iter().enumerate() {
             for (item_index, item) in file.items.iter().enumerate() {
                 let Some(def) = self.items.def_of(file_index, item_index, item) else {

@@ -60,6 +60,14 @@ pub(crate) enum Deferred {
     MapKey { span: Span, ty: T },
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct PendingTypeCheck {
+    pub(crate) def: DefId,
+    pub(crate) converted: Vec<TyId>,
+    pub(crate) spans: Vec<Span>,
+    pub(crate) owner: Option<DefId>,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct BodyState {
     pub(crate) deferred: Vec<Deferred>,
@@ -93,6 +101,7 @@ pub(crate) struct Checker<'a> {
     pub(crate) constant_stack: Vec<DefId>,
     pub(crate) constants_done: HashSet<DefId>,
     pub(crate) conv_owner: Option<DefId>,
+    pub(crate) deferred_type_checks: Option<Vec<PendingTypeCheck>>,
 }
 
 impl<'a> Checker<'a> {
@@ -116,6 +125,7 @@ impl<'a> Checker<'a> {
             constant_stack: Vec::new(),
             constants_done: HashSet::new(),
             conv_owner: None,
+            deferred_type_checks: None,
         };
         checker.register_param_names();
         checker
