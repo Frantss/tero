@@ -127,11 +127,19 @@ function hostImports(memory: WebAssembly.Memory, link: LinkInfo, options: RunOpt
   };
 }
 
-function endOf(error: unknown): RunEnd {
+function isStackOverflow(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { name, message } = error as { name?: unknown; message?: unknown };
+  if (typeof name !== "string" || typeof message !== "string") return false;
+  if (name === "RangeError") return /stack|recursion/i.test(message);
+  return name === "InternalError" && /too much recursion/i.test(message);
+}
+
+export function endOf(error: unknown): RunEnd {
   if (error instanceof DefectSignal) {
     return { kind: "defect", defect: error.report };
   }
-  if (error instanceof RangeError && /stack|recursion/i.test(error.message)) {
+  if (isStackOverflow(error)) {
     return { kind: "defect", defect: { rule: RUNTIME_RULES.RecursionStack, site: null } };
   }
   if (error instanceof Error) {
