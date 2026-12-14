@@ -20,9 +20,22 @@ pub fn is_scalar_type(types: &[TypeDef], ty: TypeId) -> bool {
     }
 }
 
-pub fn recompute_last_use(function: &mut Function) {
+fn view_parents(function: &Function, types: &[TypeDef]) -> HashMap<LocalId, LocalId> {
+    let mut parents = HashMap::new();
+    for (local, origin) in origins(function) {
+        if let Origin::View(base) = origin
+            && !is_scalar_type(types, function.locals[local.0 as usize].ty)
+        {
+            parents.insert(local, base);
+        }
+    }
+    parents
+}
+
+pub fn recompute_last_use(function: &mut Function, types: &[TypeDef]) {
     let mut analysis = LastUse {
         region_live_out: HashMap::new(),
+        parents: view_parents(function, types),
     };
     let mut live = HashSet::new();
     analysis.block(&mut function.body, &mut live);
@@ -30,12 +43,18 @@ pub fn recompute_last_use(function: &mut Function) {
 
 struct LastUse {
     region_live_out: HashMap<RegionId, HashSet<LocalId>>,
+    parents: HashMap<LocalId, LocalId>,
 }
 
 impl LastUse {
     fn read(&self, operand: &mut Operand, live: &mut HashSet<LocalId>) {
         if let Operand::Local { local, last_use } = operand {
             *last_use = live.insert(*local);
+            let mut current = *local;
+            while let Some(parent) = self.parents.get(&current) {
+                live.insert(*parent);
+                current = *parent;
+            }
         }
     }
 
@@ -706,11 +725,19 @@ pub fn finalize_ownership(
         .collect();
     loop {
         for function in functions.iter_mut() {
-            recompute_last_use(function);
+            recompute_last_use(function, types);
         }
         assign_tail_groups(functions);
+        let mut has_incoming = vec![false; functions.len()];
         for function in functions.iter_mut() {
-            let owned_allowed = function.tail_group.is_some() && accepts_tail_calls(function);
+            each_tail_call(&mut function.body, &mut |tail| {
+                if let Callee::Function(target) = &tail.call.callee {
+                    has_incoming[target.0 as usize] = true;
+                }
+            });
+        }
+        for (index, function) in functions.iter_mut().enumerate() {
+            let owned_allowed = has_incoming[index] && accepts_tail_calls(function);
             let params = function.params.clone();
             for param in params {
                 let decl = &mut function.locals[param.0 as usize];
@@ -807,7 +834,7 @@ pub fn rederive(
         .iter()
         .map(|constant| is_scalar_type(types, constant.ty))
         .collect();
-    recompute_last_use(function);
+    recompute_last_use(function, types);
     derive_ownership(function, types);
     derive_consumes(function);
     let origins_of = origins(function);

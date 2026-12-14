@@ -491,3 +491,63 @@ fn a_function_value_never_owns_its_parameters() {
     let program = finalized(vec![f]);
     assert_eq!(ownership(&program.functions[1], 0), Ownership::Borrowed);
 }
+
+#[test]
+fn a_local_is_not_consumed_while_a_view_of_it_is_still_read() {
+    let mut f = function(
+        "views",
+        FunctionKind::Declared,
+        vec![("acc", INTS)],
+        INTS,
+        vec![
+            local("rest", INTS, Ownership::Borrowed),
+            local("next", INTS, Ownership::Owned),
+            local("copy", INTS, Ownership::Owned),
+        ],
+        block(
+            vec![],
+            BlockEnd::Unreachable(tero_base::Span::start_of(tero_base::FileId(0))),
+        ),
+    );
+    f.body = block(
+        vec![
+            let_(
+                1,
+                Expr::ArraySlice {
+                    value: read(0),
+                    ty: INTS,
+                    skip_front: 1,
+                    skip_back: 0,
+                },
+            ),
+            let_(
+                2,
+                Expr::Grow {
+                    op: GrowOp::Append,
+                    ty: INTS,
+                    base: read(0),
+                    args: vec![int(1)],
+                    consumes: false,
+                },
+            ),
+            let_(
+                3,
+                Expr::Array {
+                    ty: INTS,
+                    items: vec![Element::Spread(read(1))],
+                },
+            ),
+        ],
+        yield_(Expr::Operand(read(2))),
+    );
+    let mut program = program_with(vec![f]);
+    program.functions[1].tail_group = None;
+    finalize_ownership(&mut program.functions, &program.types, &program.constants);
+    let text = print_program(&program);
+    assert!(
+        text.contains("grow append Array<Int> base l0 args [1i] consumes false"),
+        "{text}"
+    );
+    assert!(text.contains("array_slice l0 skip 1..0"), "{text}");
+    validate(&program).unwrap();
+}
