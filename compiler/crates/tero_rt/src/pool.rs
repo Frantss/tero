@@ -70,8 +70,39 @@ impl Pool {
 
     pub fn release<P: Platform>(&self, platform: &P, segment: u32) {
         let size = segment_size(platform, segment);
-        write_header(platform, segment, self.free.get(), size);
-        self.free.set(segment);
+        let mut link = FREE_LIST_END;
+        let mut before = FREE_LIST_END;
+        let mut after = self.free.get();
+        while after != FREE_LIST_END && after < segment {
+            link = before;
+            before = after;
+            after = segment_previous(platform, after);
+        }
+        let mut end = segment + size;
+        if end == after {
+            end += segment_size(platform, after);
+            after = segment_previous(platform, after);
+        }
+        let start = if before != FREE_LIST_END && before + segment_size(platform, before) == segment
+        {
+            let start = before;
+            before = link;
+            start
+        } else {
+            segment
+        };
+        let replacement = if end == self.top.get() {
+            self.top.set(start);
+            FREE_LIST_END
+        } else {
+            write_header(platform, start, after, end - start);
+            start
+        };
+        if before == FREE_LIST_END {
+            self.free.set(replacement);
+        } else {
+            set_segment_previous(platform, before, replacement);
+        }
     }
 
     fn take_free<P: Platform>(&self, platform: &P, bytes: u32, split: bool) -> Option<u32> {
@@ -169,8 +200,8 @@ mod tests {
         let second = pool.acquire(&platform, 1).expect("second");
         pool.release(&platform, first);
         pool.release(&platform, second);
-        assert_eq!(pool.acquire(&platform, 1), Some(second));
         assert_eq!(pool.acquire(&platform, 1), Some(first));
+        assert_eq!(pool.acquire(&platform, 1), Some(second));
         assert_eq!(
             pool.acquire(&platform, 1),
             Some(POOL_BASE + 2 * SEGMENT_SIZE)
@@ -191,11 +222,12 @@ mod tests {
         let platform = TestPlatform::new(2, 16);
         let pool = pool_over(&platform);
         let span = pool.acquire(&platform, 3).expect("span");
+        pool.acquire(&platform, 1).expect("live after span");
         pool.release(&platform, span);
         assert_eq!(pool.acquire(&platform, 1), Some(span));
         assert_eq!(pool.acquire(&platform, 1), Some(span + SEGMENT_SIZE));
         assert_eq!(pool.acquire(&platform, 1), Some(span + 2 * SEGMENT_SIZE));
-        assert_eq!(pool.acquire(&platform, 1), Some(span + 3 * SEGMENT_SIZE));
+        assert_eq!(pool.acquire(&platform, 1), Some(span + 4 * SEGMENT_SIZE));
     }
 
     #[test]
@@ -203,11 +235,85 @@ mod tests {
         let platform = TestPlatform::new(2, 16);
         let pool = pool_over(&platform);
         let small = pool.acquire(&platform, 1).expect("small");
+        pool.acquire(&platform, 1).expect("separator");
         let large = pool.acquire(&platform, 2).expect("large");
+        pool.acquire(&platform, 1).expect("live after large");
         pool.release(&platform, small);
         pool.release(&platform, large);
         assert_eq!(pool.acquire(&platform, 2), Some(large));
         assert_eq!(pool.acquire(&platform, 1), Some(small));
+    }
+
+    #[test]
+    fn adjacent_holes_and_the_unused_end_form_one_span_at_the_limit() {
+        let platform = TestPlatform::new(2, 8);
+        let pool = pool_over(&platform);
+        let first = pool.acquire(&platform, 1).unwrap();
+        let middle = pool.acquire(&platform, 2).unwrap();
+        let last = pool.acquire(&platform, 2).unwrap();
+        let guard = pool.acquire(&platform, 1).unwrap();
+        pool.release(&platform, first);
+        pool.release(&platform, last);
+        pool.release(&platform, middle);
+        let all = pool.acquire(&platform, 5).expect("[memory.scope.free]");
+        assert_eq!(all, first);
+        pool.release(&platform, all);
+        pool.release(&platform, guard);
+        assert_eq!(
+            pool.acquire(&platform, 7),
+            Some(first),
+            "[memory.scope.free]"
+        );
+    }
+
+    #[test]
+    fn random_span_lifetimes_never_overlap_or_lose_pages() {
+        for mut seed in 1..=12u64 {
+            let platform = TestPlatform::new(2, 1024);
+            let pool = pool_over(&platform);
+            let mut next = || {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                (seed >> 32) as usize
+            };
+            let mut live = Vec::<(u32, u32)>::new();
+            let mut pages = 0;
+            let mut peak = 0;
+            for _ in 0..5000 {
+                if live.is_empty() || (live.len() < 24 && next() % 2 == 0) {
+                    let count = 1 + (next() % 16) as u32;
+                    let start = pool
+                        .acquire(&platform, count)
+                        .expect("[memory.alloc.model]");
+                    let end = start + count * SEGMENT_SIZE;
+                    assert!(
+                        live.iter().all(|&(a, b)| end <= a || b <= start),
+                        "[memory.value.semantics]"
+                    );
+                    live.push((start, end));
+                    pages += count;
+                    peak = peak.max(pages);
+                    assert!(platform.pages() - 1 <= 3 * peak, "[memory.scope.free]");
+                } else {
+                    let (a, b) = live.swap_remove(next() % live.len());
+                    assert_eq!(
+                        segment_size(&platform, a),
+                        b - a,
+                        "[memory.value.semantics]"
+                    );
+                    pages -= (b - a) / SEGMENT_SIZE;
+                    pool.release(&platform, a);
+                }
+            }
+            for (a, _) in live {
+                pool.release(&platform, a);
+            }
+            assert_eq!(pool.top.get(), POOL_BASE, "[memory.scope.free]");
+            assert_eq!(pool.free.get(), FREE_LIST_END, "[memory.scope.free]");
+            assert_eq!(
+                pool.acquire(&platform, platform.pages() - 1),
+                Some(POOL_BASE)
+            );
+        }
     }
 
     #[test]
