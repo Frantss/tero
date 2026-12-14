@@ -17,13 +17,8 @@ pub struct EnvironmentField {
 }
 
 fn handler_needs(l: &mut Lowering, def: DefId) -> Vec<tero_core::CapabilityId> {
-    match l.input.typed.signatures.get(&def) {
-        Some(signature) => {
-            let needs = signature.needs.clone();
-            l.capability_set(&needs)
-        }
-        None => Vec::new(),
-    }
+    let needs = l.handler_need_set(def);
+    l.capability_set(&needs)
 }
 
 fn evidence_providers(

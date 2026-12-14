@@ -3,7 +3,7 @@ use tero_core::{
     Call, Callee, EvidenceRef, Expr as CoreExpr, FailAction, FailExit, FailRoute, GrowOp,
     InstanceKey, Operand, RegionId, TypeId, TypeKind,
 };
-use tero_library::{Intrinsic, host_defects};
+use tero_library::{Intrinsic, IntrinsicFunction, host_defects};
 use tero_resolve::DefId;
 use tero_types::{CallTarget, Ty};
 
@@ -252,6 +252,36 @@ impl FnLower<'_, '_> {
                 consumes: false,
             }
         };
+        if let Some(Intrinsic::Function(function)) = definition.intrinsic {
+            match function {
+                IntrinsicFunction::ArrayEmpty => {
+                    return Ok(CoreExpr::Array {
+                        ty: result,
+                        items: Vec::new(),
+                    });
+                }
+                IntrinsicFunction::MapEmpty => {
+                    return Ok(CoreExpr::Map {
+                        ty: result,
+                        entries: Vec::new(),
+                    });
+                }
+                IntrinsicFunction::SetEmpty => {
+                    return Ok(CoreExpr::Set {
+                        ty: result,
+                        items: Vec::new(),
+                    });
+                }
+                IntrinsicFunction::ArrayAppend => return Ok(grow(GrowOp::Append, args)),
+                IntrinsicFunction::ArrayConcat => return Ok(grow(GrowOp::Concat, args)),
+                IntrinsicFunction::MapInsert => return Ok(grow(GrowOp::MapInsert, args)),
+                IntrinsicFunction::SetInsert => return Ok(grow(GrowOp::SetInsert, args)),
+                IntrinsicFunction::NonZeroValue => {
+                    return Ok(CoreExpr::Operand(args.remove(0)));
+                }
+                _ => {}
+            }
+        }
         match (namespace, definition.name.as_str()) {
             (Some("Array"), "empty") => {
                 return Ok(CoreExpr::Array {

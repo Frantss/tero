@@ -215,10 +215,11 @@ fn f1 double(l0: Int) -> Int
 }
 
 #[test]
-fn the_hello_program_of_the_repository_lowers_like_the_snapshot() {
+fn the_hello_program_of_the_repository_lowers_like_its_snapshot() {
     let program = lowered(include_str!("../../../../programs/hello/app/main.tero"));
+    snapshot("hello", &program);
     let text = tero_core::print_program(&program);
-    assert!(text.contains(r#"do call operation c0.0 via region 0("Hello, Tero") -> Unit defects [host.console.no_fail]"#));
+    assert!(text.contains("interpolate {\"Tero\": String} \" has \" {3i: Int} \" users\""));
     assert!(text.contains("h0 native_console -> c0 host Console"));
     assert!(text.contains("yield with r0 h0() evidence [] suspends false -> ExitCode"));
 }

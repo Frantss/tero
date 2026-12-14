@@ -253,3 +253,23 @@ fn main() -> ExitCode {
     assert!(error.unsupported);
     assert!(error.message.contains("modules.program.specialise"));
 }
+
+#[test]
+fn a_shorthand_field_reads_the_local_of_the_same_name() {
+    let program = lowered(
+        r#"type Point = {
+  x: Int,
+  y: Int,
+};
+
+fn main() -> ExitCode {
+  let x = 1i;
+  let y = 2i;
+  let point = Point { x, y };
+  return ExitCode.Failure { code: point.y };
+}
+"#,
+    );
+    let text = tero_core::print_program(&program);
+    assert!(text.contains("record Point (1i, 2i)"), "{text}");
+}

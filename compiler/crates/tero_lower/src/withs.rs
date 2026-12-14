@@ -120,7 +120,6 @@ impl<'l, 'a> FnLower<'l, 'a> {
         result: TypeId,
         body: Body<'_, 'l, 'a>,
     ) -> Lowered<CoreExpr> {
-        let typed = self.l.input.typed;
         let Some(provided) = info.provides.first().copied() else {
             return internal("a with provides no capability");
         };
@@ -136,11 +135,9 @@ impl<'l, 'a> FnLower<'l, 'a> {
             }
         }
         let mut evidence = Vec::new();
-        if let Some(signature) = typed.signatures.get(&def) {
-            for cap in &signature.needs {
-                let needed = self.l.capability(*cap);
-                evidence.push(self.provider(needed)?);
-            }
+        for cap in self.l.handler_need_set(def) {
+            let needed = self.l.capability(cap);
+            evidence.push(self.provider(needed)?);
         }
         let fails = self.l.failures_in_order(&info.setup_fails, &self.subst)?;
         let exit = self.current_exit();

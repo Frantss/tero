@@ -7,7 +7,7 @@ use tero_core::{
     InstanceKey, OperationSig, TimeKind, TypeDef, TypeId, TypeKind, UndecidedUse, VariantDef,
 };
 use tero_library::{HostCapability, Intrinsic, IntrinsicType};
-use tero_resolve::{Def, DefId, DefKind};
+use tero_resolve::{Def, DefId, DefKind, Res};
 use tero_types::{CapRef, Ty, TyId, TypeDefKind};
 
 use crate::LowerInput;
@@ -337,6 +337,13 @@ impl<'a> Lowering<'a> {
                 IntrinsicType::Machine | IntrinsicType::Address | IntrinsicType::Snapshot => {
                     return unsupported("machine types", Some(definition.span));
                 }
+                IntrinsicType::Bytes
+                | IntrinsicType::Connection
+                | IntrinsicType::Listener
+                | IntrinsicType::ReadFile
+                | IntrinsicType::WriteFile => {
+                    return unsupported("host handle types", Some(definition.span));
+                }
             };
             let id = match &kind {
                 TypeKind::Array(item) => self.array_of(*item),
@@ -504,6 +511,32 @@ impl<'a> Lowering<'a> {
                 _ => self.types[ty.0 as usize].name.clone(),
             },
         }
+    }
+
+    pub fn handler_need_set(&self, def: DefId) -> BTreeSet<CapRef> {
+        if let Some(signature) = self.input.typed.signatures.get(&def) {
+            return signature.needs.clone();
+        }
+        let lines = match self.item(def) {
+            Item::Handler(decl) => &decl.lines,
+            Item::HandlerGroup(decl) => &decl.lines,
+            _ => return BTreeSet::new(),
+        };
+        let mut needs = BTreeSet::new();
+        for cap in lines.needs.iter().flatten() {
+            if let Some(Res::Def(capability)) = self.input.resolved.res(cap.name.id) {
+                let tag = match cap
+                    .tag
+                    .as_ref()
+                    .and_then(|tag| self.input.resolved.res(tag.id))
+                {
+                    Some(Res::Def(tag)) => Some(tag),
+                    _ => None,
+                };
+                needs.insert(CapRef { capability, tag });
+            }
+        }
+        needs
     }
 
     pub fn host_of(&self, effect: DefId) -> Option<HostCapability> {
