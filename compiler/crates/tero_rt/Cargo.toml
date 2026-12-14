@@ -9,3 +9,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 tero_abi = { path = "../tero_abi" }
+
+[dev-dependencies]
+wasm-encoder = { version = "0.263", default-features = false, features = ["std"] }
+wasmparser = { version = "0.263", default-features = false, features = ["std", "validate", "features"] }

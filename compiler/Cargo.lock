@@ -172,6 +172,8 @@ name = "tero_rt"
 version = "0.1.0"
 dependencies = [
  "tero_abi",
+ "wasm-encoder",
+ "wasmparser",
 ]
 
 [[package]]
