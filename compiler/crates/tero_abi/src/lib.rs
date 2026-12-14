@@ -58,7 +58,7 @@ pub struct FunctionSpec {
     pub since: Milestone,
 }
 
-use ValKind::{I32, I64};
+use ValKind::{F64, I32, I64};
 
 const fn spec(
     name: &'static str,
@@ -144,10 +144,18 @@ pub enum RuntimeImport {
     MapRemove,
     MapEntries,
     SetToArray,
+    WriteFloat,
+    WriteDecimal,
+    Decimal,
+    DecimalCompare,
+    Float,
+    FloatCompare,
+    Parse,
+    Sum,
 }
 
 impl RuntimeImport {
-    pub const ALL: [RuntimeImport; 33] = [
+    pub const ALL: [RuntimeImport; 41] = [
         RuntimeImport::Init,
         RuntimeImport::Run,
         RuntimeImport::ExitCode,
@@ -181,6 +189,14 @@ impl RuntimeImport {
         RuntimeImport::MapRemove,
         RuntimeImport::MapEntries,
         RuntimeImport::SetToArray,
+        RuntimeImport::WriteFloat,
+        RuntimeImport::WriteDecimal,
+        RuntimeImport::Decimal,
+        RuntimeImport::DecimalCompare,
+        RuntimeImport::Float,
+        RuntimeImport::FloatCompare,
+        RuntimeImport::Parse,
+        RuntimeImport::Sum,
     ];
 
     pub const fn spec(self) -> FunctionSpec {
@@ -290,6 +306,28 @@ impl RuntimeImport {
             RuntimeImport::SetToArray => {
                 spec("rt_set_to_array", &[I64, I32, I32], &[I64], Milestone::M2)
             }
+            RuntimeImport::WriteFloat => spec("rt_write_float", &[F64, I32], &[I32], Milestone::M2),
+            RuntimeImport::WriteDecimal => {
+                spec("rt_write_decimal", &[I64, I64, I32], &[], Milestone::M2)
+            }
+            RuntimeImport::Decimal => spec(
+                "rt_decimal",
+                &[I32, I64, I64, I64, I64],
+                &[I32],
+                Milestone::M2,
+            ),
+            RuntimeImport::DecimalCompare => spec(
+                "rt_decimal_compare",
+                &[I64, I64, I64, I64],
+                &[I32],
+                Milestone::M2,
+            ),
+            RuntimeImport::Float => spec("rt_float", &[I32, F64, F64], &[F64], Milestone::M2),
+            RuntimeImport::FloatCompare => {
+                spec("rt_float_compare", &[F64, F64], &[I32], Milestone::M2)
+            }
+            RuntimeImport::Parse => spec("rt_parse", &[I32, I64], &[I32], Milestone::M2),
+            RuntimeImport::Sum => spec("rt_sum", &[I32, I64], &[I32], Milestone::M2),
         }
     }
 
@@ -317,6 +355,8 @@ impl RuntimeImport {
                 | RuntimeImport::MapRemove
                 | RuntimeImport::MapEntries
                 | RuntimeImport::SetToArray
+                | RuntimeImport::WriteFloat
+                | RuntimeImport::WriteDecimal
         )
     }
 }
@@ -384,6 +424,59 @@ impl RuntimeRule {
             RuntimeRule::ExactDuration => "host.clock.exact_duration",
         }
     }
+}
+
+pub mod number_status {
+    pub const OK: i32 = 0;
+    pub const ABSENT: i32 = 1;
+    pub const DEFECT: i32 = 2;
+    pub const BROKEN: i32 = 3;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(i32)]
+pub enum DecimalOp {
+    Add = 0,
+    Subtract = 1,
+    Multiply = 2,
+    Divide = 3,
+    Round = 4,
+    Floor = 5,
+    Ceil = 6,
+    Truncate = 7,
+    ToInt = 8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(i32)]
+pub enum FloatOp {
+    Exp = 0,
+    Ln = 1,
+    Power = 2,
+    Round = 3,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(i32)]
+pub enum NumberKind {
+    Int = 0,
+    Float = 1,
+    Decimal = 2,
+}
+
+pub const FLOAT_TEXT_MAX_BYTES: u32 = 40;
+pub const DECIMAL_TEXT_MAX_BYTES: u32 = 32;
+pub const DECIMAL_SCALE_SHIFT: u32 = 32;
+pub const DECIMAL_SCALE_MASK: u64 = 0xff;
+pub const DECIMAL_SIGN_BIT: u64 = 1 << 63;
+pub const DECIMAL_COEFFICIENT_HIGH_MASK: u64 = 0xffff_ffff;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NumberResult {
+    pub low: i64,
+    pub high: i64,
+    pub status: i32,
 }
 
 #[repr(C)]
@@ -682,6 +775,9 @@ pub mod offset {
     pub const MAPPER_CLOSURE: u32 = offset_of!(MapperRecord, closure) as u32;
     pub const MAPPER_TARGET_STATUS: u32 = offset_of!(MapperRecord, target_status) as u32;
     pub const MAPPER_PREVIOUS: u32 = offset_of!(MapperRecord, previous) as u32;
+    pub const NUMBER_RESULT_LOW: u32 = offset_of!(NumberResult, low) as u32;
+    pub const NUMBER_RESULT_HIGH: u32 = offset_of!(NumberResult, high) as u32;
+    pub const NUMBER_RESULT_STATUS: u32 = offset_of!(NumberResult, status) as u32;
 }
 
 #[cfg(test)]
@@ -711,6 +807,8 @@ mod tests {
         assert_eq!(SEGMENT_HEADER_SIZE, 8);
         assert_eq!(STORAGE_HEADER_SIZE, 8);
         assert_eq!(MAP_HEADER_SIZE, 16);
+        assert_eq!(size_of::<NumberResult>(), 24);
+        assert_eq!(offset::NUMBER_RESULT_STATUS, 16);
     }
 
     #[test]

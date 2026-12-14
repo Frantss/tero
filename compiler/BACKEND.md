@@ -130,6 +130,14 @@ The emitter imports a function only when the program uses it. `ModuleBuilder` re
 | `rt_stack_grow`* | `(size: i32, site: i32) -> i32` | Slow path of a data-stack allocation: link a new segment, return the block address. | M1 |
 | `rt_stack_reset`* | `(mark: i32)` | Slow path of a scope release across segments. | M1 |
 | `rt_write_int`* | `(value: i64, site: i32)` | Append the decimal text of `value` at the stack top and advance `$sp` by its exact length (1 to 20 bytes). The caller reserves 20 bytes per Int before the call, so text built in one storage stays contiguous. | M1 |
+| `rt_write_float`* | `(value: f64, site: i32) -> i32` | Append the text of a Float at the stack top and advance `$sp` (the caller reserves 40 bytes). Returns `number_status::OK`, or `DEFECT` for a form the Reference doesn't fix: a whole number, an exponent, NaN, an infinity, -0 ([lexical.interpolation.text]). The caller raises that defect. | M2 |
+| `rt_write_decimal`* | `(low: i64, high: i64, site: i32)` | Append the text of a Decimal, scale kept (the caller reserves 32 bytes). | M2 |
+| `rt_decimal` | `(op: i32, a_low: i64, a_high: i64, b_low: i64, b_high: i64) -> i32` | A `DecimalOp`. Returns the address of a `NumberResult` in runtime memory, valid until the next number call: `low` and `high` hold a Decimal (or the Int of `ToInt` in `low`), `status` is `number_status`. For `Round` `b_low` is the places. | M2 |
+| `rt_decimal_compare` | `(a_low: i64, a_high: i64, b_low: i64, b_high: i64) -> i32` | -1, 0 or 1 by numeric value ([types.equality.decimal]). | M2 |
+| `rt_float` | `(op: i32, a: f64, b: f64) -> f64` | A `FloatOp`: `Exp`, `Ln`, `Power` and `Round` (half away from zero). | M2 |
+| `rt_float_compare` | `(a: f64, b: f64) -> i32` | -1, 0 or 1 in the total order of [prelude.float.compare]. | M2 |
+| `rt_parse` | `(kind: i32, text: i64) -> i32` | `Int.parse`, `Float.parse` or `Decimal.parse` of a String view. Returns a `NumberResult`: `ABSENT` for `Option.None`; a Float is in `low` as bits. | M2 |
+| `rt_sum` | `(kind: i32, items: i64) -> i32` | `Int.sum` or `Decimal.sum` of an Array view. Returns a `NumberResult`; `DEFECT` when the sum is out of range. | M2 |
 | `rt_next_deadline` | `() -> i64` | The steady time of the next timer, or -1. | M3 |
 | `rt_op_buffer` | `(ticket: i32, len: i32) -> i32` | Space for the answer of a host operation, on the waiting task's stack. | M3 |
 | `rt_op_complete` | `(ticket: i32, status: i32)` | The host operation ended; make its task ready. | M3 |
