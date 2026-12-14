@@ -1,0 +1,73 @@
+from "@tero/http" import { Method, Request };
+from "@tero/json" import { Json };
+from "@tero/test" import { Expect };
+from "invoices" import { InvoiceStore };
+
+fn post(body: String) -> Request {
+  return Request { method: Method.Post, path: "/invoices", body };
+}
+
+fn get(path: String) -> Request {
+  return Request { method: Method.Get, path, body: "" };
+}
+
+fn invoice_body(amount: Decimal, currency: String, due_date: String) -> String {
+  let fields = #{
+    "customer_id": Json.Text { value: "cus_1" },
+    "amount": Json.Number { value: amount },
+    "currency": Json.Text { value: currency },
+    "due_date": Json.Text { value: due_date },
+  };
+  return Json.encode(Json.Object { fields });
+}
+
+needs InvoiceStore
+suite PostStatus(body: String, status: Int) {
+  "the POST answers with the expected status" {
+    let response = handle(post(body), @2026-12-14);
+    try Expect.equal(response.status, status);
+  }
+}
+
+test "each kind of POST body gets its status code" {
+  with InvoiceTable.run();
+  let table = InvoiceTable.start();
+  with fake_invoice_store(table);
+  check PostStatus(invoice_body(120.5d, "EUR", "2026-12-31"), 201i);
+  check PostStatus("not json", 400i);
+  check PostStatus(Json.encode(Json.Object { fields: #{} }), 400i);
+  check PostStatus(invoice_body(120.5d, "EUR", "31/12/2026"), 400i);
+  check PostStatus(invoice_body(120.5d, "XYZ", "2026-12-31"), 400i);
+}
+
+test "a created invoice reads back by its id" {
+  with InvoiceTable.run();
+  let table = InvoiceTable.start();
+  with fake_invoice_store(table);
+  let created = handle(post(invoice_body(120.5d, "EUR", "2026-12-31")), @2026-12-14);
+  let created_json = try Expect.ok(catch Json.parse(created.body));
+  let id = try Expect.some(Json.text_field(created_json, "id"));
+  let fetched = handle(get("/invoices/{id}"), @2026-12-14);
+  let fetched_json = try Expect.ok(catch Json.parse(fetched.body));
+  try Expect.equal(Json.decimal_field(fetched_json, "amount"), Option.Some { value: 120.5d });
+}
+
+test "an invoice that doesn't exist gets 404" {
+  with InvoiceTable.run();
+  let table = InvoiceTable.start();
+  with fake_invoice_store(table);
+  let response = handle(get("/invoices/inv_9"), @2026-12-14);
+  try Expect.equal(response.status, 404i);
+}
+
+test "a store that can't be reached gets 500" {
+  with unreachable_store();
+  let response = handle(get("/invoices/inv_1"), @2026-12-14);
+  try Expect.equal(response.status, 500i);
+}
+
+test "a route that doesn't exist gets 404" {
+  with unreachable_store();
+  let response = handle(Request { method: Method.Delete, path: "/invoices/inv_1", body: "" }, @2026-12-14);
+  try Expect.equal(response.status, 404i);
+}

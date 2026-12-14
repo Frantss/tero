@@ -1,0 +1,35 @@
+type InvoiceDraft = {
+  customer_id: CustomerId,
+  amount: Decimal,
+  currency_code: String,
+  due_date: Date,
+};
+
+opaque type NewInvoice = {
+  customer_id: CustomerId,
+  amount: Decimal,
+  currency: Currency,
+  due_date: Date,
+};
+
+type InvoiceProblem =
+  | NotPositive { amount: Decimal }
+  | UnknownCurrency { code: String }
+  | DueNotInFuture { due_date: Date };
+
+fails InvoiceProblem
+fn NewInvoice.validate(draft: InvoiceDraft, today: Date) -> NewInvoice {
+  let amount = match draft.amount > 0.0d {
+    true => draft.amount,
+    false => fail InvoiceProblem.NotPositive { amount: draft.amount },
+  };
+  let currency = try Option.or_fail(
+    Currency.from_code(draft.currency_code),
+    InvoiceProblem.UnknownCurrency { code: draft.currency_code },
+  );
+  let due_date = match draft.due_date > today {
+    true => draft.due_date,
+    false => fail InvoiceProblem.DueNotInFuture { due_date: draft.due_date },
+  };
+  return NewInvoice { customer_id: draft.customer_id, amount, currency, due_date };
+}

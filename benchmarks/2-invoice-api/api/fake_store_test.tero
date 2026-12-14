@@ -1,0 +1,60 @@
+from "invoices" import { Invoice, InvoiceId, InvoiceStore, NewInvoice, StoreFailure };
+
+type TableContext = {
+  rows: Array<Invoice>,
+};
+
+type TableEvent =
+  | Add { invoice: NewInvoice }
+  | Read;
+
+machine InvoiceTable() -> Machine<TableContext, TableEvent, Never> {
+  initial {
+    return TableContext { rows: [] };
+  }
+
+  start state Open {
+    on TableEvent.Add { invoice } => stay set {
+      rows: [...context.rows, numbered(invoice, Array.length(context.rows) + 1i)],
+    };
+    on TableEvent.Read => stay;
+  }
+}
+
+fn numbered(invoice: NewInvoice, number: Int) -> Invoice {
+  let NewInvoice { customer_id, amount, currency, due_date } = invoice;
+  return Invoice { id: InvoiceId { value: "inv_{number}" }, customer_id, amount, currency, due_date };
+}
+
+needs InvoiceTable
+handler fake_invoice_store(table: Address<InvoiceTable>) -> InvoiceStore {
+  find(id) {
+    let read = catch InvoiceTable.ask(table, TableEvent.Read);
+    let snapshot = try reachable(read);
+    return Array.find(snapshot.context.rows, (row) => row.id == id);
+  }
+
+  insert(invoice) {
+    let added = catch InvoiceTable.ask(table, TableEvent.Add { invoice });
+    let snapshot = try reachable(added);
+    return numbered(invoice, Array.length(snapshot.context.rows));
+  }
+}
+
+fails StoreFailure
+fn reachable(asked: Result<Snapshot<InvoiceTable>, MachineEnded>) -> Snapshot<InvoiceTable> {
+  return match asked {
+    Result.Ok { value } => value,
+    Result.Err { error: MachineEnded.Ended } => fail StoreFailure.Unavailable,
+  };
+}
+
+handler unreachable_store() -> InvoiceStore {
+  find(_) {
+    fail StoreFailure.Unavailable;
+  }
+
+  insert(_) {
+    fail StoreFailure.Unavailable;
+  }
+}

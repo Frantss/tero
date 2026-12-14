@@ -1,0 +1,20 @@
+from "@tero/clock" import { Clock, native_clock };
+from "@tero/http" import { Http, native_http };
+from "@tero/sql" import { native_sql };
+from "api" import { handle };
+from "store" import { sql_invoice_store };
+
+fn main() -> ExitCode {
+  with native_clock();
+  with native_http();
+  with native_sql();
+  with sql_invoice_store("postgres://localhost/invoices");
+  let utc = catch TimeZone.from("UTC");
+  return match utc {
+    Result.Ok { value: zone } => {
+      Http.serve(8080i, (request) => handle(request, Clock.date(zone)));
+      return ExitCode.Success;
+    },
+    Result.Err { ... } => ExitCode.Failure { code: 1i },
+  };
+}

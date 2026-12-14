@@ -1,0 +1,27 @@
+from "@tero/test" import { Expect };
+
+fn sample_draft(amount: Decimal, due_date: Date) -> InvoiceDraft {
+  return InvoiceDraft {
+    customer_id: CustomerId { value: "cus_1" },
+    amount,
+    currency_code: "EUR",
+    due_date,
+  };
+}
+
+suite RefusesAmount(units: Int) {
+  "an amount at or below zero is refused" {
+    let amount = Decimal.from_int(units);
+    let checked = catch NewInvoice.validate(sample_draft(amount, @2026-12-31), @2026-12-14);
+    try Expect.equal(checked, Result.Err { error: InvoiceProblem.NotPositive { amount } });
+  }
+}
+
+test "no amount at or below zero is accepted" {
+  check RefusesAmount(any ..=0i);
+}
+
+test "a due date of today is not in the future" {
+  let checked = catch NewInvoice.validate(sample_draft(120.5d, @2026-12-14), @2026-12-14);
+  try Expect.equal(checked, Result.Err { error: InvoiceProblem.DueNotInFuture { due_date: @2026-12-14 } });
+}

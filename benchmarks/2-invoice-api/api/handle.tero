@@ -1,0 +1,58 @@
+from "@tero/http" import { Method, Request, Response };
+from "@tero/json" import { Json };
+from "invoices" import { InvoiceId, InvoiceProblem, InvoiceStore, NewInvoice, StoreFailure };
+
+needs InvoiceStore
+fn handle(request: Request, today: Date) -> Response {
+  return match request.method, request.path {
+    Method.Get, "/invoices/{id}" => show(InvoiceId { value: id }),
+    Method.Post, "/invoices" => create(request.body, today),
+    Method.Get | Method.Post | Method.Put | Method.Patch | Method.Delete | Method.Head | Method.Options, _ => problem(404i, "no such route"),
+  };
+}
+
+needs InvoiceStore
+fn show(id: InvoiceId) -> Response {
+  let found = catch InvoiceStore.find(id);
+  return match found {
+    Result.Ok { value: Option.Some { value } } => answer(200i, invoice_json(value)),
+    Result.Ok { value: Option.None } => problem(404i, "invoice {id} not found"),
+    Result.Err { error } => store_problem(error),
+  };
+}
+
+needs InvoiceStore
+fn create(body: String, today: Date) -> Response {
+  let created = catch {
+    let draft = try decode_draft(body);
+    let valid = try NewInvoice.validate(draft, today);
+    return try InvoiceStore.insert(valid);
+  };
+  return match created {
+    Result.Ok { value } => answer(201i, invoice_json(value)),
+    Result.Err { error: BodyProblem.NotJson } => problem(400i, "the body is not JSON"),
+    Result.Err { error: BodyProblem.MissingField { field } } => problem(400i, "{field} is missing or has the wrong type"),
+    Result.Err { error: BodyProblem.BadDate { text } } => problem(400i, "{text} is not a date"),
+    Result.Err { error: InvoiceProblem.NotPositive { amount } } => problem(400i, "amount {amount} must be positive"),
+    Result.Err { error: InvoiceProblem.UnknownCurrency { code } } => problem(400i, "currency {code} is not known"),
+    Result.Err { error: InvoiceProblem.DueNotInFuture { due_date } } => problem(400i, "due date {due_date} must be in the future"),
+    Result.Err { error: StoreFailure.Unavailable } => store_problem(StoreFailure.Unavailable),
+    Result.Err { error: StoreFailure.Corrupt { column } } => store_problem(StoreFailure.Corrupt { column }),
+  };
+}
+
+fn store_problem(failure: StoreFailure) -> Response {
+  return match failure {
+    StoreFailure.Unavailable => problem(500i, "the invoice store can't be reached"),
+    StoreFailure.Corrupt { column } => problem(500i, "a stored invoice has a bad {column}"),
+  };
+}
+
+fn answer(status: Int, body: Json) -> Response {
+  return Response { status, body: Json.encode(body) };
+}
+
+fn problem(status: Int, message: String) -> Response {
+  let fields = #{ "error": Json.Text { value: message } };
+  return answer(status, Json.Object { fields });
+}

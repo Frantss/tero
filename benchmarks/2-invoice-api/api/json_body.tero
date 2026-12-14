@@ -1,0 +1,45 @@
+from "@tero/json" import { Json };
+from "invoices" import { Currency, CustomerId, Invoice, InvoiceDraft };
+
+type BodyProblem =
+  | NotJson
+  | MissingField { field: String }
+  | BadDate { text: String };
+
+fails BodyProblem
+fn decode_draft(body: String) -> InvoiceDraft {
+  let parsed = catch Json.parse(body);
+  let json = match parsed {
+    Result.Ok { value } => value,
+    Result.Err { ... } => fail BodyProblem.NotJson,
+  };
+  let customer = try text_field(json, "customer_id");
+  let amount = try Option.or_fail(
+    Json.decimal_field(json, "amount"),
+    BodyProblem.MissingField { field: "amount" },
+  );
+  let currency_code = try text_field(json, "currency");
+  let due_text = try text_field(json, "due_date");
+  let due = catch Date.from(due_text);
+  let due_date = match due {
+    Result.Ok { value } => value,
+    Result.Err { ... } => fail BodyProblem.BadDate { text: due_text },
+  };
+  return InvoiceDraft { customer_id: CustomerId { value: customer }, amount, currency_code, due_date };
+}
+
+fails BodyProblem
+fn text_field(json: Json, field: String) -> String {
+  return try Option.or_fail(Json.text_field(json, field), BodyProblem.MissingField { field });
+}
+
+fn invoice_json(invoice: Invoice) -> Json {
+  let fields = #{
+    "id": Json.Text { value: invoice.id.value },
+    "customer_id": Json.Text { value: invoice.customer_id.value },
+    "amount": Json.Number { value: invoice.amount },
+    "currency": Json.Text { value: Currency.code(invoice.currency) },
+    "due_date": Json.Text { value: "{invoice.due_date}" },
+  };
+  return Json.Object { fields };
+}

@@ -1,0 +1,60 @@
+from "@tero/sql" import { Row, Sql, SqlFailure, SqlValue };
+from "invoices" import { Currency, CustomerId, Invoice, InvoiceId, InvoiceStore, NewInvoice, StoreFailure };
+
+needs Sql
+handler sql_invoice_store(url: String) -> InvoiceStore {
+  find(id) {
+    let queried = catch Sql.query(
+      url,
+      "select id, customer_id, amount, currency, due_date from invoices where id = $1",
+      [SqlValue.Text { value: id.value }],
+    );
+    let rows = try reached(queried);
+    return match Array.get(rows, 0i) {
+      Option.Some { value } => Option.Some { value: try invoice_from_row(value) },
+      Option.None => Option.None,
+    };
+  }
+
+  insert(invoice) {
+    let NewInvoice { customer_id, amount, currency, due_date } = invoice;
+    let queried = catch Sql.query(
+      url,
+      "insert into invoices (customer_id, amount, currency, due_date) values ($1, $2, $3, $4) returning id",
+      [
+        SqlValue.Text { value: customer_id.value },
+        SqlValue.Number { value: amount },
+        SqlValue.Text { value: Currency.code(currency) },
+        SqlValue.Day { value: due_date },
+      ],
+    );
+    let rows = try reached(queried);
+    let row = try column(Array.get(rows, 0i), "id");
+    let id = try column(Row.text(row, "id"), "id");
+    return Invoice { id: InvoiceId { value: id }, customer_id, amount, currency, due_date };
+  }
+}
+
+fails StoreFailure
+fn reached(queried: Result<Array<Row>, SqlFailure>) -> Array<Row> {
+  return match queried {
+    Result.Ok { value } => value,
+    Result.Err { ... } => fail StoreFailure.Unavailable,
+  };
+}
+
+fails StoreFailure
+fn invoice_from_row(row: Row) -> Invoice {
+  let id = try column(Row.text(row, "id"), "id");
+  let customer = try column(Row.text(row, "customer_id"), "customer_id");
+  let amount = try column(Row.decimal(row, "amount"), "amount");
+  let code = try column(Row.text(row, "currency"), "currency");
+  let currency = try column(Currency.from_code(code), "currency");
+  let due_date = try column(Row.date(row, "due_date"), "due_date");
+  return Invoice { id: InvoiceId { value: id }, customer_id: CustomerId { value: customer }, amount, currency, due_date };
+}
+
+fails StoreFailure
+fn column<T>(found: Option<T>, name: String) -> T {
+  return try Option.or_fail(found, StoreFailure.Corrupt { column: name });
+}

@@ -1,0 +1,45 @@
+type InvoiceId = brand String;
+
+type CustomerId = brand String;
+
+type Currency =
+  | Eur
+  | Usd
+  | Gbp;
+
+type Invoice = {
+  id: InvoiceId,
+  customer_id: CustomerId,
+  amount: Decimal,
+  currency: Currency,
+  due_date: Date,
+};
+
+type StoreFailure =
+  | Unavailable
+  | Corrupt { column: String };
+
+effect InvoiceStore {
+  fails StoreFailure
+  find(id: InvoiceId) -> Option<Invoice>;
+
+  fails StoreFailure
+  insert(invoice: NewInvoice) -> Invoice;
+}
+
+fn Currency.from_code(code: String) -> Option<Currency> {
+  return match code {
+    "EUR" => Option.Some { value: Currency.Eur },
+    "USD" => Option.Some { value: Currency.Usd },
+    "GBP" => Option.Some { value: Currency.Gbp },
+    _ => Option.None,
+  };
+}
+
+fn Currency.code(currency: Currency) -> String {
+  return match currency {
+    Currency.Eur => "EUR",
+    Currency.Usd => "USD",
+    Currency.Gbp => "GBP",
+  };
+}

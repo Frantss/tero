@@ -1,0 +1,14 @@
+from "@tero/build" import { Project };
+
+type Layer =
+  | App
+  | Adapters
+  | Domain;
+
+fn project() -> Project<Layer> {
+  return Project {
+    name: "invoice_api",
+    layers: [Layer.App, Layer.Adapters, Layer.Domain],
+    packages: [],
+  };
+}
