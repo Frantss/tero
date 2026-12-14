@@ -1,6 +1,6 @@
-use tero_base::{BuildMode, VirtualProject};
+use tero_base::{BuildMode, Roots, VirtualProject};
 use tero_core::HandlerKind;
-use tero_driver::{Stop, compile};
+use tero_driver::{Stop, compile_rooted};
 use tero_library::HostCapability;
 
 const HANDLER: &str = r#"
@@ -15,6 +15,14 @@ handler fixture_clock() -> Clock {
 "#;
 
 pub fn fixture(source: &str) -> Vec<u8> {
+    emit_with_clock(source, Roots::Entry, |_| {})
+}
+
+pub fn emit_with_clock(
+    source: &str,
+    roots: Roots,
+    bind: impl FnOnce(&mut tero_core::Program),
+) -> Vec<u8> {
     let project = VirtualProject::new()
         .with_file(
             "project.tero",
@@ -25,7 +33,7 @@ pub fn fixture(source: &str) -> Vec<u8> {
             include_str!("../../../../programs/hello/app/mod.tero"),
         )
         .with_file("app/main.tero", &format!("{source}\n{HANDLER}"));
-    let built = compile(&project, BuildMode::Program, Stop::AfterLower);
+    let built = compile_rooted(&project, BuildMode::Program, Stop::AfterLower, roots);
     assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
     let mut core = built.core.unwrap();
     let clock = core
@@ -36,6 +44,7 @@ pub fn fixture(source: &str) -> Vec<u8> {
         })
         .unwrap();
     clock.kind = HandlerKind::Host(HostCapability::Clock);
+    bind(&mut core);
     tero_core::validate(&core).unwrap();
     tero_wasm::emit(&core, &built.sources).unwrap()
 }

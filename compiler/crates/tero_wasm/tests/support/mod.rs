@@ -454,6 +454,7 @@ pub fn runtime_module() -> PathBuf {
 
 pub enum Host {
     Web,
+    FakeClock,
     Limited(u32),
 }
 
@@ -462,9 +463,12 @@ pub fn run_on(javascript: &str, name: &str, bytes: &[u8], host: &Host) -> Vec<St
     std::fs::write(&path, bytes).expect("the module is written");
     let mut command = Command::new(javascript);
     match host {
-        Host::Web => {
+        Host::Web | Host::FakeClock => {
             command.arg(web_dir().join("test/run-module.ts"));
             command.arg(&path).arg(runtime_module());
+            if matches!(host, Host::FakeClock) {
+                command.arg("--fake-clock");
+            }
         }
         Host::Limited(pages) => {
             command

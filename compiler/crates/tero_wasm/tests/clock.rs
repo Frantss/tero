@@ -1,3 +1,5 @@
+#[path = "support/chapter14.rs"]
+mod chapter14;
 #[path = "support/clock.rs"]
 mod sample;
 mod support;
