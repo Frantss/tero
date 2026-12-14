@@ -218,7 +218,39 @@ impl FnLower<'_, '_> {
                     span: e.span,
                 }))
             }
-            CallTarget::Machine { .. } => unsupported("machine operations", Some(e.span)),
+            CallTarget::Machine { machine, op } => {
+                let operation = match op {
+                    tero_resolve::MachineOp::Start => tero_core::MachineOperation::Start,
+                    tero_resolve::MachineOp::Send => tero_core::MachineOperation::Send,
+                    tero_resolve::MachineOp::Wait => tero_core::MachineOperation::Wait,
+                    tero_resolve::MachineOp::Snapshot => tero_core::MachineOperation::Snapshot,
+                    tero_resolve::MachineOp::Done => tero_core::MachineOperation::Done,
+                    tero_resolve::MachineOp::Run => {
+                        return internal("a machine run is called like a function");
+                    }
+                };
+                let capability = self.l.capability(tero_types::CapRef {
+                    capability: machine,
+                    tag: None,
+                });
+                let handler = self.provider(capability)?;
+                let id = self.l.machine_id(machine);
+                let on_failure = self.routes(&fails, plan)?;
+                Ok(CoreExpr::Call(Call {
+                    callee: Callee::Machine {
+                        machine: id,
+                        operation,
+                        handler,
+                    },
+                    args,
+                    evidence: Vec::new(),
+                    result,
+                    on_failure,
+                    suspends: false,
+                    defects: Vec::new(),
+                    span: e.span,
+                }))
+            }
         }
     }
 

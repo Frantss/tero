@@ -34,10 +34,20 @@ machine Lamp(limit: Duration) -> Machine<LampContext, LampEvent, Refusal> {
   }
 }
 
+needs Lamp
+fails MachineEnded
+fn flips(lamp: Address<Lamp>) -> Int {
+  try Lamp.send(lamp, LampEvent.Toggle);
+  let current = try Lamp.snapshot(lamp);
+  return current.context.flips;
+}
+
 needs Clock
+fails MachineEnded
 fn run() -> Int {
   with Lamp.run();
-  return 0i;
+  let lamp = Lamp.start(Duration.seconds(5i));
+  return try flips(lamp);
 }
 
 fn main() -> ExitCode {
@@ -197,6 +207,50 @@ fn the_callbacks_have_the_kinds_and_parameters_of_the_contract() {
 }
 
 #[test]
+fn a_machine_operation_is_a_machine_call_and_a_run_region_installs_the_machine() {
+    let program = lowered(SOURCE);
+    let core = tero_core::print_program(&program);
+    for operation in ["start", "send", "snapshot"] {
+        assert!(
+            core.contains(&format!("call machine m0.{operation} ")),
+            "{operation}\n{core}"
+        );
+    }
+    assert!(core.contains("h0 Lamp.run -> c0 machine_run m0"), "{core}");
+    assert!(
+        core.contains("with r0 h0() evidence [param 0] suspends true"),
+        "{core}"
+    );
+    let snapshot = core
+        .lines()
+        .find(|line| line.contains("m0.snapshot"))
+        .expect("a snapshot call");
+    assert!(snapshot.contains(" suspends"), "{snapshot}");
+    let send = core
+        .lines()
+        .find(|line| line.contains("m0.send"))
+        .expect("a send call");
+    assert!(!send.contains(" suspends"), "{send}");
+}
+
+#[test]
+fn a_snapshot_is_a_record_of_the_state_and_the_context() {
+    let program = lowered(SOURCE);
+    let snapshot = program
+        .types
+        .iter()
+        .find(|definition| definition.name == "Snapshot")
+        .expect("a snapshot type");
+    match &snapshot.kind {
+        tero_core::TypeKind::Record { fields } => {
+            let names: Vec<&str> = fields.iter().map(|field| field.name.as_str()).collect();
+            assert_eq!(names, ["state", "context"]);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
 fn a_state_with_work_gets_a_start_and_an_outcome_function() {
     let program = lowered(OUTBOX);
     let machine = &program.machines[0];
@@ -237,4 +291,61 @@ fn an_unused_machine_is_lowered_when_every_declaration_is_rooted() {
     let program = lowered(OUTBOX);
     assert_eq!(program.machines.len(), 1);
     assert!(program.handlers.is_empty());
+}
+
+fn shape(name: &str, n: usize) -> String {
+    let (events, states) = match name {
+        "states" => {
+            let states: String = (0..n)
+                .map(|i| {
+                    format!(
+                        "  {}state S{i} {{\n    on Event.Go => S{};\n  }}\n\n",
+                        if i == 0 { "start " } else { "" },
+                        (i + 1) % n
+                    )
+                })
+                .collect();
+            ("| Go".to_string(), states)
+        }
+        _ => {
+            let events: String = (0..n).map(|i| format!("| E{i} ")).collect();
+            let lines: String = (0..n)
+                .map(|i| format!("    on Event.E{i} => stay;\n"))
+                .collect();
+            (events, format!("  start state Only {{\n{lines}  }}\n\n"))
+        }
+    };
+    format!(
+        "type Event = {events};\n\nmachine Many() -> Machine<Unit, Event, Never> {{\n{states}}}\n\nfn main() -> ExitCode {{\n  with Many.run();\n  let _ = Many.start();\n  return ExitCode.Success;\n}}\n"
+    )
+}
+
+fn measure(name: &str, n: usize) -> [usize; 2] {
+    let source = shape(name, n);
+    tero_core::work::take();
+    lowered(&source);
+    let counts = tero_core::work::take();
+    eprintln!("{name} {n} {counts:?}");
+    counts
+}
+
+#[test]
+fn lowering_work_scales_with_the_states_and_the_events_of_a_machine() {
+    std::thread::Builder::new()
+        .stack_size(16 << 20)
+        .spawn(|| {
+            for name in ["states", "events"] {
+                let before = measure(name, 250);
+                let after = measure(name, 1_000);
+                for (pass, (a, b)) in ["analysis", "validation"]
+                    .into_iter()
+                    .zip(before.into_iter().zip(after))
+                {
+                    assert!(a >= 250 && b > a && b <= 6 * a, "{name} {pass}: {a} -> {b}");
+                }
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }
