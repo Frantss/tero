@@ -1,7 +1,9 @@
 use tero_ast::{Name, NodeId, NodeIdGen, Template, TemplatePart, Text, TextPart};
-use tero_base::{Diagnostic, FileKind, PathSegment, Span, StringLiteral, StringPart};
+use tero_base::{Code, Diagnostic, FileKind, PathSegment, Span, StringLiteral, StringPart};
 use tero_lexer::{Keyword, Punct, Token, TokenKind};
 use tero_rules::RuleId;
+
+pub const NESTING_LIMIT: usize = 64;
 
 pub(crate) struct Abort;
 
@@ -35,6 +37,15 @@ pub(crate) struct Parser<'a> {
     pub in_machine: bool,
     pub in_step: bool,
     pub placeholders: u32,
+    pub depth: usize,
+    deepest: usize,
+    pub unit_diagnostics: usize,
+}
+
+pub(crate) struct Chain {
+    base: usize,
+    links: usize,
+    slack: isize,
 }
 
 pub(crate) const CONTEXTUAL_WORDS: [&str; 11] = [
@@ -118,7 +129,73 @@ impl<'a> Parser<'a> {
             in_machine: false,
             in_step: false,
             placeholders: 0,
+            depth: 0,
+            deepest: 0,
+            unit_diagnostics: 0,
         }
+    }
+
+    pub(crate) fn nested<T>(&mut self, parse: impl FnOnce(&mut Self) -> PResult<T>) -> PResult<T> {
+        self.depth += 1;
+        self.deepest = self.deepest.max(self.depth);
+        let result = if self.depth > NESTING_LIMIT {
+            Err(self.nesting_too_deep())
+        } else {
+            parse(self)
+        };
+        self.depth -= 1;
+        result
+    }
+
+    pub(crate) fn measured<T>(
+        &mut self,
+        parse: impl FnOnce(&mut Self) -> PResult<T>,
+    ) -> PResult<(T, usize)> {
+        let outer = std::mem::replace(&mut self.deepest, self.depth);
+        let result = parse(self);
+        let reached = self.deepest;
+        self.deepest = outer.max(reached);
+        result.map(|value| (value, reached - self.depth))
+    }
+
+    pub(crate) fn raise_to(&mut self, height: usize) -> PResult<()> {
+        if height > NESTING_LIMIT {
+            return Err(self.nesting_too_deep());
+        }
+        self.deepest = self.deepest.max(height);
+        Ok(())
+    }
+
+    pub(crate) fn begin_chain(&self, left_reach: usize) -> Chain {
+        Chain {
+            base: self.depth,
+            links: 0,
+            slack: left_reach as isize,
+        }
+    }
+
+    pub(crate) fn extend_chain(&mut self, chain: &mut Chain, right_reach: usize) -> PResult<()> {
+        chain.links += 1;
+        chain.slack = chain
+            .slack
+            .max(right_reach as isize + 1 - chain.links as isize);
+        self.raise_to(chain.base + chain.links + chain.slack as usize)
+    }
+
+    fn nesting_too_deep(&mut self) -> Abort {
+        let reported = self.diagnostics[self.unit_diagnostics..]
+            .iter()
+            .any(|diagnostic| matches!(diagnostic.code, Code::Unsupported(_)));
+        if reported {
+            return Abort;
+        }
+        let span = self.peek().span;
+        self.diagnostics.push(Diagnostic::unsupported(
+            tero_rules::notation::GRAMMAR,
+            span,
+            &format!("a construct nested more than {NESTING_LIMIT} levels deep"),
+        ));
+        Abort
     }
 
     pub(crate) fn nth(&self, offset: usize) -> &'a Token {
@@ -218,6 +295,26 @@ impl<'a> Parser<'a> {
         Mark {
             pos: self.pos,
             diagnostics: self.diagnostics.len(),
+        }
+    }
+
+    pub(crate) fn speculate<T>(
+        &mut self,
+        parse: impl FnOnce(&mut Self) -> PResult<T>,
+    ) -> PResult<Option<T>> {
+        let mark = self.mark();
+        match parse(self) {
+            Ok(value) => Ok(Some(value)),
+            Err(abort) => {
+                let limit_hit = self.diagnostics[self.unit_diagnostics..]
+                    .iter()
+                    .any(|diagnostic| matches!(diagnostic.code, Code::Unsupported(_)));
+                if limit_hit {
+                    return Err(abort);
+                }
+                self.rewind(mark);
+                Ok(None)
+            }
         }
     }
 

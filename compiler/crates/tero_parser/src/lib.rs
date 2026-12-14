@@ -15,6 +15,7 @@ use tero_ast::{FileAst, NodeIdGen};
 use tero_base::{Diagnostics, SourceFile};
 use tero_lexer::{Token, TokenKind};
 
+pub use crate::parser::NESTING_LIMIT;
 use crate::parser::Parser;
 
 pub fn parse(

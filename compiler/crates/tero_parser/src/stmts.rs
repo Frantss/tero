@@ -43,6 +43,10 @@ impl<'a> Parser<'a> {
     }
 
     pub(crate) fn parse_block(&mut self) -> PResult<Block> {
+        self.nested(|parser| parser.parse_block_form())
+    }
+
+    fn parse_block_form(&mut self) -> PResult<Block> {
         let open = self.expect_punct(
             Punct::LBrace,
             tero_rules::notation::GRAMMAR,

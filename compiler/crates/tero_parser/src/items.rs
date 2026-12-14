@@ -24,6 +24,7 @@ impl<'a> Parser<'a> {
                 break;
             }
             let start = self.pos;
+            self.unit_diagnostics = self.diagnostics.len();
             if self.at_keyword(Keyword::From) {
                 match self.parse_import() {
                     Ok(import) => {

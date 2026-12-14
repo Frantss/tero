@@ -12,3 +12,8 @@ tero_driver = { path = "../tero_driver" }
 [[bin]]
 name = "tero-conformance"
 path = "src/main.rs"
+
+[dev-dependencies]
+tero_core = { path = "../tero_core" }
+tero_parser = { path = "../tero_parser" }
+tero_wasm = { path = "../tero_wasm" }

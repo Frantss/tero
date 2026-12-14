@@ -5,7 +5,9 @@ use tero_ast::{
 use tero_base::Span;
 use tero_lexer::{Keyword, Punct, TokenKind};
 
-use crate::parser::{Flags, PResult, Parser, Trailing, describe, is_contextual_word, keyword_rule};
+use crate::parser::{
+    Abort, Flags, PResult, Parser, Trailing, describe, is_contextual_word, keyword_rule,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SpreadPolicy {
@@ -24,9 +26,9 @@ impl<'a> Parser<'a> {
     }
 
     pub(crate) fn parse_expression(&mut self) -> PResult<Expr> {
-        let head = self.parse_logic()?;
+        let (head, reach) = self.measured(|parser| parser.parse_logic())?;
         if self.at_punct(Punct::PipeArrow) {
-            self.parse_pipe(head)
+            self.parse_pipe(head, reach)
         } else {
             Ok(head)
         }
@@ -46,7 +48,8 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_logic(&mut self) -> PResult<Expr> {
-        let mut left = self.parse_comparison()?;
+        let (mut left, reach) = self.measured(|parser| parser.parse_comparison())?;
+        let mut chain = self.begin_chain(reach);
         let mut first: Option<BinaryOp> = None;
         let mut mixed = false;
         loop {
@@ -65,7 +68,8 @@ impl<'a> Parser<'a> {
                 );
             }
             first.get_or_insert(op);
-            let right = self.parse_comparison()?;
+            let (right, reach) = self.measured(|parser| parser.parse_comparison())?;
+            self.extend_chain(&mut chain, reach)?;
             left = self.binary(op, token.span, left, right);
         }
         Ok(left)
@@ -84,7 +88,8 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_comparison(&mut self) -> PResult<Expr> {
-        let mut left = self.parse_additive()?;
+        let (mut left, reach) = self.measured(|parser| parser.parse_additive())?;
+        let mut chain = self.begin_chain(reach);
         let mut compared = false;
         while let Some(op) = self.comparison_operator() {
             let token = self.bump();
@@ -104,14 +109,16 @@ impl<'a> Parser<'a> {
                 );
             }
             compared = true;
-            let right = self.parse_additive()?;
+            let (right, reach) = self.measured(|parser| parser.parse_additive())?;
+            self.extend_chain(&mut chain, reach)?;
             left = self.binary(op, token.span, left, right);
         }
         Ok(left)
     }
 
     fn parse_additive(&mut self) -> PResult<Expr> {
-        let mut left = self.parse_multiplicative()?;
+        let (mut left, reach) = self.measured(|parser| parser.parse_multiplicative())?;
+        let mut chain = self.begin_chain(reach);
         loop {
             let op = match self.peek().kind {
                 TokenKind::Punct(Punct::Plus) => BinaryOp::Add,
@@ -119,14 +126,16 @@ impl<'a> Parser<'a> {
                 _ => break,
             };
             let token = self.bump();
-            let right = self.parse_multiplicative()?;
+            let (right, reach) = self.measured(|parser| parser.parse_multiplicative())?;
+            self.extend_chain(&mut chain, reach)?;
             left = self.binary(op, token.span, left, right);
         }
         Ok(left)
     }
 
     fn parse_multiplicative(&mut self) -> PResult<Expr> {
-        let mut left = self.parse_unary()?;
+        let (mut left, reach) = self.measured(|parser| parser.parse_unary())?;
+        let mut chain = self.begin_chain(reach);
         loop {
             let op = match self.peek().kind {
                 TokenKind::Punct(Punct::Star) => BinaryOp::Multiply,
@@ -142,7 +151,8 @@ impl<'a> Parser<'a> {
                 _ => break,
             };
             let token = self.bump();
-            let right = self.parse_unary()?;
+            let (right, reach) = self.measured(|parser| parser.parse_unary())?;
+            self.extend_chain(&mut chain, reach)?;
             left = self.binary(op, token.span, left, right);
         }
         Ok(left)
@@ -155,7 +165,7 @@ impl<'a> Parser<'a> {
             _ => return self.parse_postfix(),
         };
         let token = self.bump();
-        let operand = self.parse_unary()?;
+        let operand = self.nested(|parser| parser.parse_unary())?;
         let span = token.span.to(operand.span);
         Ok(self.make_expr(
             ExprKind::Unary {
@@ -167,10 +177,12 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_postfix(&mut self) -> PResult<Expr> {
-        let mut base = self.parse_primary()?;
+        let (mut base, reach) = self.measured(|parser| parser.parse_primary())?;
+        let mut chain = self.begin_chain(reach);
         loop {
             if self.at_punct(Punct::Dot) {
                 base = self.parse_field_access(base)?;
+                self.extend_chain(&mut chain, 0)?;
             } else if self.at_punct(Punct::LBracket) {
                 let bracket = self.peek();
                 return Err(self.error(
@@ -233,6 +245,10 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_primary(&mut self) -> PResult<Expr> {
+        self.nested(|parser| parser.parse_primary_form())
+    }
+
+    fn parse_primary_form(&mut self) -> PResult<Expr> {
         let token = self.peek();
         match &token.kind {
             TokenKind::Int { magnitude } => {
@@ -439,25 +455,26 @@ impl<'a> Parser<'a> {
             self.check_binder(&name);
             return self.finish_function_value(token.span, vec![Binder::Name(name)]);
         }
-        let type_args = self.parse_call_type_args();
+        let type_args = self.parse_call_type_args()?;
         if self.at_punct(Punct::LParen) {
             return self.parse_call_arguments(token.span, None, name, type_args);
         }
         Ok(self.make_expr(ExprKind::Name(name), token.span))
     }
 
-    fn parse_call_type_args(&mut self) -> Vec<tero_ast::TypeExpr> {
+    fn parse_call_type_args(&mut self) -> PResult<Vec<tero_ast::TypeExpr>> {
         if !(self.at_punct(Punct::Less) && !self.peek().space_before) {
-            return Vec::new();
+            return Ok(Vec::new());
         }
-        let mark = self.mark();
-        if let Ok(args) = self.parse_type_args()
-            && self.at_punct(Punct::LParen)
-        {
-            return args;
-        }
-        self.rewind(mark);
-        Vec::new()
+        let args = self.speculate(|parser| {
+            let args = parser.parse_type_args()?;
+            if parser.at_punct(Punct::LParen) {
+                Ok(args)
+            } else {
+                Err(Abort)
+            }
+        })?;
+        Ok(args.unwrap_or_default())
     }
 
     fn parse_call_arguments(
@@ -537,13 +554,15 @@ impl<'a> Parser<'a> {
         let name = self.name_from(token, &text);
         let mut namespace_args = Vec::new();
         if self.at_punct(Punct::Less) && !self.peek().space_before {
-            let mark = self.mark();
-            match self.parse_type_args() {
-                Ok(args) if self.at_punct(Punct::Dot) || self.at_punct(Punct::LBrace) => {
-                    namespace_args = args;
+            let args = self.speculate(|parser| {
+                let args = parser.parse_type_args()?;
+                if parser.at_punct(Punct::Dot) || parser.at_punct(Punct::LBrace) {
+                    Ok(args)
+                } else {
+                    Err(Abort)
                 }
-                _ => self.rewind(mark),
-            }
+            })?;
+            namespace_args = args.unwrap_or_default();
         }
         if self.at_punct(Punct::Dot) {
             return self.parse_qualified(token.span, name, namespace_args);
@@ -577,7 +596,7 @@ impl<'a> Parser<'a> {
                 self.bump();
                 self.check_field_word(text, token.span);
                 let member = self.name_from(token, text);
-                let call_args = self.parse_call_type_args();
+                let call_args = self.parse_call_type_args()?;
                 if self.at_punct(Punct::LParen) {
                     let namespace = Namespace {
                         name: owner,
@@ -620,12 +639,11 @@ impl<'a> Parser<'a> {
                 self.bump();
                 let variant = self.name_from(token, text);
                 let mut type_args = owner_args;
-                if self.at_punct(Punct::Less) && !self.peek().space_before {
-                    let mark = self.mark();
-                    match self.parse_type_args() {
-                        Ok(args) => type_args = args,
-                        Err(_) => self.rewind(mark),
-                    }
+                if self.at_punct(Punct::Less)
+                    && !self.peek().space_before
+                    && let Some(args) = self.speculate(|parser| parser.parse_type_args())?
+                {
+                    type_args = args;
                 }
                 let fields = if self.braces_start_value() {
                     self.bump();
@@ -870,12 +888,16 @@ impl<'a> Parser<'a> {
         )
     }
 
-    fn parse_pipe(&mut self, head: Expr) -> PResult<Expr> {
+    fn parse_pipe(&mut self, head: Expr, head_reach: usize) -> PResult<Expr> {
         let first_bar = self.peek().span;
         let mut steps = Vec::new();
+        let mut reach = head_reach;
         while self.eat_punct(Punct::PipeArrow).is_some() {
-            steps.push(self.parse_pipe_step()?);
+            let (step, step_reach) = self.measured(|parser| parser.parse_pipe_step())?;
+            reach = reach.max(step_reach);
+            steps.push(step);
         }
+        self.raise_to(self.depth + 1 + reach)?;
         if steps.len() < 2 {
             self.soft(
                 tero_rules::expressions::pipe::TWO_STEPS,

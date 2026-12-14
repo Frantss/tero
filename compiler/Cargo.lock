@@ -83,8 +83,11 @@ name = "tero_conformance"
 version = "0.1.0"
 dependencies = [
  "tero_base",
+ "tero_core",
  "tero_driver",
+ "tero_parser",
  "tero_rules",
+ "tero_wasm",
 ]
 
 [[package]]

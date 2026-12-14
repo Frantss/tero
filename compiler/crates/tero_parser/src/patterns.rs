@@ -55,6 +55,10 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_single_pattern(&mut self) -> PResult<Pattern> {
+        self.nested(|parser| parser.parse_single_pattern_form())
+    }
+
+    fn parse_single_pattern_form(&mut self) -> PResult<Pattern> {
         let token = self.peek();
         match &token.kind {
             TokenKind::Underscore => {

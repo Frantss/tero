@@ -14,6 +14,10 @@ impl<'a> Parser<'a> {
     }
 
     pub(crate) fn parse_type(&mut self) -> PResult<TypeExpr> {
+        self.nested(|parser| parser.parse_type_form())
+    }
+
+    fn parse_type_form(&mut self) -> PResult<TypeExpr> {
         let token = self.peek();
         match &token.kind {
             TokenKind::Punct(Punct::LParen) => self.parse_function_type(),
