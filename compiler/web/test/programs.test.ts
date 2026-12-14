@@ -1,3 +1,4 @@
+import { recoveryTimeout, unresponsiveFirstWorker } from "./timeout.ts";
 import { clockFixture } from "./fixtures.ts";
 import { runProgram } from "../src/host.ts";
 import { afterAll, describe, expect, test } from "bun:test";
@@ -100,14 +101,14 @@ describe("hostile programs end cleanly", () => {
   }, 60_000);
 
   test("a compile that runs past its time limit is a diagnostic, and a fresh worker compiles next", async () => {
-    const impatient = createCompiler({ timeoutMs: 200 });
+    const impatient = unresponsiveFirstWorker();
     try {
       const slow = await impatient.compile(withMain(largeSource(2 * 1024 * 1024)));
       expect(slow.ok).toBe(false);
       if (slow.ok) throw new Error("expected a diagnostic");
       expect(slow.diagnostics).toHaveLength(1);
       expect(slow.diagnostics[0]).toMatchObject({ kind: "internal" });
-      expect(slow.diagnostics[0].message).toContain("did not answer within 200 ms");
+      expect(slow.diagnostics[0].message).toContain(`did not answer within ${recoveryTimeout} ms`);
       const next = await impatient.compile(programFiles("hello"));
       expect(next.ok).toBe(true);
     } finally {

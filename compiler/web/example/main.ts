@@ -1,3 +1,4 @@
+import { unresponsiveFirstWorker } from "../test/timeout.ts";
 import { createCompiler, runModule } from "@tero/web";
 import type { CompileResult, RunEnd, RunHandle } from "@tero/web";
 
@@ -64,9 +65,8 @@ export async function start(program: Uint8Array): Promise<void> {
 export async function compileTwiceWithLimit(
   slow: Record<string, string>,
   quick: Record<string, string>,
-  timeoutMs: number,
 ): Promise<[CompileResult, CompileResult]> {
-  const limited = createCompiler({ timeoutMs });
+  const limited = unresponsiveFirstWorker();
   try {
     return [await limited.compile(slow), await limited.compile(quick)];
   } finally {

@@ -1,3 +1,4 @@
+import { recoveryTimeout } from "./timeout.ts";
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -99,15 +100,15 @@ test.skipIf(!executablePath)("Vite example: real source, diagnostics, stdout, de
     expect(await outputText()).toBe("11\nexit 0\n");
     const limited = await page.evaluate(async ({ slow, quick }) => {
       const path = "/main.ts";
-      const app = await import(path) as { compileTwiceWithLimit(slow: Record<string, string>, quick: Record<string, string>, timeoutMs: number): Promise<unknown> };
-      return await app.compileTwiceWithLimit(slow, quick, 200);
+      const app = await import(path) as { compileTwiceWithLimit(slow: Record<string, string>, quick: Record<string, string>): Promise<unknown> };
+      return await app.compileTwiceWithLimit(slow, quick);
     }, { slow: withMain(largeSource(2 * 1024 * 1024)), quick: programFiles("hello") }) as [
       { ok: boolean; diagnostics?: { kind: string; message: string }[] }, { ok: boolean },
     ];
     expect(limited[0].ok).toBe(false);
     expect(limited[0].diagnostics).toHaveLength(1);
     expect(limited[0].diagnostics?.[0].kind).toBe("internal");
-    expect(limited[0].diagnostics?.[0].message).toContain("did not answer within 200 ms");
+    expect(limited[0].diagnostics?.[0].message).toContain(`did not answer within ${recoveryTimeout} ms`);
     expect(limited[1].ok).toBe(true);
     await compileAndRun(withMain(manyArms(3000)));
     const arms = await outputText();
