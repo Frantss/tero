@@ -753,11 +753,23 @@ impl Checker<'_> {
                 span,
                 "a type that holds a function value can't be a map key or a set item",
             );
+        } else if dependency.address {
+            self.report(
+                tero_rules::machines::address::EQUALITY,
+                span,
+                "a type that holds an address can't be a map key or a set item",
+            );
         }
         self.note_param_obligations(
-            dependency.params,
+            dependency.params.clone(),
             tero_types::ObligationKind::NoFunctionInside,
             tero_rules::types::map::KEY,
+            span,
+        );
+        self.note_param_obligations(
+            dependency.params,
+            tero_types::ObligationKind::NoAddressInside,
+            tero_rules::machines::address::EQUALITY,
             span,
         );
     }

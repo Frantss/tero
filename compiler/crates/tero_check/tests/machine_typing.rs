@@ -98,13 +98,135 @@ fn a_snapshot_reads_its_state_and_context() {
     ));
 }
 
+const EQ: &str = "[machines.address.equality]";
+
 #[test]
-fn equality_on_an_address_is_undecided() {
+fn equality_on_an_address_is_a_compile_error() {
+    for operator in ["==", "!="] {
+        rejected(
+            &program(
+                TURNSTILE,
+                &format!(
+                    "fn same(first: Address<Turnstile>, second: Address<Turnstile>) -> Bool {{\n  return first {operator} second;\n}}\n"
+                ),
+            ),
+            &[EQ],
+        );
+    }
+}
+
+#[test]
+fn equality_on_a_type_that_holds_an_address_is_a_compile_error() {
+    let holders = [
+        (
+            "type Pair = { gate: Address<Turnstile>, name: String };\n",
+            "Pair",
+        ),
+        (
+            "type Pair = | Held { gate: Address<Turnstile> } | Empty;\n",
+            "Pair",
+        ),
+        (
+            "type Inner = { gate: Address<Turnstile> };\ntype Pair = { inner: Inner };\n",
+            "Pair",
+        ),
+    ];
+    for (declaration, name) in holders {
+        rejected(
+            &program(
+                TURNSTILE,
+                &format!(
+                    "{declaration}\nfn same(first: {name}, second: {name}) -> Bool {{\n  return first == second;\n}}\n"
+                ),
+            ),
+            &[EQ],
+        );
+    }
     rejected(
         &program(
             TURNSTILE,
-            "fn same(first: Address<Turnstile>, second: Address<Turnstile>) -> Bool {\n  return first == second;\n}\n",
+            "fn same(first: Array<Address<Turnstile>>, second: Array<Address<Turnstile>>) -> Bool {\n  return first == second;\n}\n",
         ),
-        &["[machines.address.equality] undecided"],
+        &[EQ],
     );
+    rejected(
+        &program(
+            TURNSTILE,
+            "fn same(first: Option<Address<Turnstile>>, second: Option<Address<Turnstile>>) -> Bool {\n  return first != second;\n}\n",
+        ),
+        &[EQ],
+    );
+}
+
+#[test]
+fn an_address_or_a_type_that_holds_one_is_no_map_key_and_no_set_item() {
+    for key in ["Address<Turnstile>", "Array<Address<Turnstile>>", "Pair"] {
+        rejected(
+            &program(
+                TURNSTILE,
+                &format!(
+                    "type Pair = {{ gate: Address<Turnstile> }};\n\nfn table(rows: Map<{key}, Int>) -> Int {{\n  let _ = rows;\n  return 0i;\n}}\n"
+                ),
+            ),
+            &[EQ],
+        );
+        rejected(
+            &program(
+                TURNSTILE,
+                &format!(
+                    "type Pair = {{ gate: Address<Turnstile> }};\n\nfn members(items: Set<{key}>) -> Int {{\n  let _ = items;\n  return 0i;\n}}\n"
+                ),
+            ),
+            &[EQ],
+        );
+    }
+    rejected(
+        &program(
+            TURNSTILE,
+            "fn gather(gate: Address<Turnstile>) -> Int {\n  let rows = #{ gate: 1i };\n  let _ = rows;\n  return 0i;\n}\n",
+        ),
+        &[EQ],
+    );
+    rejected(
+        &program(
+            TURNSTILE,
+            "fn gather(gate: Address<Turnstile>) -> Int {\n  let items = #[gate];\n  let _ = items;\n  return 0i;\n}\n",
+        ),
+        &[EQ],
+    );
+}
+
+#[test]
+fn an_address_reaches_equality_and_keys_through_a_generic_function_only_with_an_error() {
+    let generic = "fn same<T>(first: T, second: T) -> Bool {\n  return first == second;\n}\n\nfn table<K>(rows: Map<K, Int>) -> Int {\n  let _ = rows;\n  return 0i;\n}\n\n";
+    accepted(&program(
+        TURNSTILE,
+        &format!("{generic}fn ok() -> Bool {{\n  return same(1i, 2i);\n}}\n"),
+    ));
+    rejected(
+        &program(
+            TURNSTILE,
+            &format!(
+                "{generic}fn bad(first: Address<Turnstile>, second: Address<Turnstile>) -> Bool {{\n  return same(first, second);\n}}\n"
+            ),
+        ),
+        &[EQ],
+    );
+    rejected(
+        &program(
+            TURNSTILE,
+            &format!(
+                "{generic}fn bad(gate: Address<Turnstile>) -> Int {{\n  return table(#{{ [gate]: 1i }});\n}}\n"
+            ),
+        ),
+        &[EQ, EQ],
+    );
+}
+
+#[test]
+fn snapshots_of_machines_compare_by_value() {
+    accepted(&program(
+        TURNSTILE,
+        "needs Turnstile\nfails MachineEnded\nfn same_state(first: Address<Turnstile>, second: Address<Turnstile>) -> Bool {\n  let before = try Turnstile.snapshot(first);\n  let after = try Turnstile.snapshot(second);\n  return before == after;\n}\n",
+    ));
 }

@@ -196,6 +196,11 @@ impl Checker<'_> {
         self.dependency(&t).definite
     }
 
+    fn address_dependency_of(&self, ty: TyId) -> bool {
+        let t = self.t_from_ty(ty, None);
+        self.dependency(&t).address
+    }
+
     pub(crate) fn check_uses(&mut self) {
         let uses = self.typed.uses.clone();
         let mut reported: HashSet<(RuleId, Span)> = HashSet::new();
@@ -322,6 +327,16 @@ impl Checker<'_> {
                         rule,
                         span,
                         format!("the type argument `{shown}` holds a function value"),
+                    );
+                }
+            }
+            ObligationKind::NoAddressInside => {
+                if self.address_dependency_of(ty) && reported.insert((rule, span)) {
+                    let shown = self.show(&self.t_from_ty(ty, None));
+                    self.report(
+                        rule,
+                        span,
+                        format!("the type argument `{shown}` holds an address"),
                     );
                 }
             }

@@ -311,15 +311,19 @@ impl Checker<'_> {
             );
             return;
         }
-        if matches!(&shown, T::Named(def, _) if *def == self.b.address) {
-            self.report_undecided(
-                tero_rules::machines::address::EQUALITY,
-                span,
-                "`==` on an address",
-            );
+        let dependency = self.dependency(&shown);
+        if dependency.address && !dependency.definite {
+            let message = if matches!(&shown, T::Named(def, _) if *def == self.b.address) {
+                "addresses can't be compared".to_string()
+            } else {
+                format!(
+                    "`{}` holds an address and can't be compared",
+                    self.show(&shown)
+                )
+            };
+            self.report(tero_rules::machines::address::EQUALITY, span, message);
             return;
         }
-        let dependency = self.dependency(&shown);
         if dependency.definite {
             let message = format!(
                 "`{}` holds a function value and can't be compared",
@@ -338,9 +342,15 @@ impl Checker<'_> {
             tero_rules::types::generic::EQUALITY
         };
         self.note_param_obligations(
-            dependency.params,
+            dependency.params.clone(),
             ObligationKind::NoFunctionInside,
             rule,
+            span,
+        );
+        self.note_param_obligations(
+            dependency.params,
+            ObligationKind::NoAddressInside,
+            tero_rules::machines::address::EQUALITY,
             span,
         );
     }

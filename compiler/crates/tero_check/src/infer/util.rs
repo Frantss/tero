@@ -17,6 +17,7 @@ pub(crate) enum Number {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Summary {
     definite: bool,
+    address: bool,
     params: BTreeSet<u32>,
     nonzero: BTreeSet<u32>,
 }
@@ -24,6 +25,7 @@ struct Summary {
 #[derive(Debug, Default)]
 pub(crate) struct Dependency {
     pub(crate) definite: bool,
+    pub(crate) address: bool,
     pub(crate) params: Vec<(DefId, u32)>,
 }
 
@@ -275,6 +277,7 @@ impl Checker<'_> {
     ) {
         match &self.vars.shallow(ty) {
             T::Fun(..) => dependency.definite = true,
+            T::Named(def, _) if *def == self.b.address => dependency.address = true,
             T::Param(owner, index) => {
                 if !dependency.params.contains(&(*owner, *index)) {
                     dependency.params.push((*owner, *index));
@@ -295,6 +298,7 @@ impl Checker<'_> {
                 Some(_) => {
                     let summary = self.summary_of(*def, approximations);
                     dependency.definite |= summary.definite;
+                    dependency.address |= summary.address;
                     for index in summary.params {
                         if let Some(arg) = args.get(index as usize) {
                             self.walk_dependency(arg, dependency, approximations);
@@ -346,6 +350,7 @@ impl Checker<'_> {
     ) {
         match self.typed.types.get(ty).clone() {
             Ty::Function { .. } => summary.definite = true,
+            Ty::Named { def, .. } if def == self.b.address => summary.address = true,
             Ty::Param {
                 owner: param_owner,
                 index,
@@ -373,6 +378,7 @@ impl Checker<'_> {
                     Some(_) => {
                         let inner = self.summary_of(def, approximations);
                         summary.definite |= inner.definite;
+                        summary.address |= inner.address;
                         let demanded: Vec<TyId> = inner
                             .nonzero
                             .iter()

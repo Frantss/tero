@@ -254,6 +254,7 @@ pub struct BodyFacts {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ObligationKind {
     NoFunctionInside,
+    NoAddressInside,
     SumType,
     NoForeignOpaque,
     Generatable,
