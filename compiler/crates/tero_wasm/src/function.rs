@@ -117,7 +117,15 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         for index in self.evidence_start..self.parameter_locals {
             self.ins().local_get(index);
         }
-        self.ins().local_get(base).call(inner).end();
+        let scope = self
+            .emitter
+            .group_status(self.function)
+            .then(|| self.mapper_scope());
+        self.ins().local_get(base).call(inner);
+        if let Some(scope) = scope {
+            self.apply_mappers(scope)?;
+        }
+        self.ins().end();
         Ok(self.code.finish(self.extra_locals))
     }
     fn new(emitter: &'e mut Emitter<'p>, id: FunctionId, inner: bool) -> FunctionEmitter<'e, 'p> {
@@ -199,14 +207,14 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         self.load_closure_state()?;
         let looped = self.base_local.is_some();
         if looped {
-            let (_, results) = self.emitter.function_signature(function);
+            let results = self.emitter.inner_results(function);
             let block_type = self.emitter.block_type(&results);
             self.loop_depth = Some(0);
             self.ins().loop_(block_type);
             self.depth = 1;
         }
         let produced = self.block(&function.body)?;
-        if let (Some(repr), false) = (produced, function.fails.is_empty()) {
+        if let (Some(repr), true) = (produced, self.emitter.group_status(function)) {
             let values = self.keep_values(repr);
             self.ins().i32_const(status::READY);
             self.restore_values(&values);
@@ -579,9 +587,6 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         };
         if call.suspends {
             return Err(self.unsupported("a tail call that suspends"));
-        }
-        if !self.failures_pass_through(call, *target) {
-            return Err(self.unsupported("a tail call whose failures are mapped or renumbered"));
         }
         let args = self.tail_arguments(tail, *target)?;
         for arg in args {

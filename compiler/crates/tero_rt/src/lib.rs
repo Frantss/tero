@@ -6,6 +6,7 @@ mod frames;
 pub mod int;
 mod int_text;
 mod map;
+mod mappers;
 mod platform;
 mod pool;
 mod run;

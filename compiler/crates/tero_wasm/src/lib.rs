@@ -8,6 +8,7 @@ mod handlers;
 mod intrinsics;
 mod layout;
 mod link;
+mod mappers;
 mod module;
 #[cfg(feature = "probes")]
 mod probes;

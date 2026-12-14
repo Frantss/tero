@@ -225,6 +225,16 @@ impl FunctionEmitter<'_, '_> {
         captures: &[Operand],
         evidence: &[EvidenceRef],
     ) -> Result<Repr, EmitError> {
+        self.build_closure(function, captures, evidence, None)
+    }
+
+    pub(crate) fn build_closure(
+        &mut self,
+        function: FunctionId,
+        captures: &[Operand],
+        evidence: &[EvidenceRef],
+        range: Option<(u32, u32)>,
+    ) -> Result<Repr, EmitError> {
         let info = self.emitter.closure_info(function, self.span)?;
         if let Some(block) = info.static_block {
             self.static_address(block);
@@ -244,7 +254,20 @@ impl FunctionEmitter<'_, '_> {
         self.ins()
             .i32_store(memory_argument(offset::CLOSURE_DESCRIPTOR, 2));
         for (capture, operand) in layout.captures.iter().zip(captures) {
-            self.store_operand(block, capture.offset, capture.repr, operand)?;
+            if let Some((low, high)) = range
+                && let Some(copy) = self.emitter.copy_function(capture.ty, self.span)
+            {
+                self.operand(operand)?;
+                self.ins()
+                    .local_get(low)
+                    .local_get(high)
+                    .i32_const(0)
+                    .call(copy);
+                let values = self.keep_values(capture.repr);
+                self.store_locals(block, capture.offset, capture.repr, &values);
+            } else {
+                self.store_operand(block, capture.offset, capture.repr, operand)?;
+            }
         }
         for (position, reference) in evidence.iter().enumerate() {
             let local = self.evidence_local(*reference)?;

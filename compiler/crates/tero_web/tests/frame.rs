@@ -43,6 +43,10 @@ fn main() -> ExitCode {
 }
 
 fn run_limited(name: &str, source: &str) -> String {
+    limited(name, source, false)
+}
+
+fn limited(name: &str, source: &str, exhaust: bool) -> String {
     let mut project = program("hello");
     project.insert("app/main.tero", source);
     let bytes = compile_valid(&project);
@@ -57,7 +61,7 @@ fn run_limited(name: &str, source: &str) -> String {
 import {readFileSync} from "node:fs";
 import {runProgram} from "./src/host.ts";
 const module = path => new WebAssembly.Module(readFileSync(path));
-const [program,runtime] = process.argv.slice(1).map(module);
+const [program,runtime] = process.argv.slice(1,3).map(module);
 WebAssembly.Memory = class extends WebAssembly.Memory {
   constructor(descriptor) {
     super({...descriptor,maximum:256});
@@ -67,11 +71,14 @@ const end = await runProgram({program, runtime, fuel: 1000,
   output(stream, text) { process[stream].write(text); },
   shouldStop: () => false, pause: async () => {}
 });
-if(end.kind !== "exit" || end.code !== 0) throw Error(JSON.stringify(end));
+if(process.argv[3] === "true") {
+  if(end.kind !== "defect" || end.defect.rule !== "memory.defect.memory" || end.defect.site?.path !== "app/main.tero") throw Error(JSON.stringify(end));
+} else if(end.kind !== "exit" || end.code !== 0) throw Error(JSON.stringify(end));
 "#,
         ])
         .arg(path)
         .arg(runtime_module())
+        .arg(exhaust.to_string())
         .output()
         .unwrap();
     assert!(
@@ -206,5 +213,63 @@ fn main() -> ExitCode {
         run_limited("frame-dag", &source.replace("BUILD", &build)),
         format!("leaf 1{path}\nleaf 2{path}\n"),
         "[memory.copy.invisible]"
+    );
+}
+
+const MAPPER: &str = r#"from "@tero/host" import { Console, native_console };
+
+type Broken = | Bad { code: Int };
+
+fails Broken
+fn descend(n: Int, stop: Bool) -> Int {
+  let saved = [n];
+  return match n {
+    0i => match stop {
+      true => fail Broken.Bad { code: 0i },
+      false => 7i,
+    },
+    _ => try descend(n - 1i, stop) else (error) => match error {
+      Broken.Bad { code } => match saved {
+        [value] => match value == code + 1i {
+          true => Broken.Bad { code: value },
+          false => Broken.Bad { code: -1i },
+        },
+        _ => Broken.Bad { code: -1i },
+      },
+    },
+  };
+}
+
+fn run(n: Int, stop: Bool) -> String {
+  return match catch descend(n, stop) {
+    Result.Ok { value } => "ok {value}",
+    Result.Err { error: Broken.Bad { code } } => "bad {code}",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  Console.print(run(100_000i, false));
+  Console.print(run(100_000i, true));
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn pending_mappers_observe_each_saved_array_in_reverse_and_release_on_success() {
+    assert_eq!(
+        run_limited("frame-mapper", MAPPER),
+        "ok 7\nbad 100000\n",
+        "[failures.try.passes_on]"
+    );
+}
+
+#[test]
+fn ten_million_pending_mappers_exhaust_the_pool_at_a_source_site() {
+    let source = MAPPER.replace("100_000i", "10_000_000i");
+    assert_eq!(
+        limited("frame-exhausted", &source, true),
+        "",
+        "[memory.defect.memory]"
     );
 }

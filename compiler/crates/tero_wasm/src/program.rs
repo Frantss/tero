@@ -21,6 +21,7 @@ use crate::typefns::TypeFns;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Globals {
+    pub mapper_floor: u32,
     pub pool: u32,
     pub sp: u32,
     pub limit: u32,
@@ -104,6 +105,7 @@ impl<'p> Emitter<'p> {
     ) -> Result<Emitter<'p>, EmitError> {
         let mutable_zero = ConstExpr::i32_const(0);
         let globals = Globals {
+            mapper_floor: module.add_global(ValType::I32, true, &mutable_zero),
             pool: module.add_global(ValType::I32, true, &mutable_zero),
             sp: module.add_global(ValType::I32, true, &mutable_zero),
             limit: module.add_global(ValType::I32, true, &mutable_zero),
@@ -146,7 +148,8 @@ impl<'p> Emitter<'p> {
             let inner = if function.tail_group.is_some() {
                 let mut inner_params = params;
                 inner_params.push(ValType::I32);
-                let inner_type = self.module.signature(&inner_params, &results);
+                let inner_results = self.inner_results(function);
+                let inner_type = self.module.signature(&inner_params, &inner_results);
                 Some(self.module.declare_function(inner_type))
             } else {
                 None
@@ -154,6 +157,25 @@ impl<'p> Emitter<'p> {
             self.functions.push(FunctionEntry { entry, inner });
         }
         Ok(())
+    }
+
+    pub fn group_status(&self, function: &Function) -> bool {
+        !function.fails.is_empty()
+            || (function.tail_group.is_some()
+                && self
+                    .program
+                    .functions
+                    .iter()
+                    .any(|f| f.tail_group == function.tail_group && !f.fails.is_empty()))
+    }
+
+    pub fn inner_results(&self, function: &Function) -> Vec<ValType> {
+        let mut results = Vec::new();
+        if self.group_status(function) {
+            results.push(ValType::I32);
+        }
+        results.extend_from_slice(self.layouts.repr(function.result).wasm());
+        results
     }
 
     pub fn function_signature(&self, function: &Function) -> (Vec<ValType>, Vec<ValType>) {

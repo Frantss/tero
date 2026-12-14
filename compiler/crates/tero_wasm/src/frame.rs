@@ -379,6 +379,10 @@ impl FunctionEmitter<'_, '_> {
             args.push(words);
         }
         let mark = self.mark_local();
+        if !self.failures_pass_through(&tail.call, target) && !tail.call.on_failure.is_empty() {
+            let range = self.copy_range(mark);
+            self.push_mappers(&tail.call, callee, range.low, range.high)?;
+        }
         let roots: Vec<_> = roots
             .into_iter()
             .map(|(root, v)| self.measure_root(root, v))
