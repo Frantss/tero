@@ -114,7 +114,7 @@ fn a_union_outside_a_type_argument_breaks_the_where_rule() {
         "failures.union.where",
     );
     rejects(
-        "fn describe ( failure : MailFailure | StoreFailure ) -> Unit { }",
+        "fn describe ( failure : MailFailure | StoreFailure ) -> Unit { return ( ) ; }",
         "failures.union.where",
     );
 }
@@ -143,7 +143,7 @@ fn a_type_declaration_without_a_semicolon_breaks_the_declaration_end_rule() {
 #[test]
 fn type_arguments_after_a_space_break_the_angle_rule() {
     rejects(
-        "fn f ( items : Array <T> ) -> Unit { }",
+        "fn f ( items : Array <T> ) -> Unit { return ( ) ; }",
         "lexical.token.angle",
     );
 }

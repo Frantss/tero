@@ -115,7 +115,7 @@ fn a_handler_body_out_of_order_breaks_the_body_order_rule() {
         "capabilities.handler.body_order",
     );
     rejects(
-        "handler h ( ) -> E { cleanup { } find ( id ) { return 1i ; } }",
+        "handler h ( ) -> E { cleanup { return ( ) ; } find ( id ) { return 1i ; } }",
         "capabilities.handler.body_order",
     );
 }
@@ -163,7 +163,7 @@ fn a_handler_group_with_another_statement_breaks_the_group_form_rule() {
         "capabilities.group.form",
     );
     rejects(
-        "handler world ( ) { with a ( ) { } ; }",
+        "handler world ( ) { with a ( ) { return ( ) ; } ; }",
         "capabilities.group.form",
     );
 }

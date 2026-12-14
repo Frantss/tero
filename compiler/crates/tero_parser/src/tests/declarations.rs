@@ -103,7 +103,7 @@ fn a_namespace_may_hold_a_function_named_like_a_keyword() {
 #[test]
 fn signature_lines_come_before_the_function() {
     let parsed = parse_source(
-        "needs BusinessZone , Clock , Mailer\nfails MailFailure\nfn remind ( ) -> Unit { }",
+        "needs BusinessZone , Clock , Mailer\nfails MailFailure\nfn remind ( ) -> Unit { return ( ) ; }",
     );
     assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.rules());
     let lines = &parsed.only_function().lines;
@@ -113,8 +113,9 @@ fn signature_lines_come_before_the_function() {
 
 #[test]
 fn a_tagged_capability_is_a_name_with_a_tag() {
-    let parsed =
-        parse_source("needs Db ~< Primary ~> , Db ~< Replica ~>\nfn compare ( ) -> Unit { }");
+    let parsed = parse_source(
+        "needs Db ~< Primary ~> , Db ~< Replica ~>\nfn compare ( ) -> Unit { return ( ) ; }",
+    );
     assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.rules());
     let needs = parsed.only_function().lines.needs.as_ref().expect("needs");
     assert_eq!(needs[0].tag.as_ref().expect("tag").text, "Primary");
@@ -124,7 +125,7 @@ fn a_tagged_capability_is_a_name_with_a_tag() {
 #[test]
 fn a_fails_line_before_the_needs_line_breaks_the_position_rule() {
     rejects(
-        "fails MailFailure\nneeds Mailer\nfn remind ( ) -> Unit { }",
+        "fails MailFailure\nneeds Mailer\nfn remind ( ) -> Unit { return ( ) ; }",
         "functions.lines.position",
     );
 }
@@ -132,7 +133,7 @@ fn a_fails_line_before_the_needs_line_breaks_the_position_rule() {
 #[test]
 fn a_union_in_a_fails_line_breaks_the_no_union_rule() {
     rejects(
-        "fails MailFailure | StoreFailure\nfn deliver ( ) -> Unit { }",
+        "fails MailFailure | StoreFailure\nfn deliver ( ) -> Unit { return ( ) ; }",
         "failures.fails.no_union",
     );
 }
@@ -180,7 +181,7 @@ fn a_semicolon_after_a_function_breaks_the_block_declaration_rule() {
 #[test]
 fn a_function_inside_a_block_breaks_the_nested_rule() {
     rejects(
-        "fn outer ( ) -> Unit { fn inner ( ) -> Unit { } }",
+        "fn outer ( ) -> Unit { fn inner ( ) -> Unit { return ( ) ; } }",
         "functions.declaration.nested",
     );
 }
@@ -251,7 +252,7 @@ fn build_files_accept_project_and_module_as_function_names() {
 
 #[test]
 fn project_and_module_are_ordinary_names_in_source_files() {
-    let parsed = parse_source("fn project ( ) -> Unit { }");
+    let parsed = parse_source("fn project ( ) -> Unit { return ( ) ; }");
     assert!(parsed.diagnostics.is_empty());
     assert_eq!(parsed.only_function().name.text, "project");
 }
@@ -268,7 +269,7 @@ fn project_and_module_stay_reserved_names_in_build_files() {
 #[test]
 fn declarations_of_every_kind_parse_in_one_file() {
     let parsed = parse_as(
-        "type A = { } ;\neffect E { op ( ) -> Unit ; }\nhandler h ( ) -> E { op ( ) { } }\nfn f ( ) -> Unit { }",
+        "type A = { } ;\neffect E { op ( ) -> Unit ; }\nhandler h ( ) -> E { op ( ) { return ( ) ; } }\nfn f ( ) -> Unit { return ( ) ; }",
         FileKind::Source,
     );
     assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.rules());
@@ -282,11 +283,11 @@ fn declarations_of_every_kind_parse_in_one_file() {
 #[test]
 fn a_semicolon_after_a_signature_line_breaks_the_signature_lines_rule() {
     rejects(
-        "needs Clock ;\nfn f ( ) -> Unit { }",
+        "needs Clock ;\nfn f ( ) -> Unit { return ( ) ; }",
         "lexical.end.signature_lines",
     );
     rejects(
-        "fails MailFailure ;\nfn f ( ) -> Unit { }",
+        "fails MailFailure ;\nfn f ( ) -> Unit { return ( ) ; }",
         "lexical.end.signature_lines",
     );
 }

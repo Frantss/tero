@@ -3,7 +3,7 @@ use super::support::parse_source;
 #[test]
 fn one_file_reports_an_error_in_each_of_several_declarations() {
     let parsed = parse_source(
-        "fn a ( ) -> Unit { let x = 1i }\nfn b ( ) -> Unit { return 2i }\ntype T = Decimal ;\nfn c ( ) -> Unit { }",
+        "fn a ( ) -> Unit { let x = 1i }\nfn b ( ) -> Unit { return 2i }\ntype T = Decimal ;\nfn c ( ) -> Unit { return ( ) ; }",
     );
     assert_eq!(
         parsed.rules(),
@@ -51,8 +51,9 @@ fn a_consequence_of_an_error_is_not_reported_again() {
 
 #[test]
 fn recovery_resumes_at_the_next_declaration_after_a_broken_effect() {
-    let parsed =
-        parse_source("effect E { op ( x ) -> Unit ; ok ( ) -> Unit ; }\nfn after ( ) -> Unit { }");
+    let parsed = parse_source(
+        "effect E { op ( x ) -> Unit ; ok ( ) -> Unit ; }\nfn after ( ) -> Unit { return ( ) ; }",
+    );
     assert_eq!(
         parsed.rules(),
         vec!["capabilities.effect.signature".to_string()]
@@ -68,7 +69,7 @@ fn an_unclosed_block_reports_one_error_at_the_end_of_the_file() {
 
 #[test]
 fn a_stray_token_at_the_top_level_is_one_error() {
-    let parsed = parse_source("1i\nfn a ( ) -> Unit { }");
+    let parsed = parse_source("1i\nfn a ( ) -> Unit { return ( ) ; }");
     assert_eq!(parsed.rules(), vec!["notation.grammar".to_string()]);
     assert_eq!(parsed.ast.items.len(), 1);
 }
@@ -101,8 +102,9 @@ fn an_empty_token_list_gives_an_empty_file() {
 
 #[test]
 fn a_missing_semicolon_does_not_swallow_the_next_declaration() {
-    let parsed =
-        parse_source("type Stage = | A | B\nfn broken ( x ) -> Unit { }\nfn fine ( ) -> Unit { }");
+    let parsed = parse_source(
+        "type Stage = | A | B\nfn broken ( x ) -> Unit { return ( ) ; }\nfn fine ( ) -> Unit { return ( ) ; }",
+    );
     assert_eq!(
         parsed.rules(),
         vec![
@@ -124,4 +126,10 @@ fn a_missing_semicolon_does_not_swallow_the_next_statement() {
             "bindings.let.notype".to_string(),
         ]
     );
+}
+
+#[test]
+fn a_block_emptied_by_an_error_is_not_reported_as_empty() {
+    let parsed = parse_source("fn f ( ) -> Unit { sum = 1i ; }");
+    assert_eq!(parsed.rules(), vec!["bindings.let.immutable".to_string()]);
 }

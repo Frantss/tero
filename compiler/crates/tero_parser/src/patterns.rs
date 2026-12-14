@@ -182,10 +182,10 @@ impl<'a> Parser<'a> {
             }
             kind => {
                 if range_follows {
-                    return Err(self.error_undecided(
-                        tero_rules::matching::range::TYPES,
+                    return Err(self.error(
+                        tero_rules::matching::range::FORMS,
                         start.span.to(token.span),
-                        "a range pattern with Float or Decimal bounds",
+                        "the bounds of a range pattern are Int literals",
                     ));
                 }
                 let value = match kind {
@@ -245,10 +245,10 @@ impl<'a> Parser<'a> {
                     start.span.to(token.span),
                 ))
             }
-            TokenKind::Float { .. } | TokenKind::Decimal(_) => Err(self.error_undecided(
-                tero_rules::matching::range::TYPES,
+            TokenKind::Float { .. } | TokenKind::Decimal(_) => Err(self.error(
+                tero_rules::matching::range::FORMS,
                 token.span,
-                "a range pattern with Float or Decimal bounds",
+                "the bounds of a range pattern are Int literals",
             )),
             _ => Err(self.unexpected(
                 tero_rules::notation::GRAMMAR,

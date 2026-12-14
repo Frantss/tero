@@ -29,7 +29,7 @@ fn the_rule_covers_arguments_arrays_maps_sets_and_parameters() {
         "lexical.comma.multi_line",
     );
     rejects(
-        "fn f (\n a : Int ,\n b : Int\n) -> Unit { }",
+        "fn f (\n a : Int ,\n b : Int\n) -> Unit { return ( ) ; }",
         "lexical.comma.multi_line",
     );
 }
@@ -107,7 +107,7 @@ fn a_trailing_comma_after_the_rest_of_a_pattern_is_allowed_on_several_lines() {
 #[test]
 fn type_arguments_take_no_trailing_comma() {
     rejects(
-        "fn f ( a : Map<K , V ,> ) -> Unit { }",
+        "fn f ( a : Map<K , V ,> ) -> Unit { return ( ) ; }",
         "lexical.comma.one_line",
     );
 }

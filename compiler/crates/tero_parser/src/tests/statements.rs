@@ -224,3 +224,15 @@ fn the_parser_keeps_node_ids_unique_across_the_file() {
 fn assigning_to_a_field_breaks_the_immutable_value_rule() {
     rejects_statements("invoice . amount = 150.0d ;", "types.value.immutable");
 }
+
+#[test]
+fn a_block_with_no_statements_is_undecided() {
+    rejects("fn f ( ) -> Unit { }", "bindings.block.empty undecided");
+    rejects_statements("let x = { } ;", "bindings.block.empty undecided");
+    rejects_statements(
+        "return match x { _ => { } } ;",
+        "bindings.block.empty undecided",
+    );
+    rejects_statements("return ( ) => { } ;", "bindings.block.empty undecided");
+    rejects_statements("return catch { } ;", "bindings.block.empty undecided");
+}

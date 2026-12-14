@@ -48,11 +48,17 @@ impl<'a> Parser<'a> {
             tero_rules::notation::GRAMMAR,
             "`{` to open a block",
         )?;
+        let diagnostics_before = self.diagnostics.len();
         let (statements, close) = self.parse_statement_list(|parser| parser.parse_statement())?;
-        Ok(Block {
-            statements,
-            span: open.span.to(close.span),
-        })
+        let span = open.span.to(close.span);
+        if statements.is_empty() && self.diagnostics.len() == diagnostics_before {
+            self.soft_undecided(
+                tero_rules::bindings::block::EMPTY,
+                span,
+                "a block with no statements",
+            );
+        }
+        Ok(Block { statements, span })
     }
 
     pub(crate) fn parse_statement(&mut self) -> PResult<Stmt> {

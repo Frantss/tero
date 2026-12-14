@@ -123,7 +123,7 @@ fn a_test_declaration_in_a_source_file_breaks_the_form_rule() {
 #[test]
 fn test_words_are_reserved_names_in_test_files() {
     rejects_as(
-        "fn test ( ) -> Unit { }",
+        "fn test ( ) -> Unit { return ( ) ; }",
         FileKind::Test,
         "names.keyword.test_files",
     );
@@ -131,7 +131,7 @@ fn test_words_are_reserved_names_in_test_files() {
 
 #[test]
 fn a_test_file_also_holds_ordinary_declarations() {
-    let ast = accepts_test("fn fake ( ) -> Unit { }\ntest \"t\" { }");
+    let ast = accepts_test("fn fake ( ) -> Unit { return ( ) ; }\ntest \"t\" { }");
     assert_eq!(ast.items.len(), 2);
 }
 

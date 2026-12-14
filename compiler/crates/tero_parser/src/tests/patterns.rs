@@ -128,9 +128,9 @@ fn the_smallest_int_is_a_valid_negative_bound_but_not_a_positive_one() {
 }
 
 #[test]
-fn a_range_with_float_bounds_is_undecided() {
-    rejects_pattern("1.0f ..= 2.0f", "matching.range.types undecided");
-    rejects_pattern("1i ..= 2.0f", "matching.range.types undecided");
+fn a_range_with_float_bounds_is_a_range_form_error() {
+    rejects_pattern("1.0f ..= 2.0f", "matching.range.forms");
+    rejects_pattern("1i ..= 2.0f", "matching.range.forms");
 }
 
 #[test]
