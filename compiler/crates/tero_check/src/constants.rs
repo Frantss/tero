@@ -28,7 +28,8 @@ pub(crate) fn evaluate(
         return;
     }
     let outcome = machine::run(input, typed);
-    let evaluated: Vec<_> = outcome.values.iter().map(|(def, _)| *def).collect();
+    let evaluated: std::collections::HashSet<_> =
+        outcome.values.iter().map(|(def, _)| *def).collect();
     let mut silent = Vec::new();
     if diagnostics.is_empty() && outcome.diagnostics.is_empty() {
         silent = input

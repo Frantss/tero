@@ -164,11 +164,11 @@ fn a_deep_constant_is_diagnosed_at_its_use_before_writing_the_static_image() {
         (0..n).fold(
             Value::Variant {
                 index: 0,
-                fields: vec![],
+                fields: vec![].into(),
             },
             |tail, i| Value::Variant {
                 index: 1,
-                fields: vec![Value::Int(i), tail],
+                fields: vec![Value::Int(i), tail].into(),
             },
         )
     };
@@ -181,11 +181,6 @@ fn a_deep_constant_is_diagnosed_at_its_use_before_writing_the_static_image() {
     tero_wasm::emit(&program, &sources).unwrap();
     program.constants[position].value = list(100_000);
     let result = tero_wasm::emit(&program, &sources);
-    let mut cursor = std::mem::replace(&mut program.constants[position].value, Value::Unit);
-    while let Value::Variant { mut fields, .. } = cursor {
-        let Some(tail) = fields.pop() else { break };
-        cursor = tail;
-    }
     assert!(
         matches!(
             result,

@@ -95,7 +95,7 @@ fn constants_for_pair(program: &mut Program) {
     program.constants.push(Constant {
         name: "empty".into(),
         ty: INTS,
-        value: tero_base::Value::Array(vec![]),
+        value: tero_base::Value::Array(vec![].into()),
     });
 }
 

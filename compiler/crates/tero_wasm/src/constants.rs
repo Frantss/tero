@@ -168,7 +168,7 @@ impl Emitter<'_> {
                 }
                 let mut image = vec![0u8; block.size.next_multiple_of(8) as usize];
                 let mut inner = Vec::new();
-                for (field, value) in block.fields.iter().zip(fields) {
+                for (field, value) in block.fields.iter().zip(fields.iter()) {
                     self.write_value(
                         field.ty,
                         value,
@@ -191,7 +191,7 @@ impl Emitter<'_> {
                     let mut image = vec![0u8; variant.size.next_multiple_of(8) as usize];
                     put(&mut image, 0, &index.to_le_bytes());
                     let mut inner = Vec::new();
-                    for (field, value) in variant.fields.iter().zip(fields) {
+                    for (field, value) in variant.fields.iter().zip(fields.iter()) {
                         self.write_value(
                             field.ty,
                             value,
@@ -235,7 +235,7 @@ impl Emitter<'_> {
             }
             (_, Shape::Set { item, stride }, Value::Set(items)) => {
                 let mut distinct: Vec<&Value> = Vec::new();
-                for item in items {
+                for item in items.iter() {
                     if !distinct.contains(&item) {
                         distinct.push(item);
                     }
@@ -258,7 +258,7 @@ impl Emitter<'_> {
                 Value::Map(entries),
             ) => {
                 let mut distinct: Vec<(&Value, &Value)> = Vec::new();
-                for (entry_key, entry_value) in entries {
+                for (entry_key, entry_value) in entries.iter() {
                     match distinct.iter_mut().find(|(known, _)| *known == entry_key) {
                         Some(found) => found.1 = entry_value,
                         None => distinct.push((entry_key, entry_value)),

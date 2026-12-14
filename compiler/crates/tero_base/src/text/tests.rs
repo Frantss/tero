@@ -335,7 +335,10 @@ fn interpolation_text_follows_the_reference_for_each_printable_value() {
         Err(TextError::Float(UndecidedFloatText::WholeNumber))
     );
     assert_eq!(text(Value::Unit), Err(TextError::NotPrintable));
-    assert_eq!(text(Value::Array(vec![])), Err(TextError::NotPrintable));
+    assert_eq!(
+        text(Value::Array(vec![].into())),
+        Err(TextError::NotPrintable)
+    );
     assert_eq!(
         text(Value::Time(TimeValue::Date(date(2026, 12, 14)))),
         Ok("2026-12-14".to_string())

@@ -444,7 +444,7 @@ fn a_record_update_consumes_exactly_an_owned_last_use_base() {
         program.constants.push(Constant {
             name: "empty".into(),
             ty: INTS,
-            value: tero_base::Value::Array(vec![]),
+            value: tero_base::Value::Array(vec![].into()),
         });
         program.functions[0].body = block(statements, yield_(success()));
         program

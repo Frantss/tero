@@ -13,14 +13,14 @@ const TEXT_LIMIT: usize = 1 << 20;
 pub(super) fn some(shapes: Shapes, value: Value) -> Value {
     Value::Variant {
         index: shapes.some,
-        fields: vec![value],
+        fields: vec![value].into(),
     }
 }
 
 pub(super) fn none(shapes: Shapes) -> Value {
     Value::Variant {
         index: shapes.none,
-        fields: Vec::new(),
+        fields: Vec::new().into(),
     }
 }
 
@@ -38,7 +38,7 @@ pub(super) fn ordering(shapes: Shapes, order: Ordering) -> Value {
             Ordering::Equal => shapes.equal,
             Ordering::Greater => shapes.greater,
         },
-        fields: Vec::new(),
+        fields: Vec::new().into(),
     }
 }
 
@@ -118,7 +118,7 @@ pub(super) fn call(machine: &mut Machine, function: Fun, args: Vec<Value>) -> Ou
         ),
         (Fun::IntSum, [Value::Array(items)]) => {
             let mut total: i64 = 0;
-            for item in items {
+            for item in items.iter() {
                 let Value::Int(number) = item else {
                     return Err(Failure::reported());
                 };
@@ -193,7 +193,8 @@ pub(super) fn call(machine: &mut Machine, function: Fun, args: Vec<Value>) -> Ou
         (Fun::StringCodePoints, [Value::String(text)]) => Ok(Value::Array(
             text.chars()
                 .map(|point| string(point.to_string()))
-                .collect(),
+                .collect::<Vec<_>>()
+                .into(),
         )),
         (Fun::StringSlice, [Value::String(text), Value::Int(start), Value::Int(end)]) => {
             let points: Vec<char> = text.chars().collect();
@@ -214,18 +215,19 @@ pub(super) fn call(machine: &mut Machine, function: Fun, args: Vec<Value>) -> Ou
         (Fun::StringEndsWith, [Value::String(text), Value::String(suffix)]) => {
             Ok(Value::Bool(text.ends_with(suffix.as_str())))
         }
-        (Fun::StringSplit, [Value::String(text), Value::String(separator)]) => {
-            Ok(Value::Array(if separator.is_empty() {
+        (Fun::StringSplit, [Value::String(text), Value::String(separator)]) => Ok(Value::Array(
+            if separator.is_empty() {
                 text.chars()
                     .map(|point| string(point.to_string()))
-                    .collect()
+                    .collect::<Vec<_>>()
             } else {
                 text.split(separator.as_str()).map(string).collect()
-            }))
-        }
+            }
+            .into(),
+        )),
         (Fun::StringJoin, [Value::Array(items), Value::String(separator)]) => {
             let mut parts = Vec::with_capacity(items.len());
-            for item in items {
+            for item in items.iter() {
                 let Value::String(part) = item else {
                     return Err(Failure::reported());
                 };
@@ -302,7 +304,7 @@ pub(super) fn call(machine: &mut Machine, function: Fun, args: Vec<Value>) -> Ou
         }
         (Fun::DecimalSum, [Value::Array(items)]) => {
             let mut numbers = Vec::with_capacity(items.len());
-            for item in items {
+            for item in items.iter() {
                 let Value::Decimal(number) = item else {
                     return Err(Failure::reported());
                 };
@@ -322,24 +324,26 @@ pub(super) fn call(machine: &mut Machine, function: Fun, args: Vec<Value>) -> Ou
             Ok(Value::Decimal(total))
         }
 
-        (Fun::ArrayEmpty, []) => Ok(Value::Array(Vec::new())),
+        (Fun::ArrayEmpty, []) => Ok(Value::Array(Vec::new().into())),
         (Fun::ArrayRange, [Value::Int(start), Value::Int(end)]) => {
             if end <= start {
-                return Ok(Value::Array(Vec::new()));
+                return Ok(Value::Array(Vec::new().into()));
             }
             if i128::from(*end) - i128::from(*start) > i128::from(COLLECTION_LIMIT) {
                 return Err(Failure::unsupported("an array this long in a constant"));
             }
-            Ok(Value::Array((*start..*end).map(Value::Int).collect()))
+            Ok(Value::Array(
+                (*start..*end).map(Value::Int).collect::<Vec<_>>().into(),
+            ))
         }
         (Fun::ArrayRepeat, [item, Value::Int(count)]) => {
             if *count <= 0 {
-                return Ok(Value::Array(Vec::new()));
+                return Ok(Value::Array(Vec::new().into()));
             }
             if *count > COLLECTION_LIMIT {
                 return Err(Failure::unsupported("an array this long in a constant"));
             }
-            Ok(Value::Array(vec![item.clone(); *count as usize]))
+            Ok(Value::Array(vec![item.clone(); *count as usize].into()))
         }
         (Fun::ArrayLength, [Value::Array(items)]) => Ok(Value::Int(items.len() as i64)),
         (Fun::ArrayGet, [Value::Array(items), Value::Int(index)]) => Ok(option(
@@ -349,74 +353,83 @@ pub(super) fn call(machine: &mut Machine, function: Fun, args: Vec<Value>) -> Ou
                 .and_then(|index| items.get(index))
                 .cloned(),
         )),
-        (Fun::ArrayReverse, [Value::Array(items)]) => {
-            Ok(Value::Array(items.iter().rev().cloned().collect()))
-        }
+        (Fun::ArrayReverse, [Value::Array(items)]) => Ok(Value::Array(
+            items.iter().rev().cloned().collect::<Vec<_>>().into(),
+        )),
         (Fun::ArrayAppend, [Value::Array(items), item]) => {
-            let mut grown = items.clone();
+            let mut grown = items.to_vec();
             grown.push(item.clone());
-            Ok(Value::Array(grown))
+            Ok(Value::Array(grown.into()))
         }
-        (Fun::ArrayConcat, [Value::Array(items), Value::Array(more)]) => {
-            Ok(Value::Array(items.iter().chain(more).cloned().collect()))
-        }
+        (Fun::ArrayConcat, [Value::Array(items), Value::Array(more)]) => Ok(Value::Array(
+            items
+                .iter()
+                .chain(more.iter())
+                .cloned()
+                .collect::<Vec<_>>()
+                .into(),
+        )),
         (Fun::ArraySlice, [Value::Array(items), Value::Int(start), Value::Int(end)]) => {
             let start = clamp_index(*start, items.len());
             let end = clamp_index(*end, items.len());
-            Ok(Value::Array(if end <= start {
-                Vec::new()
-            } else {
-                items[start..end].to_vec()
-            }))
+            Ok(Value::Array(
+                if end <= start {
+                    Vec::new()
+                } else {
+                    items[start..end].to_vec()
+                }
+                .into(),
+            ))
         }
 
-        (Fun::SetEmpty, []) => Ok(Value::Set(Vec::new())),
+        (Fun::SetEmpty, []) => Ok(Value::Set(Vec::new().into())),
         (Fun::SetToArray, [Value::Set(items)]) => Ok(Value::Array(items.clone())),
         (Fun::SetSize, [Value::Set(items)]) => Ok(Value::Int(items.len() as i64)),
         (Fun::SetContains, [Value::Set(items), item]) => {
             Ok(Value::Bool(position(items, item)?.is_some()))
         }
         (Fun::SetInsert, [Value::Set(items), item]) => {
-            let mut grown = items.clone();
+            let mut grown = items.to_vec();
             if position(items, item)?.is_none() {
                 grown.push(item.clone());
             }
-            Ok(Value::Set(grown))
+            Ok(Value::Set(grown.into()))
         }
         (Fun::SetRemove, [Value::Set(items), item]) => {
-            let mut kept = items.clone();
+            let mut kept = items.to_vec();
             if let Some(at) = position(items, item)? {
                 kept.remove(at);
             }
-            Ok(Value::Set(kept))
+            Ok(Value::Set(kept.into()))
         }
 
-        (Fun::MapEmpty, []) => Ok(Value::Map(Vec::new())),
+        (Fun::MapEmpty, []) => Ok(Value::Map(Vec::new().into())),
         (Fun::MapSize, [Value::Map(entries)]) => Ok(Value::Int(entries.len() as i64)),
         (Fun::MapGet, [Value::Map(entries), key]) => {
             let found = key_position(entries, key)?.map(|at| entries[at].1.clone());
             Ok(option(shapes, found))
         }
         (Fun::MapInsert, [Value::Map(entries), key, value]) => {
-            let mut grown = entries.clone();
+            let mut grown = entries.to_vec();
             match key_position(entries, key)? {
                 Some(at) => grown[at].1 = value.clone(),
                 None => grown.push((key.clone(), value.clone())),
             }
-            Ok(Value::Map(grown))
+            Ok(Value::Map(grown.into()))
         }
         (Fun::MapRemove, [Value::Map(entries), key]) => {
-            let mut kept = entries.clone();
+            let mut kept = entries.to_vec();
             if let Some(at) = key_position(entries, key)? {
                 kept.remove(at);
             }
-            Ok(Value::Map(kept))
+            Ok(Value::Map(kept.into()))
         }
         (Fun::MapEntries, [Value::Map(entries)]) => Ok(Value::Array(
             entries
                 .iter()
-                .map(|(key, value)| Value::Record(vec![key.clone(), value.clone()]))
-                .collect(),
+                .map(|(key, value)| Value::Record(vec![key.clone(), value.clone()].into()))
+                .collect::<Vec<_>>()
+                .into(),
         )),
 
         (Fun::NonZeroFrom, [value]) => {

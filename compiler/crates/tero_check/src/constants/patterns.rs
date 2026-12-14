@@ -79,14 +79,14 @@ impl<'a> Machine<'a> {
                 if !fits {
                     return Ok(false);
                 }
-                for (item, element) in items.iter().zip(values) {
+                for (item, element) in items.iter().zip(values.iter()) {
                     if !self.matches(item, element, env)? {
                         return Ok(false);
                     }
                 }
                 if let Some(rest) = rest {
                     let remaining = values[items.len()..].to_vec();
-                    self.bind(rest, Rt::Value(Value::Array(remaining)), env);
+                    self.bind(rest, Rt::Value(Value::Array(remaining.into())), env);
                 }
                 Ok(true)
             }

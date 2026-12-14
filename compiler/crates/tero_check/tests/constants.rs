@@ -65,7 +65,7 @@ fn a_constant_is_built_from_literals_constructors_constants_and_pure_prelude_cal
     assert_eq!(only(source, "count"), Value::Int(2));
     assert_eq!(
         only(source, "invoice"),
-        Value::Record(vec![text("a"), decimal(false, 1000, 1)])
+        Value::Record(vec![text("a"), decimal(false, 1000, 1)].into())
     );
 }
 
@@ -166,14 +166,14 @@ fn decimal_constants_keep_their_scale_and_compare_by_value() {
         only(source, "b"),
         Value::Variant {
             index: 1,
-            fields: vec![]
+            fields: vec![].into()
         }
     );
     assert_eq!(
         only(source, "c"),
         Value::Variant {
             index: 0,
-            fields: vec![]
+            fields: vec![].into()
         }
     );
     assert_eq!(only(source, "d"), decimal(false, 250, 2));
@@ -189,14 +189,14 @@ fn decimal_rounding_functions_follow_the_reference_examples() {
         only(source, "d"),
         Value::Variant {
             index: 0,
-            fields: vec![Value::Int(2)]
+            fields: vec![Value::Int(2)].into()
         }
     );
     assert_eq!(
         only(source, "e"),
         Value::Variant {
             index: 1,
-            fields: vec![]
+            fields: vec![].into()
         }
     );
     assert_eq!(only(source, "f"), text("2"));
@@ -210,14 +210,14 @@ fn decimal_text_and_parse_keep_the_scale() {
         only(source, "b"),
         Value::Variant {
             index: 0,
-            fields: vec![decimal(false, 250, 2)]
+            fields: vec![decimal(false, 250, 2)].into()
         }
     );
     assert_eq!(
         only(source, "c"),
         Value::Variant {
             index: 1,
-            fields: vec![]
+            fields: vec![].into()
         }
     );
     assert_eq!(only(source, "d"), decimal(false, 7, 0));
@@ -283,21 +283,21 @@ fn float_functions_are_ieee_and_the_platform_dependent_ones_are_unsupported() {
         only(source, "whole"),
         Value::Variant {
             index: 0,
-            fields: vec![Value::Int(2)]
+            fields: vec![Value::Int(2)].into()
         }
     );
     assert_eq!(
         only(source, "part"),
         Value::Variant {
             index: 1,
-            fields: vec![]
+            fields: vec![].into()
         }
     );
     assert_eq!(
         only(source, "order"),
         Value::Variant {
             index: 1,
-            fields: vec![]
+            fields: vec![].into()
         }
     );
     assert_eq!(only(source, "sign"), Value::Float(1.0));
@@ -312,33 +312,36 @@ fn collections_keep_insertion_order_and_replace_in_place() {
     let source = "let map = #{ \"a\": 1i, \"b\": 2i };\nlet grown = Map.insert(map, \"a\", 9i);\nlet entries = Map.entries(grown);\nlet set = Set.insert(#[1i, 2i], 1i);\nlet size = Set.size(Set.insert(set, 3i));\nlet picked = Array.get([10i, 20i], 1i);\nlet outside = Array.get([10i, 20i], 5i);\nlet window = Array.slice([1i, 2i, 3i], 0i, 2i);\n";
     assert_eq!(
         only(source, "entries"),
-        Value::Array(vec![
-            Value::Record(vec![text("a"), Value::Int(9)]),
-            Value::Record(vec![text("b"), Value::Int(2)]),
-        ])
+        Value::Array(
+            vec![
+                Value::Record(vec![text("a"), Value::Int(9)].into()),
+                Value::Record(vec![text("b"), Value::Int(2)].into()),
+            ]
+            .into()
+        )
     );
     assert_eq!(
         only(source, "set"),
-        Value::Set(vec![Value::Int(1), Value::Int(2)])
+        Value::Set(vec![Value::Int(1), Value::Int(2)].into())
     );
     assert_eq!(only(source, "size"), Value::Int(3));
     assert_eq!(
         only(source, "picked"),
         Value::Variant {
             index: 0,
-            fields: vec![Value::Int(20)]
+            fields: vec![Value::Int(20)].into()
         }
     );
     assert_eq!(
         only(source, "outside"),
         Value::Variant {
             index: 1,
-            fields: vec![]
+            fields: vec![].into()
         }
     );
     assert_eq!(
         only(source, "window"),
-        Value::Array(vec![Value::Int(1), Value::Int(2)])
+        Value::Array(vec![Value::Int(1), Value::Int(2)].into())
     );
 }
 
@@ -348,7 +351,7 @@ fn string_functions_work_on_code_points() {
     assert_eq!(only(source, "length"), Value::Int(3));
     assert_eq!(
         only(source, "parts"),
-        Value::Array(vec![text("a"), text(""), text("b")])
+        Value::Array(vec![text("a"), text(""), text("b")].into())
     );
     assert_eq!(only(source, "cut"), text("ño"));
     assert_eq!(only(source, "joined"), text("a-b"));
@@ -391,7 +394,7 @@ fn library_functions_written_in_tero_run_at_compile_time() {
         only(source, "first"),
         Value::Variant {
             index: 0,
-            fields: vec![Value::Int(3)]
+            fields: vec![Value::Int(3)].into()
         }
     );
     assert_eq!(only(source, "fallback"), Value::Int(8_080));
@@ -410,7 +413,7 @@ fn a_record_spread_replaces_the_named_fields() {
     let source = "type Point = {\n  x: Int,\n  y: Int,\n};\nlet origin = Point { x: 1i, y: 2i };\nlet moved = Point { ...origin, y: 5i };\n";
     assert_eq!(
         only(source, "moved"),
-        Value::Record(vec![Value::Int(1), Value::Int(5)])
+        Value::Record(vec![Value::Int(1), Value::Int(5)].into())
     );
 }
 
@@ -435,14 +438,14 @@ fn duration_comparison_is_by_length() {
         only(source, "same"),
         Value::Variant {
             index: 1,
-            fields: vec![]
+            fields: vec![].into()
         }
     );
     assert_eq!(
         only(source, "shorter"),
         Value::Variant {
             index: 0,
-            fields: vec![]
+            fields: vec![].into()
         }
     );
     rejects(
@@ -643,4 +646,33 @@ fn option_tests_are_evaluated_as_pure_prelude_calls() {
 fn a_pipe_of_pure_prelude_calls_is_a_constant() {
     let source = "let words = String.split(\"b,a\", \",\")\n  |> Array.reverse(%)\n  |> String.join(%, \"+\");\n";
     assert_eq!(only(source, "words"), text("a+b"));
+}
+
+#[test]
+fn repeated_references_share_one_node_per_declaration() {
+    for n in [35, 70] {
+        let mut source = String::from("let r0 = [1i];\n");
+        for i in 1..=n {
+            let prev = i - 1;
+            source.push_str(&format!("let r{i} = [r{prev},r{prev}];\n"));
+        }
+        let root = only(&source, &format!("r{n}"));
+        let mut nodes = std::collections::HashSet::new();
+        let mut work = vec![&root];
+        let mut visits = 0;
+        while let Some(value) = work.pop() {
+            visits += 1;
+            if let Some(id) = value.node_id()
+                && nodes.insert(id)
+            {
+                work.extend(value.children());
+            }
+        }
+        assert_eq!(nodes.len(), n + 1, "[bindings.constant.form]");
+        assert_eq!(visits, 2 * n + 2, "[bindings.constant.form]");
+        assert!(
+            format!("{root:?}").len() < 64 * (n + 1),
+            "[bindings.constant.form]"
+        );
+    }
 }

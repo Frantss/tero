@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use tero_ast::visit::{Visit, walk_expr};
@@ -24,9 +24,10 @@ pub(super) struct Output {
 
 pub(super) fn run<'a>(input: &'a CheckInput<'a>, typed: &'a TypedProgram) -> Output {
     let mut machine = Machine::new(input, typed);
-    machine.find_cycles();
-    for def in machine.user_constants() {
-        let _ = machine.constant(def);
+    for def in machine.dependency_order() {
+        if machine.sources.get(machine.resolved.def(def).file).origin == Origin::User {
+            let _ = machine.constant(def);
+        }
     }
     machine.finish()
 }
@@ -196,17 +197,6 @@ impl<'a> Machine<'a> {
         }
     }
 
-    fn user_constants(&self) -> Vec<DefId> {
-        self.resolved
-            .defs
-            .iter()
-            .filter(|def| {
-                def.kind == DefKind::Constant && self.sources.get(def.file).origin == Origin::User
-            })
-            .map(|def| def.id)
-            .collect()
-    }
-
     fn constant_decl(&self, def: DefId) -> Option<&'a ConstantDecl> {
         let reference = self.resolved.def(def).item;
         match self
@@ -242,7 +232,7 @@ impl<'a> Machine<'a> {
             .starts_with("#prelude")
     }
 
-    fn find_cycles(&mut self) {
+    fn dependency_order(&mut self) -> Vec<DefId> {
         let constants: Vec<DefId> = self
             .resolved
             .defs
@@ -261,49 +251,53 @@ impl<'a> Machine<'a> {
                 dependencies.insert(*def, finder.found);
             }
         }
-        let mut finished: Vec<DefId> = Vec::new();
-        for def in constants {
-            let mut path = Vec::new();
-            self.visit_cycles(def, &dependencies, &mut path, &mut finished);
-        }
-    }
-
-    fn visit_cycles(
-        &mut self,
-        def: DefId,
-        dependencies: &HashMap<DefId, Vec<(DefId, Span)>>,
-        path: &mut Vec<DefId>,
-        finished: &mut Vec<DefId>,
-    ) {
-        if finished.contains(&def) {
-            return;
-        }
-        path.push(def);
-        for (target, span) in dependencies.get(&def).into_iter().flatten() {
-            if let Some(start) = path.iter().position(|member| member == target) {
-                let names: Vec<&str> = path[start..]
-                    .iter()
-                    .map(|member| self.resolved.def(*member).name.as_str())
-                    .collect();
-                self.diagnostics.push(Diagnostic::rule(
-                    tero_rules::bindings::constant::COMPILE_TIME,
-                    *span,
-                    format!(
-                        "the constants {} refer to each other in a cycle",
-                        names.join(", ")
-                    ),
-                ));
-                for member in &path[start..] {
-                    self.states.insert(*member, State::Failed);
+        let mut finished = HashSet::new();
+        let mut active = HashMap::new();
+        let mut path = Vec::new();
+        let mut order = Vec::new();
+        for root in constants {
+            let mut stack = vec![(root, 0)];
+            while let Some((def, next)) = stack.pop() {
+                if finished.contains(&def) {
+                    continue;
                 }
-            } else {
-                self.visit_cycles(*target, dependencies, path, finished);
+                if next == 0 {
+                    active.insert(def, path.len());
+                    path.push(def);
+                }
+                let Some(&(target, span)) = dependencies.get(&def).and_then(|deps| deps.get(next))
+                else {
+                    path.pop();
+                    active.remove(&def);
+                    finished.insert(def);
+                    order.push(def);
+                    continue;
+                };
+                stack.push((def, next + 1));
+                if let Some(&start) = active.get(&target) {
+                    let cycle = &path[start..];
+                    let names: Vec<_> = cycle
+                        .iter()
+                        .map(|&id| self.resolved.def(id).name.as_str())
+                        .collect();
+                    self.diagnostics.push(Diagnostic::rule(
+                        tero_rules::bindings::constant::COMPILE_TIME,
+                        span,
+                        format!(
+                            "the constants {} refer to each other in a cycle",
+                            names.join(", ")
+                        ),
+                    ));
+                    for &member in cycle {
+                        self.states.insert(member, State::Failed);
+                    }
+                } else {
+                    stack.push((target, 0));
+                }
             }
         }
-        path.pop();
-        finished.push(def);
+        order
     }
-
     pub(super) fn constant(&mut self, def: DefId) -> Outcome<Value> {
         match self.states.get(&def) {
             Some(State::Done(value)) => return Ok(value.clone()),
@@ -460,7 +454,7 @@ impl<'a> Machine<'a> {
                     }
                     built.push((key, value));
                 }
-                Ok(Rt::Value(Value::Map(built)))
+                Ok(Rt::Value(Value::Map(built.into())))
             }
             ExprKind::Set(items) => {
                 let mut built: Vec<Value> = Vec::new();
@@ -478,7 +472,7 @@ impl<'a> Machine<'a> {
                     }
                     built.push(item);
                 }
-                Ok(Rt::Value(Value::Set(built)))
+                Ok(Rt::Value(Value::Set(built.into())))
             }
             ExprKind::Function { params, body } => Ok(Rt::Closure(Rc::new(Closure {
                 params,
@@ -587,18 +581,18 @@ impl<'a> Machine<'a> {
             .type_defs
             .get(&reference.owner)
             .ok_or_else(Failure::reported)?;
-        match (&info.kind, base) {
+        match (&info.kind, &base) {
             (TypeDefKind::Record(_), Value::Record(fields)) => fields
-                .into_iter()
-                .nth(reference.index as usize)
+                .get(reference.index as usize)
+                .cloned()
                 .ok_or_else(Failure::reported),
-            (TypeDefKind::Brand(_), inner) => Ok(inner),
+            (TypeDefKind::Brand(_), _) => Ok(base),
             (TypeDefKind::Intrinsic, Value::Time(time)) => {
                 let Some(Intrinsic::Type(kind)) = self.resolved.def(reference.owner).intrinsic
                 else {
                     return Err(Failure::reported());
                 };
-                time::field(&time, kind, reference.index as usize)
+                time::field(time, kind, reference.index as usize)
             }
             _ => Err(Failure::reported()),
         }
@@ -639,15 +633,15 @@ impl<'a> Machine<'a> {
             match init {
                 FieldInit::Spread { value, .. } => {
                     let base = self.eval(value, env)?;
-                    match self.value_of(base)? {
+                    match &self.value_of(base)? {
                         Value::Record(fields) => {
-                            for (slot, field) in slots.iter_mut().zip(fields) {
+                            for (slot, field) in slots.iter_mut().zip(fields.iter().cloned()) {
                                 *slot = Some(field);
                             }
                         }
                         inner => {
                             if let Some(slot) = slots.first_mut() {
-                                *slot = Some(inner);
+                                *slot = Some(inner.clone());
                             }
                         }
                     }
@@ -689,7 +683,7 @@ impl<'a> Machine<'a> {
         if is_brand {
             return values.pop().ok_or_else(Failure::reported);
         }
-        Ok(Value::Record(values))
+        Ok(Value::Record(values.into()))
     }
 
     fn variant(
@@ -711,7 +705,7 @@ impl<'a> Machine<'a> {
         };
         Ok(Value::Variant {
             index,
-            fields: values,
+            fields: values.into(),
         })
     }
 
@@ -725,14 +719,14 @@ impl<'a> Machine<'a> {
                 }
                 ArrayItem::Spread { value, .. } => {
                     let spread = self.eval(value, env)?;
-                    match self.value_of(spread)? {
-                        Value::Array(more) => built.extend(more),
+                    match &self.value_of(spread)? {
+                        Value::Array(more) => built.extend_from_slice(more),
                         _ => return Err(Failure::reported()),
                     }
                 }
             }
         }
-        Ok(Value::Array(built))
+        Ok(Value::Array(built.into()))
     }
 
     fn select_arm(

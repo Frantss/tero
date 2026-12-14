@@ -104,46 +104,15 @@ pub(super) fn binary(op: BinaryOp, left: Value, right: Value) -> Outcome<Value> 
 }
 
 pub(super) fn equal(left: &Value, right: &Value) -> Outcome<bool> {
-    Ok(match (left, right) {
-        (Value::Bool(left), Value::Bool(right)) => left == right,
-        (Value::Int(left), Value::Int(right)) => left == right,
-        (Value::Float(left), Value::Float(right)) => left == right,
-        (Value::Decimal(left), Value::Decimal(right)) => decimal::equals(*left, *right),
-        (Value::String(left), Value::String(right)) => left == right,
-        (Value::Unit, Value::Unit) => true,
-        (Value::Time(left), Value::Time(right)) => left == right,
-        (Value::Record(left), Value::Record(right)) => all_equal(left, right)?,
-        (
-            Value::Variant {
-                index: left_index,
-                fields: left,
-            },
-            Value::Variant {
-                index: right_index,
-                fields: right,
-            },
-        ) => left_index == right_index && all_equal(left, right)?,
+    left.compare_with(right, |a, b| match (a, b) {
+        (Value::Decimal(x), Value::Decimal(y)) => Ok(Some(decimal::equals(*x, *y))),
         (Value::Array(_) | Value::Map(_) | Value::Set(_), _)
-        | (_, Value::Array(_) | Value::Map(_) | Value::Set(_)) => {
-            return Err(Failure::undecided(
-                tero_rules::expressions::comparison::COLLECTIONS,
-                "`==` on an array, a map or a set",
-            ));
-        }
-        _ => return Err(Failure::reported()),
+        | (_, Value::Array(_) | Value::Map(_) | Value::Set(_)) => Err(Failure::undecided(
+            tero_rules::expressions::comparison::COLLECTIONS,
+            "`==` on an array, a map or a set",
+        )),
+        _ => Ok(None),
     })
-}
-
-fn all_equal(left: &[Value], right: &[Value]) -> Outcome<bool> {
-    if left.len() != right.len() {
-        return Ok(false);
-    }
-    for (left, right) in left.iter().zip(right) {
-        if !equal(left, right)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
 }
 
 pub(super) fn order(left: &Value, right: &Value) -> Outcome<Option<Ordering>> {
