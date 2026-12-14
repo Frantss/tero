@@ -337,6 +337,7 @@ machines.done T12 M3
 machines.done.final_required T12 M3
 machines.done.no_fail T12 M3
 machines.address.equality T5 M2
+machines.capability.other_region T12 M3
 machines.background T12 M3
 tasks.capability.needs T13 M3
 tasks.capability.operations T13 M3

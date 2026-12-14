@@ -861,7 +861,7 @@ See [memory.machine.region].
 
 [machines.capability.fake_form] **Open.** How is a handler for a machine's capability written, and what operation signatures does it implement?
 
-[machines.capability.other_region] **Open.** What do `send`, `wait`, `snapshot` and `done` do with an address of a machine started in a different `run()` region of the same machine?
+[machines.capability.other_region] **Provisional.** An address works through any `run()` region of its machine type while the machine is running. Once the region that started the machine has ended, the machine has ended: `send`, `wait` and `snapshot` fail with `MachineEnded` ([machines.ops.ended]). `done` can't fail ([machines.done.no_fail]), so on a machine that ended because its region ended, without reaching a final state, it stops the program with a defect that cites this rule.
 
 ```tero
 // Valid
@@ -879,6 +879,66 @@ fn checkout(order_id: OrderId) -> String {
   with OrderWorkflow.run();
   let order = place_order(order_id);
   return outcome(order);
+}
+```
+
+```tero
+// Valid
+// main prints "ended idle"
+from "@tero/host" import { Clock, Console, native_clock, native_console };
+
+type TimerEvent =
+  | Begin
+  | Halt;
+
+type TimerContext = {
+  limit: Duration,
+};
+
+needs Clock
+machine Timer(limit: Duration) -> Machine<TimerContext, TimerEvent, Never> {
+  initial {
+    return TimerContext { limit };
+  }
+
+  start state Idle {
+    on TimerEvent.Begin => Running;
+    on TimerEvent.Halt => stay;
+  }
+
+  state Running {
+    after context.limit => Idle;
+    on TimerEvent.Begin => stay;
+    on TimerEvent.Halt => Idle;
+  }
+}
+
+fn state_name(snapshot: Snapshot<Timer>) -> String {
+  return match snapshot.state {
+    Timer.Idle => "idle",
+    Timer.Running => "running",
+  };
+}
+
+fn describe(result: Result<Snapshot<Timer>, MachineEnded>) -> String {
+  return match result {
+    Result.Ok { value } => state_name(value),
+    Result.Err { error: MachineEnded.Ended } => "ended",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  with Timer.run();
+  let old = with Timer.run() {
+    return Timer.start(Duration.seconds(5i));
+  };
+  let live = Timer.start(Duration.seconds(5i));
+  let first = describe(catch Timer.snapshot(old));
+  let second = describe(catch Timer.snapshot(live));
+  Console.print("{first} {second}");
+  return ExitCode.Success;
 }
 ```
 

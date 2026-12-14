@@ -654,7 +654,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "machines.capability.region_end", status: Status::Draft, kind: Kind::Uncatalogued, section: "13.11 The machine capability" },
     RuleInfo { id: "machines.capability.fake", status: Status::Approved, kind: Kind::Uncatalogued, section: "13.11 The machine capability" },
     RuleInfo { id: "machines.capability.fake_form", status: Status::Open, kind: Kind::Uncatalogued, section: "13.11 The machine capability" },
-    RuleInfo { id: "machines.capability.other_region", status: Status::Open, kind: Kind::Uncatalogued, section: "13.11 The machine capability" },
+    RuleInfo { id: "machines.capability.other_region", status: Status::Provisional, kind: Kind::Defect, section: "13.11 The machine capability" },
     RuleInfo { id: "machines.start", status: Status::Approved, kind: Kind::CompileError, section: "13.12 start, send, wait, snapshot and done" },
     RuleInfo { id: "machines.send", status: Status::Approved, kind: Kind::Uncatalogued, section: "13.12 start, send, wait, snapshot and done" },
     RuleInfo { id: "machines.wait_event", status: Status::Approved, kind: Kind::Uncatalogued, section: "13.12 start, send, wait, snapshot and done" },

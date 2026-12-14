@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 414 rules that a program can break, so that each one gets a diagnostic: 380 compile errors and 34 defects at run time. By status, 255 are Approved, 82 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 416 rules that a program can break, so that each one gets a diagnostic: 381 compile errors and 35 defects at run time. By status, 255 are Approved, 84 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -400,6 +400,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [machines.done] | Approved | compile error | A match on the state from done covers only the final states; it must not include arms for non-final states. |
 | [machines.done.final_required] | Approved | compile error | done must not be called on a machine that has no final state; doing so is a compile error. |
 | [machines.done.no_fail] | Approved | compile error | done can't fail, so a call to it must not be treated as a failing call (no try). |
+| [machines.capability.other_region] | Provisional | defect | `done` on a machine that ended because its region ended, without reaching a final state, stops the program |
 | [machines.address.equality] | Provisional | compile error | `==` and `!=` must not compare an address or a value whose type holds an address, and an address must not be a map key or a set item |
 | [machines.background] | Approved | compile error | Work that outlives its call must be handed to a machine by sending an event, and the function must list the machine in needs. No other form lets work outlive its call. |
 
