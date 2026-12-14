@@ -1,0 +1,11 @@
+[package]
+name = "tero_rt"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+tero_abi = { path = "../tero_abi" }
