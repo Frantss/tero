@@ -584,17 +584,22 @@ fn an_undecided_operation_stops_the_program_only_when_it_is_reached() {
 
 #[test]
 fn what_the_emitter_cannot_lower_is_reported_with_its_span() {
-    let comparing = Expr::Prim {
-        op: PrimOp::Equal(STRING),
-        args: vec![string("a"), string("b")],
-        defect: None,
-    };
-    let main = console_main(&[("same", BOOL)], vec![let_(1, comparing)], exit_success());
+    let measuring = Expr::Call(Call {
+        callee: tero_core::Callee::Intrinsic(tero_library::IntrinsicFunction::DateAdd),
+        args: vec![string("a")],
+        evidence: vec![],
+        result: INT,
+        on_failure: vec![],
+        suspends: false,
+        defects: vec![],
+        span: main_span(),
+    });
+    let main = console_main(&[("length", INT)], vec![let_(1, measuring)], exit_success());
     let error = tero_wasm::emit(&program(vec![main], 0), &sources()).expect_err("not lowered yet");
     assert_eq!(
         error,
         EmitError::NotImplemented {
-            feature: "comparison of values other than numbers and enumerations",
+            feature: "this library function",
             span: Some(main_span()),
         }
     );
