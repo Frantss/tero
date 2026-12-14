@@ -19,7 +19,6 @@
 05-names-and-scopes#16 9fe24f5f wrap matched_invoices
 05-names-and-scopes#17 7abd5efc wrap matched_keyword
 05-names-and-scopes#18 4c3bb839 exclude M3 uses a machine; machines and their checks are M3 work
-05-names-and-scopes#19 0dbc89b5 exclude M3 uses a machine; machines and their checks are M3 work
 07-expressions#4 0220d24c wrap due_flag
 07-expressions#5 3350494d wrap inside_range
 07-expressions#19 740ed151 import @tero/host Clock
@@ -92,3 +91,27 @@
 15-memory-and-execution#2 fb285644 wrap invoice_unit
 15-memory-and-execution#3 f96b0251 wrap stage_of
 15-memory-and-execution#4 fa53cdff wrap overdue_ids
+13-machines#5 4e68390e import @tero/host Clock
+13-machines#6 2f669b29 import @tero/host Clock
+13-machines#22 649a96d2 import @tero/host Clock
+13-machines#34 813561f0 import @tero/host Clock
+14-concurrency#3 c0a691dd import @tero/host Clock
+14-concurrency#4 037dcc9f import @tero/host Clock
+14-concurrency#5 de34aac2 import @tero/host Clock
+14-concurrency#8 300ce0f1 import @tero/host Clock
+14-concurrency#9 aabe7031 import @tero/host Clock
+14-concurrency#10 3cd297a8 import @tero/host Clock
+14-concurrency#11 5b2203fb import @tero/host Clock
+14-concurrency#12 e5f2f4ff import @tero/host Clock
+14-concurrency#13 c0a691dd import @tero/host Clock
+14-concurrency#14 334f7b89 import @tero/host Clock
+14-concurrency#15 c0a691dd import @tero/host Clock
+14-concurrency#19 6ee6b3ff import @tero/host Clock
+14-concurrency#23 38019c4c import @tero/host Clock
+14-concurrency#24 414a03df import @tero/host Clock
+15-memory-and-execution#9 a53fbd8b import @tero/host Clock
+16-host-interface#2 756899d9 import @tero/host Clock
+16-host-interface#3 81801d72 import @tero/host Clock
+16-host-interface#4 4b153caa import @tero/host Clock
+16-host-interface#5 6983298b import @tero/host Clock
+17-prelude-and-library#41 84fb6b77 import @tero/host Clock

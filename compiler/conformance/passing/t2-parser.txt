@@ -44,3 +44,4 @@
 17-prelude-and-library#21
 17-prelude-and-library#6
 18-testing#3
+05-names-and-scopes#19

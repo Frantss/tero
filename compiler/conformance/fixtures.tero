@@ -232,3 +232,15 @@ needs Console
 fn greet() -> Unit {
   Console.print("hello");
 }
+
+fn factorial(count: Int) -> Int {
+  return match count {
+    ..=1i => 1i,
+    _ => count * factorial(count - 1i),
+  };
+}
+
+effect Suppliers {
+  fails SupplierFailure
+  price(product: ProductId, supplier: SupplierId) -> Decimal;
+}
