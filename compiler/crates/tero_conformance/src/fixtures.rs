@@ -89,22 +89,80 @@ pub fn mentions(text: &str, key: &str) -> bool {
     false
 }
 
-pub fn select(code: &str, pools: &[&[Declaration]]) -> Vec<Declaration> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Import {
+    pub module: String,
+    pub name: String,
+}
+
+pub fn imports(code: &str) -> Vec<Import> {
+    let mut found = Vec::new();
+    for line in code.lines().filter(|line| line.starts_with("from \"")) {
+        let Some((module, names)) = line["from \"".len()..].split_once("\" import {") else {
+            continue;
+        };
+        let names = names.trim_end_matches([';', ' ']).trim_end_matches('}');
+        for name in names.split(',') {
+            let name = name.trim();
+            if !name.is_empty() {
+                found.push(Import {
+                    module: module.to_string(),
+                    name: name.to_string(),
+                });
+            }
+        }
+    }
+    found
+}
+
+pub fn module_keys(code: &str) -> BTreeSet<String> {
+    declarations(code)
+        .into_iter()
+        .map(|declaration| declaration.key)
+        .collect()
+}
+
+pub struct Selection {
+    pub declarations: Vec<Declaration>,
+    pub imports: Vec<Import>,
+}
+
+pub fn select(
+    code: &str,
+    pools: &[&[Declaration]],
+    pool_imports: &[Import],
+    in_module: &BTreeSet<String>,
+) -> Selection {
     let own = declared_keys(code);
+    let mut taken_in_module: BTreeSet<String> = in_module.clone();
+    taken_in_module.extend(module_keys(code));
     let mut chosen: Vec<Declaration> = Vec::new();
-    let mut taken: BTreeSet<String> = own.clone();
-    let mut scan = vec![code.to_string()];
-    while let Some(text) = scan.pop() {
+    let mut scan = vec![(code.to_string(), true)];
+    while let Some((text, direct)) = scan.pop() {
         for pool in pools {
             for declaration in pool.iter() {
-                if taken.contains(&declaration.key) || !mentions(&text, &declaration.key) {
+                let skipped = taken_in_module.contains(&declaration.key)
+                    || (direct && own.contains(&declaration.key));
+                if skipped || !mentions(&text, &declaration.key) {
                     continue;
                 }
-                taken.insert(declaration.key.clone());
-                scan.push(declaration.text.clone());
+                taken_in_module.insert(declaration.key.clone());
+                scan.push((declaration.text.clone(), false));
                 chosen.push(declaration.clone());
             }
         }
     }
-    chosen
+    let mut needed: Vec<Import> = Vec::new();
+    for import in pool_imports {
+        let used = chosen
+            .iter()
+            .any(|declaration| mentions(&declaration.text, &import.name));
+        if used && !needed.contains(import) {
+            needed.push(import.clone());
+        }
+    }
+    Selection {
+        declarations: chosen,
+        imports: needed,
+    }
 }

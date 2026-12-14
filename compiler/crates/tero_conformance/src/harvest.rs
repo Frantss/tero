@@ -4,6 +4,7 @@ use tero_rules::RuleId;
 
 use crate::fixtures::{Declaration, declarations};
 use crate::fnv_hash;
+use crate::scan::top_level_heads;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Expectation {
@@ -33,6 +34,8 @@ pub struct Example {
     pub segments: Vec<(Option<String>, String)>,
     pub code: String,
 }
+
+const CONTEXT_PHRASES: &[&str] = &["assume these declarations", "use these declarations"];
 
 pub struct ChapterHarvest {
     pub chapter: String,
@@ -79,7 +82,7 @@ pub fn harvest_chapter(chapter: &str, text: &str) -> ChapterHarvest {
         let body = &lines[open + 1..close.min(lines.len())];
         let is_context = lines[open.saturating_sub(3)..open]
             .iter()
-            .any(|line| line.contains("assume these declarations"));
+            .any(|line| CONTEXT_PHRASES.iter().any(|phrase| line.contains(phrase)));
         let example = example_from(chapter, ordinal, open + 1, body);
         if is_context && example.expectation == Expectation::Unmarked {
             context.extend(declarations(&example.code));
@@ -154,7 +157,6 @@ fn placement(hint: &str) -> String {
 
 const DECLARATION_STARTS: &[&str] = &[
     "from ", "type ", "opaque ", "fn ", "needs ", "fails ", "effect ", "handler ", "machine ",
-    "let ", "}", ")",
 ];
 const MACHINE_STARTS: &[&str] = &[
     "state ",
@@ -168,23 +170,19 @@ const MACHINE_STARTS: &[&str] = &[
 const TEST_STARTS: &[&str] = &["test ", "integration test ", "suite "];
 
 pub fn shape_of(code: &str) -> Shape {
-    let top_lines: Vec<&str> = code
-        .lines()
-        .filter(|line| !line.is_empty() && !line.starts_with(' ') && !line.starts_with("//"))
-        .collect();
+    let heads = top_level_heads(code);
     let starts_with =
-        |line: &&str, starts: &[&str]| starts.iter().any(|start| line.starts_with(start));
-    if top_lines.iter().any(|line| starts_with(line, TEST_STARTS)) {
+        |head: &&str, starts: &[&str]| starts.iter().any(|start| head.starts_with(start));
+    if heads.iter().any(|head| starts_with(head, TEST_STARTS)) {
         Shape::Tests
-    } else if top_lines
+    } else if heads.iter().any(|head| head.starts_with("let ")) {
+        Shape::TopLevelLet
+    } else if heads
         .iter()
-        .all(|line| starts_with(line, DECLARATION_STARTS))
+        .all(|head| starts_with(head, DECLARATION_STARTS))
     {
         Shape::Declarations
-    } else if top_lines
-        .iter()
-        .any(|line| starts_with(line, MACHINE_STARTS))
-    {
+    } else if heads.iter().any(|head| starts_with(head, MACHINE_STARTS)) {
         Shape::MachineItems
     } else {
         Shape::Statements

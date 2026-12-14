@@ -1,14 +1,23 @@
 mod fixtures;
 mod harvest;
+mod judge;
 mod metadata;
+mod place;
+mod report;
 mod run;
+mod scan;
 
 use std::path::{Path, PathBuf};
 
-pub use fixtures::{Declaration, declarations, declared_keys};
-pub use harvest::{Example, Expectation, Shape, harvest_chapter, harvest_reference};
-pub use metadata::{Action, Entry, parse_equivalences, parse_metadata};
-pub use run::{ChapterReport, Outcome, Suite, render_report};
+pub use fixtures::{Declaration, Import, declarations, declared_keys, imports, select};
+pub use harvest::{
+    ChapterHarvest, Example, Expectation, Shape, harvest_chapter, harvest_reference, shape_of,
+};
+pub use metadata::{Action, Entry, MILESTONES, parse_equivalences, parse_metadata, rule_ids_in};
+pub use place::{ExampleRegion, Placed};
+pub use report::{ChapterReport, TrackReport, render_report, render_tracks};
+pub use run::{CompileFn, ENTRY, ENTRY_PATH, Outcome, PLACEHOLDER, Suite, is_build_file};
+pub use scan::{Region, declares_main, region_at, top_level_heads};
 
 pub fn compiler_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

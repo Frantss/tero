@@ -1,9 +1,11 @@
 use std::process::ExitCode;
 
-use tero_conformance::{Outcome, Suite, conformance_root, reference_root, render_report};
+use tero_conformance::{
+    Outcome, Suite, conformance_root, reference_root, render_report, render_tracks,
+};
 
 fn main() -> ExitCode {
-    let show_details = std::env::args().any(|argument| argument == "--failures");
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
     let suite = match Suite::load(&reference_root(), &conformance_root()) {
         Ok(suite) => suite,
         Err(error) => {
@@ -11,8 +13,20 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if let Some(at) = arguments.iter().position(|argument| argument == "--show") {
+        return match arguments.get(at + 1) {
+            Some(key) => show(&suite, key),
+            None => {
+                eprintln!("--show needs an example key, such as 06-types#24");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    let show_details = arguments.iter().any(|argument| argument == "--failures");
     let (reports, outcomes) = suite.report();
     print!("{}", render_report(&reports));
+    println!();
+    print!("{}", render_tracks(&suite.track_report(&outcomes)));
     if show_details {
         for (key, outcome) in outcomes {
             match outcome {
@@ -23,4 +37,32 @@ fn main() -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+fn show(suite: &Suite, key: &str) -> ExitCode {
+    let Some((chapter, example)) = suite.examples().find(|(_, example)| example.key == key) else {
+        eprintln!("no example {key}");
+        return ExitCode::FAILURE;
+    };
+    println!("{key} {} {:?}", example.hash, example.expectation);
+    match suite.place(chapter, example) {
+        Ok(placed) => {
+            println!("mode {:?}", placed.mode);
+            for (path, text) in &placed.project.files {
+                println!("=== {path}");
+                print!("{text}");
+            }
+            for region in &placed.regions {
+                println!(
+                    "--- example at {}:{}..{}",
+                    region.path, region.start, region.end
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(reason) => {
+            println!("{reason}");
+            ExitCode::FAILURE
+        }
+    }
 }
