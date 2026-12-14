@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::mem::offset_of;
 
 use tero_abi::{
-    ABI_VERSION, HostImport, InitArgs, RuntimeImport, STORAGE_HEADER_SIZE, export, offset, status,
+    ABI_VERSION, HostImport, InitArgs, RuntimeImport, STORAGE_HEADER_SIZE, Stream, VIEW_MAX_LEN,
+    export, offset, status,
 };
 use tero_base::{SourceMap, Span};
 use tero_core::{Function, FunctionId, Literal, Operand, Program, TypeId, TypeKind};
@@ -133,7 +134,11 @@ impl<'p> Emitter<'p> {
             params.extend_from_slice(self.layouts.repr(ty).wasm());
         }
         params.extend(function.evidence.iter().map(|_| ValType::I32));
-        let results = self.layouts.repr(function.result).wasm().to_vec();
+        let mut results = Vec::new();
+        if !function.fails.is_empty() {
+            results.push(ValType::I32);
+        }
+        results.extend_from_slice(self.layouts.repr(function.result).wasm());
         (params, results)
     }
 
@@ -285,12 +290,6 @@ impl<'p> Emitter<'p> {
     fn emit_main_task(&mut self) -> Result<u32, EmitError> {
         let program = self.program;
         let main = program.function(program.entry);
-        if !main.fails.is_empty() {
-            return Err(EmitError::NotImplemented {
-                feature: "the report of a failure that leaves main",
-                span: Some(main.span),
-            });
-        }
         let exit_code = self.exit_code_layout(main)?;
         let main_entry = self.functions[program.entry.0 as usize].entry;
         let set_exit = self.module.import_runtime(RuntimeImport::SetExit)?;
@@ -304,6 +303,11 @@ impl<'p> Emitter<'p> {
         let mut sink = code.sink();
         self.sync_in(&mut sink);
         sink.call(main_entry).local_set(0);
+        if !main.fails.is_empty() {
+            sink.local_set(2).local_get(2).if_(BlockType::Empty);
+            self.emit_main_failure_report(&mut sink, main)?;
+            sink.else_();
+        }
         sink.local_get(0)
             .i32_load(memory_argument(0, 2))
             .i32_const(exit_code.success as i32)
@@ -329,11 +333,56 @@ impl<'p> Emitter<'p> {
             .i32_wrap_i64()
             .call(set_exit)
             .end();
+        if !main.fails.is_empty() {
+            sink.end();
+        }
         self.sync_out(&mut sink);
         sink.i32_const(status::READY).end();
-        let body = code.finish(vec![ValType::I32, ValType::I64]);
+        let body = code.finish(vec![ValType::I32, ValType::I64, ValType::I32, ValType::I64]);
         self.module.define_function(index, body)?;
         Ok(index)
+    }
+
+    fn emit_main_failure_report(
+        &mut self,
+        sink: &mut wasm_encoder::InstructionSink<'_>,
+        main: &Function,
+    ) -> Result<(), EmitError> {
+        let write = self.module.import_host(HostImport::Write)?;
+        let set_exit = self.module.import_runtime(RuntimeImport::SetExit)?;
+        let newline = self.literal("\n");
+        let registers = self.globals.registers;
+        for (index, &failure) in main.fails.iter().enumerate() {
+            let literal = self.literal_text_function(failure, main.span);
+            sink.local_get(2)
+                .i32_const(status::FAILED_BASE + index as i32)
+                .i32_eq()
+                .if_(BlockType::Empty)
+                .global_get(registers)
+                .i32_load(memory_argument(offset::REGISTERS_FAILURE, 2))
+                .call(literal)
+                .local_set(3)
+                .i32_const(Stream::Stderr as i32)
+                .local_get(3)
+                .i32_wrap_i64()
+                .local_get(3)
+                .i64_const(32)
+                .i64_shr_u()
+                .i32_wrap_i64()
+                .i32_const(VIEW_MAX_LEN as i32)
+                .i32_and()
+                .call(write)
+                .end();
+        }
+        sink.i32_const(Stream::Stderr as i32)
+            .global_get(LINK_GLOBAL_STATIC_BASE)
+            .i32_const(newline as i32)
+            .i32_add()
+            .i32_const(1)
+            .call(write)
+            .i32_const(1)
+            .call(set_exit);
+        Ok(())
     }
 
     fn exit_code_layout(&self, main: &Function) -> Result<ExitCodeLayout, EmitError> {

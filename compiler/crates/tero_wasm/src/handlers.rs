@@ -89,18 +89,16 @@ impl Emitter<'_> {
     }
 
     pub fn operation_type(&mut self, signature: &OperationSig) -> Result<u32, EmitError> {
-        if !signature.fails.is_empty() {
-            return Err(EmitError::NotImplemented {
-                feature: "operations that fail",
-                span: None,
-            });
-        }
         let mut params = vec![ValType::I32];
         for &param in &signature.params {
             params.extend_from_slice(self.layouts.repr(param).wasm());
         }
         params.extend(signature.implicit_evidence.iter().map(|_| ValType::I32));
-        let results = self.layouts.repr(signature.result).wasm().to_vec();
+        let mut results = Vec::new();
+        if !signature.fails.is_empty() {
+            results.push(ValType::I32);
+        }
+        results.extend_from_slice(self.layouts.repr(signature.result).wasm());
         Ok(self.module.signature(&params, &results))
     }
 
@@ -229,6 +227,10 @@ impl FunctionEmitter<'_, '_> {
             .i32_const(operation as i32)
             .i32_add()
             .call_indirect(0, type_index);
-        Ok(Some(self.emitter.layouts.repr(signature.result)))
+        let repr = self.emitter.layouts.repr(signature.result);
+        if !signature.fails.is_empty() {
+            self.route_failures(&call.on_failure, repr)?;
+        }
+        Ok(Some(repr))
     }
 }

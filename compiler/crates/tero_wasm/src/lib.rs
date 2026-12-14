@@ -1,4 +1,5 @@
 mod error;
+mod failures;
 mod function;
 mod handlers;
 mod intrinsics;

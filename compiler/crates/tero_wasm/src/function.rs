@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use tero_abi::{HostImport, InternalError, RuntimeImport, VIEW_STORAGE_START};
+use tero_abi::{HostImport, InternalError, RuntimeImport, VIEW_STORAGE_START, status};
 use tero_base::Span;
 use tero_core::{
     ArgMode, Block, BlockEnd, Call, Callee, EvidenceRef, Expr, Function, FunctionId, FunctionKind,
@@ -10,6 +10,7 @@ use tero_rules::RuleId;
 use wasm_encoder::{BlockType, InstructionSink, ValType};
 
 use crate::EmitError;
+use crate::failures::FailureState;
 use crate::layout::Repr;
 use crate::program::Emitter;
 
@@ -48,6 +49,7 @@ pub(crate) struct FunctionEmitter<'e, 'p> {
     base_local: Option<u32>,
     mark: Option<u32>,
     regions: HashMap<RegionId, u32>,
+    pub failures: FailureState,
     pub depth: u32,
     loop_depth: Option<u32>,
     pub span: Span,
@@ -75,8 +77,6 @@ pub(crate) fn emit_function(emitter: &mut Emitter<'_>, id: FunctionId) -> Result
 fn reject_unsupported(function: &Function) -> Result<(), EmitError> {
     let feature = if function.suspends {
         "suspendable functions"
-    } else if !function.fails.is_empty() {
-        "functions that fail"
     } else if !function.captures.is_empty() {
         "function values with captures"
     } else if matches!(
@@ -160,6 +160,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             base_local,
             mark: base_local,
             regions: HashMap::new(),
+            failures: FailureState::default(),
             depth: 0,
             loop_depth: None,
             span: function.body.span,
@@ -187,12 +188,18 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         let result = self.emitter.layouts.repr(function.result);
         let looped = self.base_local.is_some();
         if looped {
-            let block_type = self.emitter.block_type(result.wasm());
+            let (_, results) = self.emitter.function_signature(function);
+            let block_type = self.emitter.block_type(&results);
             self.loop_depth = Some(0);
             self.ins().loop_(block_type);
             self.depth = 1;
         }
         let produced = self.block(&function.body)?;
+        if let (Some(repr), false) = (produced, function.fails.is_empty()) {
+            let values = self.keep_values(repr);
+            self.ins().i32_const(status::READY);
+            self.restore_values(&values);
+        }
         if looped {
             self.ins().end();
             self.depth = 0;
@@ -283,7 +290,18 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
                 self.tail_call(tail)?;
                 Ok(None)
             }
-            BlockEnd::Fail { .. } => Err(self.unsupported("failing out of a block")),
+            BlockEnd::Fail {
+                value,
+                failure,
+                exit,
+                span,
+            } => {
+                let saved = self.span;
+                self.span = *span;
+                self.fail_block(value, *failure, *exit)?;
+                self.span = saved;
+                Ok(None)
+            }
             BlockEnd::Unreachable(span) => {
                 let saved = self.span;
                 self.span = *span;
@@ -368,6 +386,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
                 pieces,
                 result,
             } => self.match_template(value, pieces, *result).map(Some),
+            Expr::Catch(catch) => self.catch(catch),
             Expr::Undecided { rule, span, .. } => {
                 self.defect(*rule, *span)?;
                 Ok(None)
@@ -465,9 +484,6 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         if call.suspends {
             return Err(self.unsupported("suspendable calls"));
         }
-        if !call.on_failure.is_empty() {
-            return Err(self.unsupported("failure routes"));
-        }
         match &call.callee {
             Callee::Function(target) => {
                 for arg in &call.args {
@@ -476,7 +492,11 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
                 self.push_evidence(&call.evidence)?;
                 let entry = self.emitter.functions[target.0 as usize].entry;
                 self.ins().call(entry);
-                Ok(Some(self.emitter.layouts.repr(call.result)))
+                let repr = self.emitter.layouts.repr(call.result);
+                if !self.emitter.program.function(*target).fails.is_empty() {
+                    self.route_failures(&call.on_failure, repr)?;
+                }
+                Ok(Some(repr))
             }
             Callee::Operation {
                 capability,
@@ -526,8 +546,11 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         let Callee::Function(target) = &call.callee else {
             return Err(self.unsupported("a tail call that is not to a function"));
         };
-        if call.suspends || !call.on_failure.is_empty() {
-            return Err(self.unsupported("a tail call that suspends or fails"));
+        if call.suspends {
+            return Err(self.unsupported("a tail call that suspends"));
+        }
+        if !self.failures_pass_through(call, *target) {
+            return Err(self.unsupported("a tail call whose failures are mapped or renumbered"));
         }
         if tail
             .arg_modes
