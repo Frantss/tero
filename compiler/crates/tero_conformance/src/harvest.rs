@@ -41,6 +41,7 @@ pub struct ChapterHarvest {
     pub chapter: String,
     pub examples: Vec<Example>,
     pub context: Vec<Declaration>,
+    pub rules: Vec<String>,
 }
 
 pub fn harvest_reference(reference: &Path) -> Result<Vec<ChapterHarvest>, String> {
@@ -94,7 +95,23 @@ pub fn harvest_chapter(chapter: &str, text: &str) -> ChapterHarvest {
         chapter: chapter.to_string(),
         examples,
         context,
+        rules: rules_defined_in(&lines),
     }
+}
+
+fn rules_defined_in(lines: &[&str]) -> Vec<String> {
+    lines
+        .iter()
+        .filter_map(|line| {
+            let rest = line.strip_prefix('[')?;
+            let (id, tail) = rest.split_once("] **")?;
+            let valid = !id.is_empty()
+                && id
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '.');
+            (valid && tail.starts_with(|c: char| c.is_ascii_uppercase())).then(|| id.to_string())
+        })
+        .collect()
 }
 
 fn example_from(chapter: &str, ordinal: usize, line: usize, body: &[&str]) -> Example {

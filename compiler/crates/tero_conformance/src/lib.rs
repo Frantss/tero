@@ -1,3 +1,4 @@
+mod depth;
 mod fixtures;
 mod harvest;
 mod judge;
@@ -9,6 +10,7 @@ mod scan;
 
 use std::path::{Path, PathBuf};
 
+pub use depth::{Depth, DepthRow, render_depth, wasm_features};
 pub use fixtures::{Declaration, Import, declarations, declared_keys, imports, select};
 pub use harvest::{
     ChapterHarvest, Example, Expectation, Shape, harvest_chapter, harvest_reference, shape_of,

@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
 use tero_conformance::{
-    Outcome, Suite, conformance_root, reference_root, render_report, render_tracks,
+    Outcome, Suite, conformance_root, reference_root, render_depth, render_report, render_tracks,
 };
 
 fn main() -> ExitCode {
@@ -39,6 +39,13 @@ fn main() -> ExitCode {
     print!("{}", render_report(&reports));
     println!();
     print!("{}", render_tracks(&suite.track_report(&outcomes)));
+    let (by_chapter, by_track) = suite.depth_report(&outcomes);
+    println!();
+    println!("Every declaration a root: chapters");
+    print!("{}", render_depth("Chapter", &by_chapter, "rooted total"));
+    println!();
+    println!("Every declaration a root: owning track of the chapter's rules");
+    print!("{}", render_depth("Track", &by_track, "rooted total"));
     if show_details {
         for (key, outcome) in outcomes {
             match outcome {

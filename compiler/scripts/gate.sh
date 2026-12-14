@@ -1,9 +1,13 @@
 #!/bin/sh
 set -eu
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
-floor="${TERO_CONFORMANCE_FLOOR:-319}"
 compiler=$(cd "$(dirname "$0")/.." && pwd)
 cd "$compiler"
+floors="$compiler/conformance/floors.txt"
+floor_of() {
+  awk -v level="$1" '$1 == level { print $2 }' "$floors"
+}
+floor="${TERO_CONFORMANCE_FLOOR:-$(floor_of pass)}"
 
 step() {
   printf '\n== %s\n' "$1"
@@ -38,13 +42,23 @@ done
 
 step "Conformance"
 cd "$compiler"
-totals=$(cargo run -q -p tero_conformance | grep '^| total')
-printf '%s\n' "$totals"
-pass=$(printf '%s\n' "$totals" | awk -F'|' '{ gsub(/ /, "", $6); print $6 }')
-if [ "$pass" -lt "$floor" ]; then
-  printf 'conformance passes %s examples, fewer than the floor %s\n' "$pass" "$floor"
-  exit 1
-fi
+report=$(cargo run -q -p tero_conformance)
+totals=$(printf '%s\n' "$report" | grep '^| total')
+rooted=$(printf '%s\n' "$report" | grep '^| rooted total' | head -1)
+printf '%s\n%s\n' "$totals" "$rooted"
+column() {
+  printf '%s\n' "$1" | awk -F'|' -v n="$2" '{ gsub(/ /, "", $n); print $n }'
+}
+need() {
+  if [ "$2" -lt "$3" ]; then
+    printf 'conformance %s %s examples, fewer than the floor %s\n' "$1" "$2" "$3"
+    exit 1
+  fi
+}
+need passes "$(column "$totals" 6)" "$floor"
+need checks "$(column "$rooted" 5)" "$(floor_of checks)"
+need lowers "$(column "$rooted" 6)" "$(floor_of lowers)"
+need validates "$(column "$rooted" 7)" "$(floor_of validates)"
 cargo run -q -p tero_conformance --example emission | head -3
 
 step "Gate passed"

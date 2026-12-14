@@ -1,21 +1,16 @@
 use std::collections::BTreeMap;
 
-use tero_base::{BuildMode, Code};
-use tero_conformance::{Expectation, Outcome, Suite, conformance_root, reference_root};
-use tero_driver::{Stop, compile};
+use tero_base::{BuildMode, Code, Roots};
+use tero_conformance::{
+    Expectation, Outcome, Suite, conformance_root, reference_root, wasm_features,
+};
+use tero_driver::{Stop, compile_rooted};
 use tero_wasm::EmitError;
-use wasmparser::{Validator, WasmFeatures};
+use wasmparser::Validator;
 
 const CHAPTERS: &[&str] = &[
     "03-", "04-", "05-", "06-", "07-", "08-", "09-", "10-", "11-", "12-",
 ];
-
-fn features() -> WasmFeatures {
-    WasmFeatures::WASM2
-        .difference(WasmFeatures::SIMD)
-        .union(WasmFeatures::TAIL_CALL)
-        .union(WasmFeatures::EXTENDED_CONST)
-}
 
 fn main() {
     let suite = Suite::load(&reference_root(), &conformance_root()).expect("the suite loads");
@@ -52,7 +47,8 @@ fn main() {
                 .push(example.key.clone());
             continue;
         }
-        let compilation = compile(&placed.project, placed.mode, Stop::AfterLower);
+        let compilation =
+            compile_rooted(&placed.project, placed.mode, Stop::AfterLower, Roots::Every);
         if !compilation.diagnostics.is_empty() || compilation.core.is_none() {
             let mut keys: Vec<String> = compilation
                 .diagnostics
@@ -87,7 +83,7 @@ fn main() {
         }
         let core = compilation.core.as_ref().expect("Core IR");
         match tero_wasm::emit(core, &compilation.sources) {
-            Ok(bytes) => match Validator::new_with_features(features()).validate_all(&bytes) {
+            Ok(bytes) => match Validator::new_with_features(wasm_features()).validate_all(&bytes) {
                 Ok(_) => {
                     emitted += 1;
                     let example_paths: Vec<&str> = placed
@@ -126,7 +122,7 @@ fn main() {
     println!("Valid examples of chapters 3 to 12: {total}");
     println!("emit a valid module: {emitted}");
     println!(
-        "  of which none of the example's own functions is reachable from main, so only the harness entry is emitted: {}",
+        "  of which none of the example's own functions is emitted even with every declaration a root (the example declares no function): {}",
         only_stub.len()
     );
     println!("    {}", only_stub.join(", "));
