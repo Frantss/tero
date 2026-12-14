@@ -641,7 +641,7 @@ Work = "work" "catch" Call "{" Arm { "," Arm } [ "," ] "}" .
 
 [machines.work.cant_fail] **Provisional.** Work may run a call that can't fail. It still uses `catch`. The Result's error type is Never, so the arms are only a `Result.Ok` arm. A `Result.Err` arm there is a compile error.
 
-[machines.work.machines] **Open.** Can work call a machine's operations, including the operations of its own machine?
+[machines.work.machines] **Provisional.** A machine's work may call the operations of other machines. A machine whose `needs` line lists its own machine is a compile error, and so is a work call to an operation of its own machine: work never calls its own machine's operations. *Note:* the owner adopted this for now. Machines that call each other in a cycle, and machines started from work, are to be revisited.
 
 [machines.work.ordering] **Provisional.** A work result or a timer that finishes is queued as an event, behind the events already in the queue. Results and timers are queued in the order they finish.
 
@@ -702,6 +702,78 @@ machine Mailer() -> Machine<Unit, MailEvent, Never> {
   }
 
   final state Done;
+}
+```
+
+```tero
+// Valid
+// main prints "1"
+from "@tero/host" import { Console, native_console };
+
+type PingEvent =
+  | Ping;
+
+type CounterContext = {
+  count: Int,
+};
+
+machine Counter() -> Machine<CounterContext, PingEvent, Never> {
+  initial {
+    return CounterContext { count: 0i };
+  }
+
+  start state Counting {
+    on PingEvent.Ping => stay set { count: context.count + 1i };
+  }
+}
+
+type PingerContext = {
+  target: Address<Counter>,
+};
+
+needs Counter
+machine Pinger(target: Address<Counter>) -> Machine<PingerContext, PingEvent, Never> {
+  initial {
+    return PingerContext { target };
+  }
+
+  start state Sending {
+    work catch Counter.send(context.target, PingEvent.Ping) {
+      Result.Ok { ... } => Done,
+      Result.Err { error: MachineEnded.Ended } => Done,
+    }
+    on PingEvent.Ping => stay;
+  }
+
+  final state Done;
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with Counter.run();
+  with Pinger.run();
+  let counter = Counter.start();
+  let pinger = Pinger.start(counter);
+  let _ = Pinger.done(pinger);
+  let seen = catch Counter.snapshot(counter);
+  Console.print(match seen {
+    Result.Ok { value } => "{value.context.count}",
+    Result.Err { error: MachineEnded.Ended } => "ended",
+  });
+  return ExitCode.Success;
+}
+```
+
+```tero
+// Invalid: [machines.work.machines]
+type PingEvent =
+  | Ping;
+
+needs Counter
+machine Counter() -> Machine<Unit, PingEvent, Never> {
+  start state Counting {
+    on PingEvent.Ping => stay;
+  }
 }
 ```
 

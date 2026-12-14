@@ -291,3 +291,33 @@ fn a_second_work_item_in_a_state_is_a_compile_error_at_it() {
         &["[machines.work.count]", "[machines.work.count]"],
     );
 }
+
+const OWN: &str = "[machines.work.machines]";
+
+#[test]
+fn a_machine_lists_and_calls_other_machines_but_never_its_own() {
+    let counter = "machine Counter() -> Machine<Unit, LampEvent, Never> {\n  start state Counting {\n    on LampEvent.Toggle => stay;\n  }\n}\n\n";
+    let pinger = |own: &str, target: &str| {
+        format!(
+            "{counter}type Held = {{\n  other: Address<{target}>,\n}};\n\nneeds {own}\nmachine Pinger(other: Address<{target}>) -> Machine<Held, LampEvent, Never> {{\n  initial {{\n    return Held {{ other }};\n  }}\n\n  start state Sending {{\n    work catch {own}.send(context.other, LampEvent.Toggle) {{\n      Result.Ok {{ ... }} => Done,\n      Result.Err {{ error: MachineEnded.Ended }} => Done,\n    }}\n    on LampEvent.Toggle => stay;\n  }}\n\n  final state Done;\n}}\n\n"
+        )
+    };
+    accepted(&program(&pinger("Counter", "Counter"), ""));
+    rejected(&program(&pinger("Pinger", "Pinger"), ""), &[OWN, OWN]);
+    rejected(
+        &program(
+            "needs Solo\nmachine Solo() -> Machine<Unit, LampEvent, Never> {\n  start state Only {\n    on LampEvent.Toggle => stay;\n  }\n}\n\n",
+            "",
+        ),
+        &[OWN],
+    );
+}
+
+#[test]
+fn two_machines_that_list_each_other_end_in_ordinary_errors() {
+    let source = "machine Left() -> Machine<Unit, LampEvent, Never> {\n  start state Only {\n    on LampEvent.Toggle => stay;\n  }\n}\n\nneeds Right\nmachine Left2() -> Machine<Unit, LampEvent, Never> {\n  start state Only {\n    on LampEvent.Toggle => stay;\n  }\n}\n\nneeds Left2\nmachine Right() -> Machine<Unit, LampEvent, Never> {\n  start state Only {\n    on LampEvent.Toggle => stay;\n  }\n}\n\n";
+    rejected(
+        &program(source, ""),
+        &["[machines.decl.needs_exact]", "[machines.decl.needs_exact]"],
+    );
+}

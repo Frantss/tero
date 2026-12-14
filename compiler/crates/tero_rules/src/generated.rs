@@ -634,7 +634,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "machines.work.catch_kinds", status: Status::Provisional, kind: Kind::CompileError, section: "13.7 Work" },
     RuleInfo { id: "machines.work.count", status: Status::Provisional, kind: Kind::CompileError, section: "13.7 Work" },
     RuleInfo { id: "machines.work.cant_fail", status: Status::Provisional, kind: Kind::CompileError, section: "13.7 Work" },
-    RuleInfo { id: "machines.work.machines", status: Status::Open, kind: Kind::Uncatalogued, section: "13.7 Work" },
+    RuleInfo { id: "machines.work.machines", status: Status::Provisional, kind: Kind::CompileError, section: "13.7 Work" },
     RuleInfo { id: "machines.work.ordering", status: Status::Provisional, kind: Kind::Uncatalogued, section: "13.7 Work" },
     RuleInfo { id: "machines.after.start", status: Status::Approved, kind: Kind::Uncatalogued, section: "13.8 Timers" },
     RuleInfo { id: "machines.after.duration", status: Status::Approved, kind: Kind::CompileError, section: "13.8 Timers" },

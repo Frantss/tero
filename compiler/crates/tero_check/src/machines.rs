@@ -24,6 +24,7 @@ pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &
                         continue;
                     };
                     Machine {
+                        own: def.id,
                         input,
                         typed,
                         diagnostics,
@@ -62,6 +63,7 @@ impl Visit for Targets {
 }
 
 struct Machine<'a> {
+    own: DefId,
     input: &'a CheckInput<'a>,
     typed: &'a TypedProgram,
     diagnostics: &'a mut Diagnostics,
@@ -266,15 +268,14 @@ impl Machine<'_> {
                                 "a state has at most one `work` item",
                             );
                         }
-                        if self
-                            .call_of(&work.call)
-                            .is_some_and(|target| matches!(target, CallTarget::Machine { .. }))
-                        {
-                            self.diagnostics.push(Diagnostic::undecided(
+                        if self.call_of(&work.call).is_some_and(
+                            |target| matches!(target, CallTarget::Machine { machine, .. } if machine == self.own),
+                        ) {
+                            self.report(
                                 tero_rules::machines::work::MACHINES,
                                 work.call.span,
-                                "a machine operation as the call of `work`",
-                            ));
+                                "work never calls an operation of its own machine",
+                            );
                         }
                     }
                     StateItem::After(_) | StateItem::On(_) => {}
@@ -365,7 +366,9 @@ impl Machine<'_> {
                                 }
                             }
                             CallTarget::Machine { machine, .. } => {
-                                note(machine, work.call.span, &mut used)
+                                if machine != self.own {
+                                    note(machine, work.call.span, &mut used)
+                                }
                             }
                             CallTarget::Value(_) => {}
                         }
@@ -394,6 +397,15 @@ impl Machine<'_> {
                 },
             )
             .collect();
+        for (listed, span) in &declared {
+            if *listed == self.own {
+                self.report(
+                    tero_rules::machines::work::MACHINES,
+                    *span,
+                    "a machine doesn't list its own machine in its needs line",
+                );
+            }
+        }
         for (def, span) in first_use {
             if !declared.iter().any(|(listed, _)| *listed == def) {
                 self.report(
@@ -404,7 +416,7 @@ impl Machine<'_> {
             }
         }
         for (def, span) in &declared {
-            if !used.contains(def) {
+            if *def != self.own && !used.contains(def) {
                 self.report(
                     tero_rules::machines::decl::NEEDS_EXACT,
                     *span,

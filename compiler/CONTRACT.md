@@ -2784,7 +2784,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [machines.state.unreachable] | A | Provisional: a state that no walk from the start state through `on`, `after` and work-arm targets reaches is a compile error at the state, naming it; one walk visits each state and target once. |
 | [machines.state.item_order] | A | Provisional: the parser takes the items in the order `work`, `after`, `on` and reports the first item out of place, saying where it goes (parser). |
 | [machines.work.count] | A | Provisional: a second `work` in a state is a compile error at it. |
-| [machines.work.machines] | R | A machine operation as the call of `work` is rejected (M3). |
+| [machines.work.machines] | A | Provisional: work may call the operations of other machines (the machine then lists them in `needs`); listing or calling its own machine is a compile error with this rule. Machines that call each other in a cycle get the ordinary `run_needs` error; started-from-work machines are to be revisited. |
 | [machines.after.same_moment] | A | Provisional: when several timers of one state pass at the same moment the `after` line written first wins; the others are dropped with the state. |
 | [machines.after.not_positive] | A | Provisional: an `after` whose duration is zero or negative fires at once, behind the events already queued when the state was entered; it reads no clock. |
 | [machines.capability.fake_form] | R | A handler declared for a machine capability is rejected (M3). |

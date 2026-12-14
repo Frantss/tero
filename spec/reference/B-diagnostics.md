@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 419 rules that a program can break, so that each one gets a diagnostic: 384 compile errors and 35 defects at run time. By status, 255 are Approved, 87 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 420 rules that a program can break, so that each one gets a diagnostic: 385 compile errors and 35 defects at run time. By status, 255 are Approved, 88 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -388,6 +388,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [machines.transition.no_fail] | Approved | compile error | `try` and `fail` inside a machine are a compile error |
 | [machines.work.capability] | Approved | compile error | The work call must be a call to a capability operation; its arguments may read only state fields and context |
 | [machines.work.count] | Provisional | compile error | A state has at most one work item |
+| [machines.work.machines] | Provisional | compile error | A machine must not list its own machine in its needs line, and its work must not call an operation of its own machine |
 | [machines.work.catch] | Approved | compile error | Work must use `catch`; work without `catch` is a compile error |
 | [machines.work.arms] | Approved | compile error | Work arms must cover every case of the call's Result, like an exhaustive `match` |
 | [machines.work.catch_kinds] | Provisional | compile error | Work must use plain catch; catch<...> in work is an error |

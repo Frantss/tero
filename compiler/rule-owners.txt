@@ -325,6 +325,7 @@ machines.transition.no_fail T12 M3
 machines.work.capability T12 M3
 machines.work.catch T12 M3
 machines.work.count T12 M3
+machines.work.machines T12 M3
 machines.work.arms T12 M3
 machines.work.catch_kinds T12 M3
 machines.work.cant_fail T12 M3

@@ -309,3 +309,69 @@ fn addresses_of_ended_regions_never_reach_a_machine_that_took_their_memory() {
     assert_eq!(run.stderr, "");
     assert_eq!(run.end, exit_line(0));
 }
+
+const PINGER: &str = r#"from "@tero/host" import { Console, native_console };
+
+type PingEvent =
+  | Ping;
+
+type CounterContext = {
+  count: Int,
+};
+
+machine Counter() -> Machine<CounterContext, PingEvent, Never> {
+  initial {
+    return CounterContext { count: 0i };
+  }
+
+  start state Counting {
+    on PingEvent.Ping => stay set { count: context.count + 1i };
+  }
+}
+
+type PingerContext = {
+  target: Address<Counter>,
+};
+
+needs Counter
+machine Pinger(target: Address<Counter>) -> Machine<PingerContext, PingEvent, Never> {
+  initial {
+    return PingerContext { target };
+  }
+
+  start state Sending {
+    work catch Counter.send(context.target, PingEvent.Ping) {
+      Result.Ok { ... } => Done,
+      Result.Err { error: MachineEnded.Ended } => Done,
+    }
+    on PingEvent.Ping => stay;
+  }
+
+  final state Done;
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with Counter.run();
+  with Pinger.run();
+  let counter = Counter.start();
+  let pinger = Pinger.start(counter);
+  let _ = Pinger.done(pinger);
+  let seen = catch Counter.snapshot(counter);
+  Console.print(match seen {
+    Result.Ok { value } => "{value.context.count}",
+    Result.Err { error: MachineEnded.Ended } => "ended",
+  });
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn work_calls_an_operation_of_another_machine() {
+    let mut project = program("hello");
+    project.insert("app/main.tero", PINGER);
+    let run = run_everywhere("work-calls-machine", &compile_valid(&project));
+    assert_eq!(run.stdout, "1\n", "[machines.work.machines]");
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+}
