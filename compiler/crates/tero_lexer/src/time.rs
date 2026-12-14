@@ -313,7 +313,10 @@ fn parse_time(text: &str, start: usize) -> Result<(TimeValue, usize), Failure> {
     } else {
         return Err(reader.only_forms("isn't a time literal form"));
     }
+    let signed_digit_follows = matches!(bytes.get(cursor), Some(b'+' | b'-'))
+        && bytes.get(cursor + 1).is_some_and(u8::is_ascii_digit);
     if word_byte_at(text, cursor)
+        || signed_digit_follows
         || (bytes.get(cursor) == Some(&b'.')
             && bytes.get(cursor + 1).is_some_and(u8::is_ascii_digit))
     {

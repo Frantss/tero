@@ -65,3 +65,25 @@ fn importing_a_name_nothing_declares_still_breaks_the_declarations_rule() {
         rendered(&compilation)
     );
 }
+
+fn single_rule_in(file_text: &str) -> (Vec<String>, Vec<(u32, u32)>) {
+    let compilation = compile_files(&[("app/values.tero", file_text)]);
+    let spans = compilation
+        .diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.span.start, diagnostic.span.end))
+        .collect();
+    (rule_names(&compilation), spans)
+}
+
+#[test]
+fn an_offset_after_a_clock_or_a_date_breaks_forms_only_once() {
+    let clock = "let opens = @09:00+01:00;\n";
+    let (rules, spans) = single_rule_in(clock);
+    assert_eq!(rules, [rule(tero_rules::lexical::time::FORMS_ONLY)]);
+    assert_eq!(spans, [(12, 24)]);
+    let date = "let opens = @2026-12-14+01:00;\n";
+    let (rules, spans) = single_rule_in(date);
+    assert_eq!(rules, [rule(tero_rules::lexical::time::FORMS_ONLY)]);
+    assert_eq!(spans, [(12, 29)]);
+}
