@@ -18,7 +18,6 @@ fn assert_runs(name: &str, main: &str, stdout: &[&str], stderr: &[&str], exit: i
 }
 
 #[test]
-#[ignore = "needs the checked Int addition of track B7"]
 fn refunds_from_source_prints_its_expected_stdout() {
     let run = run_everywhere("refunds", &compile_valid(&program("refunds")));
     let (stdout, exit) = expected("refunds");
