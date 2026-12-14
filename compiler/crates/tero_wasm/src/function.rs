@@ -47,6 +47,7 @@ pub(crate) struct FunctionEmitter<'e, 'p> {
     pub local_map: Vec<u32>,
     pub evidence_start: u32,
     base_local: Option<u32>,
+    kept: Option<u32>,
     mark: Option<u32>,
     may_allocate: bool,
     regions: HashMap<RegionId, u32>,
@@ -169,6 +170,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             local_map,
             evidence_start,
             base_local,
+            kept: None,
             mark: base_local,
             may_allocate: false,
             regions: HashMap::new(),
@@ -212,6 +214,19 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             self.loop_depth = Some(0);
             self.ins().loop_(block_type);
             self.depth = 1;
+            if function.params.iter().any(|p| {
+                let decl = &function.locals[p.0 as usize];
+                decl.ownership == Ownership::Owned
+                    && matches!(
+                        self.emitter.layouts.get(decl.ty).shape,
+                        crate::Shape::Sum { .. }
+                    )
+            }) {
+                let kept = self.new_local(ValType::I32);
+                let sp = self.emitter.globals.sp;
+                self.ins().global_get(sp).local_set(kept);
+                self.kept = Some(kept);
+            }
         }
         let produced = self.block(&function.body)?;
         if let (Some(repr), true) = (produced, self.emitter.group_status(function)) {
@@ -226,7 +241,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         if produced.is_some() && (function.kind != FunctionKind::Entry || self.may_allocate) {
             if result.holds_addresses() {
                 let value = self.keep_values(result)[0];
-                self.release_value(function.result, value, crate::Mutation::ResultRelease)?;
+                self.release_result(value)?;
                 self.ins().local_get(value);
             } else if self.emitter.mutation != Some(crate::Mutation::ResultRelease) {
                 self.observe_stack()?;
@@ -245,6 +260,36 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         Ok(prologue.finish(self.extra_locals))
     }
 
+    fn release_result(&mut self, value: u32) -> Result<(), EmitError> {
+        let result = self.function.result;
+        let mut owned = self
+            .function
+            .params
+            .iter()
+            .filter(|p| self.function.locals[p.0 as usize].ownership == Ownership::Owned);
+        if let (Some(kept), Some(param), None) = (self.kept, owned.next(), owned.next())
+            && self.function.locals[param.0 as usize].ty == result
+            && self.emitter.layouts.repr(result) == Repr::Pointer
+        {
+            let sp = self.emitter.globals.sp;
+            let argument = self.local_map[param.0 as usize];
+            self.ins()
+                .global_get(sp)
+                .local_get(kept)
+                .i32_ne()
+                .local_get(argument)
+                .local_get(value)
+                .i32_ne()
+                .i32_or()
+                .if_(BlockType::Empty);
+            self.release_value(result, value, crate::Mutation::ResultRelease)?;
+            self.ins().end();
+            Ok(())
+        } else {
+            self.release_value(result, value, crate::Mutation::ResultRelease)
+        }
+    }
+
     pub(crate) fn mark_local(&mut self) -> u32 {
         match self.mark {
             Some(mark) => mark,
@@ -260,12 +305,26 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         let saved = self.span;
         self.span = block.span;
         let produced = if let Some((prefix, local, source, tail)) = self.fused_tail(block) {
-            for statement in prefix {
+            let mut pinned = None;
+            for (i, statement) in prefix.iter().enumerate() {
+                if i + 1 == prefix.len()
+                    && let Some(kept) = self.kept
+                    && self.extends_owned_spine(statement, source, tail)
+                {
+                    let clean = self.new_local(ValType::I32);
+                    let sp = self.emitter.globals.sp;
+                    self.ins()
+                        .global_get(sp)
+                        .local_get(kept)
+                        .i32_eq()
+                        .local_set(clean);
+                    pinned = Some(clean);
+                }
                 self.statement(statement)?;
             }
             let repr = self.operand(source)?;
             self.store_local(local, repr)?;
-            self.tail_call(tail, true)?;
+            self.tail_call(tail, true, pinned)?;
             None
         } else {
             for statement in &block.statements {
@@ -323,7 +382,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         match end {
             BlockEnd::Yield(expr) => self.expr(expr),
             BlockEnd::TailCall(tail) => {
-                self.tail_call(tail, false)?;
+                self.tail_call(tail, false, None)?;
                 Ok(None)
             }
             BlockEnd::Fail {
@@ -591,7 +650,12 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         Ok(())
     }
 
-    fn tail_call(&mut self, tail: &TailCall, independent: bool) -> Result<(), EmitError> {
+    fn tail_call(
+        &mut self,
+        tail: &TailCall,
+        independent: bool,
+        pinned: Option<u32>,
+    ) -> Result<(), EmitError> {
         let call = &tail.call;
         let Callee::Function(target) = &call.callee else {
             return Err(self.unsupported("a tail call that is not to a function"));
@@ -599,7 +663,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         if call.suspends {
             return Err(self.unsupported("a tail call that suspends"));
         }
-        let args = self.tail_arguments(tail, *target, independent)?;
+        let args = self.tail_arguments(tail, *target, independent, pinned)?;
         for arg in args {
             self.restore_values(&arg);
         }

@@ -473,11 +473,62 @@ impl FunctionEmitter<'_, '_> {
         Some((prefix, *local, args.first()?, tail))
     }
 
+    pub(super) fn extends_owned_spine(
+        &self,
+        statement: &Stmt,
+        source: &Operand,
+        tail: &TailCall,
+    ) -> bool {
+        let Stmt::Let {
+            local,
+            value:
+                Expr::Variant {
+                    ty,
+                    variant,
+                    fields,
+                },
+            ..
+        } = statement
+        else {
+            return false;
+        };
+        if tail.call.callee != Callee::Function(self.id)
+            || !matches!(source,Operand::Local {local:id,..} if id==local)
+        {
+            return false;
+        }
+        let Some(Operand::Local {
+            local: acc,
+            last_use: true,
+        }) = fields.last()
+        else {
+            return false;
+        };
+        let Shape::Sum { variants } = &self.emitter.layouts.get(*ty).shape else {
+            return false;
+        };
+        let Some((last, others)) = variants[*variant as usize].fields.split_last() else {
+            return false;
+        };
+        last.ty == *ty
+            && others
+                .iter()
+                .all(|field| !self.emitter.holds_addresses(field.ty))
+            && self
+                .function
+                .params
+                .iter()
+                .zip(&tail.arg_modes)
+                .any(|(p, mode)| p == acc && *mode == ArgMode::Fresh)
+            && self.function.locals[acc.0 as usize].ownership == tero_core::Ownership::Owned
+    }
+
     pub(super) fn tail_arguments(
         &mut self,
         tail: &TailCall,
         target: FunctionId,
         independent: bool,
+        pinned: Option<u32>,
     ) -> Result<Vec<Vec<u32>>, EmitError> {
         let callee = self.emitter.program.function(target);
         let mut args = Vec::new();
@@ -547,7 +598,13 @@ impl FunctionEmitter<'_, '_> {
         if deep.is_empty() {
             self.slide_roots(mark, &roots, None)?;
         } else {
+            if let Some(clean) = pinned {
+                self.ins().local_get(clean).i32_eqz().if_(BlockType::Empty);
+            }
             self.compact(mark, &roots, &deep, independent)?;
+            if pinned.is_some() {
+                self.ins().end();
+            }
         }
         Ok(args)
     }

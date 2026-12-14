@@ -406,7 +406,7 @@ pool_base .... memory end   the segment pool; grows with memory.grow, never shri
 
 ### 4.2 Segments and data stacks
 
-- The **segment pool** hands out whole segments of `SEGMENT_SIZE` (64 KiB) to data stacks and regions, never to single values. A request larger than one segment's payload gets a **span** of adjacent segments. Released segments go to a free list; its head is reused first, so a stack that crosses a segment boundary back and forth takes the same segment again. A released span is split for smaller requests. Free segments never merge: acceptable for M2, which has one task; B11 owns merging adjacent free segments before many task stacks and machine regions exist (M3). Section 11, question 1, asks the owner to confirm that this is not a heap allocator in the sense of [memory.alloc.model].
+- The **segment pool** hands out whole segments of `SEGMENT_SIZE` (64 KiB) to data stacks and regions, never to single values. A request larger than one segment's payload gets a **span** of adjacent segments. Released spans go on an address-ordered free list. Coalesce both neighbors and rewind the pool frontier when the free span reaches it. Take an exact fit before splitting a larger span. Section 11, question 1, asks the owner to confirm that this is not a heap allocator in the sense of [memory.alloc.model].
 - A segment starts with `SegmentHeader { previous, size, previous_sp }` aligned to 8 (16 bytes, ABI 3). On a stack, `previous_sp` is the live end of the preceding segment when the link was made or compacted. The payload follows.
 - A **data stack** is a chain of segments with a bump pointer. Each task has one (section 4.7).
 - Every allocation is 8-aligned and its size is rounded up to 8. The emitted fast path:
@@ -601,7 +601,11 @@ A machine's work runs as a task that the machine owns. Its result is copied into
 
 **2.2: consuming interpolation.** Rule: when the first part of an `Interpolate` is a last-use read of an `Owned` `String` local `acc`, lowering emits `Grow { op: Concat, base: acc, consumes: true }` of the text of the other parts, and the result is `Reuses(acc)` at a tail call. The backend already appends to strings in place. Front end: lowering, plus a validator rule that treats this form like any consuming grow. Gain: S1 P4 measured 1.5x a hand-written loop, against 9.7 s at 4·10^4 pieces today. Order: with 2.0.
 
-**2.3: owned trees and incremental compaction.** Rule, front end:
+**2.3: owned trees and incremental compaction.**
+
+The M2 backend can already pin a growing spine. At a self transfer with a single kept argument, a final `$copy` of a just-built variant can transfer the variant instead when its last field is the last use of the corresponding owned parameter and every other field is address-free. The argument mode is `Fresh`; the field's last use proves independence, not the tail operand's last use. No mapper can retain the old parameter. The backend compares the stack top immediately before the constructor with the saved iteration top. When equal, every new byte belongs to the new node. The entire previous spine stays reachable, including across segment links. This costs O(1) per transfer. When the only owned parameter is also the result and the stack top still equals the iteration top, every live block already belongs to the result and release needs no traversal. Temporaries, aliases, more kept roots and unknown origins use full compaction.
+
+Rule, front end:
 - (a) **Transfer**: an operand of a constructor, a `Grow` or `RecordUpdate` argument, or a closure capture that is a last-use read of an `Owned` local keeps the container `Fresh`. The analysis's "standalone" accepts it.
 - (b) **Element copy**: an operand of unknown origin in one of these places gets its own `$copy<T>`, instead of the whole container being copied at the next tail call.
 - (c) **Validator**: every activation-local part that a kept tail argument reaches is reached through exactly one slot of exactly one kept argument or mapper capture. For `Reuses(l)`, only the slots that its `Grow` or `RecordUpdate` wrote can point to storage created since the previous tail transfer of the group.
@@ -1067,6 +1071,8 @@ Parts of this contract that assume these requests: 4.5 (R4), 4.6 (R2, R3), 5.2 (
 | R12 | The owner of `tero_library` writes `map`, `map_indexed`, `filter`, `flat_map`, `flatten` and the merge of `sort` as their own tail loops with a consuming local accumulator, not through `reduce` (tier 2.1). | An accumulator that a closure returns has unknown origin and is copied at every step. | M2 (pull-in) |
 | R13 | An `Interpolate` whose first part is a last-use read of an `Owned` `String` lowers to a consuming `Grow` `Concat`, and the validator accepts it as a consuming grow (tier 2.2). | String building in a loop is quadratic today (9.7 s at 4·10^4 pieces). | M2 (pull-in) |
 | R14 | Ownership transfer into containers, a `$copy<T>` per element of unknown origin, and a validator check of unique reachability and of which slots a `Reuses` value wrote (tier 2.3). | Incremental compaction (B9b) is sound only with these facts. | M3, first |
+| R14a | Mark constructor slots transferred from last-use owned roots, prove disjointness at validation and make the constructor itself Fresh. Copy uncertain slots individually. | Avoid rebuilding the whole tree for non-scalar heads and multiple roots without backend pattern matching. | B9b |
+| R14b | Identify the slots a consuming update wrote and validate that older slots cannot acquire new descendants. | Scan the changed frontier only; fall back to full compaction on reallocation or doubling. | B9b |
 | R15 | `returns_owned` summaries per function instance, ownership bits in `InstanceKey` for function values, and the validator checks of both (tier 2.4). | `reduce` with non-scalar accumulators, and recursion that builds on the way back. | M3 |
 | R16 | Find why a flat 100 000-step pipe takes about 50 s in lowering or validation in a debug build, and make it linear. | A playground program of that shape would time out before it reaches the backend. | M2 |
 | R17 | Done with `fix/fa2`: 4.4 to 4.6 cite the obligations as O1 to O7. | — | — |
