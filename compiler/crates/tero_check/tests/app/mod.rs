@@ -92,3 +92,12 @@ pub fn lowers(source: &str) {
         outcome.rendered
     );
 }
+
+pub fn rejected_findings(source: &str) -> Vec<String> {
+    let outcome = compile_app(source, Stop::AfterLower);
+    assert!(
+        !outcome.lowered,
+        "a rejected program must not lower: {source}"
+    );
+    outcome.findings
+}

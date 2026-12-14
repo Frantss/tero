@@ -1,8 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
 
 use tero_ast::{
-    Block, Body, Expr, ExprKind, FieldInit, FieldPatterns, Item, LetStmt, Name, Pattern,
-    PatternKind, Stmt, TemplatePart,
+    Block, Body, Expr, ExprKind, FieldInit, FieldPatterns, Item, LetStmt, MatchExpr, Name, Pattern,
+    PatternKind, Stmt, TemplatePart, TransitionTarget,
 };
 use tero_base::{Diagnostic, Diagnostics, Span};
 use tero_resolve::{DefId, LocalId, Res};
@@ -181,29 +181,8 @@ impl Walker<'_, '_> {
 
     fn expr(&mut self, expr: &Expr, flow: Flow) {
         match &expr.kind {
-            ExprKind::Paren(inner) => return self.expr(inner, flow),
-            ExprKind::Match(matched) => {
-                for scrutinee in &matched.scrutinees {
-                    self.expr(scrutinee, Flow::Discarded);
-                }
-                let scrutinee_reach =
-                    matched
-                        .scrutinees
-                        .iter()
-                        .fold(Reach::default(), |mut all, scrutinee| {
-                            all.merge(self.reach(scrutinee));
-                            all
-                        });
-                for arm in &matched.arms {
-                    self.bind_reach(&arm.patterns, &scrutinee_reach);
-                    if let Some(guard) = &arm.guard {
-                        self.check_guard(guard);
-                        self.expr(guard, Flow::Discarded);
-                    }
-                    self.body(&arm.body, flow.clone());
-                }
-                return;
-            }
+            ExprKind::Paren(inner) => self.expr(inner, flow),
+            ExprKind::Match(matched) => self.match_expr(matched, flow),
             ExprKind::With { clause, body } => {
                 for argument in super::shape::clause_arguments(clause) {
                     self.expr(argument, Flow::Discarded);
@@ -216,30 +195,26 @@ impl Walker<'_, '_> {
                     }
                     other => other,
                 };
-                return self.block(body, flow);
+                self.block(body, flow);
             }
-            ExprKind::CatchBlock(block) => return self.block(block, flow),
+            ExprKind::CatchBlock(block) => self.block(block, flow),
             ExprKind::Try { call, otherwise } => {
                 self.expr(call, Flow::Discarded);
                 if let Some(otherwise) = otherwise {
-                    self.expr(otherwise, flow);
+                    self.expr(otherwise, Flow::Discarded);
                 }
-                return;
             }
-            _ => {}
-        }
-        match &flow {
-            Flow::Escapes => self.escaping_position(expr),
-            Flow::FromFunctionValue => self.returned_from_function_value(expr),
-            Flow::LeavesRegion(region) => self.region_exit(expr, region),
-            Flow::Discarded => {}
-        }
-        match &expr.kind {
+            ExprKind::Name(_) => self.value_position(expr, &flow),
+            ExprKind::Function { body, .. } => {
+                self.value_position(expr, &flow);
+                self.function_body(body);
+            }
             ExprKind::Record { fields, .. } => self.stored_fields(fields),
-            ExprKind::Variant {
-                fields: Some(fields),
-                ..
-            } => self.stored_fields(fields),
+            ExprKind::Variant { fields, .. } => {
+                if let Some(fields) = fields {
+                    self.stored_fields(fields);
+                }
+            }
             ExprKind::Array(items) => {
                 for item in items {
                     match item {
@@ -261,17 +236,69 @@ impl Walker<'_, '_> {
                     self.expr(item, Flow::Escapes);
                 }
             }
-            ExprKind::Function { body, .. } => self.function_body(body),
-            _ => {
-                self.argument_flows(expr);
-                for child in children(expr) {
-                    match child {
-                        Child::Expr(inner) => self.expr(inner, Flow::Discarded),
-                        Child::Body(body, _) => self.body(body, Flow::Discarded),
-                        Child::Block(block, _) => self.block(block, Flow::Discarded),
-                    }
+            ExprKind::Transition(transition) => {
+                if let TransitionTarget::State {
+                    fields: Some(fields),
+                    ..
+                } = &transition.target
+                {
+                    self.stored_fields(fields);
+                }
+                if let Some(set) = &transition.set {
+                    self.stored_fields(set);
                 }
             }
+            ExprKind::Unary { .. }
+            | ExprKind::Binary { .. }
+            | ExprKind::Pipe { .. }
+            | ExprKind::Call(_)
+            | ExprKind::Field { .. }
+            | ExprKind::Fail(_)
+            | ExprKind::Reject(_)
+            | ExprKind::Catch { .. } => self.computed(expr),
+            ExprKind::Literal(_) | ExprKind::Placeholder => {}
+        }
+    }
+
+    fn computed(&mut self, expr: &Expr) {
+        for child in children(expr) {
+            match child {
+                Child::Expr(inner) => self.expr(inner, Flow::Discarded),
+                Child::Body(body, _) => self.body(body, Flow::Discarded),
+                Child::Block(block, _) => self.block(block, Flow::Discarded),
+            }
+        }
+        self.argument_flows(expr);
+    }
+
+    fn match_expr(&mut self, matched: &MatchExpr, flow: Flow) {
+        for scrutinee in &matched.scrutinees {
+            self.expr(scrutinee, Flow::Discarded);
+        }
+        let scrutinee_reach =
+            matched
+                .scrutinees
+                .iter()
+                .fold(Reach::default(), |mut all, scrutinee| {
+                    all.merge(self.reach(scrutinee));
+                    all
+                });
+        for arm in &matched.arms {
+            self.bind_reach(&arm.patterns, &scrutinee_reach);
+            if let Some(guard) = &arm.guard {
+                self.check_guard(guard);
+                self.expr(guard, Flow::Discarded);
+            }
+            self.body(&arm.body, flow.clone());
+        }
+    }
+
+    fn value_position(&mut self, expr: &Expr, flow: &Flow) {
+        match flow {
+            Flow::Escapes => self.escaping_position(expr),
+            Flow::FromFunctionValue => self.returned_from_function_value(expr),
+            Flow::LeavesRegion(region) => self.region_exit(expr, region),
+            Flow::Discarded => {}
         }
     }
 
@@ -315,11 +342,23 @@ impl Walker<'_, '_> {
                 reach
             }
             ExprKind::With { body, .. } | ExprKind::CatchBlock(body) => self.reach_block(body),
-            ExprKind::Try {
-                otherwise: Some(otherwise),
-                ..
-            } => self.reach(otherwise),
-            _ => Reach::default(),
+            ExprKind::Literal(_)
+            | ExprKind::Placeholder
+            | ExprKind::Transition(_)
+            | ExprKind::Unary { .. }
+            | ExprKind::Binary { .. }
+            | ExprKind::Pipe { .. }
+            | ExprKind::Call(_)
+            | ExprKind::Field { .. }
+            | ExprKind::Record { .. }
+            | ExprKind::Variant { .. }
+            | ExprKind::Array(_)
+            | ExprKind::Map(_)
+            | ExprKind::Set(_)
+            | ExprKind::Fail(_)
+            | ExprKind::Try { .. }
+            | ExprKind::Catch { .. }
+            | ExprKind::Reject(_) => Reach::default(),
         }
     }
 
@@ -513,12 +552,7 @@ impl Walker<'_, '_> {
                 }
             }
             ExprKind::Pipe { head, steps } => {
-                if let Some(Expr {
-                    kind: ExprKind::Call(call),
-                    ..
-                }) = steps.first()
-                {
-                    let step = &steps[0];
+                if let Some((step, call)) = steps.first().and_then(piped_call) {
                     for (index, argument) in call.args.iter().enumerate() {
                         if matches!(argument.kind, ExprKind::Placeholder) {
                             self.generic_argument_value(step, index, head);
@@ -538,12 +572,6 @@ impl Walker<'_, '_> {
     }
 
     fn generic_argument_value(&mut self, call: &Expr, index: usize, argument: &Expr) {
-        if !matches!(
-            argument.kind,
-            ExprKind::Name(_) | ExprKind::Function { .. } | ExprKind::Paren(_)
-        ) {
-            return;
-        }
         let Some(info) = self.ctx.call(call.id) else {
             return;
         };
@@ -655,5 +683,15 @@ fn field_binder_names<'p>(fields: &'p FieldPatterns, into: &mut Vec<&'p Name>) {
             Some(pattern) => binder_names(pattern, into),
             None => into.push(&field.name),
         }
+    }
+}
+
+fn piped_call(step: &Expr) -> Option<(&Expr, &tero_ast::Call)> {
+    match &step.kind {
+        ExprKind::Call(call) => Some((step, call)),
+        ExprKind::Paren(inner)
+        | ExprKind::Try { call: inner, .. }
+        | ExprKind::Catch { call: inner, .. } => piped_call(inner),
+        _ => None,
     }
 }
