@@ -36,6 +36,7 @@ pub(crate) fn flat(program: &Program, ty: TypeId) -> bool {
         TypeKind::Array(t) | TypeKind::Set(t) => scalar(*t),
         TypeKind::Map(k, v) => scalar(*k) && scalar(*v),
         TypeKind::Record { fields } => fields.iter().all(|f| scalar(f.ty)),
+        TypeKind::String => true,
         _ => false,
     }
 }
@@ -1189,6 +1190,12 @@ impl Validator<'_> {
                     (GrowOp::Concat, TypeKind::Array(_)) => {
                         if args.len() != 1 {
                             return fail("concat takes one array");
+                        }
+                        self.operand_is(context, &args[0], *ty, "grow concat")?;
+                    }
+                    (GrowOp::Concat, TypeKind::String) => {
+                        if args.len() != 1 {
+                            return fail("concat takes one string");
                         }
                         self.operand_is(context, &args[0], *ty, "grow concat")?;
                     }

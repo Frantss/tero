@@ -144,6 +144,20 @@ impl Proof<'_> {
             return fail("indirect tail call");
         };
         let callee = self.program.function(target);
+        let mut occurrences: HashMap<LocalId, usize> = HashMap::new();
+        let captures = tail
+            .call
+            .on_failure
+            .iter()
+            .flat_map(|route| match &route.action {
+                FailAction::Map { captures, .. } => captures.as_slice(),
+                FailAction::Exit(_) => &[],
+            });
+        for operand in tail.call.args.iter().chain(captures) {
+            if let Operand::Local { local, .. } = operand {
+                *occurrences.entry(*local).or_default() += 1;
+            }
+        }
         for (i, (arg, mode)) in tail.call.args.iter().zip(&tail.arg_modes).enumerate() {
             let param = &callee.locals[callee.params[i].0 as usize];
             let storage = self.read(arg, false)?;
@@ -154,6 +168,12 @@ impl Proof<'_> {
                     if matches!(arg, Operand::Local { last_use: true, .. }) =>
                 {
                     proven
+                }
+                Storage::Private(ArgMode::OwnedPassThrough)
+                    if matches!(arg, Operand::Local { local, last_use: false }
+                        if occurrences.get(local) == Some(&1)) =>
+                {
+                    ArgMode::OwnedPassThrough
                 }
                 _ => return fail(format!("ownership of tail argument {i} cannot be proven")),
             };
@@ -341,10 +361,13 @@ impl Proof<'_> {
                 args,
                 ty,
                 consumes,
-                ..
+                op,
             } => {
                 origin = self.update(base, *ty, *consumes)?;
-                self.store(args)?
+                let separate = self.store(args)?;
+                let bytes = *op == GrowOp::Concat
+                    && matches!(self.program.types[ty.0 as usize].kind, TypeKind::String);
+                separate || bytes
             }
             Expr::RecordUpdate {
                 base,
