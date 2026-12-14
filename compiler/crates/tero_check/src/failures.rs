@@ -1,11 +1,35 @@
+use tero_ast::{ExprKind, Item};
 use tero_base::{Diagnostics, Pass};
 use tero_types::{Builtins, CatchError, CatchInfo, Ty, TyId, TypeTable, TypedProgram};
 
-use crate::CheckInput;
+use crate::{CheckInput, Construct};
 
 pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &mut Diagnostics) {
     let _ = typed;
-    input.not_implemented(Pass::Failures, diagnostics);
+    if input.user_program_has(uses_failures) {
+        input.not_implemented(Pass::Failures, diagnostics);
+    }
+}
+
+fn uses_failures(construct: Construct) -> bool {
+    match construct {
+        Construct::Item(Item::Function(function)) => function.lines.fails.is_some(),
+        Construct::Item(Item::Handler(handler)) => handler.lines.fails.is_some(),
+        Construct::Item(Item::HandlerGroup(group)) => group.lines.fails.is_some(),
+        Construct::Item(Item::Effect(effect)) => effect
+            .operations
+            .iter()
+            .any(|operation| operation.fails.is_some()),
+        Construct::Expr(expr) => match &expr.kind {
+            ExprKind::Try { .. }
+            | ExprKind::Catch { .. }
+            | ExprKind::CatchBlock(_)
+            | ExprKind::Fail(_) => true,
+            ExprKind::With { clause, .. } => clause.marked_try,
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
 pub fn catch_result(
@@ -32,7 +56,10 @@ pub fn catch_result(
         .copied()
         .filter(|ty| !handled.contains(ty))
         .collect();
-    let error = types.union(&handled).map_err(CatchError::Union)?;
+    let error = match handled.as_slice() {
+        [only] => *only,
+        _ => types.union(&handled).map_err(CatchError::Union)?,
+    };
     let result = types.intern(Ty::Named {
         def: builtins.result,
         args: vec![value, error],
@@ -43,4 +70,198 @@ pub fn catch_result(
         error,
         result,
     })
+}
+
+#[cfg(test)]
+mod catch_result_tests {
+    use tero_resolve::DefId;
+    use tero_types::{Builtins, CatchError, Ty, TyId, TypeTable, UnionError};
+
+    use super::catch_result;
+
+    const RESULT: DefId = DefId(1);
+    const MAIL: DefId = DefId(10);
+    const STORE: DefId = DefId(11);
+    const LATE: DefId = DefId(12);
+    const UNIT: DefId = DefId(2);
+
+    fn builtins() -> Builtins {
+        let any = DefId(3);
+        Builtins {
+            bool: any,
+            int: any,
+            float: any,
+            decimal: any,
+            string: any,
+            unit: UNIT,
+            never: any,
+            array: any,
+            map: any,
+            set: any,
+            non_zero: any,
+            option: any,
+            result: RESULT,
+            ordering: any,
+            exit_code: any,
+            instant: any,
+            zoned_date_time: any,
+            date_time: any,
+            date: any,
+            time: any,
+            year_month: any,
+            month_day: any,
+            duration: any,
+            time_zone: any,
+            machine: any,
+            address: any,
+            snapshot: any,
+            tasks: any,
+            timed_out: any,
+            machine_ended: any,
+            temporal_failure: any,
+        }
+    }
+
+    fn named(types: &mut TypeTable, def: DefId) -> TyId {
+        types.intern(Ty::Named {
+            def,
+            args: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn a_call_that_cannot_fail_has_nothing_to_catch() {
+        let mut types = TypeTable::default();
+        let value = named(&mut types, UNIT);
+        assert_eq!(
+            catch_result(&mut types, &builtins(), value, &[], None),
+            Err(CatchError::NothingToCatch)
+        );
+    }
+
+    #[test]
+    fn catch_without_a_list_handles_every_failure_and_leaves_no_rest() {
+        let mut types = TypeTable::default();
+        let value = named(&mut types, UNIT);
+        let mail = named(&mut types, MAIL);
+        let store = named(&mut types, STORE);
+        let info = catch_result(&mut types, &builtins(), value, &[store, mail], None).unwrap();
+        assert_eq!(info.handled, vec![store, mail]);
+        assert!(info.rest.is_empty());
+        let union = types.union(&[mail, store]).unwrap();
+        assert_eq!(info.error, union);
+        assert_eq!(
+            types.get(info.result),
+            &Ty::Named {
+                def: RESULT,
+                args: vec![value, union]
+            }
+        );
+    }
+
+    #[test]
+    fn catch_with_a_list_leaves_the_other_failures_as_rest() {
+        let mut types = TypeTable::default();
+        let value = named(&mut types, UNIT);
+        let mail = named(&mut types, MAIL);
+        let store = named(&mut types, STORE);
+        let info = catch_result(
+            &mut types,
+            &builtins(),
+            value,
+            &[mail, store],
+            Some(&[mail]),
+        )
+        .unwrap();
+        assert_eq!(info.handled, vec![mail]);
+        assert_eq!(info.rest, vec![store]);
+        assert_eq!(info.error, mail);
+        assert_eq!(
+            types.get(info.result),
+            &Ty::Named {
+                def: RESULT,
+                args: vec![value, mail]
+            }
+        );
+    }
+
+    #[test]
+    fn a_union_of_handled_types_is_in_canonical_order_whatever_the_written_order() {
+        let mut types = TypeTable::default();
+        let value = named(&mut types, UNIT);
+        let mail = named(&mut types, MAIL);
+        let store = named(&mut types, STORE);
+        let late = named(&mut types, LATE);
+        let fails = [late, store, mail];
+        let first =
+            catch_result(&mut types, &builtins(), value, &fails, Some(&[store, mail])).unwrap();
+        let second =
+            catch_result(&mut types, &builtins(), value, &fails, Some(&[mail, store])).unwrap();
+        assert_eq!(first.error, second.error);
+        assert_eq!(first.rest, vec![late]);
+    }
+
+    #[test]
+    fn a_named_type_the_call_cannot_fail_with_is_reported() {
+        let mut types = TypeTable::default();
+        let value = named(&mut types, UNIT);
+        let mail = named(&mut types, MAIL);
+        let store = named(&mut types, STORE);
+        assert_eq!(
+            catch_result(&mut types, &builtins(), value, &[mail], Some(&[store])),
+            Err(CatchError::NotFailedWith(vec![store]))
+        );
+    }
+
+    #[test]
+    fn a_type_named_twice_is_a_duplicate_union_member() {
+        let mut types = TypeTable::default();
+        let value = named(&mut types, UNIT);
+        let mail = named(&mut types, MAIL);
+        let store = named(&mut types, STORE);
+        assert_eq!(
+            catch_result(
+                &mut types,
+                &builtins(),
+                value,
+                &[mail, store],
+                Some(&[mail, mail])
+            ),
+            Err(CatchError::Union(UnionError::Duplicate(mail)))
+        );
+    }
+
+    #[test]
+    fn a_function_type_is_not_a_union_member() {
+        let mut types = TypeTable::default();
+        let value = named(&mut types, UNIT);
+        let mail = named(&mut types, MAIL);
+        let function = types.intern(Ty::Function {
+            params: Vec::new(),
+            result: value,
+        });
+        assert_eq!(
+            catch_result(
+                &mut types,
+                &builtins(),
+                value,
+                &[mail, function],
+                Some(&[mail, function])
+            ),
+            Err(CatchError::Union(UnionError::NotASumType(function)))
+        );
+    }
+
+    #[test]
+    fn a_single_type_parameter_is_its_own_error_type() {
+        let mut types = TypeTable::default();
+        let value = named(&mut types, UNIT);
+        let parameter = types.intern(Ty::Param {
+            owner: DefId(20),
+            index: 0,
+        });
+        let info = catch_result(&mut types, &builtins(), value, &[parameter], None).unwrap();
+        assert_eq!(info.error, parameter);
+        assert!(info.rest.is_empty());
+    }
 }
