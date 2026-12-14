@@ -8,5 +8,7 @@ publish.workspace = true
 tero_rules = { path = "../tero_rules" }
 
 [dev-dependencies]
+tero_ast = { path = "../tero_ast" }
 tero_base = { path = "../tero_base" }
 tero_lexer = { path = "../tero_lexer" }
+tero_parser = { path = "../tero_parser" }

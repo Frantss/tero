@@ -22,6 +22,27 @@ fn every_library_file_lexes_without_a_diagnostic() {
 }
 
 #[test]
+fn every_library_file_parses_without_a_diagnostic() {
+    let mut map = SourceMap::from_project(&VirtualProject::new(), BuildMode::Program);
+    let mut ids = tero_ast::NodeIdGen::default();
+    for file in FILES {
+        let id = map.add(file.path, file.text, FileKind::Library, Origin::Library);
+        let source = map.get(id);
+        let mut diagnostics = Diagnostics::default();
+        let tokens = tero_lexer::lex(source, &mut diagnostics);
+        tero_parser::parse(source, &tokens, &mut ids, &mut diagnostics);
+        let reported: Vec<String> = diagnostics
+            .iter()
+            .map(|diagnostic| {
+                let (line, column) = source.line_col(diagnostic.span.start);
+                format!("{}:{line}:{column}: {}", file.path, diagnostic.message)
+            })
+            .collect();
+        assert!(reported.is_empty(), "{reported:#?}");
+    }
+}
+
+#[test]
 fn library_paths_are_unique_and_inside_their_module() {
     let paths: BTreeSet<&str> = FILES.iter().map(|file| file.path).collect();
     assert_eq!(paths.len(), FILES.len());

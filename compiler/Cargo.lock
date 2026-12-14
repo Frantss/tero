@@ -115,8 +115,10 @@ dependencies = [
 name = "tero_library"
 version = "0.1.0"
 dependencies = [
+ "tero_ast",
  "tero_base",
  "tero_lexer",
+ "tero_parser",
  "tero_rules",
 ]
 
