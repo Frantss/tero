@@ -16,3 +16,5 @@ tero_types = { path = "../tero_types" }
 [dev-dependencies]
 tero_lexer = { path = "../tero_lexer" }
 tero_parser = { path = "../tero_parser" }
+tero_conformance = { path = "../tero_conformance" }
+tero_driver = { path = "../tero_driver" }
