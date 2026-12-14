@@ -85,21 +85,21 @@ fn largest_unit(duration: &DurationValue) -> Unit {
 fn balance(total: i128, largest: Unit) -> Outcome<DurationValue> {
     let sign: i128 = if total < 0 { -1 } else { 1 };
     let mut rest = total.abs();
-    let mut take = |unit_ns: i128, enabled: bool| -> i64 {
+    let mut take = |unit_ns: i128, enabled: bool| -> Outcome<i64> {
         if !enabled {
-            return 0;
+            return Ok(0);
         }
         let count = rest / unit_ns;
         rest %= unit_ns;
-        (count * sign) as i64
+        field_count(count * sign)
     };
-    let days = take(NANOSECONDS_PER_DAY, largest >= Unit::Day);
-    let hours = take(NANOSECONDS_PER_HOUR, largest >= Unit::Hour);
-    let minutes = take(NANOSECONDS_PER_MINUTE, largest >= Unit::Minute);
-    let seconds = take(NANOSECONDS_PER_SECOND, largest >= Unit::Second);
-    let milliseconds = take(1_000_000, largest >= Unit::Millisecond);
-    let microseconds = take(1_000, largest >= Unit::Microsecond);
-    let nanoseconds = (rest * sign) as i64;
+    let days = take(NANOSECONDS_PER_DAY, largest >= Unit::Day)?;
+    let hours = take(NANOSECONDS_PER_HOUR, largest >= Unit::Hour)?;
+    let minutes = take(NANOSECONDS_PER_MINUTE, largest >= Unit::Minute)?;
+    let seconds = take(NANOSECONDS_PER_SECOND, largest >= Unit::Second)?;
+    let milliseconds = take(1_000_000, largest >= Unit::Millisecond)?;
+    let microseconds = take(1_000, largest >= Unit::Microsecond)?;
+    let nanoseconds = field_count(rest * sign)?;
     check_duration(DurationValue {
         days,
         hours,
@@ -109,6 +109,14 @@ fn balance(total: i128, largest: Unit) -> Outcome<DurationValue> {
         microseconds,
         nanoseconds,
         ..DurationValue::default()
+    })
+}
+
+fn field_count(count: i128) -> Outcome<i64> {
+    i64::try_from(count).map_err(|_| {
+        Failure::compile_time(
+            "a field of the duration doesn't fit an Int ([prelude.duration.fields], [prelude.time.defect])",
+        )
     })
 }
 
@@ -126,18 +134,34 @@ fn check_duration(duration: DurationValue) -> Outcome<DurationValue> {
     }
 }
 
-fn negated(duration: &DurationValue) -> DurationValue {
-    DurationValue {
-        years: -duration.years,
-        months: -duration.months,
-        weeks: -duration.weeks,
-        days: -duration.days,
-        hours: -duration.hours,
-        minutes: -duration.minutes,
-        seconds: -duration.seconds,
-        milliseconds: -duration.milliseconds,
-        microseconds: -duration.microseconds,
-        nanoseconds: -duration.nanoseconds,
+fn negate_count(count: i64) -> Outcome<i64> {
+    count.checked_neg().ok_or_else(|| {
+        Failure::compile_time(
+            "a field of the duration doesn't fit an Int when negated ([prelude.duration.fields], [prelude.time.defect])",
+        )
+    })
+}
+
+fn negated(duration: &DurationValue) -> Outcome<DurationValue> {
+    Ok(DurationValue {
+        years: negate_count(duration.years)?,
+        months: negate_count(duration.months)?,
+        weeks: negate_count(duration.weeks)?,
+        days: negate_count(duration.days)?,
+        hours: negate_count(duration.hours)?,
+        minutes: negate_count(duration.minutes)?,
+        seconds: negate_count(duration.seconds)?,
+        milliseconds: negate_count(duration.milliseconds)?,
+        microseconds: negate_count(duration.microseconds)?,
+        nanoseconds: negate_count(duration.nanoseconds)?,
+    })
+}
+
+fn signed(subtract: bool, duration: DurationValue) -> Outcome<DurationValue> {
+    if subtract {
+        negated(&duration)
+    } else {
+        Ok(duration)
     }
 }
 
@@ -266,7 +290,10 @@ fn add_to_date(date: &CalendarDate, duration: &DurationValue) -> Outcome<Calenda
         years: duration.years,
         months: duration.months,
         weeks: duration.weeks,
-        days: duration.days + i64::try_from(whole_days).map_err(|_| out_of_range("the date"))?,
+        days: i64::try_from(whole_days)
+            .ok()
+            .and_then(|whole| duration.days.checked_add(whole))
+            .ok_or_else(|| out_of_range("the date"))?,
         ..DurationValue::default()
     };
     add_calendar(date, &calendar)
@@ -384,12 +411,14 @@ pub(super) fn call(shapes: Shapes, function: Fun, args: &[Value]) -> Option<Outc
         },
         (Fun::DurationSubtract, [first, second]) => match (time(first), time(second)) {
             (Some(TimeValue::Duration(left)), Some(TimeValue::Duration(right))) => {
-                duration_add(&left, &negated(&right)).map(duration_value)
+                negated(&right)
+                    .and_then(|right| duration_add(&left, &right))
+                    .map(duration_value)
             }
             _ => Err(Failure::reported()),
         },
         (Fun::DurationNegated, [first]) => match time(first) {
-            Some(TimeValue::Duration(duration)) => Ok(duration_value(negated(&duration))),
+            Some(TimeValue::Duration(duration)) => negated(&duration).map(duration_value),
             _ => Err(Failure::reported()),
         },
         (Fun::DurationAbs, [first]) => match time(first) {
@@ -408,11 +437,7 @@ pub(super) fn call(shapes: Shapes, function: Fun, args: &[Value]) -> Option<Outc
                 ]
                 .iter()
                 .any(|count| *count < 0);
-                Ok(duration_value(if negative {
-                    negated(&duration)
-                } else {
-                    duration
-                }))
+                signed(negative, duration).map(duration_value)
             }
             _ => Err(Failure::reported()),
         },
@@ -424,12 +449,9 @@ pub(super) fn call(shapes: Shapes, function: Fun, args: &[Value]) -> Option<Outc
         },
         (Fun::DateAdd | Fun::DateSubtract, [first, second]) => match (time(first), time(second)) {
             (Some(TimeValue::Date(date)), Some(TimeValue::Duration(duration))) => {
-                let duration = if function == Fun::DateSubtract {
-                    negated(&duration)
-                } else {
-                    duration
-                };
-                add_to_date(&date, &duration).map(|date| Value::Time(TimeValue::Date(date)))
+                signed(function == Fun::DateSubtract, duration)
+                    .and_then(|duration| add_to_date(&date, &duration))
+                    .map(|date| Value::Time(TimeValue::Date(date)))
             }
             _ => Err(Failure::reported()),
         },
@@ -470,12 +492,8 @@ pub(super) fn call(shapes: Shapes, function: Fun, args: &[Value]) -> Option<Outc
         },
         (Fun::TimeAdd | Fun::TimeSubtract, [first, second]) => match (time(first), time(second)) {
             (Some(TimeValue::Time(time)), Some(TimeValue::Duration(duration))) => {
-                let duration = if function == Fun::TimeSubtract {
-                    negated(&duration)
-                } else {
-                    duration
-                };
-                Ok(Value::Time(TimeValue::Time(add_to_time(&time, &duration))))
+                signed(function == Fun::TimeSubtract, duration)
+                    .map(|duration| Value::Time(TimeValue::Time(add_to_time(&time, &duration))))
             }
             _ => Err(Failure::reported()),
         },
@@ -493,12 +511,8 @@ pub(super) fn call(shapes: Shapes, function: Fun, args: &[Value]) -> Option<Outc
         (Fun::DateTimeAdd | Fun::DateTimeSubtract, [first, second]) => {
             match (time(first), time(second)) {
                 (Some(TimeValue::DateTime(date, time)), Some(TimeValue::Duration(duration))) => {
-                    let duration = if function == Fun::DateTimeSubtract {
-                        negated(&duration)
-                    } else {
-                        duration
-                    };
-                    add_to_date_time(&date, &time, &duration)
+                    signed(function == Fun::DateTimeSubtract, duration)
+                        .and_then(|duration| add_to_date_time(&date, &time, &duration))
                         .map(|(date, time)| Value::Time(TimeValue::DateTime(date, time)))
                 }
                 _ => Err(Failure::reported()),
@@ -534,12 +548,9 @@ pub(super) fn call(shapes: Shapes, function: Fun, args: &[Value]) -> Option<Outc
                     Some(TimeValue::Instant { epoch_nanoseconds }),
                     Some(TimeValue::Duration(duration)),
                 ) => {
-                    let duration = if function == Fun::InstantSubtract {
-                        negated(&duration)
-                    } else {
-                        duration
-                    };
-                    instant_add(epoch_nanoseconds, &duration).map(Value::Time)
+                    signed(function == Fun::InstantSubtract, duration)
+                        .and_then(|duration| instant_add(epoch_nanoseconds, &duration))
+                        .map(Value::Time)
                 }
                 _ => Err(Failure::reported()),
             }
