@@ -1,6 +1,0 @@
-from "std/core" import { Int, Unit };
-
-type Point = { x: Int }
-
-fn main() -> Unit {
-}

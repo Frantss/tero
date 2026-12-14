@@ -1,9 +1,0 @@
-from "std/core" import { Int, Unit, String };
-from "host/console" import { Console, terminal };
-
-fn main() -> Unit {
-  let render = value => "value {value}";
-  let text = render(4i);
-  with terminal();
-  Console.print(text);
-}

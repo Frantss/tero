@@ -1,5 +1,0 @@
-from "std/core" import { Unit };
-
-fn main() -> Unit {
-  let rates = #{"usd": 1.00d, "usd": 2.00d};
-}

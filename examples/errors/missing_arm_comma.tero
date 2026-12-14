@@ -1,9 +1,0 @@
-from "std/core" import { String, Unit };
-
-fn main() -> Unit {
-  let value = match 1i > 0i {
-    true => "yes"
-    false => "no",
-  };
-  let text = "{value}";
-}

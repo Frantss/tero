@@ -1,5 +1,0 @@
-from "std/core" import { Bool, Unit };
-
-fn main() -> Unit {
-  let in_order = 1i < 2i < 3i;
-}

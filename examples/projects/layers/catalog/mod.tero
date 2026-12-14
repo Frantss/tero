@@ -1,9 +1,0 @@
-layer domain;
-
-from "std/core" import { Decimal, String };
-
-export {
-  Product,
-  Sku,
-  Sku.parse,
-};

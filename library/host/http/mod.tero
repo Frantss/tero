@@ -1,7 +1,0 @@
-from "std/core" import { Int, String };
-
-export {
-  Http,
-  Response,
-  native_http,
-};

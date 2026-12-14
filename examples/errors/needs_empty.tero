@@ -1,7 +1,0 @@
-from "std/core" import { Unit };
-
-fn report() needs [] -> Unit {
-}
-
-fn main() -> Unit {
-}

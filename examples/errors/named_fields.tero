@@ -1,7 +1,0 @@
-from "std/core" import { String, Unit };
-
-type ApiError = | NotFound { id: String };
-
-fn main() -> Unit {
-  let error = NotFound("inv_1");
-}

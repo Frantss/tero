@@ -1,1 +1,0 @@
-`as` is only for names that clash; import `Int` without `as`

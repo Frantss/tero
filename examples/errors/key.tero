@@ -1,5 +1,0 @@
-from "std/core" import { Float, Int, Unit };
-
-fn main() -> Unit {
-  let rates = #{1.5f: 1i};
-}

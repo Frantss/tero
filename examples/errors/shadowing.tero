@@ -1,7 +1,0 @@
-from "std/core" import { Int, String, Unit };
-
-fn main() -> Unit {
-  let count = 1i;
-  let count = 2i;
-  let text = "{count}";
-}

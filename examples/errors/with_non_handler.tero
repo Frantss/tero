@@ -1,7 +1,0 @@
-from "std/core" import { Unit };
-
-fn helper() -> Unit { }
-
-fn main() -> Unit {
-  with helper();
-}

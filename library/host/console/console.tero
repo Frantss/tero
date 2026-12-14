@@ -1,6 +1,0 @@
-effect Console {
-  print(line: String) -> Unit;
-  print_error(line: String) -> Unit;
-}
-
-handler terminal() -> Console;

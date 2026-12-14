@@ -1,8 +1,0 @@
-from "std/core" import { Unit };
-from "host/http" import { Http };
-
-fn take(response: Http) -> Unit {
-}
-
-fn main() -> Unit {
-}

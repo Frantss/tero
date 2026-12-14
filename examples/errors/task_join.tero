@@ -1,6 +1,0 @@
-from "std/core" import { Int, Unit };
-from "std/task" import { Task };
-
-fn main() -> Unit {
-  let joined = Task.join({ user: 1i });
-}

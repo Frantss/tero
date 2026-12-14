@@ -1,5 +1,0 @@
-from "std/core" import { Float, Int, Unit };
-
-fn main() -> Unit {
-  let value = 1i + 2.0f;
-}

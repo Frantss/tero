@@ -1,4 +1,0 @@
-from "std/core" import { Unit, Array.map };
-
-fn main() -> Unit {
-}

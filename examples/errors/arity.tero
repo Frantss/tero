@@ -1,9 +1,0 @@
-from "std/core" import { Int, Unit };
-
-fn add(left: Int, right: Int) -> Int {
-  return left + right;
-}
-
-fn main() -> Unit {
-  let total = add(1i);
-}

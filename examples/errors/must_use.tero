@@ -1,5 +1,0 @@
-from "std/core" import { Int, Unit };
-
-fn main() -> Unit {
-  1i + 2i;
-}

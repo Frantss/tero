@@ -1,5 +1,0 @@
-from "std/core" import { Unit };
-
-fn main() -> Unit {
-  let error = Fond { id: "x" };
-}

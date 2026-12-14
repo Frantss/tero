@@ -1,6 +1,0 @@
-from "std/core" import { Int, Unit };
-
-fn main() -> Unit {
-  let first = 1i
-  let second = 2i;
-}

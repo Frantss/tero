@@ -1,7 +1,0 @@
-no previous state: billing.db
-pushed inv_1
-pushed inv_2
-primary synced 2 invoices
-retrying /invoices
-retried failed: unreachable /invoices
-rejected failed: rejected inv_bad: card declined

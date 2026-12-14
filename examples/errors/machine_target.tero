@@ -1,9 +1,0 @@
-from "std/core" import { Int, Unit };
-
-machine counter() -> Int {
-  initial() { return 0i; }
-  transition(state, event) { return state; }
-}
-
-fn main() -> Unit {
-}

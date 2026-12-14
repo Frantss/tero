@@ -1,9 +1,0 @@
-order Ada 2
-label Ada
-sum 200
-first inv_1
-prices 0,36,7200,500
-counted 2
-heads inv_1 inv_2
-outcome rising
-nothing none

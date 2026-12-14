@@ -1,9 +1,0 @@
-from "std/core" import { Int, Map, String, Unit };
-
-fn main() -> Unit {
-  let values = #{"a": 1i};
-  let result = match values {
-    #{"a": value} => value,
-    _ => 0i,
-  };
-}

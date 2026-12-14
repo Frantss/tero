@@ -1,5 +1,0 @@
-from "std/core" import { Unit };
-from "std/time" import { seconds };
-
-fn main() -> Unit {
-}

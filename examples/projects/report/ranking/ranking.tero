@@ -1,5 +1,0 @@
-fn rank(scores: Array<Score>) -> Array<Score> {
-  return Array.sort(scores, score => {
-    return { points: Descending(score.points), player: score.player };
-  });
-}

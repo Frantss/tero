@@ -1,7 +1,0 @@
-from "std/core" import { Int, String, Unit };
-
-fn wrap<T: Printable>(value: T) -> String { return "{value}"; }
-
-fn main() -> Unit {
-  let text = wrap(1i);
-}

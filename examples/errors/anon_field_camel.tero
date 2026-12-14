@@ -1,5 +1,0 @@
-from "std/core" import { Int, Unit };
-
-fn main() -> Unit {
-  let record = { myField: 1i };
-}

@@ -1,8 +1,0 @@
-layer domain;
-
-from "std/core" import { Int };
-from "/main" import { main };
-
-export {
-  Thing,
-};

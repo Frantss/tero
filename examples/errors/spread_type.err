@@ -1,1 +1,0 @@
-field `total` from the spread has type Int, but `Invoice` needs Decimal

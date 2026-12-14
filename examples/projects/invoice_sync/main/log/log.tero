@@ -1,7 +1,0 @@
-effect Log {
-  write(line: String) -> Unit;
-}
-
-handler print_log() needs [Console] -> Log {
-  write(line) { Console.print(line); }
-}

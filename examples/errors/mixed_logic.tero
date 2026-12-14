@@ -1,5 +1,0 @@
-from "std/core" import { Bool, Unit };
-
-fn main() -> Unit {
-  let value = true || false && true;
-}

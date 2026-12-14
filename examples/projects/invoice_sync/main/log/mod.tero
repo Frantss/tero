@@ -1,9 +1,0 @@
-layer app;
-
-from "std/core" import { String, Unit };
-from "host/console" import { Console };
-
-export {
-  Log,
-  print_log,
-};

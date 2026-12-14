@@ -1,6 +1,0 @@
-from "std/core" import { Int, Unit };
-
-fn helper(value: Int) -> Int;
-
-fn main() -> Unit {
-}

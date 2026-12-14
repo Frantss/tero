@@ -1,1 +1,0 @@
-handlers in this group must be in the order: terminal(), print_log(), spawn_scope<[Log]>(), background_migrations()

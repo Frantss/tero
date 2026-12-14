@@ -1,4 +1,0 @@
-take open 0
-call failed busy
-give open 1
-call status 200

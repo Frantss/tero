@@ -1,7 +1,0 @@
-from "std/core" import { Unit };
-from "std/time" import { Duration, Instant };
-
-export {
-  Clock,
-  native_clock,
-};

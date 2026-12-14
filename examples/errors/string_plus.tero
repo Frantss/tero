@@ -1,5 +1,0 @@
-from "std/core" import { String, Unit };
-
-fn main() -> Unit {
-  let text = "a" + "b";
-}

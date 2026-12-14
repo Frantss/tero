@@ -1,1 +1,0 @@
-`run` uses `Console`, which its `needs` doesn't list; write: fn run() needs [Console] -> Unit

@@ -1,9 +1,0 @@
-from "std/core" import { Decimal, Int, Map, String, Unit };
-from "host/console" import { Console, terminal };
-
-fn main() -> Unit {
-  let values = #{1.0d: "a", 1.00d: "b"};
-  let size = Map.size(values);
-  with terminal();
-  Console.print("{size}");
-}

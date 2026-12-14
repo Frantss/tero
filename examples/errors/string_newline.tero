@@ -1,6 +1,0 @@
-from "std/core" import { Unit };
-
-fn main() -> Unit {
-  let text = "first
-second";
-}

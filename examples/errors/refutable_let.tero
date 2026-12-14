@@ -1,7 +1,0 @@
-from "std/core" import { Int, Some, Unit };
-
-fn main() -> Unit {
-  let found = Some(1i);
-  let Some(inner) = found;
-  let text = "{inner}";
-}

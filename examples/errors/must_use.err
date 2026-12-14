@@ -1,1 +1,0 @@
-unused value of type Int; bind it with `let _ = ...` or make the line return Unit

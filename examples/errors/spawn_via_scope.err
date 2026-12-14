@@ -1,1 +1,0 @@
-a job can't need `Fail`; handle failures inside the job

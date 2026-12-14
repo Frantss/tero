@@ -1,9 +1,0 @@
-layer services;
-
-from "std/core" import { Array };
-from "std/order" import { Descending };
-from "/scores" import { Score };
-
-export {
-  rank,
-};

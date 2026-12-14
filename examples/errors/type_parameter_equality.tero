@@ -1,8 +1,0 @@
-from "std/core" import { Bool, Unit };
-
-fn same<T>(left: T, right: T) -> Bool {
-  return left == right;
-}
-
-fn main() -> Unit {
-}

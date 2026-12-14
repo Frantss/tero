@@ -1,7 +1,0 @@
-from "std/core" import { Result, String, Unit };
-
-export {
-  Fs,
-  FsError,
-  native_fs,
-};

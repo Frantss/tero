@@ -1,8 +1,0 @@
-layer app;
-
-from "std/core" import { Unit };
-from "/main" import { helper };
-
-export {
-  helper,
-};

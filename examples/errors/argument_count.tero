@@ -1,7 +1,0 @@
-from "std/core" import { Array, Int, String, Unit };
-
-fn take(items: Array<Int, String>) -> Unit {
-}
-
-fn main() -> Unit {
-}

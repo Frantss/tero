@@ -1,5 +1,0 @@
-fn main() -> Unit {
-  let hidden = Point.hidden();
-  with terminal();
-  Console.print("{hidden}");
-}

@@ -1,5 +1,0 @@
-from "std/core" import { Unit };
-from "remeda/sort" import { sort };
-
-fn main() -> Unit {
-}

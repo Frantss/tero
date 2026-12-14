@@ -1,5 +1,0 @@
-from "std/core" import { Int, Some, Unit };
-
-fn main() -> Unit {
-  let make = Some;
-}
