@@ -37,6 +37,7 @@ fn write_header<P: Platform>(platform: &P, segment: u32, previous: u32, size: u3
 }
 
 pub struct Pool {
+    base: Cell<u32>,
     top: Cell<u32>,
     free: Cell<u32>,
 }
@@ -44,6 +45,7 @@ pub struct Pool {
 impl Pool {
     pub const fn new() -> Self {
         Pool {
+            base: Cell::new(0),
             top: Cell::new(0),
             free: Cell::new(FREE_LIST_END),
         }
@@ -53,9 +55,14 @@ impl Pool {
         let Some(padded) = static_end.checked_add(SEGMENT_SIZE - 1) else {
             return false;
         };
+        self.base.set(padded & !(SEGMENT_SIZE - 1));
         self.top.set(padded & !(SEGMENT_SIZE - 1));
         self.free.set(FREE_LIST_END);
         true
+    }
+
+    pub fn base(&self) -> u32 {
+        self.base.get()
     }
 
     pub fn acquire<P: Platform>(&self, platform: &P, segments: u32) -> Option<u32> {

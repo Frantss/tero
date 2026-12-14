@@ -272,10 +272,10 @@ impl<P: Platform> Runtime<P> {
         site: i32,
     ) -> Result<View, Stop> {
         let stride = kind.stride;
-        let consuming = floor != 0;
         if view.len == 0 {
             return self.rebuild(view, kind, callbacks, None, Some(entry), site);
         }
+        let consuming = floor != 0 && view.address >= self.pool.base();
         if let Some(found) = self.map_find(view, kind, callbacks, entry) {
             if kind.value_size == 0 && consuming {
                 return Ok(view);
@@ -553,6 +553,30 @@ mod tests {
         let runtime = started();
         assert_eq!(runtime.index_capacity(filled(&runtime, 8)), 0);
         assert!(runtime.index_capacity(filled(&runtime, 9)) > 0);
+    }
+
+    #[test]
+    fn a_consuming_insert_never_writes_into_a_map_in_static_data() {
+        let runtime = started();
+        let source = filled(&runtime, 20);
+        let header = source.address - MAP_HEADER_SIZE;
+        let size = MAP_HEADER_SIZE
+            + runtime.platform.load(source.address - INDEX_OFFSET_BACK)
+            + runtime.index_capacity(source) * 4;
+        let image = runtime.platform.read(header, size as usize);
+        let static_address = 0x400;
+        runtime.platform.store_bytes(static_address, &image);
+        let fixed = View {
+            address: static_address + MAP_HEADER_SIZE,
+            ..source
+        };
+        let replaced = insert_with(&runtime, &PAIR, NO_CALLBACKS, fixed, 9, 999, 1);
+        assert_ne!(replaced.address, fixed.address);
+        assert_eq!(get(&runtime, &PAIR, NO_CALLBACKS, fixed, 9), Some(30));
+        assert_eq!(get(&runtime, &PAIR, NO_CALLBACKS, replaced, 9), Some(999));
+        let in_place = insert_with(&runtime, &PAIR, NO_CALLBACKS, source, 9, 777, 1);
+        assert_eq!(in_place.address, source.address);
+        assert_eq!(get(&runtime, &PAIR, NO_CALLBACKS, source, 9), Some(777));
     }
 
     #[test]
