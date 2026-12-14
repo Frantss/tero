@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use tero_abi::{HostImport, RuntimeImport, ValKind, module, name};
 use wasm_encoder::{
@@ -13,6 +13,12 @@ use crate::link::LinkInfo;
 
 pub const LINK_GLOBAL_STATIC_BASE: u32 = 0;
 pub const LINK_GLOBAL_TABLE_BASE: u32 = 1;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ImportSet {
+    host: HashSet<HostImport>,
+    runtime: HashSet<RuntimeImport>,
+}
 
 pub struct ModuleBuilder {
     types: TypeSection,
@@ -28,6 +34,7 @@ pub struct ModuleBuilder {
     exports: ExportSection,
     table_entries: Vec<u32>,
     static_data: Vec<u8>,
+    discovered: Option<ImportSet>,
     pub link: LinkInfo,
 }
 
@@ -87,8 +94,34 @@ impl ModuleBuilder {
             exports: ExportSection::new(),
             table_entries: Vec::new(),
             static_data: Vec::new(),
+            discovered: None,
             link: LinkInfo::default(),
         }
+    }
+
+    pub fn discovering() -> ModuleBuilder {
+        let mut module = ModuleBuilder::new();
+        module.discovered = Some(ImportSet::default());
+        module
+    }
+
+    pub fn with_imports(imports: &ImportSet) -> Result<ModuleBuilder, EmitError> {
+        let mut module = ModuleBuilder::new();
+        for import in HostImport::ALL {
+            if imports.host.contains(&import) {
+                module.import_host(import)?;
+            }
+        }
+        for import in RuntimeImport::ALL {
+            if imports.runtime.contains(&import) {
+                module.import_runtime(import)?;
+            }
+        }
+        Ok(module)
+    }
+
+    pub fn into_discovered(self) -> ImportSet {
+        self.discovered.unwrap_or_default()
     }
 
     pub fn signature(&mut self, params: &[ValType], results: &[ValType]) -> u32 {
@@ -105,6 +138,10 @@ impl ModuleBuilder {
     }
 
     pub fn import_host(&mut self, import: HostImport) -> Result<u32, EmitError> {
+        if let Some(discovered) = &mut self.discovered {
+            discovered.host.insert(import);
+            return Ok(0);
+        }
         if let Some(&index) = self.host_imports.get(&import) {
             return Ok(index);
         }
@@ -114,6 +151,10 @@ impl ModuleBuilder {
     }
 
     pub fn import_runtime(&mut self, import: RuntimeImport) -> Result<u32, EmitError> {
+        if let Some(discovered) = &mut self.discovered {
+            discovered.runtime.insert(import);
+            return Ok(0);
+        }
         if let Some(&index) = self.runtime_imports.get(&import) {
             return Ok(index);
         }
@@ -180,6 +221,14 @@ impl ModuleBuilder {
         self.static_data.resize(offset, 0);
         self.static_data.extend_from_slice(bytes);
         offset as u32
+    }
+
+    pub fn table_len(&self) -> u32 {
+        self.table_entries.len() as u32
+    }
+
+    pub fn static_len(&self) -> u32 {
+        self.static_data.len().next_multiple_of(16) as u32
     }
 
     pub fn add_table_entry(&mut self, function: u32) -> u32 {
