@@ -1,0 +1,5 @@
+[package]
+name = "tero_rules"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
