@@ -139,19 +139,8 @@ test.skipIf(!executablePath)("Vite example: real source, diagnostics, stdout, de
       void app.start(new Uint8Array(values));
     }, [...bytes]);
 
-    const wait = (duration: string) => `from "@tero/host" import { Clock, Console, native_console };
-
-fn main() -> ExitCode {
-  with native_console();
-  with fixture_clock();
-  Console.print("waiting");
-  Clock.wait(Duration.${duration});
-  Console.print("awake");
-  return ExitCode.Success;
-}
-`;
-    const short = clockFixture(wait("milliseconds(40i)"));
-    const long = clockFixture(wait("hours(1i)"));
+    const short = clockFixture("short");
+    const long = clockFixture("long");
     const beforeWait = performance.now();
     await start(short);
     await page.waitForFunction(() => document.querySelector("#output")?.textContent === "waiting\nawake\nexit 0\n");

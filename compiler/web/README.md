@@ -12,6 +12,7 @@ From `compiler/web/`, the three commands are:
    ```
 2. Type-check and test, including the production Vite bundle and browser fixture:
    ```sh
+   cargo run -q -p tero_wasm --example clock_fixture
    bun run check && bun run test && bun run build:example && bun run test:browser
    ```
 3. Consume the local package in the example site:

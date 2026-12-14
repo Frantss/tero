@@ -123,26 +123,7 @@ describe("hostile programs end cleanly", () => {
   }, 120_000);
 });
 test("[host.test.fake_clock_form] settle on steady deadlines despite early wakes and wall changes", async () => {
-  const bytes = clockFixture(`from "@tero/host" import { Clock, Console, native_console };
-
-fails TemporalFailure
-fn main() -> ExitCode {
-  with native_console();
-  with fixture_clock();
-  let zone = try TimeZone.from("+01:30");
-  let start = Clock.instant();
-  Clock.wait(Duration.nanoseconds(9i));
-  let date = Clock.date(zone);
-  let time = Clock.time(zone);
-  let stamp = Clock.date_time(zone);
-  let zoned = Clock.zoned_date_time(zone);
-  Console.print("{start} {date} {time} {stamp} {zoned}");
-  Clock.wait(Duration.microseconds(2i));
-  let finish = Clock.instant();
-  Console.print("{finish}");
-  return ExitCode.Success;
-}
-`);
+  const bytes = clockFixture("fake");
   const runtime = new WebAssembly.Module(await Bun.file(new URL("../dist/tero_rt.wasm", import.meta.url)).arrayBuffer());
   let steady = 3n;
   let wall = 100n;

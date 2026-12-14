@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { ABI_VERSION, RUNTIME_RULES } from "../src/abi.ts";
 
 export type Scenario = "exit" | "failure" | "defect" | "overflow" | "forever" | "trap" | "internal" | "yield" | "stalled" | "idle";
@@ -163,11 +164,7 @@ export function pendingOperation(): Uint8Array<ArrayBuffer> {
     ...section(0, [...text("tero"), ...new TextEncoder().encode(link)]),
   ]);
 }
-export function clockFixture(source: string): Uint8Array<ArrayBuffer> {
-  const build = Bun.spawnSync(["cargo", "run", "-q", "-p", "tero_wasm", "--example", "clock_fixture"], {
-    cwd: new URL("../../", import.meta.url).pathname,
-    stdin: new TextEncoder().encode(source),
-  });
-  if (!build.success) throw new Error(build.stderr.toString());
-  return new Uint8Array(build.stdout);
+
+export function clockFixture(name: "short" | "long" | "fake"): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(readFileSync(new URL(`../../target/clock/${name}.wasm`, import.meta.url)));
 }

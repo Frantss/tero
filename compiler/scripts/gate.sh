@@ -23,6 +23,7 @@ step "Rust: wasm32 build of the shipped crates"
 cargo build --target wasm32-unknown-unknown -p tero_driver -p tero_wasm -p tero_rt -p tero_web
 
 step "Web: install, build the wasm, type check, test"
+cargo run -q -p tero_wasm --example clock_fixture
 cd "$compiler/web"
 bun install --frozen-lockfile
 rm -rf example/node_modules
