@@ -245,6 +245,9 @@ impl FnLower<'_, '_> {
         {
             return Ok((value, ty));
         }
+        if let TypeKind::Time(kind) = self.l.types[ty.0 as usize].kind {
+            return self.project_time_field(value, ty, kind, reference.index, b, span);
+        }
         let TypeKind::Record { fields } = self.l.types[ty.0 as usize].kind.clone() else {
             return internal(format!(
                 "field {} read from a type that is not a record",
@@ -268,6 +271,49 @@ impl FnLower<'_, '_> {
             span,
         );
         Ok((operand, field_type))
+    }
+
+    fn project_time_field(
+        &mut self,
+        value: Operand,
+        ty: TypeId,
+        kind: tero_core::TimeKind,
+        index: u32,
+        b: &mut BlockBuilder,
+        span: Span,
+    ) -> Lowered<(Operand, TypeId)> {
+        let Some(field) = tero_core::time_kind_fields(kind).get(index as usize) else {
+            return internal("a time field index is out of range");
+        };
+        let result = match field.kind {
+            tero_library::FieldKind::Int => self.l.int_type(),
+            tero_library::FieldKind::Bool => self.l.bool_type(),
+            tero_library::FieldKind::String => self.l.string_type(),
+            tero_library::FieldKind::TimeZone => {
+                let def = self
+                    .l
+                    .input
+                    .typed
+                    .builtins
+                    .map(|builtins| builtins.time_zone);
+                match def {
+                    Some(def) => self.l.named_type(def, Vec::new())?,
+                    None => return internal("no TimeZone type"),
+                }
+            }
+        };
+        let operand = self.bind(
+            b,
+            field.name,
+            result,
+            CoreExpr::TimeField {
+                value,
+                ty,
+                field: index,
+            },
+            span,
+        );
+        Ok((operand, result))
     }
 
     fn field_read(
