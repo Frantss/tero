@@ -1,0 +1,82 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 Unit
+  t3 String
+  t4 sum Option#4 = Some { value: String } | None
+  t5 sum Option#5 = Some { value: Int } | None
+capabilities
+  c0 Store
+    slot 0 put<>(String) -> Unit
+    slot 1 get<Int>(String) -> Option#5
+    slot 2 get<String>(String) -> Option#4
+handlers
+  h0 empty_store -> c0 defined setup f1 env Unit operations [f3, f5, f4]
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 value: Int scalar
+  local l1 _variant: ExitCode owned
+  body source {
+    yield with r0 h0() evidence [] suspends false -> ExitCode {
+      body source {
+        let l0 = call f2() evidence [region 0] -> Int
+        let l1 = variant ExitCode#1 (l0!)
+        yield l1!
+      }
+    }
+  }
+fn f1 empty_store.setup() -> Unit
+  kind HandlerSetup(h0); suspends false; tail_group -
+  instance empty_store.setup <> []
+  evidence []; captures []; fails []
+  body source {
+    yield ()
+  }
+fn f2 read() -> Int
+  kind Declared; suspends false; tail_group -
+  instance read <> []
+  evidence [c0]; captures []; fails []
+  local l0 text: Option#4 owned
+  local l1 number: Option#5 owned
+  body source {
+    do call operation c0.0 via param 0("a") -> Unit
+    let l0 = call operation c0.2 via param 0("a") -> Option#4
+    let l1 = call operation c0.1 via param 0("b") -> Option#5
+    yield 1i
+  }
+fn f3 empty_store.put(l0: Unit, l1: String) -> Unit
+  kind Operation(h0, slot 0); suspends false; tail_group -
+  instance empty_store.put <> []
+  evidence []; captures []; fails []
+  local l0 environment: Unit scalar
+  local l1 key: String borrowed
+  local l2 copy: String owned
+  body source {
+    let l2 = interpolate {l1!: String}
+    yield ()
+  }
+fn f4 empty_store.get<String>(l0: Unit, l1: String) -> Option#4
+  kind Operation(h0, slot 2); suspends false; tail_group -
+  instance empty_store.get <String> []
+  evidence []; captures []; fails []
+  local l0 environment: Unit scalar
+  local l1 key: String borrowed
+  local l2 _variant: Option#4 owned
+  body source {
+    let l2 = variant Option#4#1 ()
+    yield l2!
+  }
+fn f5 empty_store.get<Int>(l0: Unit, l1: String) -> Option#5
+  kind Operation(h0, slot 1); suspends false; tail_group -
+  instance empty_store.get <Int> []
+  evidence []; captures []; fails []
+  local l0 environment: Unit scalar
+  local l1 key: String borrowed
+  local l2 _variant: Option#5 owned
+  body source {
+    let l2 = variant Option#5#1 ()
+    yield l2!
+  }

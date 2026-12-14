@@ -165,3 +165,91 @@ fn main() -> ExitCode {
     );
     snapshot("collections", &program);
 }
+
+#[test]
+fn a_pipe_runs_its_steps_in_order_and_its_last_step_is_a_tail_call() {
+    let program = lowered(
+        r#"fn add(a: Int, b: Int) -> Int {
+  return a + b;
+}
+
+fn double(a: Int) -> Int {
+  return a * 2i;
+}
+
+fn chained(n: Int) -> Int {
+  return n |> add(%, 1i) |> double(%);
+}
+
+fn main() -> ExitCode {
+  let result = 5i |> add(%, 1i) |> chained(%);
+  return ExitCode.Failure { code: result };
+}
+"#,
+    );
+    snapshot("pipe", &program);
+    let chained = program
+        .functions
+        .iter()
+        .find(|f| f.name == "chained")
+        .unwrap();
+    assert!(matches!(chained.body.end, tero_core::BlockEnd::TailCall(_)));
+}
+
+#[test]
+fn float_and_decimal_arithmetic_have_no_integer_defect_site() {
+    let program = lowered(
+        r#"fn mix(a: Float, b: Float) -> Float {
+  return a * b - a;
+}
+
+fn main() -> ExitCode {
+  let value = mix(1.5f, 2.0f);
+  return ExitCode.Success;
+}
+"#,
+    );
+    let text = tero_core::print_program(&program);
+    assert!(text.contains("floatmultiply l0, l1!\n"), "{text}");
+    assert!(!text.contains("defect memory.defect.overflow"), "{text}");
+}
+
+#[test]
+fn a_with_block_gives_its_value_and_a_short_circuit_becomes_an_if() {
+    let program = lowered(
+        r#"from "@tero/host" import { Console, native_console };
+
+fn check(a: Bool, b: Bool) -> Bool {
+  return a and b;
+}
+
+fn main() -> ExitCode {
+  let outcome = with native_console() {
+    Console.print("inside");
+    return check(true, false);
+  };
+  let flag = not outcome;
+  return ExitCode.Success;
+}
+"#,
+    );
+    snapshot("with_block_and_logic", &program);
+}
+
+#[test]
+fn an_instance_whose_type_arguments_grow_without_end_is_refused() {
+    let fixture = fixture(
+        r#"fn grow<T>(value: T, count: Int) -> Int {
+  return grow([value], count);
+}
+
+fn main() -> ExitCode {
+  let total = grow(1i, 0i);
+  return ExitCode.Success;
+}
+"#,
+    );
+    let error = fixture.lower().expect_err("polymorphic recursion");
+    assert!(error.unsupported);
+    assert!(error.message.contains("modules.program.specialise"));
+}

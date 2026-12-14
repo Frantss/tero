@@ -656,6 +656,10 @@ pub struct Work {
 }
 
 impl Program {
+    pub fn finalize(&mut self) {
+        finalize_ownership(&mut self.functions, &self.types, &self.constants);
+    }
+
     pub fn function(&self, id: FunctionId) -> &Function {
         &self.functions[id.0 as usize]
     }

@@ -253,3 +253,92 @@ fn main() -> ExitCode {
     snapshot("match_statement_tail", &program);
     assert!(tero_core::print_program(&program).contains("tailcall"));
 }
+
+#[test]
+fn a_union_error_is_matched_by_member_through_a_union_projection() {
+    let mut f = fixture(
+        r#"type PayFailure =
+  | Declined;
+
+type WrapFailure =
+  | Wrapped { cause: String };
+
+fn describe(result: Result<Int, PayFailure | WrapFailure>) -> Int {
+  return match result {
+    Result.Ok { value } => value,
+    Result.Err { error } => match error {
+      PayFailure => 1i,
+      WrapFailure => 2i,
+    },
+  };
+}
+
+fn main() -> ExitCode {
+  let value = describe(Result.Ok { value: 3i });
+  return ExitCode.Failure { code: value };
+}
+"#,
+    );
+    let value = bind(
+        &f,
+        "value",
+        place(
+            0,
+            vec![Projection::VariantField {
+                variant: 0,
+                field: 0,
+            }],
+        ),
+    );
+    let error = bind(
+        &f,
+        "error",
+        place(
+            0,
+            vec![Projection::VariantField {
+                variant: 1,
+                field: 0,
+            }],
+        ),
+    );
+    let int = f.ty_of("Int", &[]);
+    let pay = f.ty_of("PayFailure", &[]);
+    let wrap = f.ty_of("WrapFailure", &[]);
+    let union = f.typed.types.union(&[pay, wrap]).expect("a union");
+    let result = f.ty_of("Result", &[int, union]);
+    f.set_plan(
+        0,
+        tero_types::DecisionPlan {
+            scrutinees: vec![result],
+            arms: 2,
+            templates: vec![],
+            tree: switch(
+                place(0, vec![]),
+                vec![
+                    (Constructor::Variant(0), arm_with(0, vec![value])),
+                    (Constructor::Variant(1), arm_with(1, vec![error])),
+                ],
+                None,
+            ),
+        },
+    );
+    let inner_scrutinee = union;
+    f.set_plan(
+        1,
+        tero_types::DecisionPlan {
+            scrutinees: vec![inner_scrutinee],
+            arms: 2,
+            templates: vec![],
+            tree: switch(
+                place(0, vec![]),
+                vec![
+                    (Constructor::UnionMember(0), arm(0)),
+                    (Constructor::UnionMember(1), arm(1)),
+                ],
+                None,
+            ),
+        },
+    );
+    let program = lower_fixture(&f);
+    snapshot("match_union_members", &program);
+}

@@ -1,0 +1,50 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _call: Int scalar
+  local l1 result: Int scalar
+  local l2 _variant: ExitCode owned
+  body source {
+    let l0 = call f1(5i, 1i) -> Int
+    let l1 = call f2(l0!) -> Int
+    let l2 = variant ExitCode#1 (l1!)
+    yield l2!
+  }
+fn f1 add(l0: Int, l1: Int) -> Int
+  kind Declared; suspends false; tail_group -
+  instance add <> []
+  evidence []; captures []; fails []
+  local l0 a: Int scalar
+  local l1 b: Int scalar
+  local l2 _value: Int scalar
+  body source {
+    let l2 = intadd l0!, l1! defect memory.defect.overflow
+    yield l2!
+  }
+fn f2 chained(l0: Int) -> Int
+  kind Declared; suspends false; tail_group 0
+  instance chained <> []
+  evidence []; captures []; fails []
+  local l0 n: Int scalar
+  local l1 _call: Int scalar
+  body source {
+    let l1 = call f1(l0!, 1i) -> Int
+    tailcall call f3(l1!) -> Int modes [scalar]
+  }
+fn f3 double(l0: Int) -> Int
+  kind Declared; suspends false; tail_group 0
+  instance double <> []
+  evidence []; captures []; fails []
+  local l0 a: Int scalar
+  local l1 _value: Int scalar
+  body source {
+    let l1 = intmultiply l0!, 2i defect memory.defect.overflow
+    yield l1!
+  }

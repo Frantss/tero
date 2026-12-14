@@ -449,6 +449,11 @@ impl<'a> Checker<'a> {
                 }
                 self.unify(ra, rb);
             }
+            (T::Union(ma), T::Union(mb)) if ma.len() == mb.len() => {
+                for (x, y) in ma.iter().zip(mb) {
+                    self.unify(x, y);
+                }
+            }
             (T::Param(oa, ia), T::Param(ob, ib)) if oa == ob && ia == ib => {}
             _ if self.is_never(&a) || self.is_never(&b) => {}
             _ => panic!("fixture type mismatch: {a:?} against {b:?}"),

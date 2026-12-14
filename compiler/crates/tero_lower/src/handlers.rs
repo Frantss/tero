@@ -343,6 +343,16 @@ fn lower_operation(l: &mut Lowering, handler: HandlerId, slot: usize) -> Lowered
     let fields = l.handler_environment.remove(&handler).unwrap_or_default();
     let id = l.reserve_function(None);
     let source = format!("{}.{}", decl.name.text, signature.name);
+    let display = if signature.type_args.is_empty() {
+        source.clone()
+    } else {
+        let labels: Vec<String> = signature
+            .type_args
+            .iter()
+            .map(|t| l.type_label(*t))
+            .collect();
+        format!("{source}<{}>", labels.join(", "))
+    };
     let operation_def = l
         .input
         .typed
@@ -399,7 +409,7 @@ fn lower_operation(l: &mut Lowering, handler: HandlerId, slot: usize) -> Lowered
     let block = builder.finish(end);
     let locals = std::mem::take(&mut inner.builder.locals);
     let function = Function {
-        name: source.clone(),
+        name: display,
         instance: InstanceKey {
             source,
             type_args: signature.type_args.clone(),

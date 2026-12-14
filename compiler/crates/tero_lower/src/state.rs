@@ -460,6 +460,23 @@ impl<'a> Lowering<'a> {
         }
     }
 
+    pub fn type_depth(&self, ty: TypeId) -> usize {
+        1 + match &self.types[ty.0 as usize].kind {
+            TypeKind::Array(item) | TypeKind::Set(item) => self.type_depth(*item),
+            TypeKind::Map(key, value) => self.type_depth(*key).max(self.type_depth(*value)),
+            TypeKind::Function { params, result } => params
+                .iter()
+                .map(|p| self.type_depth(*p))
+                .chain(std::iter::once(self.type_depth(*result)))
+                .max()
+                .unwrap_or(0),
+            _ => match &self.origins[ty.0 as usize] {
+                Some((_, args)) => args.iter().map(|a| self.type_depth(*a)).max().unwrap_or(0),
+                None => 0,
+            },
+        }
+    }
+
     pub fn type_label(&self, ty: TypeId) -> String {
         match &self.types[ty.0 as usize].kind {
             TypeKind::Array(item) => format!("Array<{}>", self.type_label(*item)),

@@ -1,0 +1,50 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 sum PayFailure = Declined
+  t3 sum WrapFailure = Wrapped { cause: String }
+  t4 String
+  t5 PayFailure | WrapFailure
+  t6 sum Result = Ok { value: Int } | Err { error: PayFailure | WrapFailure }
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _variant: Result owned
+  local l1 value: Int scalar
+  local l2 _variant: ExitCode owned
+  body source {
+    let l0 = variant Result#0 (3i)
+    let l1 = call f1(l0!) -> Int
+    let l2 = variant ExitCode#1 (l1!)
+    yield l2!
+  }
+fn f1 describe(l0: Result) -> Int
+  kind Declared; suspends false; tail_group -
+  instance describe <> []
+  evidence []; captures []; fails []
+  local l0 result: Result borrowed
+  local l1 value: Int scalar
+  local l2 error: PayFailure | WrapFailure borrowed
+  body source {
+    yield switch l0: Result -> Int {
+      case variant 0 source {
+        let l1 = variant_field l0!#0.0 of Result
+        yield l1!
+      }
+      case variant 1 source {
+        let l2 = variant_field l0!#1.0 of Result
+        yield switch l2!: PayFailure | WrapFailure -> Int {
+          case member 0 source {
+            yield 1i
+          }
+          case member 1 source {
+            yield 2i
+          }
+        }
+      }
+    }
+  }

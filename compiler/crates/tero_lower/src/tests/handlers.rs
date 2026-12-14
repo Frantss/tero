@@ -116,3 +116,97 @@ fn main() -> ExitCode {
     );
     snapshot("handler_group", &program);
 }
+
+#[test]
+fn one_handler_for_two_tags_gives_two_handlers_with_their_own_operation_tables() {
+    let program = lowered(
+        r#"type Primary = {};
+type Replica = {};
+
+effect Db {
+  find(id: Int) -> Int;
+}
+
+handler memory_db(base: Int) -> Db {
+  find(id) {
+    return base + id;
+  }
+}
+
+needs Db<Primary>, Db<Replica>
+fn read_both() -> Int {
+  let first = Db<Primary>.find(1i);
+  let second = Db<Replica>.find(2i);
+  return first + second;
+}
+
+fn main() -> ExitCode {
+  with memory_db(10i) for Db<Primary>;
+  with memory_db(20i) for Db<Replica>;
+  let total = read_both();
+  return ExitCode.Failure { code: total };
+}
+"#,
+    );
+    snapshot("handler_tags", &program);
+    assert_eq!(program.capabilities.len(), 2);
+    assert_eq!(program.capabilities[0].tag.as_deref(), Some("Primary"));
+    assert_eq!(program.capabilities[1].tag.as_deref(), Some("Replica"));
+    assert_eq!(program.handlers.len(), 2);
+    assert_ne!(
+        program.handlers[0].capability,
+        program.handlers[1].capability
+    );
+}
+
+#[test]
+fn a_generic_operation_gets_one_slot_per_type_arguments_sorted_by_declaration() {
+    let program = lowered(
+        r#"effect Store {
+  put(key: String) -> Unit;
+  get<T>(key: String) -> Option<T>;
+}
+
+handler empty_store() -> Store {
+  put(key) {
+    let copy = "{key}";
+  }
+  get(key) {
+    return Option.None;
+  }
+}
+
+needs Store
+fn read() -> Int {
+  Store.put("a");
+  let text = Store.get<String>("a");
+  let number = Store.get<Int>("b");
+  return 1i;
+}
+
+fn main() -> ExitCode {
+  with empty_store();
+  let value = read();
+  return ExitCode.Failure { code: value };
+}
+"#,
+    );
+    snapshot("handler_generic_operation", &program);
+    let slots: Vec<(String, u32)> = program.capabilities[0]
+        .operations
+        .iter()
+        .map(|o| (o.name.clone(), o.declaration_index))
+        .collect();
+    assert_eq!(
+        slots,
+        vec![
+            ("put".to_string(), 0),
+            ("get".to_string(), 1),
+            ("get".to_string(), 1)
+        ]
+    );
+    let HandlerKind::Defined { operations, .. } = &program.handlers[0].kind else {
+        panic!("a defined handler");
+    };
+    assert_eq!(operations.len(), 3);
+}

@@ -11,6 +11,8 @@ use crate::builder::BlockBuilder;
 use crate::function::FnLower;
 use crate::state::{Lowered, Subst, Work, internal, unsupported};
 
+const MAX_TYPE_DEPTH: usize = 24;
+
 pub enum RoutePlan<'e> {
     Unmarked,
     Exit(FailExit),
@@ -46,14 +48,23 @@ impl FnLower<'_, '_> {
         def: DefId,
         type_args: Vec<TypeId>,
         bits: Vec<bool>,
-    ) -> tero_core::FunctionId {
+    ) -> Lowered<tero_core::FunctionId> {
+        if type_args
+            .iter()
+            .any(|ty| self.l.type_depth(*ty) > MAX_TYPE_DEPTH)
+        {
+            return unsupported(
+                "an instance whose type arguments grow without end ([modules.program.specialise])",
+                Some(self.l.def(def).span),
+            );
+        }
         let key = InstanceKey {
             source: self.l.qualified_name(def),
             type_args: type_args.clone(),
             callback_suspends: bits.clone(),
         };
         if let Some(id) = self.l.instances.get(&key) {
-            return *id;
+            return Ok(*id);
         }
         let id = self.l.reserve_function(None);
         self.l.instances.insert(key, id);
@@ -63,7 +74,7 @@ impl FnLower<'_, '_> {
             type_args,
             bits,
         });
-        id
+        Ok(id)
     }
 
     fn suspends_bit(&mut self, operand: &Operand) -> bool {
@@ -122,7 +133,7 @@ impl FnLower<'_, '_> {
                         bits.push(self.suspends_bit(&operand));
                     }
                 }
-                let id = self.function_instance(def, type_args, bits);
+                let id = self.function_instance(def, type_args, bits)?;
                 let mut evidence = Vec::new();
                 for cap in &signature.needs {
                     let capability = self.l.capability(*cap);

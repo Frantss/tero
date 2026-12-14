@@ -1,0 +1,87 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 record memory_db { base: Int }
+capabilities
+  c0 Db<Primary>
+    slot 0 find<>(Int) -> Int
+  c1 Db<Replica>
+    slot 0 find<>(Int) -> Int
+handlers
+  h0 memory_db -> c0 defined setup f1 env memory_db operations [f4]
+  h1 memory_db -> c1 defined setup f2 env memory_db operations [f5]
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 total: Int scalar
+  local l1 _variant: ExitCode owned
+  body source {
+    yield with r0 h0(10i) evidence [] suspends false -> ExitCode {
+      body source {
+        yield with r1 h1(20i) evidence [] suspends false -> ExitCode {
+          body source {
+            let l0 = call f3() evidence [region 0, region 1] -> Int
+            let l1 = variant ExitCode#1 (l0!)
+            yield l1!
+          }
+        }
+      }
+    }
+  }
+fn f1 memory_db[Db<Primary>].setup(l0: Int) -> memory_db
+  kind HandlerSetup(h0); suspends false; tail_group -
+  instance memory_db[Db<Primary>].setup <> []
+  evidence []; captures []; fails []
+  local l0 base: Int scalar
+  body source {
+    yield record memory_db (l0!)
+  }
+fn f2 memory_db[Db<Replica>].setup(l0: Int) -> memory_db
+  kind HandlerSetup(h1); suspends false; tail_group -
+  instance memory_db[Db<Replica>].setup <> []
+  evidence []; captures []; fails []
+  local l0 base: Int scalar
+  body source {
+    yield record memory_db (l0!)
+  }
+fn f3 read_both() -> Int
+  kind Declared; suspends false; tail_group -
+  instance read_both <> []
+  evidence [c0, c1]; captures []; fails []
+  local l0 first: Int scalar
+  local l1 second: Int scalar
+  local l2 _value: Int scalar
+  body source {
+    let l0 = call operation c0.0 via param 0(1i) -> Int
+    let l1 = call operation c1.0 via param 1(2i) -> Int
+    let l2 = intadd l0!, l1! defect memory.defect.overflow
+    yield l2!
+  }
+fn f4 memory_db[Db<Primary>].find(l0: memory_db, l1: Int) -> Int
+  kind Operation(h0, slot 0); suspends false; tail_group -
+  instance memory_db[Db<Primary>].find <> []
+  evidence []; captures []; fails []
+  local l0 environment: memory_db borrowed
+  local l1 id: Int scalar
+  local l2 base: Int scalar
+  local l3 _value: Int scalar
+  body source {
+    let l2 = field l0!.0 of memory_db
+    let l3 = intadd l2!, l1! defect memory.defect.overflow
+    yield l3!
+  }
+fn f5 memory_db[Db<Replica>].find(l0: memory_db, l1: Int) -> Int
+  kind Operation(h1, slot 0); suspends false; tail_group -
+  instance memory_db[Db<Replica>].find <> []
+  evidence []; captures []; fails []
+  local l0 environment: memory_db borrowed
+  local l1 id: Int scalar
+  local l2 base: Int scalar
+  local l3 _value: Int scalar
+  body source {
+    let l2 = field l0!.0 of memory_db
+    let l3 = intadd l2!, l1! defect memory.defect.overflow
+    yield l3!
+  }

@@ -218,6 +218,38 @@ fn assemble(mut l: Lowering, entry: FunctionId) -> Lowered<Outcome> {
         }
     }
     remap_slots(&mut functions, &remap);
+    for (index, entry_handler) in l.handlers.iter().enumerate() {
+        let shared = l
+            .handlers
+            .iter()
+            .filter(|other| other.def == entry_handler.def)
+            .count()
+            > 1;
+        if !shared {
+            continue;
+        }
+        let capability = &capabilities[entry_handler.capability.0 as usize];
+        let label = match &capability.tag {
+            Some(tag) => format!("[{}<{tag}>]", capability.name),
+            None => format!("[{}]", capability.name),
+        };
+        for function in functions.iter_mut() {
+            let belongs = match function.kind {
+                FunctionKind::HandlerSetup(handler)
+                | FunctionKind::Cleanup(handler)
+                | FunctionKind::Operation { handler, .. } => handler.0 as usize == index,
+                _ => false,
+            };
+            if belongs {
+                let source = function.instance.source.clone();
+                if let Some((head, tail)) = source.split_once('.') {
+                    function.instance.source = format!("{head}{label}.{tail}");
+                    let rest = function.name.split_once('.').map_or("", |(_, rest)| rest);
+                    function.name = format!("{head}{label}.{rest}");
+                }
+            }
+        }
+    }
     let mut signature_of_type: HashMap<TypeId, String> = HashMap::new();
     for (index, definition) in l.types.iter().enumerate() {
         if matches!(definition.kind, tero_core::TypeKind::Function { .. }) {

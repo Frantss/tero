@@ -1,0 +1,50 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 Bool
+  t3 Unit
+  t4 String
+capabilities
+  c0 Console host Console
+    slot 0 print<>(String) -> Unit
+handlers
+  h0 native_console -> c0 host Console
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _call: Bool scalar
+  local l1 outcome: Bool scalar
+  local l2 flag: Bool scalar
+  local l3 _variant: ExitCode owned
+  body source {
+    let l1 = with r0 h0() evidence [] suspends false -> Bool {
+      body source {
+        do call operation c0.0 via region 0("inside") -> Unit defects [host.console.no_fail]
+        let l0 = call f1(true, false) -> Bool
+        yield l0!
+      }
+    }
+    let l2 = not l1!
+    let l3 = variant ExitCode#0 ()
+    yield l3!
+  }
+fn f1 check(l0: Bool, l1: Bool) -> Bool
+  kind Declared; suspends false; tail_group -
+  instance check <> []
+  evidence []; captures []; fails []
+  local l0 a: Bool scalar
+  local l1 b: Bool scalar
+  local l2 _logic: Bool scalar
+  body source {
+    let l2 = if l0! -> Bool {
+      then synthetic {
+        yield l1!
+      }
+      else synthetic {
+        yield false
+      }
+    }
+    yield l2!
+  }
