@@ -13,6 +13,9 @@ impl Checker<'_> {
         expected: Option<&T>,
     ) -> (T, Vec<T>) {
         let res = res_of(self.input, call.name.id);
+        if res.is_none() {
+            self.body.unknown_calls += 1;
+        }
         if let Some(namespace) = &call.namespace
             && let Some(Res::TypeParam { .. }) = res_of(self.input, namespace.name.id)
         {
@@ -47,7 +50,7 @@ impl Checker<'_> {
 
     fn args_untyped(&mut self, args: &[Expr]) {
         for arg in args {
-            self.expr(arg, None);
+            self.expr(arg, Some(&T::Error));
         }
     }
 
@@ -123,9 +126,7 @@ impl Checker<'_> {
                     continue;
                 }
                 let ty = self.expr(arg, Some(param));
-                if !self.is_error(&ty) {
-                    self.expect(arg.span, &ty, param, Ctx::Default, Some(arg));
-                }
+                self.expect(arg.span, &ty, param, Ctx::Default, Some(arg));
             }
         }
     }
@@ -457,6 +458,7 @@ impl Checker<'_> {
 
     pub(crate) fn catch_block(&mut self, expr: &Expr, block: &tero_ast::Block) -> T {
         self.body.fail_scopes.push(Vec::new());
+        let unknown_before = self.body.unknown_calls;
         let value = self.block(block, None, Ctx::Default);
         let collected = self.body.fail_scopes.pop().unwrap_or_default();
         let mut ids: Vec<TyId> = Vec::new();
@@ -466,6 +468,9 @@ impl Checker<'_> {
             {
                 ids.push(id);
             }
+        }
+        if ids.is_empty() && self.body.unknown_calls > unknown_before {
+            return T::Error;
         }
         if ids.is_empty() {
             self.report_undecided(
@@ -597,9 +602,7 @@ impl Checker<'_> {
                 } else {
                     for (arg, param) in args.iter().zip(&params) {
                         let ty = self.expr(arg, Some(param));
-                        if !self.is_error(&ty) {
-                            self.expect(arg.span, &ty, param, Ctx::Default, Some(arg));
-                        }
+                        self.expect(arg.span, &ty, param, Ctx::Default, Some(arg));
                     }
                 }
                 let source = if matches!(kind, DefKind::HandlerGroup) {

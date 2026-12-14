@@ -820,10 +820,11 @@ impl<'a> FlatResolver<'a> {
                     None => {
                         self.lookup_value(&call.name);
                         if !self.names.contains_key(&call.name.id)
-                            && let Some(member) = self
-                                .defs
-                                .iter()
-                                .find(|def| def.kind == DefKind::Function && def.namespace.is_some() && def.name == call.name.text)
+                            && let Some(member) = self.defs.iter().find(|def| {
+                                def.kind == DefKind::Function
+                                    && def.namespace.is_some()
+                                    && def.name == call.name.text
+                            })
                         {
                             self.names.insert(call.name.id, Res::Def(member.id));
                         }
@@ -1036,7 +1037,11 @@ pub fn with_data(body: &str) -> String {
 
 pub fn accepts(source: &str) {
     let outcome = check_source(source);
-    assert!(outcome.diagnostics.is_empty(), "{}\n---\n{source}", outcome.render());
+    assert!(
+        outcome.diagnostics.is_empty(),
+        "{}\n---\n{source}",
+        outcome.render()
+    );
 }
 
 pub fn rejects(source: &str, expected: &[&str]) {

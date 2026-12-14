@@ -120,7 +120,10 @@ impl Vars {
         let left = self.shallow(left);
         let right = self.shallow(right);
         match (&left, &right) {
-            (T::Error, _) | (_, T::Error) => true,
+            (T::Error, other) | (other, T::Error) => {
+                self.poison(other);
+                true
+            }
             (T::Var(a), T::Var(b)) if a == b => true,
             (T::Var(a), T::Var(b)) => {
                 let (keep, bind) = if self.rank(*a) > self.rank(*b) {
@@ -166,6 +169,27 @@ impl Vars {
             }
             (T::Final(a), T::Final(b)) => a == b,
             _ => false,
+        }
+    }
+
+    fn poison(&mut self, ty: &T) {
+        match self.shallow(ty) {
+            T::Var(var) => {
+                self.slots[var as usize] = Some(T::Error);
+                self.trail.push(var);
+            }
+            T::Named(_, args) | T::Union(args) => {
+                for arg in &args {
+                    self.poison(arg);
+                }
+            }
+            T::Fun(params, result) => {
+                for param in &params {
+                    self.poison(param);
+                }
+                self.poison(&result);
+            }
+            _ => {}
         }
     }
 

@@ -20,6 +20,7 @@ pub(crate) enum FieldLookup {
     Found(FieldRef, T),
     Sum,
     Missing,
+    Opaque,
 }
 
 impl Checker<'_> {
@@ -147,6 +148,9 @@ impl Checker<'_> {
     fn interpolation(&mut self, root: &Name, fields: &[Name], span: Span) {
         let mut ty = self.name_value(root);
         for field in fields {
+            if self.is_error(&ty) {
+                return;
+            }
             ty = match self.field_of(&ty, &field.text) {
                 FieldLookup::Found(reference, field_ty) => {
                     self.typed.fields.insert(field.id, reference);
@@ -217,6 +221,9 @@ impl Checker<'_> {
         let T::Named(def, args) = self.shallow(base) else {
             return FieldLookup::Missing;
         };
+        if [self.b.snapshot, self.b.machine, self.b.address].contains(&def) {
+            return FieldLookup::Opaque;
+        }
         let Some(info) = self.typed.type_defs.get(&def) else {
             return FieldLookup::Missing;
         };
@@ -277,6 +284,7 @@ impl Checker<'_> {
 
     pub(crate) fn report_missing_field(&mut self, base: &T, field: &Name) {
         match self.field_of(base, &field.text) {
+            FieldLookup::Opaque => {}
             FieldLookup::Sum => self.report_undecided(
                 tero_rules::expressions::field::SUM,
                 field.span,
@@ -307,6 +315,7 @@ impl Checker<'_> {
                     self.typed.fields.insert(field.id, reference);
                     ty
                 }
+                FieldLookup::Opaque => T::Error,
                 _ => {
                     self.report_missing_field(&shown, field);
                     T::Error
@@ -458,9 +467,7 @@ impl Checker<'_> {
                 FieldInit::Spread { value, .. } => {
                     spread = true;
                     let ty = self.expr(value, Some(record_t));
-                    if !self.is_error(&ty) {
-                        self.expect(value.span, &ty, record_t, Ctx::Spread, Some(value));
-                    }
+                    self.expect(value.span, &ty, record_t, Ctx::Spread, Some(value));
                 }
                 FieldInit::Field { name, value } => {
                     let found = specs
@@ -505,9 +512,7 @@ impl Checker<'_> {
                     };
                     match &expected {
                         Some(expected) => {
-                            if !self.is_error(&ty) {
-                                self.expect(value_span, &ty, expected, Ctx::Default, literal);
-                            }
+                            self.expect(value_span, &ty, expected, Ctx::Default, literal);
                         }
                         None => {
                             self.report(
@@ -642,15 +647,11 @@ impl Checker<'_> {
             match item {
                 ArrayItem::Item(value) => {
                     let ty = self.expr(value, Some(&item_ty));
-                    if !self.is_error(&ty) {
-                        self.expect(value.span, &ty, &item_ty, Ctx::Item, Some(value));
-                    }
+                    self.expect(value.span, &ty, &item_ty, Ctx::Item, Some(value));
                 }
                 ArrayItem::Spread { value, .. } => {
                     let ty = self.expr(value, Some(&whole));
-                    if !self.is_error(&ty) {
-                        self.expect(value.span, &ty, &whole, Ctx::Item, Some(value));
-                    }
+                    self.expect(value.span, &ty, &whole, Ctx::Item, Some(value));
                 }
             }
         }
@@ -679,19 +680,15 @@ impl Checker<'_> {
         let (key_ty, value_ty) = (args[0].clone(), args[1].clone());
         for entry in entries {
             let key = self.expr(&entry.key, Some(&key_ty));
-            if !self.is_error(&key) {
-                self.expect(entry.key.span, &key, &key_ty, Ctx::Item, Some(&entry.key));
-            }
+            self.expect(entry.key.span, &key, &key_ty, Ctx::Item, Some(&entry.key));
             let value = self.expr(&entry.value, Some(&value_ty));
-            if !self.is_error(&value) {
-                self.expect(
-                    entry.value.span,
-                    &value,
-                    &value_ty,
-                    Ctx::Item,
-                    Some(&entry.value),
-                );
-            }
+            self.expect(
+                entry.value.span,
+                &value,
+                &value_ty,
+                Ctx::Item,
+                Some(&entry.value),
+            );
         }
         if !entries.is_empty() {
             self.check_key(expr.span, &key_ty);
@@ -704,9 +701,7 @@ impl Checker<'_> {
         let item_ty = args[0].clone();
         for item in items {
             let ty = self.expr(item, Some(&item_ty));
-            if !self.is_error(&ty) {
-                self.expect(item.span, &ty, &item_ty, Ctx::Item, Some(item));
-            }
+            self.expect(item.span, &ty, &item_ty, Ctx::Item, Some(item));
         }
         if !items.is_empty() {
             self.check_key(expr.span, &item_ty);
@@ -721,8 +716,10 @@ impl Checker<'_> {
             }
             _ => None,
         });
+        let erroneous = expected.is_some_and(|ty| self.is_error(ty));
         let (param_types, result) = match expected_fn {
             Some(found) => found,
+            None if erroneous => (vec![T::Error; params.len()], T::Error),
             None => {
                 let first_span = params.first().map(|binder| match binder {
                     Binder::Name(name) => name.span,
@@ -754,9 +751,7 @@ impl Checker<'_> {
         match body {
             Body::Expr(value) => {
                 let ty = self.expr(value, Some(&result));
-                if !self.is_error(&ty) {
-                    self.expect(value.span, &ty, &result, Ctx::Default, Some(value));
-                }
+                self.expect(value.span, &ty, &result, Ctx::Default, Some(value));
             }
             Body::Block(block) => {
                 self.block(block, Some(&result), Ctx::Default);

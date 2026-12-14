@@ -10,7 +10,11 @@ fn every_library_body_type_checks() {
         .iter()
         .map(|diagnostic| diagnostic.render(&outcome.sources))
         .collect();
-    assert!(library_failures.is_empty(), "{}", library_failures.join("\n"));
+    assert!(
+        library_failures.is_empty(),
+        "{}",
+        library_failures.join("\n")
+    );
     let bodies = tero_library::FILES.len();
     assert!(bodies > 10);
     assert!(outcome.typed.expr_types.len() > 500);

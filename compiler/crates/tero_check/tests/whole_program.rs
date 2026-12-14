@@ -59,11 +59,13 @@ fn handlers_put_in_place_are_reachable() {
         "effect Log {\n  size() -> Int;\n}\n\nhandler fixed_log() -> Log {\n  size() {\n    return 1i;\n  }\n}\n\nfn main() -> ExitCode {\n  with fixed_log();\n  return ExitCode.Success;\n}\n",
     );
     assert!(outcome.diagnostics.is_empty(), "{}", outcome.render());
-    assert!(outcome
-        .typed
-        .reachable
-        .iter()
-        .any(|instance| outcome.resolved.defs[instance.def.0 as usize].name == "fixed_log"));
+    assert!(
+        outcome
+            .typed
+            .reachable
+            .iter()
+            .any(|instance| outcome.resolved.defs[instance.def.0 as usize].name == "fixed_log")
+    );
 }
 
 #[test]
@@ -94,10 +96,14 @@ fn a_breach_is_reported_at_an_unreachable_use() {
 fn failure_type_parameters_must_be_filled_with_sum_types() {
     let generic = "fails E\nfn run<E>(failure: E) -> Int {\n  fail failure;\n}\n";
     rejects(
-        &format!("{generic}\nfn use_int() -> Int {{\n  return catch_it();\n}}\n\nfn catch_it() -> Int {{\n  return 1i;\n}}\n\nfn broken(value: Int) -> Int {{\n  let outcome = catch run(value);\n  return 1i;\n}}\n"),
+        &format!(
+            "{generic}\nfn use_int() -> Int {{\n  return catch_it();\n}}\n\nfn catch_it() -> Int {{\n  return 1i;\n}}\n\nfn broken(value: Int) -> Int {{\n  let outcome = catch run(value);\n  return 1i;\n}}\n"
+        ),
         &["failures.generic.fill"],
     );
-    let ok = format!("type Problem =\n  | Bad;\n\n{generic}\nfn broken() -> Int {{\n  let outcome = catch run(Problem.Bad);\n  return 1i;\n}}\n");
+    let ok = format!(
+        "type Problem =\n  | Bad;\n\n{generic}\nfn broken() -> Int {{\n  let outcome = catch run(Problem.Bad);\n  return 1i;\n}}\n"
+    );
     support::accepts(&ok);
 }
 
@@ -115,7 +121,9 @@ fn array_contains_cannot_compare_functions() {
         "fn bad(checks: Array<(Int) => Bool>, check: (Int) => Bool) -> Bool {\n  return Array.contains(checks, check);\n}\n",
         &["prelude.array.equality"],
     );
-    support::accepts("fn good(items: Array<Int>) -> Bool {\n  return Array.contains(items, 1i);\n}\n");
+    support::accepts(
+        "fn good(items: Array<Int>) -> Bool {\n  return Array.contains(items, 1i);\n}\n",
+    );
 }
 
 #[test]

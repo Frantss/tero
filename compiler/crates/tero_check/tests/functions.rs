@@ -12,7 +12,9 @@ fn a_function_has_one_declaration_per_name() {
         "fn Stage.size(value: Int) -> Int {\n  return value;\n}\n\nfn Stage.size(value: Int, other: Int) -> Int {\n  return value;\n}\n",
         &["functions.declaration.no_overloading"],
     );
-    accepts_with_data("fn Stage.size(value: Int) -> Int {\n  return value;\n}\n\nfn Invoice.size(value: Int) -> Int {\n  return value;\n}\n\nfn size(value: Int) -> Int {\n  return value;\n}\n");
+    accepts_with_data(
+        "fn Stage.size(value: Int) -> Int {\n  return value;\n}\n\nfn Invoice.size(value: Int) -> Int {\n  return value;\n}\n\nfn size(value: Int) -> Int {\n  return value;\n}\n",
+    );
 }
 
 #[test]
@@ -39,8 +41,12 @@ fn a_unit_function_ends_without_return() {
 
 #[test]
 fn generic_functions_infer_their_type_arguments() {
-    accepts("fn first<T>(items: Array<T>) -> Option<T> {\n  return Array.get(items, 0i);\n}\n\nfn use_it() -> Option<Int> {\n  return first([1i, 2i]);\n}\n");
-    accepts_with_data("type Page<T> = { items: Array<T>, next: Option<String> };\n\nfn Page.first<T>(page: Page<T>) -> Option<T> {\n  return Array.get(page.items, 0i);\n}\n\nfn use_it(page: Page<Invoice>) -> Option<Invoice> {\n  return Page.first(page);\n}\n");
+    accepts(
+        "fn first<T>(items: Array<T>) -> Option<T> {\n  return Array.get(items, 0i);\n}\n\nfn use_it() -> Option<Int> {\n  return first([1i, 2i]);\n}\n",
+    );
+    accepts_with_data(
+        "type Page<T> = { items: Array<T>, next: Option<String> };\n\nfn Page.first<T>(page: Page<T>) -> Option<T> {\n  return Array.get(page.items, 0i);\n}\n\nfn use_it(page: Page<Invoice>) -> Option<Invoice> {\n  return Page.first(page);\n}\n",
+    );
 }
 
 #[test]
@@ -116,7 +122,9 @@ fn a_catch_block_collects_the_failures_of_its_statements() {
 
 #[test]
 fn a_try_else_maps_the_failure() {
-    accepts("type Inner =\n  | Small;\n\ntype Outer =\n  | Big { cause: Inner };\n\nfails Inner\nfn risky() -> Int {\n  fail Inner.Small;\n}\n\nfails Outer\nfn run() -> Int {\n  return try risky() else (error) => Outer.Big { cause: error };\n}\n");
+    accepts(
+        "type Inner =\n  | Small;\n\ntype Outer =\n  | Big { cause: Inner };\n\nfails Inner\nfn risky() -> Int {\n  fail Inner.Small;\n}\n\nfails Outer\nfn run() -> Int {\n  return try risky() else (error) => Outer.Big { cause: error };\n}\n",
+    );
 }
 
 #[test]

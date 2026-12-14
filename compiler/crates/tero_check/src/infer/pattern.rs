@@ -25,16 +25,12 @@ impl Checker<'_> {
             if let Some(guard) = &arm.guard {
                 let bool_t = self.bool_t();
                 let ty = self.expr(guard, Some(&bool_t));
-                if !self.is_error(&ty) {
-                    self.expect(guard.span, &ty, &bool_t, Ctx::Guard, Some(guard));
-                }
+                self.expect(guard.span, &ty, &bool_t, Ctx::Guard, Some(guard));
             }
             let ty = match &arm.body {
                 Body::Expr(value) => {
                     let ty = self.expr(value, Some(&result));
-                    if !self.is_error(&ty) {
-                        self.expect(value.span, &ty, &result, Ctx::Arm, Some(value));
-                    }
+                    self.expect(value.span, &ty, &result, Ctx::Arm, Some(value));
                     ty
                 }
                 Body::Block(block) => self.block(block, Some(&result), Ctx::Arm),
@@ -48,6 +44,42 @@ impl Checker<'_> {
             self.vars.unify(&result, &never);
         }
         result
+    }
+
+    pub(crate) fn certainly_refutable(&self, pattern: &Pattern) -> bool {
+        match &pattern.kind {
+            PatternKind::Wildcard | PatternKind::Bind(_) => false,
+            PatternKind::Literal { value, .. } => !matches!(value, Literal::Unit),
+            PatternKind::Range { .. } | PatternKind::Template(_) | PatternKind::Type(_) => true,
+            PatternKind::Array { items, rest } => !(items.is_empty() && rest.is_some()),
+            PatternKind::Variant {
+                type_name, fields, ..
+            } => {
+                let several = match res_of(self.input, type_name.id) {
+                    Some(Res::Def(parent)) => matches!(
+                        self.typed.type_defs.get(&parent).map(|info| &info.kind),
+                        Some(tero_types::TypeDefKind::Sum(variants)) if variants.len() > 1
+                    ),
+                    _ => false,
+                };
+                several
+                    || fields
+                        .as_ref()
+                        .is_some_and(|fields| self.fields_refutable(fields))
+            }
+            PatternKind::Record { fields, .. } => self.fields_refutable(fields),
+            PatternKind::Or(_) => false,
+            PatternKind::As { pattern, .. } => self.certainly_refutable(pattern),
+        }
+    }
+
+    fn fields_refutable(&self, fields: &tero_ast::FieldPatterns) -> bool {
+        fields.fields.iter().any(|field| {
+            field
+                .pattern
+                .as_ref()
+                .is_some_and(|pattern| self.certainly_refutable(pattern))
+        })
     }
 
     pub(crate) fn bind_local(&mut self, name: &Name, ty: &T) {

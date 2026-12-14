@@ -71,6 +71,9 @@ impl Checker<'_> {
         }
         let actual = self.vars.deep(actual);
         let expected = self.vars.deep(expected);
+        if matches!(&expected, T::Named(def, _) if *def == self.b.ordering) {
+            return tero_rules::prelude::ordering::COMPARE;
+        }
         if let Some(inner) = self.brand_inner(&expected)
             && self.same_type(&inner, &actual)
         {

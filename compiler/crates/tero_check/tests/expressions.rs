@@ -4,7 +4,9 @@ use support::{accepts, accepts_with_data, rejects, rejects_with_data};
 
 #[test]
 fn arithmetic_applies_to_numbers() {
-    accepts("fn math(a: Int, b: Float, c: Decimal) -> Decimal {\n  let x = a + a * 2i - 1i;\n  let y = b + b;\n  return c + c - 1.0d;\n}\n");
+    accepts(
+        "fn math(a: Int, b: Float, c: Decimal) -> Decimal {\n  let x = a + a * 2i - 1i;\n  let y = b + b;\n  return c + c - 1.0d;\n}\n",
+    );
     rejects(
         "fn bad(flag: Bool) -> Bool {\n  return flag + flag;\n}\n",
         &["expressions.arithmetic.operators"],
@@ -37,9 +39,13 @@ fn both_operands_have_one_type() {
 
 #[test]
 fn division_needs_a_non_zero_divisor() {
-    accepts("fn average(total: Decimal, count: NonZero<Decimal>) -> Decimal {\n  return total / count;\n}\n");
+    accepts(
+        "fn average(total: Decimal, count: NonZero<Decimal>) -> Decimal {\n  return total / count;\n}\n",
+    );
     accepts("fn half(total: Decimal) -> Decimal {\n  return total / 2.0d;\n}\n");
-    accepts("fn average(total: Int, count: Int) -> Option<Int> {\n  return match NonZero.from(count) {\n    Option.Some { value } => Option.Some { value: total / value },\n    Option.None => Option.None,\n  };\n}\n");
+    accepts(
+        "fn average(total: Int, count: Int) -> Option<Int> {\n  return match NonZero.from(count) {\n    Option.Some { value } => Option.Some { value: total / value },\n    Option.None => Option.None,\n  };\n}\n",
+    );
     rejects(
         "fn average(total: Decimal, count: Decimal) -> Decimal {\n  return total / count;\n}\n",
         &["expressions.arithmetic.divisor"],
@@ -52,7 +58,9 @@ fn division_needs_a_non_zero_divisor() {
 
 #[test]
 fn brands_add_and_subtract_only() {
-    accepts_with_data("fn add(left: Cents, right: Cents) -> Cents {\n  return left + right - left;\n}\n");
+    accepts_with_data(
+        "fn add(left: Cents, right: Cents) -> Cents {\n  return left + right - left;\n}\n",
+    );
     rejects_with_data(
         "fn product(first: Cents, second: Cents) -> Cents {\n  return first * second;\n}\n",
         &["expressions.arithmetic.brand_limits"],
@@ -85,7 +93,9 @@ fn strings_are_joined_by_interpolation() {
         "fn join(first: String, second: String) -> String {\n  return first + second;\n}\n",
         &["expressions.arithmetic.strings"],
     );
-    accepts("fn join(first: String, second: String) -> String {\n  return \"{first}{second}\";\n}\n");
+    accepts(
+        "fn join(first: String, second: String) -> String {\n  return \"{first}{second}\";\n}\n",
+    );
 }
 
 #[test]
@@ -107,8 +117,12 @@ fn comparison_operands_have_one_type() {
 
 #[test]
 fn equality_applies_to_data() {
-    accepts_with_data("fn same(first: Stage, second: Stage) -> Bool {\n  return first == second;\n}\n\nfn has_id(invoice: Invoice, id: InvoiceId) -> Bool {\n  return invoice.id == id;\n}\n\nfn same_price() -> Bool {\n  return 2.5d == 2.50d;\n}\n");
-    accepts("fn same(first: Array<Int>, second: Array<Int>) -> Bool {\n  return first == second;\n}\n");
+    accepts_with_data(
+        "fn same(first: Stage, second: Stage) -> Bool {\n  return first == second;\n}\n\nfn has_id(invoice: Invoice, id: InvoiceId) -> Bool {\n  return invoice.id == id;\n}\n\nfn same_price() -> Bool {\n  return 2.5d == 2.50d;\n}\n",
+    );
+    accepts(
+        "fn same(first: Array<Int>, second: Array<Int>) -> Bool {\n  return first == second;\n}\n",
+    );
 }
 
 #[test]
@@ -129,7 +143,9 @@ fn functions_cannot_be_compared() {
 
 #[test]
 fn ordering_applies_to_ordered_types() {
-    accepts_with_data("fn cheaper(first: Decimal, second: Decimal) -> Bool {\n  return first < second;\n}\n\nfn later(first: Date, second: Date) -> Bool {\n  return first >= second;\n}\n\nfn longer(first: Duration, second: Duration) -> Bool {\n  return first > second;\n}\n\nfn less(first: Cents, second: Cents) -> Bool {\n  return first <= second;\n}\n\nfn before(first: String, second: String) -> Bool {\n  return first < second;\n}\n");
+    accepts_with_data(
+        "fn cheaper(first: Decimal, second: Decimal) -> Bool {\n  return first < second;\n}\n\nfn later(first: Date, second: Date) -> Bool {\n  return first >= second;\n}\n\nfn longer(first: Duration, second: Duration) -> Bool {\n  return first > second;\n}\n\nfn less(first: Cents, second: Cents) -> Bool {\n  return first <= second;\n}\n\nfn before(first: String, second: String) -> Bool {\n  return first < second;\n}\n",
+    );
     rejects_with_data(
         "fn earlier(first: Stage, second: Stage) -> Bool {\n  return first < second;\n}\n",
         &["expressions.comparison.ordering"],
@@ -171,7 +187,9 @@ fn calls_give_one_argument_per_parameter() {
         "fn add(a: Int, b: Int) -> Int {\n  return a + b;\n}\n\nfn call() -> Int {\n  return add(1i, 2i, 3i);\n}\n",
         &["expressions.call.positional"],
     );
-    accepts("fn add(a: Int, b: Int) -> Int {\n  return a + b;\n}\n\nfn call() -> Int {\n  return add(1i, 2i);\n}\n");
+    accepts(
+        "fn add(a: Int, b: Int) -> Int {\n  return a + b;\n}\n\nfn call() -> Int {\n  return add(1i, 2i);\n}\n",
+    );
 }
 
 #[test]
@@ -209,7 +227,9 @@ fn field_reads_name_fields_that_exist() {
 
 #[test]
 fn interpolation_prints_primitives_brands_and_time_values() {
-    accepts_with_data("fn note(invoice: Invoice, days: Int, rate: Float, fee: Decimal, ok: Bool, name: String) -> String {\n  return \"{invoice.id} {days} {rate} {fee} {ok} {name} {invoice.due_date}\";\n}\n");
+    accepts_with_data(
+        "fn note(invoice: Invoice, days: Int, rate: Float, fee: Decimal, ok: Bool, name: String) -> String {\n  return \"{invoice.id} {days} {rate} {fee} {ok} {name} {invoice.due_date}\";\n}\n",
+    );
 }
 
 #[test]
@@ -254,7 +274,9 @@ fn interpolation_reads_field_paths() {
 
 #[test]
 fn function_values_take_their_types_from_context() {
-    accepts_with_data("fn ids(invoices: Array<Invoice>) -> Array<InvoiceId> {\n  return Array.map(invoices, (invoice) => invoice.id);\n}\n\nfn large(invoices: Array<Invoice>, limit: Decimal) -> Array<Invoice> {\n  return Array.filter(invoices, (invoice) => {\n    let big = invoice.amount > limit;\n    return big;\n  });\n}\n");
+    accepts_with_data(
+        "fn ids(invoices: Array<Invoice>) -> Array<InvoiceId> {\n  return Array.map(invoices, (invoice) => invoice.id);\n}\n\nfn large(invoices: Array<Invoice>, limit: Decimal) -> Array<Invoice> {\n  return Array.filter(invoices, (invoice) => {\n    let big = invoice.amount > limit;\n    return big;\n  });\n}\n",
+    );
 }
 
 #[test]
@@ -284,7 +306,9 @@ fn function_values_are_called_with_parentheses() {
 
 #[test]
 fn function_value_arguments_are_checked_after_the_others() {
-    accepts("fn pick(items: Array<Int>) -> Array<Int> {\n  return Array.filter(items, (item) => item > 1i);\n}\n");
+    accepts(
+        "fn pick(items: Array<Int>) -> Array<Int> {\n  return Array.filter(items, (item) => item > 1i);\n}\n",
+    );
     rejects(
         "fn pick(items: Array<Int>) -> Array<Int> {\n  return Array.filter(items, (item) => item);\n}\n",
         &["types.subtype.none"],
@@ -293,7 +317,9 @@ fn function_value_arguments_are_checked_after_the_others() {
 
 #[test]
 fn pipes_pass_the_value_to_the_placeholder() {
-    accepts_with_data("fn ids(invoices: Array<Invoice>, today: Date) -> Array<InvoiceId> {\n  return invoices\n    |> Array.filter(%, (invoice) => invoice.due_date < today)\n    |> Array.map(%, (invoice) => invoice.id);\n}\n");
+    accepts_with_data(
+        "fn ids(invoices: Array<Invoice>, today: Date) -> Array<InvoiceId> {\n  return invoices\n    |> Array.filter(%, (invoice) => invoice.due_date < today)\n    |> Array.map(%, (invoice) => invoice.id);\n}\n",
+    );
     rejects_with_data(
         "fn ids(invoices: Array<Invoice>) -> Array<Decimal> {\n  return invoices\n    |> Array.filter(%, (invoice) => invoice.disputed)\n    |> Array.map(%, (invoice) => invoice.id);\n}\n",
         &["types.subtype.none"],

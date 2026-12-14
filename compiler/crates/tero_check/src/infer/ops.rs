@@ -17,7 +17,8 @@ impl Checker<'_> {
             UnaryOp::Negate => {
                 let ty = self.expr(operand, None);
                 let shown = self.shallow(&ty);
-                let valid = matches!(shown, T::Var(_) | T::Error) || self.number_of(&shown).is_some();
+                let valid =
+                    matches!(shown, T::Var(_) | T::Error) || self.number_of(&shown).is_some();
                 match &shown {
                     T::Var(_) | T::Error => {}
                     _ if self.number_of(&shown).is_some() => {}
@@ -202,9 +203,7 @@ impl Checker<'_> {
         }
         let divisor = T::Named(self.b.non_zero, vec![left_ty.clone()]);
         let right_ty = self.expr(right, Some(&divisor));
-        if !self.is_error(&right_ty) {
-            self.expect(right.span, &right_ty, &divisor, Ctx::Divisor, Some(right));
-        }
+        self.expect(right.span, &right_ty, &divisor, Ctx::Divisor, Some(right));
         left_ty
     }
 
@@ -244,7 +243,12 @@ impl Checker<'_> {
         } else {
             tero_rules::types::generic::EQUALITY
         };
-        self.note_param_obligations(dependency.params, ObligationKind::NoFunctionInside, rule, span);
+        self.note_param_obligations(
+            dependency.params,
+            ObligationKind::NoFunctionInside,
+            rule,
+            span,
+        );
     }
 
     fn in_prelude_body(&self) -> bool {

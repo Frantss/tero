@@ -74,7 +74,9 @@ fn a_record_that_holds_itself_is_rejected() {
         "type Folder = { name: String, parent: Folder };\n",
         &["types.decl.recursive"],
     );
-    accepts("type Folder = { name: String, parent: Option<Folder> };\ntype Tree = { children: Array<Tree> };\n");
+    accepts(
+        "type Folder = { name: String, parent: Option<Folder> };\ntype Tree = { children: Array<Tree> };\n",
+    );
 }
 
 #[test]
@@ -201,8 +203,10 @@ fn a_brand_of_a_non_primitive_type_is_undecided() {
 #[test]
 fn opaque_types_are_built_only_in_their_module() {
     let invoices = "opaque type ValidInvoice = { id: String, amount: Decimal };\n\nfn ValidInvoice.make(id: String) -> ValidInvoice {\n  return ValidInvoice { id, amount: 1.0d };\n}\n";
-    let reminders_ok = "fn amount_of(invoice: ValidInvoice) -> Decimal {\n  return invoice.amount;\n}\n";
-    let reminders_build = "fn assume(id: String) -> ValidInvoice {\n  return ValidInvoice { id, amount: 1.0d };\n}\n";
+    let reminders_ok =
+        "fn amount_of(invoice: ValidInvoice) -> Decimal {\n  return invoice.amount;\n}\n";
+    let reminders_build =
+        "fn assume(id: String) -> ValidInvoice {\n  return ValidInvoice { id, amount: 1.0d };\n}\n";
     let reminders_spread = "fn rebuild(invoice: ValidInvoice) -> ValidInvoice {\n  return ValidInvoice { ...invoice, amount: 2.0d };\n}\n";
     let outcome = check_files(&[
         ("billing/invoices/a.tero", invoices),
@@ -213,12 +217,22 @@ fn opaque_types_are_built_only_in_their_module() {
         ("billing/invoices/a.tero", invoices),
         ("billing/reminders/a.tero", reminders_build),
     ]);
-    assert_eq!(outcome.rules(), ["[types.opaque.build]"], "{}", outcome.render());
+    assert_eq!(
+        outcome.rules(),
+        ["[types.opaque.build]"],
+        "{}",
+        outcome.render()
+    );
     let outcome = check_files(&[
         ("billing/invoices/a.tero", invoices),
         ("billing/reminders/a.tero", reminders_spread),
     ]);
-    assert_eq!(outcome.rules(), ["[types.opaque.spread]"], "{}", outcome.render());
+    assert_eq!(
+        outcome.rules(),
+        ["[types.opaque.spread]"],
+        "{}",
+        outcome.render()
+    );
 }
 
 #[test]
@@ -231,7 +245,9 @@ fn generic_types_need_all_their_arguments() {
         "fn items(page: Option<Int, Int>) -> Int {\n  return 1i;\n}\n",
         &["types.generic.args.complete"],
     );
-    accepts("type Page<T> = { items: Array<T> };\n\nfn items<T>(page: Page<T>) -> Array<T> {\n  return page.items;\n}\n");
+    accepts(
+        "type Page<T> = { items: Array<T> };\n\nfn items<T>(page: Page<T>) -> Array<T> {\n  return page.items;\n}\n",
+    );
 }
 
 #[test]
@@ -248,7 +264,9 @@ fn type_arguments_are_inferred_or_written() {
         "fn make() -> Int {\n  let items = Array.empty();\n  return 1i;\n}\n",
         &["types.generic.infer"],
     );
-    accepts("fn make() -> Int {\n  let items = Array.empty<Int>();\n  return Array.length(items);\n}\n");
+    accepts(
+        "fn make() -> Int {\n  let items = Array.empty<Int>();\n  return Array.length(items);\n}\n",
+    );
     accepts("fn make() -> Array<Int> {\n  return Array.empty();\n}\n");
     rejects(
         "fn make() -> Int {\n  let items = Array.empty<Int, Int>();\n  return 1i;\n}\n",
@@ -267,9 +285,13 @@ fn explicit_type_arguments_on_a_record_value_are_undecided() {
 #[test]
 fn equality_on_a_type_parameter_is_checked_at_every_use() {
     let generic = "fn same<T>(first: T, second: T) -> Bool {\n  return first == second;\n}\n";
-    accepts(&format!("{generic}\nfn use_int() -> Bool {{\n  return same(1i, 2i);\n}}\n"));
+    accepts(&format!(
+        "{generic}\nfn use_int() -> Bool {{\n  return same(1i, 2i);\n}}\n"
+    ));
     rejects(
-        &format!("{generic}\nfn use_function(check: (Int) => Bool) -> Bool {{\n  return same(check, check);\n}}\n"),
+        &format!(
+            "{generic}\nfn use_function(check: (Int) => Bool) -> Bool {{\n  return same(check, check);\n}}\n"
+        ),
         &["types.generic.equality"],
     );
 }
@@ -409,7 +431,9 @@ fn a_time_value_is_not_built_with_record_syntax() {
 
 #[test]
 fn a_compare_function_gives_an_ordering() {
-    accepts_with_data("fn by_due_date(invoices: Array<Invoice>) -> Array<Invoice> {\n  return Array.sort(invoices, (first, second) => Date.compare(first.due_date, second.due_date));\n}\n");
+    accepts_with_data(
+        "fn by_due_date(invoices: Array<Invoice>) -> Array<Invoice> {\n  return Array.sort(invoices, (first, second) => Date.compare(first.due_date, second.due_date));\n}\n",
+    );
     rejects_with_data(
         "fn by_due_date(invoices: Array<Invoice>) -> Array<Invoice> {\n  return Array.sort(invoices, (first, second) => first.due_date < second.due_date);\n}\n",
         &["prelude.ordering.compare"],

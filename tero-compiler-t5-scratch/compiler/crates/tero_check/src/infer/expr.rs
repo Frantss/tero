@@ -393,6 +393,8 @@ impl Checker<'_> {
         let Some(specs) = self.field_specs(def, &args, None) else {
             let rule = if matches!(info.kind, TypeDefKind::Sum(_)) {
                 tero_rules::types::variant::QUALIFIED
+            } else if self.is_time_type(def) {
+                tero_rules::prelude::time::FIELDS
             } else {
                 tero_rules::types::record::BUILD
             };
