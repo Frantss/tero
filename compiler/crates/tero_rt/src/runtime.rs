@@ -30,6 +30,7 @@ pub struct Runtime<P: Platform> {
     pub(crate) platform: P,
     pub(crate) pool: Pool,
     pub(crate) main_task: Cell<u32>,
+    pub(crate) work: Cell<u32>,
     pub(crate) peak: Cell<(u32, u32)>,
     pub(crate) forwarding: Cell<Forwarding>,
     exit_code: Cell<i32>,
@@ -42,6 +43,7 @@ impl<P: Platform> Runtime<P> {
             platform,
             pool: Pool::new(),
             main_task: Cell::new(0),
+            work: Cell::new(0),
             peak: Cell::new((0, 0)),
             forwarding: Cell::new(Forwarding::EMPTY),
             exit_code: Cell::new(0),
@@ -72,6 +74,7 @@ impl<P: Platform> Runtime<P> {
         {
             return Err(Stop::corrupt());
         }
+        self.work.set(0);
         self.peak.set((0, 0));
         self.forwarding.set(Forwarding::EMPTY);
         self.main_task.set(args.main_task);
