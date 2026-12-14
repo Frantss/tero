@@ -12,3 +12,6 @@ tero_abi = { path = "../tero_abi" }
 tero_base = { path = "../tero_base" }
 tero_driver = { path = "../tero_driver" }
 tero_wasm = { path = "../tero_wasm" }
+
+[dev-dependencies]
+wasmparser = { version = "0.263", default-features = false, features = ["std", "validate", "features"] }

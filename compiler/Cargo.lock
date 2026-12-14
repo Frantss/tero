@@ -224,6 +224,7 @@ dependencies = [
  "tero_base",
  "tero_driver",
  "tero_wasm",
+ "wasmparser",
 ]
 
 [[package]]
