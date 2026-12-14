@@ -371,6 +371,42 @@ fn a_zero_literal_is_not_a_non_zero() {
 }
 
 #[test]
+fn a_minus_before_a_non_zero_number_literal_is_part_of_the_literal() {
+    accepts("fn half(total: Int) -> Int {\n  return total / -2i;\n}\n");
+    accepts("fn half(total: Float) -> Float {\n  return total / -2.5f;\n}\n");
+    accepts("fn half(total: Decimal) -> Decimal {\n  return total / -2.50d;\n}\n");
+    accepts("fn rest() -> Int {\n  return Int.remainder(-7i, -2i);\n}\n");
+    accepts(
+        "fn divide<T>(value: NonZero<T>) -> Unit {\n  let _ = value;\n}\n\nfn call() -> Unit {\n  divide(-3i);\n  divide(-1.5f);\n}\n",
+    );
+    accepts("fn spaced(total: Int) -> Int {\n  return total / (-2i);\n}\n");
+}
+
+#[test]
+fn a_negative_zero_or_a_spaced_minus_is_not_a_non_zero_literal() {
+    rejects(
+        "fn half(total: Int) -> Int {\n  return total / -0i;\n}\n",
+        &["types.nonzero.literal"],
+    );
+    rejects(
+        "fn half(total: Float) -> Float {\n  return total / -0.0f;\n}\n",
+        &["types.nonzero.literal"],
+    );
+    rejects(
+        "fn half(total: Decimal) -> Decimal {\n  return total / -0.00d;\n}\n",
+        &["types.nonzero.literal"],
+    );
+    rejects(
+        "fn half(total: Int) -> Int {\n  return total / - 2i;\n}\n",
+        &["expressions.arithmetic.divisor"],
+    );
+    rejects(
+        "fn rest() -> Int {\n  return Int.remainder(7i, - 2i);\n}\n",
+        &["types.subtype.none"],
+    );
+}
+
+#[test]
 fn non_zero_of_another_type_is_undecided() {
     rejects(
         "fn bad(value: NonZero<String>) -> Int {\n  return 1i;\n}\n",

@@ -70,7 +70,7 @@ impl Checker<'_> {
             ExprKind::Name(name) => self.name_value(name),
             ExprKind::Placeholder => self.body.pipe_input.take().unwrap_or(T::Error),
             ExprKind::Paren(inner) => self.expr(inner, expected),
-            ExprKind::Unary { op, operand } => self.unary(expr, *op, operand),
+            ExprKind::Unary { op, operand } => self.unary(expr, *op, operand, expected),
             ExprKind::Binary {
                 op, left, right, ..
             } => self.binary(expr, *op, left, right),

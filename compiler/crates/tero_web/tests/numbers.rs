@@ -1880,3 +1880,17 @@ fn a_float_in_a_shared_constant_is_printed_and_reported_in_the_same_forms() {
     );
     assert_eq!(run.end, exit_line(1));
 }
+
+#[test]
+fn a_minus_before_a_non_zero_literal_makes_a_negative_divisor() {
+    assert_prints(
+        "",
+        &[
+            ("7i / -2i", "-3"),
+            ("-7i / -2i", "3"),
+            ("Int.remainder(-7i, -2i)", "-1"),
+            ("7.5f / -2.5f", "-3.0"),
+            ("10.00d / -4.00d", "-2.5"),
+        ],
+    );
+}

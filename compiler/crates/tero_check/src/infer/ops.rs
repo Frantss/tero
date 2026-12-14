@@ -1,4 +1,4 @@
-use tero_ast::{BinaryOp, Expr, UnaryOp};
+use tero_ast::{BinaryOp, Expr, ExprKind, Literal, UnaryOp};
 use tero_base::Span;
 use tero_types::ObligationKind;
 
@@ -6,7 +6,13 @@ use super::mismatch::Ctx;
 use super::{Checker, Deferred, T};
 
 impl Checker<'_> {
-    pub(crate) fn unary(&mut self, expr: &Expr, op: UnaryOp, operand: &Expr) -> T {
+    pub(crate) fn unary(
+        &mut self,
+        expr: &Expr,
+        op: UnaryOp,
+        operand: &Expr,
+        expected: Option<&T>,
+    ) -> T {
         match op {
             UnaryOp::Not => {
                 let bool_t = self.bool_t();
@@ -15,7 +21,11 @@ impl Checker<'_> {
                 bool_t
             }
             UnaryOp::Negate => {
-                let ty = self.expr(operand, None);
+                let signed_literal = self.signed_literal_expected(expr, operand, expected);
+                let ty = self.expr(operand, signed_literal);
+                if signed_literal.is_some() && self.is_def(&self.shallow(&ty), self.b.non_zero) {
+                    return ty;
+                }
                 if self.is_unresolved(&ty) {
                     self.defer(Deferred::Negate {
                         span: expr.span,
@@ -30,6 +40,29 @@ impl Checker<'_> {
                 }
             }
         }
+    }
+
+    /// A `-` written directly before a number literal is part of the literal where a
+    /// `NonZero` is expected ([types.nonzero.literal]).
+    fn signed_literal_expected<'a>(
+        &self,
+        expr: &Expr,
+        operand: &Expr,
+        expected: Option<&'a T>,
+    ) -> Option<&'a T> {
+        let ExprKind::Literal(literal) = &operand.kind else {
+            return None;
+        };
+        let is_number = matches!(
+            literal,
+            Literal::Int { .. } | Literal::Float(_) | Literal::Decimal(_)
+        );
+        let attached = operand.span.start == expr.span.start + 1;
+        let expected = expected?;
+        (is_number
+            && attached
+            && matches!(self.shallow(expected), T::Named(def, _) if def == self.b.non_zero))
+        .then_some(expected)
     }
 
     pub(crate) fn negate_operand(&mut self, span: Span, ty: &T) -> bool {
