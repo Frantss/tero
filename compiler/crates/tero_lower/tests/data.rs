@@ -88,8 +88,8 @@ fn main() -> ExitCode {
 }
 
 #[test]
-fn a_constant_needs_the_value_the_checker_has_not_evaluated_yet() {
-    let fixture = fixture(
+fn a_constant_needs_the_value_the_checker_evaluated() {
+    let mut fixture = fixture(
         r#"let limit = 40i;
 
 fn main() -> ExitCode {
@@ -97,7 +97,9 @@ fn main() -> ExitCode {
 }
 "#,
     );
-    assert!(fixture.typed.constants.is_empty());
+    assert_eq!(fixture.typed.constants.len(), 1);
+    assert!(fixture.lower().is_ok());
+    fixture.typed.constants.clear();
     let error = fixture.lower().expect_err("no constant value");
     assert!(error.message.contains("constant limit has no value"));
 }
