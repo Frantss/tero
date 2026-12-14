@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use tero_ast::visit::{Visit, walk_item};
 use tero_ast::{Expr, ExprKind, Item, Stmt};
@@ -100,6 +100,24 @@ fn propagate_obligations(typed: &mut TypedProgram) {
     }
 }
 
+fn reaches<N: Copy + Eq + std::hash::Hash>(
+    successors: &HashMap<N, Vec<N>>,
+    start: N,
+    goal: N,
+) -> bool {
+    let mut visited: HashSet<N> = HashSet::new();
+    let mut pending = vec![start];
+    while let Some(node) = pending.pop() {
+        if node == goal {
+            return true;
+        }
+        if visited.insert(node) {
+            pending.extend(successors.get(&node).into_iter().flatten().copied());
+        }
+    }
+    false
+}
+
 fn subst_ty(types: &mut TypeTable, ty: TyId, owner: DefId, args: &[TyId]) -> TyId {
     match types.get(ty).clone() {
         Ty::Param {
@@ -130,28 +148,6 @@ fn subst_ty(types: &mut TypeTable, ty: TyId, owner: DefId, args: &[TyId]) -> TyI
         }
         _ => ty,
     }
-}
-
-fn contains_strictly(types: &TypeTable, outer: TyId, inner: TyId) -> bool {
-    if outer == inner {
-        return false;
-    }
-    fn occurs(types: &TypeTable, outer: TyId, inner: TyId) -> bool {
-        if outer == inner {
-            return true;
-        }
-        match types.get(outer) {
-            Ty::Named { args, .. } | Ty::Union(args) => {
-                args.iter().any(|arg| occurs(types, *arg, inner))
-            }
-            Ty::Function { params, result } => {
-                params.iter().any(|param| occurs(types, *param, inner))
-                    || occurs(types, *result, inner)
-            }
-            _ => false,
-        }
-    }
-    occurs(types, outer, inner)
 }
 
 struct Callees<'t> {
@@ -384,6 +380,48 @@ impl Checker<'_> {
         }
     }
 
+    fn growing_call_sites(&self) -> HashSet<Span> {
+        type Parameter = (DefId, u32);
+        let mut flows: Vec<(Parameter, Parameter, Option<Span>)> = Vec::new();
+        for (file_index, file) in self.input.program.files.iter().enumerate() {
+            for (item_index, item) in file.items.iter().enumerate() {
+                let Some(caller) = self.items.def_of(file_index, item_index, item) else {
+                    continue;
+                };
+                let mut callees = Callees {
+                    typed: self.typed,
+                    calls: Vec::new(),
+                    handlers: Vec::new(),
+                };
+                walk_item(&mut callees, item);
+                for (callee, type_args, span) in callees.calls {
+                    for (position, argument) in type_args.iter().enumerate() {
+                        let mut params = Vec::new();
+                        params_in(&self.typed.types, *argument, &mut params);
+                        let bare = matches!(self.typed.types.get(*argument), Ty::Param { .. });
+                        for (owner, index) in params {
+                            if owner == caller {
+                                flows.push((
+                                    (caller, index),
+                                    (callee, position as u32),
+                                    (!bare).then_some(span),
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let mut successors: HashMap<Parameter, Vec<Parameter>> = HashMap::new();
+        for (from, to, _) in &flows {
+            successors.entry(*from).or_default().push(*to);
+        }
+        flows
+            .into_iter()
+            .filter_map(|(from, to, growth)| growth.filter(|_| reaches(&successors, to, from)))
+            .collect()
+    }
+
     pub(crate) fn compute_reachable(&mut self) {
         let mut roots: Vec<DefId> = Vec::new();
         if let Some(main) = self.resolved.main {
@@ -396,6 +434,7 @@ impl Checker<'_> {
                 }
             }
         }
+        let growing = self.growing_call_sites();
         let mut reachable: Vec<Instance> = Vec::new();
         let mut seen: HashSet<Instance> = HashSet::new();
         let mut reported: HashSet<Span> = HashSet::new();
@@ -404,14 +443,7 @@ impl Checker<'_> {
                 def: root,
                 type_args: Vec::new(),
             };
-            let mut path = Vec::new();
-            self.explore(
-                instance,
-                &mut path,
-                &mut reachable,
-                &mut seen,
-                &mut reported,
-            );
+            self.explore(instance, &growing, &mut reachable, &mut seen, &mut reported);
         }
         self.typed.reachable = reachable;
     }
@@ -419,7 +451,7 @@ impl Checker<'_> {
     fn explore(
         &mut self,
         instance: Instance,
-        path: &mut Vec<Instance>,
+        growing: &HashSet<Span>,
         reachable: &mut Vec<Instance>,
         seen: &mut HashSet<Instance>,
         reported: &mut HashSet<Span>,
@@ -452,7 +484,6 @@ impl Checker<'_> {
         walk_item(&mut callees, item);
         let calls = callees.calls;
         let handlers = callees.handlers;
-        path.push(instance.clone());
         for (callee, type_args, span) in calls {
             let args: Vec<TyId> = type_args
                 .iter()
@@ -469,17 +500,7 @@ impl Checker<'_> {
                 def: callee,
                 type_args: args,
             };
-            let expanding = path.iter().any(|ancestor| {
-                ancestor.def == next.def
-                    && ancestor.type_args != next.type_args
-                    && next.type_args.iter().any(|outer| {
-                        ancestor
-                            .type_args
-                            .iter()
-                            .any(|inner| contains_strictly(&self.typed.types, *outer, *inner))
-                    })
-            });
-            if expanding || path.len() > 200 {
+            if growing.contains(&span) {
                 if reported.insert(span) {
                     self.diagnostics.push(Diagnostic::unsupported(
                         tero_rules::modules::program::SPECIALISE,
@@ -489,7 +510,7 @@ impl Checker<'_> {
                 }
                 continue;
             }
-            self.explore(next, path, reachable, seen, reported);
+            self.explore(next, growing, reachable, seen, reported);
         }
         for handler in handlers {
             self.explore(
@@ -497,12 +518,11 @@ impl Checker<'_> {
                     def: handler,
                     type_args: Vec::new(),
                 },
-                path,
+                growing,
                 reachable,
                 seen,
                 reported,
             );
         }
-        path.pop();
     }
 }

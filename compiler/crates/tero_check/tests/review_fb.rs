@@ -18,7 +18,11 @@ fn project(main: &str, case: &str) -> VirtualProject {
 const MAIN: &str = "fn main() -> ExitCode {\n  return ExitCode.Success;\n}\n";
 
 fn run(main: &str, case: &str) -> Vec<String> {
-    let compilation = compile(&project(main, case), BuildMode::Program, Stop::AfterCheck);
+    run_until(main, case, Stop::AfterCheck)
+}
+
+fn run_until(main: &str, case: &str, stop: Stop) -> Vec<String> {
+    let compilation = compile(&project(main, case), BuildMode::Program, stop);
     compilation
         .diagnostics
         .iter()
@@ -218,4 +222,24 @@ fn a_nonzero_of_a_non_number_through_a_call_is_undecided() {
     accepts(
         "let valid = NonZero.from(3i);\nfn fine() -> Int {\n  let _ = NonZero.from(2.5f);\n  return 0i;\n}\n",
     );
+}
+#[test]
+fn a_finite_generic_specialisation_is_accepted_and_an_unbounded_one_is_unsupported() {
+    let finite = "fn f<T>(_: T, done: Bool) -> Int {\n  return match done { true => 0i, false => f([1i], true) };\n}\nfn main() -> ExitCode {\n  let _ = f(1i, false);\n  return ExitCode.Success;\n}\n";
+    assert_eq!(
+        run_until(finite, "", Stop::AfterLower),
+        Vec::<String>::new()
+    );
+    let growing = "fn grow<T>(x: T, n: Int) -> Int {\n  return match n { 0i => 0i, _ => grow([x], 0i) };\n}\nfn main() -> ExitCode {\n  let _ = grow(1i, 1i);\n  return ExitCode.Success;\n}\n";
+    assert_eq!(
+        run_until(growing, "", Stop::AfterCheck),
+        ["[modules.program.specialise] unsupported app/main.tero:2"]
+    );
+    let mutual = "fn ping<T>(x: T, n: Int) -> Int {\n  return match n { 0i => 0i, _ => pong([x], 0i) };\n}\nfn pong<T>(x: T, n: Int) -> Int {\n  return ping(x, n);\n}\nfn main() -> ExitCode {\n  let _ = ping(1i, 1i);\n  return ExitCode.Success;\n}\n";
+    assert_eq!(
+        run_until(mutual, "", Stop::AfterCheck),
+        ["[modules.program.specialise] unsupported app/main.tero:2"]
+    );
+    let same = "fn same<T>(x: T, n: Int) -> Int {\n  return match n { 0i => 0i, _ => same(x, 0i) };\n}\nfn main() -> ExitCode {\n  let _ = same(1i, 1i);\n  return ExitCode.Success;\n}\n";
+    assert_eq!(run_until(same, "", Stop::AfterLower), Vec::<String>::new());
 }
