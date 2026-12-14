@@ -684,7 +684,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "tasks.first.form", status: Status::Approved, kind: Kind::Uncatalogued, section: "14.3 Tasks.first" },
     RuleInfo { id: "tasks.first.result", status: Status::Approved, kind: Kind::CompileError, section: "14.3 Tasks.first" },
     RuleInfo { id: "tasks.first.all_fail", status: Status::Approved, kind: Kind::Uncatalogued, section: "14.3 Tasks.first" },
-    RuleInfo { id: "tasks.first.error_order", status: Status::Open, kind: Kind::Uncatalogued, section: "14.3 Tasks.first" },
+    RuleInfo { id: "tasks.first.error_order", status: Status::Provisional, kind: Kind::Uncatalogued, section: "14.3 Tasks.first" },
     RuleInfo { id: "tasks.first.empty", status: Status::Open, kind: Kind::Uncatalogued, section: "14.3 Tasks.first" },
     RuleInfo { id: "tasks.within.form", status: Status::Approved, kind: Kind::Uncatalogued, section: "14.4 Tasks.within and TimedOut" },
     RuleInfo { id: "tasks.within.caller", status: Status::Approved, kind: Kind::CompileError, section: "14.4 Tasks.within and TimedOut" },

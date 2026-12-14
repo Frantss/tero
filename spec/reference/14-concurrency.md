@@ -114,7 +114,7 @@ Status: Open.
 
 [tasks.first.all_fail] **Approved.** When every run gives `Result.Err`, `Tasks.first` returns `Result.Err` with all the errors. For a function that returns `Result<T, E>`, `Tasks.first` returns `Result<T, Array<E>>`.
 
-[tasks.first.error_order] **Open.** In what order are the errors in the array: item order or the order the runs end in?
+[tasks.first.error_order] **Provisional.** When every run gives `Result.Err`, the errors in the array are in item order, as [tasks.all.order] gives results, whatever order the runs end in.
 
 [tasks.first.empty] **Open.** What does `Tasks.first` return when `items` is empty?
 
@@ -123,6 +123,23 @@ Status: Open.
 needs Tasks, Suppliers
 fn fastest_price(product: ProductId, suppliers: Array<SupplierId>) -> Result<Decimal, Array<SupplierFailure>> {
   return Tasks.first(suppliers, 3i, (supplier) => catch Suppliers.price(product, supplier));
+}
+```
+
+```tero
+// Valid
+// first_errors() gives "bad 3,bad 1,bad 2"
+fn check(n: Int) -> Result<Int, String> {
+  return Result.Err { error: "bad {n}" };
+}
+
+needs Tasks
+fn first_errors() -> String {
+  let result = Tasks.first([3i, 1i, 2i], 3i, (n) => check(n));
+  return match result {
+    Result.Ok { value } => "ok {value}",
+    Result.Err { error } => String.join(error, ","),
+  };
 }
 ```
 

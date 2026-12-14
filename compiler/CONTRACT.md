@@ -2793,7 +2793,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [machines.done.already_ended] | O | M3; question 15. |
 | [machines.address.equality] | R | `==` on `Address` is rejected (M3). |
 | [tasks.capability.handler_form] | R | A handler declared for `Tasks` is rejected (M3). |
-| [tasks.first.error_order] | O | M3; question 15. |
+| [tasks.first.error_order] | A | Provisional: every run gives its error to the slot of its item, so the errors of `Tasks.first` are in item order whatever order the runs end in. |
 | [tasks.first.empty] | O | M3; question 15. |
 | [tasks.within.late_value] | O | M3; question 15. |
 | [tasks.limit.type] | — | The `Tasks` declaration ([tasks.signature.exact]) gives `limit: Int`; the compiler follows it, with [tasks.limit.below_one]. |
@@ -3201,7 +3201,7 @@ Meanwhile three dot-separated numbers (`2.4.1`) count as exact and anything else
 
 ### 15. Run-time behaviour the playground must choose
 
-Rules: [memory.defect.report], [capabilities.cleanup.defect], [machines.after.same_moment], [machines.after.not_positive], [machines.done.already_ended], [machines.capability.other_region], [tasks.first.empty], [tasks.first.error_order], [tasks.within.late_value], [host.clock.not_positive].
+Rules: [memory.defect.report], [capabilities.cleanup.defect], [machines.after.same_moment], [machines.after.not_positive], [machines.done.already_ended], [machines.capability.other_region], [tasks.first.empty], [tasks.within.late_value], [host.clock.not_positive].
 
 ```tero
 fn main() -> ExitCode {
