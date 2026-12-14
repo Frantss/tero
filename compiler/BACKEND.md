@@ -37,6 +37,7 @@ Outside dependencies:
 | Crate | Where | Why | wasm32 |
 |---|---|---|---|
 | `wasm-encoder` 0.263 | `tero_wasm` | A typed encoder with no IR and no optimiser. The compiler keeps its own IR, which it needs for specialisation and state machines. Writing an encoder by hand gains nothing. | yes, no imports |
+| `ixdtf` 0.6.7 | `tero_rt` | ISO time, duration and zone syntax for [prelude.time.from]. No allocation, no imports. | yes |
 | `libm` 0.2 | `tero_rt` | `exp`, `ln`, `power` and `round` of Float, which `core` does not have. No allocation, no imports. | yes |
 | `wasmparser` 0.263 | `tero_wasm` dev-dependency only | Validates every module a test emits, with the exact feature set of section 2.12. | not shipped |
 

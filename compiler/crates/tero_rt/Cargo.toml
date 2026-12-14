@@ -8,6 +8,7 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+ixdtf = "0.6.7"
 tero_abi = { path = "../tero_abi" }
 tero_num = { path = "../tero_num" }
 libm = { version = "0.2", default-features = false }
