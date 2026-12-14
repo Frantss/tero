@@ -1836,7 +1836,7 @@ A pass writes only its own fields and never removes another pass's entries.
 - Strings: a literal is one string and a template is the language `t0 * t1 * … tn` (`*` any text, [matching.template.empty]). A row is useful when its language isn't covered by the union of earlier rows; inclusion of such languages is decidable and must be computed, so `"inv_7"` after `"inv_{number}"` is [matching.arm.unreachable]. Time literals and `String` without a catch-all are infinite domains compared by equality.
 - Uninhabited cases are no cases: `Never`, `Result.Err` of `Result<T, Never>` ([machines.work.cant_fail]), and non-final states for a `done` snapshot ([matching.coverage.final_states]). Recursive types are expanded only as deep as the patterns go.
 - Guarded rows never cover ([matching.guard.no_coverage]). Extra rules: [matching.coverage.no_wildcard_variants], [matching.coverage.sole_name], [matching.coverage.position], [matching.coverage.ignored_fields], [matching.or.same_names], [matching.record.all_fields], [matching.let.definition].
-- The pass writes a `DecisionPlan` for every match, refutable-checked `let`, `on` line and work call. `Place` is a path from a scrutinee; `Projection::ArrayRest` gives `...rest`; `TemplateCapture` reads a capture of `templates[template]`; `Decision::Arm.guarded` continues at `otherwise` when the guard is false; `Unreachable` appears only for uninhabited values. Bindings are bound in pattern order before the guard. `tero_lower::decision::lower_plan` (T6, frozen signature) turns a plan into Core.
+- The pass writes a `DecisionPlan` for every match, refutable-checked `let`, `on` line and work call. `Place` is a path from a scrutinee; `Projection::ArrayRest` gives `...rest`; `TemplateCapture` reads a capture of `templates[template]`; `Decision::Arm.guarded` continues at `otherwise` when the guard is false; `Unreachable` appears only for uninhabited values. Bindings are bound in pattern order before the guard. `tero_lower::decision` (T10) turns a plan into Core: `FnLower::match_expr` for a `match` and `FnLower::apply_irrefutable` for a destructuring `let`, which follows every leaf of the plan (an or-pattern binds one name from different places in different leaves).
 
 ### 5.4 capabilities and failures
 
@@ -2773,11 +2773,11 @@ Each track works in its own worktree and branch from `feat/compiler`. `rule-owne
 | T3 Project | `tero_project/src/*` | `modules.*` except those of T2 and T4 | `Program` → `ProjectGraph` | M1 |
 | T4 Resolve | `tero_resolve/src/*` | `names.*` except keywords, qualified calls, namespaces, prelude names, [modules.module.unique], [modules.import.rename], [modules.import.type_namespace] | → `Resolved` | M1 |
 | T5 Types | `tero_check/src/{collect,infer,whole_program}.rs`, `infer/` | `types.*`, `expressions.*`, `bindings.*`, `functions.*` not owned elsewhere, interpolation printability, obligations | → `TypedProgram` | M1 thin, M2 |
-| T6 Matching | `tero_check/src/matching.rs`, `matching/`, `tero_lower/src/decision.rs` | `matching.*` except [matching.template.separated] | → `matches` | M2 |
+| T6 Matching | `tero_check/src/matching.rs`, `matching/` | `matching.*` except [matching.template.separated] | → `matches` | M2 |
 | T7 Effects | `tero_check/src/{capabilities,failures,entry}.rs` | `capabilities.*`, `failures.*`, `host.entry.*` except the exit code, [host.reach.capability], [host.reach.foreign], function effects | → `bodies`, `function_values` | M1 thin, M2 |
 | T8 Values | `tero_check/src/constants.rs`, `tero_base/src/{decimal,text}.rs` | `bindings.constant.*`, `types.decimal.*`, [lexical.interpolation.text] | → `constants`; Decimal, time and text helpers | M2 |
 | T9 Library | `tero_library/**` | `prelude.*`, `library.*`, `json.*` and host-module rules (the Core tier first), intrinsic and host defects | library files, intrinsics | M1 thin, M2 |
-| T10 Lowering | `tero_lower/src/{lib,builder}.rs` and new modules, `tero_core/src/*` beyond the types | `functions.tail.*`, `memory.*`, run-time defects of the language | → `core::Program` | M1 thin, M2 |
+| T10 Lowering | `tero_lower/src/{lib,builder,decision}.rs` and new modules, `tero_core/src/*` beyond the types | `functions.tail.*`, `memory.*`, run-time defects of the language | → `core::Program` | M1 thin, M2 |
 | T11 Harness | `tero_driver/**`, `tero_conformance/**`, `conformance/**`, `programs/**` | [notation.examples] | placement, wrappers, companions, snapshots | M1, M2 |
 | T12 Machines | `tero_check/src/machines.rs`, `tero_lower/src/machines.rs` | `machines.*` | | M3 |
 | T13 Tasks and Clock | `tero_check/src/tasks.rs`, `tero_lower/src/tasks.rs` | `tasks.*`, `host.clock.*` | | M3 |
@@ -2805,7 +2805,7 @@ No track edits another's files. These modules exist already, registered in their
 | `tero_check::{tests, tasks, machines}` | T14, T13, T12 | `check(input, typed, diagnostics)` |
 | `tero_check::failures::catch_result` | T7 | signature in 2.7 and 5.2; called by T5 |
 | `tero_lower::builder` | T10 | `FunctionBuilder::local`, `region`; `BlockBuilder::new`, `bind`, `run`, `finish`; `TypeMap::get`, `add` |
-| `tero_lower::decision::lower_plan` | T6 | `(function, types, plan, scrutinees, arm_body) -> Expr` |
+| `tero_lower::decision` | T10 | `FnLower::match_expr(expr, match, block, tail) -> Expr`, `FnLower::apply_irrefutable(block, plan, operand)`. The earlier `lower_plan(function, types, plan, scrutinees, arm_body)` could not work: lowering a plan binds the leaf's names for the arm body, evaluates the guard, keeps the tail position and substitutes type parameters, and all of that lives in the function lowering, not in a builder and a callback. |
 | `tero_lower::machines::lower_machine` | T12 | `(input, types, machine) -> Option<MachineId>` |
 | `tero_lower::tasks::lower_tasks_call` | T13 | `(function, tasks, call) -> Option<Call>` |
 
@@ -2854,7 +2854,7 @@ Every finding of `contract-review-1.md`, checked against the Reference text.
 | 7 | Confirmed | [capabilities.cleanup.needs] lets cleanup wait; setup and `else` mappers too. Suspension graph in 6.6; `With.suspends`, `FailAction::Map.suspends`. |
 | 8 | Partly confirmed | [functions.tail.else] makes it a tail call; the IR now has a `TailCall` node that keeps `Map` routes, with a mapper chain off the control stack. Whether that memory meets [functions.tail.guaranteed] is question 2. |
 | 9 | Confirmed | [machines.outcome.match] lets a `match` arm give `reject`. `Outcome` is replaced by `Expr` with `ExprKind::Reject`. |
-| 10 | Confirmed | No interface carried rests, templates or bindings to lowering. `DecisionPlan` in `tero_types`, written by matching, read by `decision::lower_plan`. |
+| 10 | Confirmed | No interface carried rests, templates or bindings to lowering. `DecisionPlan` in `tero_types`, written by matching, read by `tero_lower::decision`. |
 | 11 | Confirmed | `billing/mod.tero` exported children with no files ([modules.export.children], [modules.module.empty_folder]). Child files added; test `base_project_breaks_no_rule`. |
 | 12 | Confirmed | [host.test.form]: normal builds leave test files out. `BuildMode`; excluded files stay in the source map; `Program.tests` and `suites`. |
 | 13 | Confirmed | Prefixes left 20 Annex B rules without owner and 4 with two. `rule-owners.txt` gives all 414 one owner, tested. |

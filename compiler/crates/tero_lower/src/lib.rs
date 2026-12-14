@@ -7,7 +7,6 @@ mod finish;
 mod function;
 mod handlers;
 mod machines;
-mod plans;
 mod program;
 mod state;
 mod suspension;
@@ -33,11 +32,7 @@ pub struct LowerInput<'a> {
 }
 
 pub fn lower(input: &LowerInput, diagnostics: &mut Diagnostics) -> Option<tero_core::Program> {
-    let _ = (
-        decision::lower_plan,
-        machines::lower_machine,
-        tasks::lower_tasks_call,
-    );
+    let _ = (machines::lower_machine, tasks::lower_tasks_call);
     match program::lower_program(input) {
         Ok(program) => Some(program),
         Err(error) => {
