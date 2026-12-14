@@ -1,3 +1,5 @@
+#[path = "ownership/eval.rs"]
+mod eval;
 mod support;
 
 use tero_base::BuildMode;
