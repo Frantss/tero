@@ -21,6 +21,7 @@
 05-names-and-scopes#11 20bf4803 reference-error reads the field customer, which no declaration of Invoice gives [expressions.field.record]
 05-names-and-scopes#16 9fe24f5f wrap matched_invoices
 05-names-and-scopes#17 7abd5efc wrap matched_keyword
+06-types#20 3fc62879 place app/example.tero
 07-expressions#4 0220d24c wrap due_flag
 07-expressions#5 3350494d wrap inside_range
 07-expressions#20 740ed151 import @tero/host Clock

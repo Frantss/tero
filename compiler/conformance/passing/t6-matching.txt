@@ -2,8 +2,8 @@
 05-names-and-scopes#9
 05-names-and-scopes#14
 06-types#4
-06-types#30
-06-types#40
+06-types#31
+06-types#41
 07-expressions#20
 07-expressions#21
 07-expressions#26

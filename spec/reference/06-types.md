@@ -372,6 +372,11 @@ fn first_amount(amounts: Array<Decimal>) -> Decimal {
 }
 ```
 
+```tero
+// Invalid: [types.variant.generic]
+let nothing = Option.None;
+```
+
 ## 6.8 Brands
 
 Status: Open.
