@@ -245,6 +245,7 @@ impl Checker<'_> {
                 if decl.body.is_some() {
                     self.typed.bodies.insert(def, BodyFacts::default());
                 }
+                self.codec_obligations(def, decl);
                 self.conv_owner = None;
             }
             Item::Effect(decl) => {
@@ -349,6 +350,29 @@ impl Checker<'_> {
                 self.typed.bodies.insert(def, BodyFacts::default());
             }
             Item::Type(_) | Item::Constant(_) => {}
+        }
+    }
+
+    fn codec_obligations(&mut self, def: DefId, decl: &tero_ast::FunctionDecl) {
+        let in_json = self.input.graph.modules.iter().any(|module| {
+            module.id == self.resolved.defs[def.0 as usize].module
+                && module.kind == tero_project::ModuleKind::Standard(tero_library::StdModule::Json)
+        });
+        let decodes = decl
+            .namespace
+            .as_ref()
+            .is_some_and(|namespace| namespace.text == "Json")
+            && matches!(decl.name.text.as_str(), "to_value" | "decode");
+        if in_json && decodes && !decl.type_params.is_empty() {
+            self.declared_obligations
+                .entry(def)
+                .or_default()
+                .push(ParamObligation {
+                    kind: ObligationKind::NoForeignOpaque,
+                    param: 0,
+                    rule: tero_rules::json::codec::OPAQUE,
+                    span: decl.name.span,
+                });
         }
     }
 

@@ -6,8 +6,8 @@ use tero_base::{BuildMode, Diagnostic, Diagnostics, Span};
 use tero_resolve::{DefId, DefKind};
 use tero_rules::RuleId;
 use tero_types::{
-    CallTarget, Instance, ObligationKind, ParamObligation, Ty, TyId, TypeTable, TypedProgram,
-    WithSource,
+    CallTarget, Instance, ObligationKind, ParamObligation, Ty, TyId, TypeDefKind, TypeTable,
+    TypedProgram, WithSource,
 };
 
 use crate::CheckInput;
@@ -220,11 +220,12 @@ impl Checker<'_> {
                 else {
                     continue;
                 };
+                let module = Some(self.resolved.defs[used.caller.0 as usize].module);
                 self.check_obligation(
                     obligation.kind,
                     ty,
                     obligation.rule,
-                    used.span,
+                    (used.span, module),
                     &mut reported,
                 );
             }
@@ -235,13 +236,73 @@ impl Checker<'_> {
         let obligations = self.typed.obligations.clone();
         let mut reported: HashSet<(RuleId, Span)> = HashSet::new();
         for obligation in obligations {
+            let module = Some(self.resolved.defs[obligation.owner.0 as usize].module);
             self.check_obligation(
                 obligation.kind,
                 obligation.ty,
                 obligation.rule,
-                obligation.span,
+                (obligation.span, module),
                 &mut reported,
             );
+        }
+    }
+
+    fn holds_foreign_opaque(
+        &self,
+        ty: &crate::infer::T,
+        module: tero_project::ModuleId,
+        seen: &mut Vec<crate::infer::T>,
+    ) -> bool {
+        use crate::infer::T;
+        match ty {
+            T::Named(def, args) => {
+                if seen.contains(ty) {
+                    return false;
+                }
+                seen.push(ty.clone());
+                let Some(info) = self.typed.type_defs.get(def) else {
+                    return false;
+                };
+                if info.opaque && self.resolved.defs[def.0 as usize].module != module {
+                    return true;
+                }
+                let mut parts: Vec<T> = args.clone();
+                match &info.kind {
+                    TypeDefKind::Record(fields) => parts.extend(
+                        fields
+                            .iter()
+                            .map(|field| self.t_from_ty(field.ty, Some((*def, args)))),
+                    ),
+                    TypeDefKind::Brand(inner) => {
+                        parts.push(self.t_from_ty(*inner, Some((*def, args))))
+                    }
+                    TypeDefKind::Sum(variants) => {
+                        for variant in variants {
+                            parts.extend(
+                                variant
+                                    .fields
+                                    .iter()
+                                    .flatten()
+                                    .map(|field| self.t_from_ty(field.ty, Some((*def, args)))),
+                            );
+                        }
+                    }
+                    TypeDefKind::Intrinsic => {}
+                }
+                parts
+                    .iter()
+                    .any(|part| self.holds_foreign_opaque(part, module, seen))
+            }
+            T::Fun(params, result) => {
+                params
+                    .iter()
+                    .any(|param| self.holds_foreign_opaque(param, module, seen))
+                    || self.holds_foreign_opaque(result, module, seen)
+            }
+            T::Union(members) => members
+                .iter()
+                .any(|member| self.holds_foreign_opaque(member, module, seen)),
+            _ => false,
         }
     }
 
@@ -250,9 +311,10 @@ impl Checker<'_> {
         kind: ObligationKind,
         ty: TyId,
         rule: RuleId,
-        span: Span,
+        site: (Span, Option<tero_project::ModuleId>),
         reported: &mut HashSet<(RuleId, Span)>,
     ) {
+        let (span, module) = site;
         let mut open = Vec::new();
         params_in(&self.typed.types, ty, &mut open);
         match kind {
@@ -295,7 +357,30 @@ impl Checker<'_> {
                     );
                 }
             }
-            ObligationKind::NoForeignOpaque | ObligationKind::Generatable => {}
+            ObligationKind::Generatable => {
+                if self.dependency_of(ty) && reported.insert((rule, span)) {
+                    let shown = self.show(&self.t_from_ty(ty, None));
+                    self.report(
+                        rule,
+                        span,
+                        format!("`{shown}` holds a function value and can't be generated"),
+                    );
+                }
+            }
+            ObligationKind::NoForeignOpaque => {
+                let Some(module) = module else { return };
+                let t = self.t_from_ty(ty, None);
+                if self.holds_foreign_opaque(&t, module, &mut Vec::new())
+                    && reported.insert((rule, span))
+                {
+                    let shown = self.show(&t);
+                    self.report(
+                        rule,
+                        span,
+                        format!("`{shown}` holds an opaque type of another module"),
+                    );
+                }
+            }
         }
     }
 

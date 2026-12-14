@@ -133,3 +133,35 @@ fn maps_cannot_have_function_keys_through_library_calls() {
         &["types.map.key"],
     );
 }
+
+const JSON_LIBRARY: &str = "type Json;\n\nfails JsonFailure\nfn Json.to_value<T>(json: Json) -> T;\n\ntype JsonFailure =\n  | Mismatch;\n";
+
+#[test]
+fn json_decoding_cannot_fill_t_with_a_foreign_opaque_type() {
+    let library = [(
+        tero_library::StdModule::Json,
+        "@tero/json/codec.tero",
+        JSON_LIBRARY,
+    )];
+    let invoices = "opaque type Secret = { code: String };\n";
+    let good = "type Plain = { code: String };\n\nfails JsonFailure\nfn read(json: Json) -> Plain {\n  return try Json.to_value(json);\n}\n";
+    let bad = "type Wrapper = { secret: Secret };\n\nfails JsonFailure\nfn read(json: Json) -> Wrapper {\n  return try Json.to_value(json);\n}\n";
+    let outcome = support::check_with_library(
+        &[("billing/a.tero", invoices), ("app/b.tero", good)],
+        &library,
+    );
+    assert!(outcome.diagnostics.is_empty(), "{}", outcome.render());
+    let outcome = support::check_with_library(
+        &[("billing/a.tero", invoices), ("app/b.tero", bad)],
+        &library,
+    );
+    assert_eq!(
+        outcome.rules(),
+        ["[json.codec.opaque]"],
+        "{}",
+        outcome.render()
+    );
+    let own = "opaque type Secret = { code: String };\ntype Wrapper = { secret: Secret };\n\nfails JsonFailure\nfn read(json: Json) -> Wrapper {\n  return try Json.to_value(json);\n}\n";
+    let outcome = support::check_with_library(&[("app/b.tero", own)], &library);
+    assert!(outcome.diagnostics.is_empty(), "{}", outcome.render());
+}

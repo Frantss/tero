@@ -439,3 +439,15 @@ fn a_compare_function_gives_an_ordering() {
         &["prelude.ordering.compare"],
     );
 }
+
+#[test]
+fn a_brand_is_built_with_one_value_field() {
+    rejects_with_data(
+        "fn make(text: String) -> InvoiceId {\n  return InvoiceId { text };\n}\n",
+        &["types.brand.build"],
+    );
+    rejects_with_data(
+        "fn make() -> InvoiceId {\n  return InvoiceId { };\n}\n",
+        &["types.brand.build"],
+    );
+}

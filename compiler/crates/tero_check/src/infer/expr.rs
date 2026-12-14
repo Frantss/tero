@@ -462,6 +462,22 @@ impl Checker<'_> {
     ) {
         let mut given: Vec<&str> = Vec::new();
         let mut spread = false;
+        let mut unknown_field = false;
+        let brand = matches!(
+            self.typed.type_defs.get(&owner).map(|info| &info.kind),
+            Some(TypeDefKind::Brand(_))
+        );
+        let (unknown_rule, missing_rule) = if brand {
+            (
+                tero_rules::types::brand::BUILD,
+                tero_rules::types::brand::BUILD,
+            )
+        } else {
+            (
+                tero_rules::types::record::BUILD,
+                tero_rules::types::record::COMPLETE,
+            )
+        };
         for init in inits {
             match init {
                 FieldInit::Spread { value, .. } => {
@@ -515,8 +531,9 @@ impl Checker<'_> {
                             self.expect(value_span, &ty, expected, Ctx::Default, literal);
                         }
                         None => {
+                            unknown_field = true;
                             self.report(
-                                tero_rules::types::record::BUILD,
+                                unknown_rule,
                                 name.span,
                                 format!("there is no field `{}` here", name.text),
                             );
@@ -525,7 +542,7 @@ impl Checker<'_> {
                 }
             }
         }
-        if !spread {
+        if !spread && !unknown_field {
             let missing: Vec<&str> = specs
                 .iter()
                 .map(|spec| spec.name.as_str())
@@ -533,7 +550,7 @@ impl Checker<'_> {
                 .collect();
             if !missing.is_empty() {
                 self.report(
-                    tero_rules::types::record::COMPLETE,
+                    missing_rule,
                     span,
                     format!("missing field(s): {}", missing.join(", ")),
                 );

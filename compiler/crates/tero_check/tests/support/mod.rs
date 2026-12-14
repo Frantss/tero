@@ -66,9 +66,28 @@ pub fn check_files(files: &[(&str, &str)]) -> Outcome {
 }
 
 pub fn run(project: &VirtualProject, mode: BuildMode) -> Outcome {
+    run_with_library(project, mode, &[])
+}
+
+pub fn check_with_library(files: &[(&str, &str)], library: &[(StdModule, &str, &str)]) -> Outcome {
+    let mut project = VirtualProject::new();
+    for (path, text) in files {
+        project.insert(path, text);
+    }
+    run_with_library(&project, BuildMode::Program, library)
+}
+
+pub fn run_with_library(
+    project: &VirtualProject,
+    mode: BuildMode,
+    library: &[(StdModule, &str, &str)],
+) -> Outcome {
     let mut sources = SourceMap::from_project(project, mode);
     for file in FILES {
         sources.add(file.path, file.text, FileKind::Library, Origin::Library);
+    }
+    for (_, path, text) in library {
+        sources.add(path, text, FileKind::Library, Origin::Library);
     }
     let mut diagnostics = Diagnostics::new();
     let mut ids = NodeIdGen::default();
@@ -98,7 +117,7 @@ pub fn run(project: &VirtualProject, mode: BuildMode) -> Outcome {
             diagnostics: diagnostics.into_vec(),
         };
     }
-    let (graph, resolved) = flat_resolve(&sources, &program);
+    let (graph, resolved) = flat_resolve(&sources, &program, library);
     let input = CheckInput {
         sources: &sources,
         program: &program,
@@ -121,7 +140,11 @@ pub fn run(project: &VirtualProject, mode: BuildMode) -> Outcome {
     }
 }
 
-fn flat_resolve(sources: &SourceMap, program: &Program) -> (ProjectGraph, Resolved) {
+fn flat_resolve(
+    sources: &SourceMap,
+    program: &Program,
+    library: &[(StdModule, &str, &str)],
+) -> (ProjectGraph, Resolved) {
     let mut graph = ProjectGraph::default();
     let mut module_of_dir: HashMap<String, ModuleId> = HashMap::new();
     for std in StdModule::ALL {
@@ -138,8 +161,14 @@ fn flat_resolve(sources: &SourceMap, program: &Program) -> (ProjectGraph, Resolv
             Origin::Library => {
                 let std = FILES
                     .iter()
-                    .find(|library| library.path == source.path)
-                    .map(|library| library.module)
+                    .find(|file| file.path == source.path)
+                    .map(|file| file.module)
+                    .or_else(|| {
+                        library
+                            .iter()
+                            .find(|(_, path, _)| *path == source.path)
+                            .map(|(module, _, _)| *module)
+                    })
                     .expect("library file");
                 module_of_dir[std.path()]
             }
