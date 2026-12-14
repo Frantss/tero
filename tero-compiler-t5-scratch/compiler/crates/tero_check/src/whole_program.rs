@@ -1,0 +1,423 @@
+use std::collections::HashSet;
+
+use tero_ast::visit::{Visit, walk_item};
+use tero_ast::{Expr, ExprKind, Item, Stmt};
+use tero_base::{BuildMode, Diagnostic, Diagnostics, Span};
+use tero_resolve::{DefId, DefKind};
+use tero_rules::RuleId;
+use tero_types::{
+    CallTarget, Instance, ObligationKind, ParamObligation, Ty, TyId, TypeTable, TypedProgram,
+    WithSource,
+};
+
+use crate::CheckInput;
+use crate::infer::Checker;
+
+pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &mut Diagnostics) {
+    let Some(builtins) = typed.builtins else {
+        return;
+    };
+    propagate_obligations(typed);
+    let mut checker = Checker::new(input, typed, diagnostics, builtins);
+    checker.check_uses();
+    checker.check_concrete_obligations();
+    checker.compute_reachable();
+}
+
+fn params_in(types: &TypeTable, ty: TyId, found: &mut Vec<(DefId, u32)>) {
+    match types.get(ty) {
+        Ty::Param { owner, index } => {
+            if !found.contains(&(*owner, *index)) {
+                found.push((*owner, *index));
+            }
+        }
+        Ty::Named { args, .. } => {
+            for arg in args {
+                params_in(types, *arg, found);
+            }
+        }
+        Ty::Function { params, result } => {
+            for param in params {
+                params_in(types, *param, found);
+            }
+            params_in(types, *result, found);
+        }
+        Ty::Union(members) => {
+            for member in members {
+                params_in(types, *member, found);
+            }
+        }
+        Ty::FinalSnapshot { .. } | Ty::Error => {}
+    }
+}
+
+fn propagate_obligations(typed: &mut TypedProgram) {
+    loop {
+        let mut changed = false;
+        let uses = typed.uses.clone();
+        for used in &uses {
+            let Some(callee) = typed.param_obligations.get(&used.instance.def).cloned() else {
+                continue;
+            };
+            for obligation in callee {
+                let Some(ty) = used
+                    .instance
+                    .type_args
+                    .get(obligation.param as usize)
+                    .copied()
+                else {
+                    continue;
+                };
+                let mut params = Vec::new();
+                match obligation.kind {
+                    ObligationKind::SumType => {
+                        if let Ty::Param { owner, index } = typed.types.get(ty) {
+                            params.push((*owner, *index));
+                        }
+                    }
+                    _ => params_in(&typed.types, ty, &mut params),
+                }
+                for (owner, index) in params {
+                    let list = typed.param_obligations.entry(owner).or_default();
+                    if !list
+                        .iter()
+                        .any(|existing| existing.kind == obligation.kind && existing.param == index)
+                    {
+                        list.push(ParamObligation {
+                            kind: obligation.kind,
+                            param: index,
+                            rule: obligation.rule,
+                            span: obligation.span,
+                        });
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+}
+
+fn subst_ty(types: &mut TypeTable, ty: TyId, owner: DefId, args: &[TyId]) -> TyId {
+    match types.get(ty).clone() {
+        Ty::Param {
+            owner: found,
+            index,
+        } if found == owner && (index as usize) < args.len() => args[index as usize],
+        Ty::Named { def, args: inner } => {
+            let inner = inner
+                .iter()
+                .map(|arg| subst_ty(types, *arg, owner, args))
+                .collect();
+            types.intern(Ty::Named { def, args: inner })
+        }
+        Ty::Function { params, result } => {
+            let params = params
+                .iter()
+                .map(|param| subst_ty(types, *param, owner, args))
+                .collect();
+            let result = subst_ty(types, result, owner, args);
+            types.intern(Ty::Function { params, result })
+        }
+        Ty::Union(members) => {
+            let members: Vec<TyId> = members
+                .iter()
+                .map(|member| subst_ty(types, *member, owner, args))
+                .collect();
+            types.union(&members).unwrap_or(ty)
+        }
+        _ => ty,
+    }
+}
+
+fn contains_strictly(types: &TypeTable, outer: TyId, inner: TyId) -> bool {
+    if outer == inner {
+        return false;
+    }
+    fn occurs(types: &TypeTable, outer: TyId, inner: TyId) -> bool {
+        if outer == inner {
+            return true;
+        }
+        match types.get(outer) {
+            Ty::Named { args, .. } | Ty::Union(args) => {
+                args.iter().any(|arg| occurs(types, *arg, inner))
+            }
+            Ty::Function { params, result } => {
+                params.iter().any(|param| occurs(types, *param, inner))
+                    || occurs(types, *result, inner)
+            }
+            _ => false,
+        }
+    }
+    occurs(types, outer, inner)
+}
+
+struct Callees<'t> {
+    typed: &'t TypedProgram,
+    calls: Vec<(DefId, Vec<TyId>, Span)>,
+    handlers: Vec<DefId>,
+}
+
+impl Callees<'_> {
+    fn with(&mut self, clause: &tero_ast::WithClause) {
+        if let Some(info) = self.typed.withs.get(&clause.id) {
+            match info.source {
+                WithSource::Handler(def) | WithSource::HandlerGroup(def) => self.handlers.push(def),
+                WithSource::MachineRun(_) => {}
+            }
+        }
+    }
+}
+
+impl Visit for Callees<'_> {
+    fn stmt(&mut self, stmt: &Stmt) {
+        if let Stmt::With(clause) = stmt {
+            self.with(clause);
+        }
+    }
+
+    fn expr(&mut self, expr: &Expr) {
+        match &expr.kind {
+            ExprKind::Call(_) => {
+                if let Some(info) = self.typed.calls.get(&expr.id)
+                    && let CallTarget::Function(def) = info.target
+                {
+                    self.calls.push((def, info.type_args.clone(), expr.span));
+                }
+            }
+            ExprKind::With { clause, .. } => self.with(clause),
+            _ => {}
+        }
+    }
+}
+
+impl Checker<'_> {
+    fn dependency_of(&self, ty: TyId) -> bool {
+        let t = self.t_from_ty(ty, None);
+        self.dependency(&t).definite
+    }
+
+    pub(crate) fn check_uses(&mut self) {
+        let uses = self.typed.uses.clone();
+        let mut reported: HashSet<(RuleId, Span)> = HashSet::new();
+        for used in &uses {
+            let Some(obligations) = self
+                .typed
+                .param_obligations
+                .get(&used.instance.def)
+                .cloned()
+            else {
+                continue;
+            };
+            for obligation in obligations {
+                let Some(ty) = used
+                    .instance
+                    .type_args
+                    .get(obligation.param as usize)
+                    .copied()
+                else {
+                    continue;
+                };
+                self.check_obligation(
+                    obligation.kind,
+                    ty,
+                    obligation.rule,
+                    used.span,
+                    &mut reported,
+                );
+            }
+        }
+    }
+
+    pub(crate) fn check_concrete_obligations(&mut self) {
+        let obligations = self.typed.obligations.clone();
+        let mut reported: HashSet<(RuleId, Span)> = HashSet::new();
+        for obligation in obligations {
+            self.check_obligation(
+                obligation.kind,
+                obligation.ty,
+                obligation.rule,
+                obligation.span,
+                &mut reported,
+            );
+        }
+    }
+
+    fn check_obligation(
+        &mut self,
+        kind: ObligationKind,
+        ty: TyId,
+        rule: RuleId,
+        span: Span,
+        reported: &mut HashSet<(RuleId, Span)>,
+    ) {
+        let mut open = Vec::new();
+        params_in(&self.typed.types, ty, &mut open);
+        match kind {
+            ObligationKind::NoFunctionInside => {
+                if self.dependency_of(ty) && reported.insert((rule, span)) {
+                    let shown = self.show(&self.t_from_ty(ty, None));
+                    self.report(
+                        rule,
+                        span,
+                        format!("the type argument `{shown}` holds a function value"),
+                    );
+                }
+            }
+            ObligationKind::SumType => {
+                if matches!(self.typed.types.get(ty), Ty::Param { .. } | Ty::Error) {
+                    return;
+                }
+                if crate::infer::is_sum_type(self.typed, ty) {
+                    return;
+                }
+                if !reported.insert((rule, span)) {
+                    return;
+                }
+                let union_or_never = matches!(self.typed.types.get(ty), Ty::Union(_))
+                    || matches!(self.typed.types.get(ty), Ty::Named { def, .. } if *def == self.b.never);
+                if union_or_never {
+                    self.report_undecided(
+                        tero_rules::failures::generic::UNION,
+                        span,
+                        "a failure type parameter filled with a union or Never",
+                    );
+                } else {
+                    let shown = self.show(&self.t_from_ty(ty, None));
+                    self.report(
+                        rule,
+                        span,
+                        format!(
+                            "a failure type parameter must be filled with a sum type, not `{shown}`"
+                        ),
+                    );
+                }
+            }
+            ObligationKind::NoForeignOpaque | ObligationKind::Generatable => {}
+        }
+    }
+
+    pub(crate) fn compute_reachable(&mut self) {
+        let mut roots: Vec<DefId> = Vec::new();
+        if let Some(main) = self.resolved.main {
+            roots.push(main);
+        }
+        if matches!(self.input.mode, BuildMode::Tests { .. }) {
+            for def in &self.resolved.defs {
+                if def.kind == DefKind::Test {
+                    roots.push(def.id);
+                }
+            }
+        }
+        let mut reachable: Vec<Instance> = Vec::new();
+        let mut seen: HashSet<Instance> = HashSet::new();
+        let mut reported: HashSet<Span> = HashSet::new();
+        for root in roots {
+            let instance = Instance {
+                def: root,
+                type_args: Vec::new(),
+            };
+            let mut path = Vec::new();
+            self.explore(
+                instance,
+                &mut path,
+                &mut reachable,
+                &mut seen,
+                &mut reported,
+            );
+        }
+        self.typed.reachable = reachable;
+    }
+
+    fn explore(
+        &mut self,
+        instance: Instance,
+        path: &mut Vec<Instance>,
+        reachable: &mut Vec<Instance>,
+        seen: &mut HashSet<Instance>,
+        reported: &mut HashSet<Span>,
+    ) {
+        if !seen.insert(instance.clone()) {
+            return;
+        }
+        reachable.push(instance.clone());
+        let reference = self.resolved.defs[instance.def.0 as usize].item;
+        let Some(item) = self
+            .input
+            .program
+            .files
+            .get(reference.file_index as usize)
+            .and_then(|file| file.items.get(reference.item_index as usize))
+        else {
+            return;
+        };
+        if !matches!(
+            item,
+            Item::Function(_) | Item::Handler(_) | Item::HandlerGroup(_) | Item::Test(_)
+        ) {
+            return;
+        }
+        let mut callees = Callees {
+            typed: self.typed,
+            calls: Vec::new(),
+            handlers: Vec::new(),
+        };
+        walk_item(&mut callees, item);
+        let calls = callees.calls;
+        let handlers = callees.handlers;
+        path.push(instance.clone());
+        for (callee, type_args, span) in calls {
+            let args: Vec<TyId> = type_args
+                .iter()
+                .map(|ty| {
+                    subst_ty(
+                        &mut self.typed.types,
+                        *ty,
+                        instance.def,
+                        &instance.type_args,
+                    )
+                })
+                .collect();
+            let next = Instance {
+                def: callee,
+                type_args: args,
+            };
+            let expanding = path.iter().any(|ancestor| {
+                ancestor.def == next.def
+                    && ancestor.type_args != next.type_args
+                    && next.type_args.iter().any(|outer| {
+                        ancestor
+                            .type_args
+                            .iter()
+                            .any(|inner| contains_strictly(&self.typed.types, *outer, *inner))
+                    })
+            });
+            if expanding || path.len() > 200 {
+                if reported.insert(span) {
+                    self.diagnostics.push(Diagnostic::unsupported(
+                        tero_rules::modules::program::SPECIALISE,
+                        span,
+                        "a generic function that needs ever larger instances of itself",
+                    ));
+                }
+                continue;
+            }
+            self.explore(next, path, reachable, seen, reported);
+        }
+        for handler in handlers {
+            self.explore(
+                Instance {
+                    def: handler,
+                    type_args: Vec::new(),
+                },
+                path,
+                reachable,
+                seen,
+                reported,
+            );
+        }
+        path.pop();
+    }
+}

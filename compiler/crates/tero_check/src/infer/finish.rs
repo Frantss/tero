@@ -99,7 +99,13 @@ impl Checker<'_> {
             let (_, span) = self.vars.origin(*var);
             (span.file, span.start, *var)
         });
+        let lambda_first = ordered
+            .iter()
+            .any(|var| self.vars.origin(*var).0 == VarOrigin::Lambda);
         for var in ordered {
+            if lambda_first && self.vars.origin(var).0 != VarOrigin::Lambda {
+                continue;
+            }
             self.report_unresolved(var, anchor);
         }
         for (node, ty) in &exprs {

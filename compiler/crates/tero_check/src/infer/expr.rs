@@ -393,6 +393,8 @@ impl Checker<'_> {
         let Some(specs) = self.field_specs(def, &args, None) else {
             let rule = if matches!(info.kind, TypeDefKind::Sum(_)) {
                 tero_rules::types::variant::QUALIFIED
+            } else if self.is_time_type(def) {
+                tero_rules::prelude::time::FIELDS
             } else {
                 tero_rules::types::record::BUILD
             };
@@ -722,13 +724,14 @@ impl Checker<'_> {
         let (param_types, result) = match expected_fn {
             Some(found) => found,
             None => {
+                let first_span = params.first().map(|binder| match binder {
+                    Binder::Name(name) => name.span,
+                    Binder::Wildcard(span) => *span,
+                });
                 let types: Vec<T> = params
                     .iter()
-                    .map(|binder| {
-                        let span = match binder {
-                            Binder::Name(name) => name.span,
-                            Binder::Wildcard(span) => *span,
-                        };
+                    .map(|_| {
+                        let span = first_span.unwrap_or_else(|| self.input.anchor());
                         self.fresh(VarOrigin::Lambda, span)
                     })
                     .collect();

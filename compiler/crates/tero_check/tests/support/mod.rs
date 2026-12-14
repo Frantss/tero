@@ -809,13 +809,25 @@ impl<'a> FlatResolver<'a> {
                             self.names.insert(namespace.name.id, Res::Def(def));
                             if let Some(member) = self.members.get(&(def, call.name.text.clone())) {
                                 self.names.insert(call.name.id, Res::Def(*member));
+                            } else if let Some(free) = self.values.get(&call.name.text) {
+                                self.names.insert(call.name.id, Res::Def(*free));
                             }
                         }
                         for arg in &namespace.type_args {
                             self.type_expr(arg);
                         }
                     }
-                    None => self.lookup_value(&call.name),
+                    None => {
+                        self.lookup_value(&call.name);
+                        if !self.names.contains_key(&call.name.id)
+                            && let Some(member) = self
+                                .defs
+                                .iter()
+                                .find(|def| def.kind == DefKind::Function && def.namespace.is_some() && def.name == call.name.text)
+                        {
+                            self.names.insert(call.name.id, Res::Def(member.id));
+                        }
+                    }
                 }
             }
             ExprKind::Field { base, .. } => self.expr(base),
@@ -993,4 +1005,56 @@ impl<'a> FlatResolver<'a> {
             }
         }
     }
+}
+
+pub const DATA: &str = "type InvoiceId = brand String;
+
+type Invoice = {
+  id: InvoiceId,
+  amount: Decimal,
+  due_date: Date,
+  disputed: Bool,
+};
+
+type Cents = brand Int;
+
+type Stage =
+  | NotDue
+  | Gentle
+  | Firm
+  | Final { sent_on: Date };
+
+type MailFailure =
+  | Rejected { reason: String }
+  | Unreachable;
+
+";
+
+pub fn with_data(body: &str) -> String {
+    format!("{DATA}{body}")
+}
+
+pub fn accepts(source: &str) {
+    let outcome = check_source(source);
+    assert!(outcome.diagnostics.is_empty(), "{}\n---\n{source}", outcome.render());
+}
+
+pub fn rejects(source: &str, expected: &[&str]) {
+    let outcome = check_source(source);
+    let want: Vec<String> = expected
+        .iter()
+        .map(|rule| match rule.split_once(' ') {
+            Some((rule, suffix)) => format!("[{rule}] {suffix}"),
+            None => format!("[{rule}]"),
+        })
+        .collect();
+    assert_eq!(outcome.rules(), want, "{}\n---\n{source}", outcome.render());
+}
+
+pub fn accepts_with_data(body: &str) {
+    accepts(&with_data(body));
+}
+
+pub fn rejects_with_data(body: &str, expected: &[&str]) {
+    rejects(&with_data(body), expected);
 }

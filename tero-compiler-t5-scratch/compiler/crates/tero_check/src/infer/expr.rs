@@ -1,0 +1,773 @@
+use tero_ast::{
+    ArrayItem, Binder, Body, Expr, ExprKind, FieldInit, Literal, MapEntry, Name, Text, TextPart,
+    TypeExpr,
+};
+use tero_base::{Span, TimeValue};
+use tero_library::{FieldKind, Intrinsic, IntrinsicType, time_fields};
+use tero_resolve::{DefId, DefKind, Res};
+use tero_types::{FieldRef, TypeDefKind};
+
+use super::mismatch::Ctx;
+use super::{Checker, T, VarOrigin, local_binder, res_of};
+
+#[derive(Clone, Debug)]
+pub(crate) struct FieldSpec {
+    pub(crate) name: String,
+    pub(crate) ty: T,
+}
+
+pub(crate) enum FieldLookup {
+    Found(FieldRef, T),
+    Sum,
+    Missing,
+}
+
+impl Checker<'_> {
+    pub(crate) fn expr(&mut self, expr: &Expr, expected: Option<&T>) -> T {
+        let ty = self.expr_kind(expr, expected);
+        self.body.exprs.push((expr.id, ty.clone()));
+        ty
+    }
+
+    fn expr_kind(&mut self, expr: &Expr, expected: Option<&T>) -> T {
+        match &expr.kind {
+            ExprKind::Literal(literal) => self.literal(expr, literal, expected),
+            ExprKind::Name(name) => self.name_value(name),
+            ExprKind::Placeholder => self.body.pipe_input.take().unwrap_or(T::Error),
+            ExprKind::Paren(inner) => self.expr(inner, expected),
+            ExprKind::Unary { op, operand } => self.unary(expr, *op, operand),
+            ExprKind::Binary {
+                op, left, right, ..
+            } => self.binary(expr, *op, left, right),
+            ExprKind::Pipe { head, steps } => self.pipe(head, steps),
+            ExprKind::Call(call) => self.call_typed(expr, call, expected).0,
+            ExprKind::Field { base, field } => self.field_read(base, field),
+            ExprKind::Record {
+                type_name,
+                type_args,
+                fields,
+            } => self.record_value(expr, type_name, type_args, fields, expected),
+            ExprKind::Variant {
+                type_name,
+                type_args,
+                variant,
+                fields,
+            } => self.variant_value(
+                expr,
+                type_name,
+                type_args,
+                variant,
+                fields.as_deref(),
+                expected,
+            ),
+            ExprKind::Array(items) => self.array_value(expr, items, expected),
+            ExprKind::Map(entries) => self.map_value(expr, entries, expected),
+            ExprKind::Set(items) => self.set_value(expr, items, expected),
+            ExprKind::Function { params, body } => self.function_value(params, body, expected),
+            ExprKind::Match(matched) => self.match_expr(matched, expected),
+            ExprKind::With { clause, body } => {
+                self.with_clause(clause);
+                self.block(body, expected, Ctx::Default)
+            }
+            ExprKind::Fail(value) => {
+                let ty = self.expr(value, None);
+                self.note_failure(ty);
+                self.never_t()
+            }
+            ExprKind::Try { call, otherwise } => {
+                self.try_expr(expr, call, otherwise.as_deref(), expected)
+            }
+            ExprKind::Catch { failures, call } => self.catch_call(expr, failures, call, expected).0,
+            ExprKind::CatchBlock(block) => self.catch_block(expr, block),
+            ExprKind::Transition(_) | ExprKind::Reject(_) => T::Error,
+        }
+    }
+
+    fn pipe(&mut self, head: &Expr, steps: &[Expr]) -> T {
+        let mut current = self.expr(head, None);
+        for step in steps {
+            self.body.pipe_input = Some(current.clone());
+            current = self.expr(step, None);
+            self.body.pipe_input = None;
+        }
+        current
+    }
+
+    fn literal(&mut self, expr: &Expr, literal: &Literal, expected: Option<&T>) -> T {
+        let (base, zero) = match literal {
+            Literal::Int { magnitude } => (self.int_t(), *magnitude == 0),
+            Literal::Float(value) => (self.named(self.b.float), *value == 0.0),
+            Literal::Decimal(value) => (self.named(self.b.decimal), value.coefficient == 0),
+            Literal::String(text) => return self.text_value(text),
+            Literal::Bool(_) => return self.bool_t(),
+            Literal::Unit => return self.unit_t(),
+            Literal::Time(value) => return self.named(self.time_def(value)),
+        };
+        if let Some(expected) = expected
+            && let T::Named(def, args) = self.shallow(expected)
+            && def == self.b.non_zero
+            && args.len() == 1
+            && self.vars.unify(&args[0], &base)
+        {
+            if zero {
+                self.report(
+                    tero_rules::types::nonzero::LITERAL,
+                    expr.span,
+                    "a zero literal can't stand where a NonZero is expected",
+                );
+            }
+            return T::Named(def, vec![base]);
+        }
+        base
+    }
+
+    fn time_def(&self, value: &TimeValue) -> DefId {
+        match value {
+            TimeValue::Instant { .. } => self.b.instant,
+            TimeValue::ZonedDateTime { .. } => self.b.zoned_date_time,
+            TimeValue::DateTime(..) => self.b.date_time,
+            TimeValue::Date(_) => self.b.date,
+            TimeValue::Time(_) => self.b.time,
+            TimeValue::YearMonth { .. } => self.b.year_month,
+            TimeValue::MonthDay { .. } => self.b.month_day,
+            TimeValue::Duration(_) => self.b.duration,
+            TimeValue::TimeZone(_) => self.b.time_zone,
+        }
+    }
+
+    fn text_value(&mut self, text: &Text) -> T {
+        for part in &text.parts {
+            if let TextPart::Interpolation { root, fields, span } = part {
+                self.interpolation(root, fields, *span);
+            }
+        }
+        self.string_t()
+    }
+
+    fn interpolation(&mut self, root: &Name, fields: &[Name], span: Span) {
+        let mut ty = self.name_value(root);
+        for field in fields {
+            ty = match self.field_of(&ty, &field.text) {
+                FieldLookup::Found(reference, field_ty) => {
+                    self.typed.fields.insert(field.id, reference);
+                    field_ty
+                }
+                _ => {
+                    self.report_missing_field(&ty, field);
+                    return;
+                }
+            };
+        }
+        self.check_printable(&ty, span);
+    }
+
+    fn check_printable(&mut self, ty: &T, span: Span) {
+        let shown = self.shallow(ty);
+        let kind = match &shown {
+            T::Var(_) | T::Error => return,
+            T::Named(def, _) => {
+                if self.number_of(&shown).is_some()
+                    || [self.b.string, self.b.bool].contains(def)
+                    || self.is_time_type(*def)
+                {
+                    return;
+                }
+                if [self.b.unit, self.b.never].contains(def) {
+                    Some(tero_rules::lexical::interpolation::NOT_PRINTABLE)
+                } else if let Some(inner) = self.brand_inner(&shown) {
+                    return self.check_printable(&inner, span);
+                } else {
+                    match self.typed.type_defs.get(def).map(|info| &info.kind) {
+                        Some(TypeDefKind::Record(_)) => None,
+                        _ => Some(tero_rules::expressions::interpolation::OTHER_TYPES),
+                    }
+                }
+            }
+            T::Fun(..) | T::Union(_) => Some(tero_rules::expressions::interpolation::OTHER_TYPES),
+            _ => None,
+        };
+        let rule = kind.unwrap_or(tero_rules::lexical::interpolation::PRINTABLE);
+        let message = format!(
+            "a value of type `{}` can't be interpolated",
+            self.show(&shown)
+        );
+        self.report(rule, span, message);
+    }
+
+    pub(crate) fn name_value(&mut self, name: &Name) -> T {
+        match res_of(self.input, name.id) {
+            Some(Res::Local(local)) => self.body.locals.get(&local).cloned().unwrap_or(T::Error),
+            Some(Res::Def(def)) => match self.resolved.defs[def.0 as usize].kind {
+                DefKind::Constant => self.constant_type(def),
+                DefKind::Function => {
+                    self.report(
+                        tero_rules::expressions::call::FUNCTION_VALUE,
+                        name.span,
+                        format!("`{}` is a declared function, not a value", name.text),
+                    );
+                    T::Error
+                }
+                _ => T::Error,
+            },
+            _ => T::Error,
+        }
+    }
+
+    pub(crate) fn field_of(&self, base: &T, name: &str) -> FieldLookup {
+        let T::Named(def, args) = self.shallow(base) else {
+            return FieldLookup::Missing;
+        };
+        let Some(info) = self.typed.type_defs.get(&def) else {
+            return FieldLookup::Missing;
+        };
+        match &info.kind {
+            TypeDefKind::Record(fields) => fields
+                .iter()
+                .enumerate()
+                .find(|(_, field)| field.name == name)
+                .map(|(index, field)| {
+                    FieldLookup::Found(
+                        FieldRef {
+                            owner: def,
+                            index: index as u32,
+                        },
+                        self.t_from_ty(field.ty, Some((def, &args))),
+                    )
+                })
+                .unwrap_or(FieldLookup::Missing),
+            TypeDefKind::Brand(inner) if name == "value" => FieldLookup::Found(
+                FieldRef {
+                    owner: def,
+                    index: 0,
+                },
+                self.t_from_ty(*inner, Some((def, &args))),
+            ),
+            TypeDefKind::Brand(_) => FieldLookup::Missing,
+            TypeDefKind::Sum(_) => FieldLookup::Sum,
+            TypeDefKind::Intrinsic => self.time_field(def, name),
+        }
+    }
+
+    fn time_field(&self, def: DefId, name: &str) -> FieldLookup {
+        let Some(Intrinsic::Type(intrinsic)) = self.resolved.defs[def.0 as usize].intrinsic else {
+            return FieldLookup::Missing;
+        };
+        let _: IntrinsicType = intrinsic;
+        time_fields(intrinsic)
+            .iter()
+            .enumerate()
+            .find(|(_, field)| field.name == name)
+            .map(|(index, field)| {
+                let ty = match field.kind {
+                    FieldKind::Int => self.int_t(),
+                    FieldKind::Bool => self.bool_t(),
+                    FieldKind::String => self.string_t(),
+                    FieldKind::TimeZone => self.named(self.b.time_zone),
+                };
+                FieldLookup::Found(
+                    FieldRef {
+                        owner: def,
+                        index: index as u32,
+                    },
+                    ty,
+                )
+            })
+            .unwrap_or(FieldLookup::Missing)
+    }
+
+    pub(crate) fn report_missing_field(&mut self, base: &T, field: &Name) {
+        match self.field_of(base, &field.text) {
+            FieldLookup::Sum => self.report_undecided(
+                tero_rules::expressions::field::SUM,
+                field.span,
+                "a field read on a sum type",
+            ),
+            _ => {
+                let message = format!(
+                    "`{}` has no field `{}`",
+                    self.show(&self.vars.deep(base)),
+                    field.text
+                );
+                self.report(tero_rules::expressions::field::RECORD, field.span, message);
+            }
+        }
+    }
+
+    fn field_read(&mut self, base: &Expr, field: &Name) -> T {
+        let base_ty = self.expr(base, None);
+        let shown = self.shallow(&base_ty);
+        match &shown {
+            T::Error => T::Error,
+            T::Var(var) => {
+                self.report_unresolved(*var, base.span);
+                T::Error
+            }
+            _ => match self.field_of(&shown, &field.text) {
+                FieldLookup::Found(reference, ty) => {
+                    self.typed.fields.insert(field.id, reference);
+                    ty
+                }
+                _ => {
+                    self.report_missing_field(&shown, field);
+                    T::Error
+                }
+            },
+        }
+    }
+
+    pub(crate) fn field_specs(
+        &self,
+        def: DefId,
+        args: &[T],
+        variant: Option<usize>,
+    ) -> Option<Vec<FieldSpec>> {
+        let info = self.typed.type_defs.get(&def)?;
+        let infos = match (&info.kind, variant) {
+            (TypeDefKind::Record(fields), None) => fields.clone(),
+            (TypeDefKind::Brand(inner), None) => vec![tero_types::FieldInfo {
+                name: "value".to_string(),
+                ty: *inner,
+            }],
+            (TypeDefKind::Sum(variants), Some(index)) => variants.get(index)?.fields.clone()?,
+            _ => return None,
+        };
+        Some(
+            infos
+                .iter()
+                .map(|field| FieldSpec {
+                    name: field.name.clone(),
+                    ty: self.t_from_ty(field.ty, Some((def, args))),
+                })
+                .collect(),
+        )
+    }
+
+    pub(crate) fn fresh_args(&mut self, def: DefId, origin: VarOrigin, span: Span) -> Vec<T> {
+        let count = self.typed.type_defs.get(&def).map_or(0, |info| info.params);
+        (0..count).map(|_| self.fresh(origin, span)).collect()
+    }
+
+    fn record_value(
+        &mut self,
+        expr: &Expr,
+        type_name: &Name,
+        type_args: &[TypeExpr],
+        fields: &[FieldInit],
+        expected: Option<&T>,
+    ) -> T {
+        let Some(Res::Def(def)) = res_of(self.input, type_name.id) else {
+            self.field_values_only(fields);
+            return T::Error;
+        };
+        if matches!(
+            self.resolved.defs[def.0 as usize].kind,
+            DefKind::Variant { .. }
+        ) {
+            self.report(
+                tero_rules::types::variant::QUALIFIED,
+                type_name.span,
+                format!(
+                    "`{}` is a variant: write it as `Type.{}`",
+                    type_name.text, type_name.text
+                ),
+            );
+            self.field_values_only(fields);
+            return T::Error;
+        }
+        if !type_args.is_empty() {
+            self.report_undecided(
+                tero_rules::types::generic::EXPLICIT,
+                type_name.span,
+                "explicit type arguments on a record value",
+            );
+        }
+        let args = self.fresh_args(def, VarOrigin::Other, expr.span);
+        let record_t = T::Named(def, args.clone());
+        if let Some(expected) = expected {
+            self.vars.hint(&record_t, expected);
+        }
+        let Some(info) = self.type_info(def) else {
+            self.field_values_only(fields);
+            return T::Error;
+        };
+        let Some(specs) = self.field_specs(def, &args, None) else {
+            let rule = if matches!(info.kind, TypeDefKind::Sum(_)) {
+                tero_rules::types::variant::QUALIFIED
+            } else {
+                tero_rules::types::record::BUILD
+            };
+            self.report(
+                rule,
+                type_name.span,
+                format!("`{}` can't be built with a record value", type_name.text),
+            );
+            self.field_values_only(fields);
+            return T::Error;
+        };
+        let spread = fields
+            .iter()
+            .any(|field| matches!(field, FieldInit::Spread { .. }));
+        let foreign = self.body.module != Some(self.resolved.defs[def.0 as usize].module);
+        if info.opaque && foreign {
+            let rule = if spread {
+                tero_rules::types::opaque::SPREAD
+            } else {
+                tero_rules::types::opaque::BUILD
+            };
+            self.report(
+                rule,
+                expr.span,
+                format!(
+                    "`{}` is opaque: only its own module builds its values",
+                    type_name.text
+                ),
+            );
+        }
+        self.build_fields(def, &specs, fields, &record_t, expr.span);
+        record_t
+    }
+
+    fn field_values_only(&mut self, fields: &[FieldInit]) {
+        for field in fields {
+            match field {
+                FieldInit::Field {
+                    value: Some(value), ..
+                }
+                | FieldInit::Spread { value, .. } => {
+                    self.expr(value, None);
+                }
+                FieldInit::Field { .. } => {}
+            }
+        }
+    }
+
+    pub(crate) fn build_fields(
+        &mut self,
+        owner: DefId,
+        specs: &[FieldSpec],
+        inits: &[FieldInit],
+        record_t: &T,
+        span: Span,
+    ) {
+        let mut given: Vec<&str> = Vec::new();
+        let mut spread = false;
+        for init in inits {
+            match init {
+                FieldInit::Spread { value, .. } => {
+                    spread = true;
+                    let ty = self.expr(value, Some(record_t));
+                    if !self.is_error(&ty) {
+                        self.expect(value.span, &ty, record_t, Ctx::Spread, Some(value));
+                    }
+                }
+                FieldInit::Field { name, value } => {
+                    let found = specs
+                        .iter()
+                        .enumerate()
+                        .find(|(_, spec)| spec.name == name.text);
+                    let expected = found.map(|(_, spec)| spec.ty.clone());
+                    if let Some((index, _)) = found {
+                        self.typed.fields.insert(
+                            name.id,
+                            FieldRef {
+                                owner,
+                                index: index as u32,
+                            },
+                        );
+                    }
+                    if given.contains(&name.text.as_str()) {
+                        self.report(
+                            tero_rules::types::record::field::DUPLICATE,
+                            name.span,
+                            format!("the field `{}` is given twice", name.text),
+                        );
+                    }
+                    given.push(&name.text);
+                    let (ty, value_span, literal): (T, Span, Option<&Expr>) = match value {
+                        Some(value) => {
+                            if let ExprKind::Name(source) = &value.kind
+                                && source.text == name.text
+                            {
+                                self.report(
+                                    tero_rules::types::record::SHORTHAND,
+                                    value.span,
+                                    format!(
+                                        "write `{{ {} }}` instead of `{}: {}`",
+                                        name.text, name.text, name.text
+                                    ),
+                                );
+                            }
+                            (self.expr(value, expected.as_ref()), value.span, Some(value))
+                        }
+                        None => (self.name_value(name), name.span, None),
+                    };
+                    match &expected {
+                        Some(expected) => {
+                            if !self.is_error(&ty) {
+                                self.expect(value_span, &ty, expected, Ctx::Default, literal);
+                            }
+                        }
+                        None => {
+                            self.report(
+                                tero_rules::types::record::BUILD,
+                                name.span,
+                                format!("there is no field `{}` here", name.text),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        if !spread {
+            let missing: Vec<&str> = specs
+                .iter()
+                .map(|spec| spec.name.as_str())
+                .filter(|name| !given.contains(name))
+                .collect();
+            if !missing.is_empty() {
+                self.report(
+                    tero_rules::types::record::COMPLETE,
+                    span,
+                    format!("missing field(s): {}", missing.join(", ")),
+                );
+            }
+        }
+    }
+
+    fn variant_value(
+        &mut self,
+        expr: &Expr,
+        type_name: &Name,
+        type_args: &[TypeExpr],
+        variant: &Name,
+        fields: Option<&[FieldInit]>,
+        expected: Option<&T>,
+    ) -> T {
+        let (Some(Res::Def(parent)), Some(Res::Def(variant_def))) = (
+            res_of(self.input, type_name.id),
+            res_of(self.input, variant.id),
+        ) else {
+            if let Some(fields) = fields {
+                self.field_values_only(fields);
+            }
+            return T::Error;
+        };
+        let DefKind::Variant { index, .. } = self.resolved.defs[variant_def.0 as usize].kind else {
+            return T::Error;
+        };
+        let arity = self
+            .typed
+            .type_defs
+            .get(&parent)
+            .map_or(0, |info| info.params as usize);
+        let args: Vec<T> = if type_args.is_empty() {
+            self.fresh_args(parent, VarOrigin::Variant, expr.span)
+        } else if type_args.len() == arity {
+            type_args
+                .iter()
+                .map(|arg| {
+                    let ty = self.convert_type(arg);
+                    self.t_from_ty(ty, None)
+                })
+                .collect()
+        } else {
+            self.report(
+                tero_rules::types::generic::args::COMPLETE,
+                expr.span,
+                format!("`{}` takes {arity} type argument(s)", type_name.text),
+            );
+            self.fresh_args(parent, VarOrigin::Variant, expr.span)
+        };
+        let value_t = T::Named(parent, args.clone());
+        if let Some(expected) = expected {
+            self.vars.hint(&value_t, expected);
+        }
+        let specs = self.field_specs(parent, &args, Some(index as usize));
+        match (specs, fields) {
+            (None, None) => {}
+            (None, Some(inits)) => {
+                self.report(
+                    tero_rules::types::variant::NOFIELDS,
+                    expr.span,
+                    format!(
+                        "the variant `{}` has no fields: write it without braces",
+                        variant.text
+                    ),
+                );
+                self.field_values_only(inits);
+            }
+            (Some(_), None) => self.report(
+                tero_rules::types::variant::BUILD,
+                expr.span,
+                format!(
+                    "the variant `{}` has fields: give them in braces",
+                    variant.text
+                ),
+            ),
+            (Some(specs), Some(inits)) => {
+                self.build_fields(variant_def, &specs, inits, &value_t, expr.span);
+            }
+        }
+        value_t
+    }
+
+    fn element_of(
+        &mut self,
+        expected: Option<&T>,
+        def: DefId,
+        count: usize,
+        span: Span,
+        empty: bool,
+    ) -> Vec<T> {
+        let origin = if empty {
+            VarOrigin::Empty
+        } else {
+            VarOrigin::Other
+        };
+        let args: Vec<T> = (0..count).map(|_| self.fresh(origin, span)).collect();
+        let whole = T::Named(def, args.clone());
+        if let Some(expected) = expected {
+            self.vars.hint(&whole, expected);
+        }
+        args
+    }
+
+    fn array_value(&mut self, expr: &Expr, items: &[ArrayItem], expected: Option<&T>) -> T {
+        let args = self.element_of(expected, self.b.array, 1, expr.span, items.is_empty());
+        let item_ty = args[0].clone();
+        let whole = T::Named(self.b.array, args);
+        for item in items {
+            match item {
+                ArrayItem::Item(value) => {
+                    let ty = self.expr(value, Some(&item_ty));
+                    if !self.is_error(&ty) {
+                        self.expect(value.span, &ty, &item_ty, Ctx::Item, Some(value));
+                    }
+                }
+                ArrayItem::Spread { value, .. } => {
+                    let ty = self.expr(value, Some(&whole));
+                    if !self.is_error(&ty) {
+                        self.expect(value.span, &ty, &whole, Ctx::Item, Some(value));
+                    }
+                }
+            }
+        }
+        whole
+    }
+
+    fn check_key(&mut self, span: Span, key: &T) {
+        let dependency = self.dependency(key);
+        if dependency.definite {
+            self.report(
+                tero_rules::types::map::KEY,
+                span,
+                "a type that holds a function value can't be a map key or a set item",
+            );
+        }
+        self.note_param_obligations(
+            dependency.params,
+            tero_types::ObligationKind::NoFunctionInside,
+            tero_rules::types::map::KEY,
+            span,
+        );
+    }
+
+    fn map_value(&mut self, expr: &Expr, entries: &[MapEntry], expected: Option<&T>) -> T {
+        let args = self.element_of(expected, self.b.map, 2, expr.span, entries.is_empty());
+        let (key_ty, value_ty) = (args[0].clone(), args[1].clone());
+        for entry in entries {
+            let key = self.expr(&entry.key, Some(&key_ty));
+            if !self.is_error(&key) {
+                self.expect(entry.key.span, &key, &key_ty, Ctx::Item, Some(&entry.key));
+            }
+            let value = self.expr(&entry.value, Some(&value_ty));
+            if !self.is_error(&value) {
+                self.expect(
+                    entry.value.span,
+                    &value,
+                    &value_ty,
+                    Ctx::Item,
+                    Some(&entry.value),
+                );
+            }
+        }
+        if !entries.is_empty() {
+            self.check_key(expr.span, &key_ty);
+        }
+        T::Named(self.b.map, args)
+    }
+
+    fn set_value(&mut self, expr: &Expr, items: &[Expr], expected: Option<&T>) -> T {
+        let args = self.element_of(expected, self.b.set, 1, expr.span, items.is_empty());
+        let item_ty = args[0].clone();
+        for item in items {
+            let ty = self.expr(item, Some(&item_ty));
+            if !self.is_error(&ty) {
+                self.expect(item.span, &ty, &item_ty, Ctx::Item, Some(item));
+            }
+        }
+        if !items.is_empty() {
+            self.check_key(expr.span, &item_ty);
+        }
+        T::Named(self.b.set, args)
+    }
+
+    fn function_value(&mut self, params: &[Binder], body: &Body, expected: Option<&T>) -> T {
+        let expected_fn = expected.and_then(|ty| match self.shallow(ty) {
+            T::Fun(expected_params, result) if expected_params.len() == params.len() => {
+                Some((expected_params, *result))
+            }
+            _ => None,
+        });
+        let (param_types, result) = match expected_fn {
+            Some(found) => found,
+            None => {
+                let first_span = params.first().map(|binder| match binder {
+                    Binder::Name(name) => name.span,
+                    Binder::Wildcard(span) => *span,
+                });
+                let types: Vec<T> = params
+                    .iter()
+                    .map(|_| {
+                        let span = first_span.unwrap_or_else(|| self.input.anchor());
+                        self.fresh(VarOrigin::Lambda, span)
+                    })
+                    .collect();
+                let span = match body {
+                    Body::Expr(value) => value.span,
+                    Body::Block(block) => block.span,
+                };
+                (types, self.fresh(VarOrigin::Other, span))
+            }
+        };
+        for (binder, ty) in params.iter().zip(&param_types) {
+            if let Binder::Name(name) = binder
+                && let Some(local) = local_binder(self.input, name.id)
+            {
+                self.body.locals.insert(local, ty.clone());
+            }
+        }
+        self.body.lambda_depth += 1;
+        self.body.fail_scopes.push(Vec::new());
+        match body {
+            Body::Expr(value) => {
+                let ty = self.expr(value, Some(&result));
+                if !self.is_error(&ty) {
+                    self.expect(value.span, &ty, &result, Ctx::Default, Some(value));
+                }
+            }
+            Body::Block(block) => {
+                self.block(block, Some(&result), Ctx::Default);
+            }
+        }
+        self.body.fail_scopes.pop();
+        self.body.lambda_depth -= 1;
+        T::Fun(param_types, Box::new(result))
+    }
+
+    pub(crate) fn note_failure(&mut self, ty: T) {
+        if let Some(scope) = self.body.fail_scopes.last_mut() {
+            scope.push(ty);
+        }
+    }
+}

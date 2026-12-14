@@ -17,6 +17,7 @@ impl Checker<'_> {
             UnaryOp::Negate => {
                 let ty = self.expr(operand, None);
                 let shown = self.shallow(&ty);
+                let valid = matches!(shown, T::Var(_) | T::Error) || self.number_of(&shown).is_some();
                 match &shown {
                     T::Var(_) | T::Error => {}
                     _ if self.number_of(&shown).is_some() => {}
@@ -42,7 +43,7 @@ impl Checker<'_> {
                         );
                     }
                 }
-                ty
+                if valid { ty } else { T::Error }
             }
         }
     }
@@ -101,7 +102,7 @@ impl Checker<'_> {
     fn arithmetic(&mut self, expr: &Expr, op: BinaryOp, left: &Expr, right: &Expr) -> T {
         let (ty, same) = self.operands(left, right, tero_rules::expressions::arithmetic::SAME_TYPE);
         if !same {
-            return if self.is_error(&ty) { T::Error } else { ty };
+            return T::Error;
         }
         let shown = self.shallow(&ty);
         let additive = matches!(op, BinaryOp::Add | BinaryOp::Subtract);
@@ -238,12 +239,20 @@ impl Checker<'_> {
             );
             return;
         }
-        self.note_param_obligations(
-            dependency.params,
-            ObligationKind::NoFunctionInside,
-            tero_rules::types::generic::EQUALITY,
-            span,
-        );
+        let rule = if self.in_prelude_body() {
+            tero_rules::prelude::array::EQUALITY
+        } else {
+            tero_rules::types::generic::EQUALITY
+        };
+        self.note_param_obligations(dependency.params, ObligationKind::NoFunctionInside, rule, span);
+    }
+
+    fn in_prelude_body(&self) -> bool {
+        self.input.graph.modules.iter().any(|module| {
+            Some(module.id) == self.body.module
+                && module.kind
+                    == tero_project::ModuleKind::Standard(tero_library::StdModule::Prelude)
+        })
     }
 
     pub(crate) fn note_param_obligations(

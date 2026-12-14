@@ -112,6 +112,8 @@ impl Checker<'_> {
         let standalone = matches!(
             expr.kind,
             ExprKind::Call(_)
+                | ExprKind::Catch { .. }
+                | ExprKind::CatchBlock(_)
                 | ExprKind::Try { .. }
                 | ExprKind::Match(_)
                 | ExprKind::With { .. }

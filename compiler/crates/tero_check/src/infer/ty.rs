@@ -35,6 +35,16 @@ impl Vars {
         T::Var((self.slots.len() - 1) as u32)
     }
 
+    fn rank(&self, var: u32) -> u8 {
+        match self.origins[var as usize].0 {
+            VarOrigin::Lambda => 4,
+            VarOrigin::Generic => 3,
+            VarOrigin::Variant => 2,
+            VarOrigin::Empty => 1,
+            VarOrigin::Other => 0,
+        }
+    }
+
     pub(crate) fn origin(&self, var: u32) -> (VarOrigin, Span) {
         self.origins[var as usize]
     }
@@ -112,6 +122,16 @@ impl Vars {
         match (&left, &right) {
             (T::Error, _) | (_, T::Error) => true,
             (T::Var(a), T::Var(b)) if a == b => true,
+            (T::Var(a), T::Var(b)) => {
+                let (keep, bind) = if self.rank(*a) > self.rank(*b) {
+                    (*a, *b)
+                } else {
+                    (*b, *a)
+                };
+                self.slots[bind as usize] = Some(T::Var(keep));
+                self.trail.push(bind);
+                true
+            }
             (T::Var(var), other) | (other, T::Var(var)) => {
                 if self.occurs(*var, other) {
                     return false;

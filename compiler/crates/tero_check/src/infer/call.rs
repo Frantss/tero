@@ -367,11 +367,21 @@ impl Checker<'_> {
             }
             _ => (self.expr(call, None), Vec::new()),
         };
+        if self.is_error(&value) {
+            return (T::Error, Vec::new());
+        }
         let fail_ids: Option<Vec<TyId>> =
             call_fails.iter().map(|fail| self.ty_from_t(fail)).collect();
         let Some(fail_ids) = fail_ids else {
             return (T::Error, Vec::new());
         };
+        let not_a_sum = fail_ids.iter().any(|id| {
+            matches!(self.typed.types.get(*id), tero_types::Ty::Union(_))
+                || matches!(self.typed.types.get(*id), tero_types::Ty::Named { def, .. } if *def == self.b.never)
+        });
+        if not_a_sum {
+            return (T::Error, Vec::new());
+        }
         let named: Option<Vec<TyId>> = if failures.is_empty() {
             None
         } else {
