@@ -86,3 +86,83 @@ fn main() -> ExitCode {{
         "[memory.machine.copy] [machines.snapshot.copy]"
     );
 }
+
+fn pulses(count: &str) -> String {
+    format!(
+        r#"from "@tero/host" import {{ Clock, Console, native_clock, native_console }};
+
+type PulseEvent =
+  | Go;
+
+needs Clock
+machine Pulse() -> Machine<Unit, PulseEvent, Never> {{
+  start state Idle {{
+    on PulseEvent.Go => Pulsing;
+  }}
+
+  state Pulsing {{
+    after Duration.seconds(0i) => Idle;
+    on PulseEvent.Go => Idle;
+  }}
+}}
+
+needs Pulse
+fn burst(pulse: Address<Pulse>, remaining: Int) -> Int {{
+  return match remaining == 0i {{
+    true => 0i,
+    false => {{
+      let _ = catch Pulse.send(pulse, PulseEvent.Go);
+      return burst(pulse, remaining - 1i);
+    }},
+  }};
+}}
+
+needs Pulse
+fn settle(pulse: Address<Pulse>) -> String {{
+  let seen = catch Pulse.snapshot(pulse);
+  return match seen {{
+    Result.Ok {{ value }} => match value.state {{
+      Pulse.Idle => "idle",
+      Pulse.Pulsing => "pulsing",
+    }},
+    Result.Err {{ error: MachineEnded.Ended }} => "ended",
+  }};
+}}
+
+fn main() -> ExitCode {{
+  with native_console();
+  with native_clock();
+  with Pulse.run();
+  let pulse = Pulse.start();
+  let _ = burst(pulse, {count}i);
+  Console.print(settle(pulse));
+  return ExitCode.Success;
+}}
+"#
+    )
+}
+
+#[test]
+fn a_machine_that_enters_a_zero_timer_state_again_and_again_sets_no_timer_and_reads_no_clock() {
+    let mut work = Vec::new();
+    for (literal, count) in [("1_000", 1_000u64), ("100_000", 100_000)] {
+        let mut project = program("hello");
+        project.insert("app/main.tero", &pulses(literal));
+        let bytes = compile_valid(&project);
+        let name = format!("zero-timer-reentry-{count}");
+        let run = run_everywhere(&name, &bytes);
+        assert_eq!(run.stdout, "idle\n", "{count}");
+        assert_eq!(run.end, exit_line(0));
+        let counts = count_calls(&name, &bytes, &["rt_machine_ask", "steady_now"]);
+        assert_eq!(
+            counts[1], 0,
+            "[machines.after.not_positive] no clock read for {count}"
+        );
+        work.push((count, counts[0]));
+    }
+    assert_eq!(
+        work,
+        [(1_000, 1_001), (100_000, 100_001)],
+        "[machines.after.not_positive] one ask for each event and one for the snapshot"
+    );
+}

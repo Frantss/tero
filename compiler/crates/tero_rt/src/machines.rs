@@ -457,7 +457,6 @@ impl<P: Platform> Runtime<P> {
         if p.load(state + JOB_COUNT) == 0 {
             return Ok(());
         }
-        let now = p.steady_now();
         for i in 0..p.load(state + JOB_COUNT) {
             let spec = desc + p.load(state + JOBS) + i * JOB_SIZE;
             let site = p.load(spec + SITE) as i32;
@@ -495,6 +494,7 @@ impl<P: Platform> Runtime<P> {
                 if timer { job + WORK_INPUT } else { job },
             );
             p.store(child + offset_of!(TaskControlBlock, callback) as u32, clock);
+            let mut immediate = false;
             let saved = self.stack_top();
             let registers = child + task::REGISTERS;
             self.set_stack_top(StackTop::in_segment(
@@ -519,13 +519,9 @@ impl<P: Platform> Runtime<P> {
                     });
                 }
                 let ns = crate::time::compute::total(parts);
-                if ns <= 0 {
-                    return Err(Stop::Undecided {
-                        rule: RuntimeRule::AfterNotPositive,
-                        site,
-                    });
-                }
-                if native {
+                immediate = ns <= 0;
+                if native && !immediate {
+                    let now = p.steady_now();
                     self.schedule_alarm(child, i128::from(now) + ns, child + tasks::TIMER, site)?;
                     p.store(child + task::STATE, task::state::WAITING);
                 }
@@ -555,7 +551,12 @@ impl<P: Platform> Runtime<P> {
             }
             p.store(m + ACTIVE, job);
             p.store(scope + SCOPE_LIVE, p.load(scope + SCOPE_LIVE) + 1);
-            if !native {
+            if immediate {
+                // A zero or negative duration fires at once, behind the events already in the
+                // queue ([machines.after.not_positive]).
+                p.store(child + task::STATE, task::state::DONE);
+                self.finish_job(child, status::READY)?;
+            } else if !native {
                 self.enqueue(child);
             }
         }

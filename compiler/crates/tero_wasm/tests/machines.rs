@@ -268,32 +268,169 @@ fn exercise() -> ExitCode {{
     assert_eq!(out, "15\n", "[machines.send] [tasks.all.form]");
 }
 
+const NOT_POSITIVE: &str = r#"from "@tero/host" import { Clock, Console, native_clock, native_console };
+
+type TimerEvent =
+  | Begin
+  | Halt;
+
+type TimerContext = {
+  limit: Duration,
+};
+
+needs Clock
+machine Timer(limit: Duration) -> Machine<TimerContext, TimerEvent, Never> {
+  initial {
+    return TimerContext { limit };
+  }
+
+  start state Idle {
+    on TimerEvent.Begin => Running;
+    on TimerEvent.Halt => stay;
+  }
+
+  state Running {
+    after context.limit => Idle;
+    on TimerEvent.Begin => stay;
+    on TimerEvent.Halt => Idle;
+  }
+}
+
+fn state_name(snapshot: Snapshot<Timer>) -> String {
+  return match snapshot.state {
+    Timer.Idle => "idle",
+    Timer.Running => "running",
+  };
+}
+
+needs Timer
+fails MachineEnded
+fn begin_and_look(timer: Address<Timer>) -> String {
+  let first = try Timer.wait(timer, TimerEvent.Begin);
+  let later = try Timer.snapshot(timer);
+  let before = state_name(first);
+  let after = state_name(later);
+  return "{before} {after}";
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  with Timer.run();
+  let timer = Timer.start(Duration.nanoseconds(DURATION));
+  let text = catch begin_and_look(timer);
+  Console.print(match text {
+    Result.Ok { value } => value,
+    Result.Err { error: MachineEnded.Ended } => "ended",
+  });
+  return ExitCode.Success;
+}
+"#;
+
 #[test]
-fn timers_stop_on_open_durations_only_when_reached() {
-    for (name, ns, rule) in [
-        ("zero", 0, "machines.after.not_positive"),
-        ("negative", -1, "machines.after.not_positive"),
+fn a_timer_of_zero_or_less_fires_at_once_after_the_event_that_entered_the_state() {
+    for (name, duration) in [
+        ("zero", "0i"),
+        ("negative", "-5i"),
+        ("minus_hour", "-3_600_000_000_000i"),
     ] {
-        let timer = excerpt(REFERENCE, "type TimerEvent =", "```");
-        let (_, events) = native(
-            name,
-            timer,
-            &format!(
-                r#"
-    with Timer.run();
-    let t=Timer.start(Duration.nanoseconds({ns}i));
-    let _ = catch Timer.send(t,TimerEvent.Begin);
-    Clock.wait(Duration.nanoseconds(8i));"#
-            ),
+        let source = NOT_POSITIVE.replace("DURATION", duration);
+        let (out, events) = printed(&run_everywhere(
+            &format!("timer-{name}"),
+            &sample::fixture(&source),
+            &Host::FakeClock,
+        ));
+        assert_eq!(
+            out, "running idle\n",
+            "[machines.after.not_positive] {name}"
         );
-        let stop = events.last().unwrap();
-        assert!(
-            stop.contains(rule)
-                && stop.contains("\"kind\":\"undecided\"")
-                && stop.contains("app/main.tero"),
-            "[{rule}] {events:?}"
+        assert_eq!(
+            events,
+            [exit_line(0)],
+            "the fake clock does not advance for {name}"
         );
     }
+}
+
+const QUEUED: &str = r#"from "@tero/host" import { Clock, Console, native_clock, native_console };
+
+type StepEvent =
+  | Go
+  | Mark;
+
+type StepContext = {
+  gap: Duration,
+};
+
+needs Clock
+machine Step(gap: Duration) -> Machine<StepContext, StepEvent, Never> {
+  initial {
+    return StepContext { gap };
+  }
+
+  start state Idle {
+    on StepEvent.Go => Armed;
+    on StepEvent.Mark => stay;
+  }
+
+  state Armed {
+    after context.gap => Early;
+    on StepEvent.Go => stay;
+    on StepEvent.Mark => Seen;
+  }
+
+  state Seen {
+    after context.gap => Late;
+    on StepEvent.Go => stay;
+    on StepEvent.Mark => stay;
+  }
+
+  final state Early;
+  final state Late;
+}
+
+needs Step
+fn finish(step: Address<Step>) -> String {
+  let snapshot = Step.done(step);
+  return match snapshot.state {
+    Step.Early => "early",
+    Step.Late => "late",
+  };
+}
+
+needs Step
+fn drive(step: Address<Step>) -> Unit {
+  let _ = catch Step.send(step, StepEvent.Go);
+  let _ = catch Step.send(step, StepEvent.Mark);
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  with Step.run();
+  let step = Step.start(Duration.seconds(0i));
+  drive(step);
+  Console.print(finish(step));
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn events_queued_before_the_state_was_entered_are_handled_before_a_timer_that_fires_at_once() {
+    let (out, events) = printed(&run_everywhere(
+        "timer-queued",
+        &sample::fixture(QUEUED),
+        &Host::FakeClock,
+    ));
+    assert_eq!(out, "late\n", "[machines.after.not_positive]");
+    assert_eq!(events, [exit_line(0)]);
+    let alone = QUEUED.replace("  let _ = catch Step.send(step, StepEvent.Mark);\n", "");
+    let (out, _) = printed(&run_everywhere(
+        "timer-alone",
+        &sample::fixture(&alone),
+        &Host::FakeClock,
+    ));
+    assert_eq!(out, "early\n", "[machines.after.not_positive]");
 }
 
 const RACE: &str = r#"from "@tero/host" import { Clock, Console, native_clock, native_console };
