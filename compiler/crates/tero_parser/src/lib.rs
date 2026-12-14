@@ -8,6 +8,9 @@ mod stmts;
 mod testing;
 mod types;
 
+#[cfg(test)]
+mod tests;
+
 use tero_ast::{FileAst, NodeIdGen};
 use tero_base::{Diagnostics, SourceFile};
 use tero_lexer::{Token, TokenKind};
