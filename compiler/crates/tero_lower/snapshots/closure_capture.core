@@ -1,7 +1,8 @@
 types
   t0 sum ExitCode = Success | Failure { code: Int }
   t1 Int
-  t2 (Int) => Int
+  t2 String
+  t3 (Int) => Int
 capabilities
 handlers
 entry f0

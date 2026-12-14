@@ -78,7 +78,7 @@ pub fn lower_handler_setup(l: &mut Lowering, handler: HandlerId) -> Lowered<()> 
     }
     let environment = environment_type(&mut inner, &decl.name.text, &fields, &values);
     let end_value = if fields.is_empty() {
-        CoreExpr::Operand(Operand::Literal(Literal::Unit))
+        CoreExpr::Operand(inner.l.literal_operand(Literal::Unit))
     } else {
         CoreExpr::Record {
             ty: environment,

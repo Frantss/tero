@@ -64,8 +64,8 @@ fn main() -> ExitCode {
         r#"types
   t0 sum ExitCode = Success | Failure { code: Int }
   t1 Int
-  t2 Unit
-  t3 String
+  t2 String
+  t3 Unit
 capabilities
   c0 Console host Console
     slot 0 print<>(String) -> Unit

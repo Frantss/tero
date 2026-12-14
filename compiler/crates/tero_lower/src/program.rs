@@ -290,7 +290,12 @@ fn assemble(mut l: Lowering, entry: FunctionId) -> Lowered<Outcome> {
         .collect();
     let facts = apply(&mut program, &closures, &signature_of_type);
     if let Err(message) = tero_core::validate(&program) {
-        return internal(format!("the lowered program is not valid Core: {message}"));
+        let span = invalid_function(&program, &message).map(|function| function.span);
+        return Err(LowerError {
+            message: format!("the lowered program is not valid Core: {message}"),
+            span,
+            unsupported: false,
+        });
     }
     let _: Option<(Intrinsic, CapabilityId)> = None;
     Ok((
@@ -298,4 +303,14 @@ fn assemble(mut l: Lowering, entry: FunctionId) -> Lowered<Outcome> {
         facts.nodes.into_iter().collect(),
         facts.signatures.into_iter().collect(),
     ))
+}
+
+fn invalid_function<'a>(program: &'a Program, message: &str) -> Option<&'a Function> {
+    let index = message
+        .strip_prefix('f')?
+        .split(' ')
+        .next()?
+        .parse::<usize>()
+        .ok()?;
+    program.functions.get(index)
 }

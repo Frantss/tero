@@ -4,7 +4,8 @@ use tero_ast::{Binder, FunctionDecl, HandlerDecl, Item, NodeId, WithClause};
 use tero_base::Span;
 use tero_core::{
     Capability, CapabilityId, Constant, ConstantId, FieldDef, Function, FunctionId, HandlerId,
-    InstanceKey, OperationSig, TimeKind, TypeDef, TypeId, TypeKind, UndecidedUse, VariantDef,
+    InstanceKey, Literal, Operand, OperationSig, TimeKind, TypeDef, TypeId, TypeKind, UndecidedUse,
+    VariantDef,
 };
 use tero_library::{HostCapability, Intrinsic, IntrinsicType};
 use tero_resolve::{Def, DefId, DefKind};
@@ -17,6 +18,13 @@ pub struct LowerError {
     pub message: String,
     pub span: Option<Span>,
     pub unsupported: bool,
+}
+
+impl LowerError {
+    pub fn at(mut self, span: Span) -> LowerError {
+        self.span.get_or_insert(span);
+        self
+    }
 }
 
 pub type Lowered<T> = Result<T, LowerError>;
@@ -201,6 +209,50 @@ impl<'a> Lowering<'a> {
 
     pub fn primitive(&mut self, kind: TypeKind, name: &str) -> TypeId {
         self.structural_type(format!("primitive {name}"), name, kind)
+    }
+
+    pub fn literal_type(&mut self, literal: &Literal) -> TypeId {
+        match literal {
+            Literal::Bool(_) => self.bool_type(),
+            Literal::Int(_) => self.int_type(),
+            Literal::Float(_) => self.primitive(TypeKind::Float, "Float"),
+            Literal::Decimal(_) => self.primitive(TypeKind::Decimal, "Decimal"),
+            Literal::String(_) => self.string_type(),
+            Literal::Unit => self.unit_type(),
+            Literal::Time(value) => {
+                let (kind, name) = match value {
+                    tero_base::TimeValue::Instant { .. } => {
+                        (tero_core::TimeKind::Instant, "Instant")
+                    }
+                    tero_base::TimeValue::ZonedDateTime { .. } => {
+                        (tero_core::TimeKind::ZonedDateTime, "ZonedDateTime")
+                    }
+                    tero_base::TimeValue::DateTime(..) => {
+                        (tero_core::TimeKind::DateTime, "DateTime")
+                    }
+                    tero_base::TimeValue::Date(_) => (tero_core::TimeKind::Date, "Date"),
+                    tero_base::TimeValue::Time(_) => (tero_core::TimeKind::Time, "Time"),
+                    tero_base::TimeValue::YearMonth { .. } => {
+                        (tero_core::TimeKind::YearMonth, "YearMonth")
+                    }
+                    tero_base::TimeValue::MonthDay { .. } => {
+                        (tero_core::TimeKind::MonthDay, "MonthDay")
+                    }
+                    tero_base::TimeValue::Duration(_) => {
+                        (tero_core::TimeKind::Duration, "Duration")
+                    }
+                    tero_base::TimeValue::TimeZone(_) => {
+                        (tero_core::TimeKind::TimeZone, "TimeZone")
+                    }
+                };
+                self.primitive(TypeKind::Time(kind), name)
+            }
+        }
+    }
+
+    pub fn literal_operand(&mut self, literal: Literal) -> Operand {
+        self.literal_type(&literal);
+        Operand::Literal(literal)
     }
 
     pub fn string_type(&mut self) -> TypeId {

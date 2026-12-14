@@ -24,6 +24,11 @@ impl FnLower<'_, '_> {
     }
 
     pub fn expr_ctx(&mut self, e: &Expr, b: &mut BlockBuilder, discard: bool) -> Lowered<Operand> {
+        self.expr_kind(e, b, discard)
+            .map_err(|error| error.at(e.span))
+    }
+
+    fn expr_kind(&mut self, e: &Expr, b: &mut BlockBuilder, discard: bool) -> Lowered<Operand> {
         match &e.kind {
             ExprKind::Literal(literal) => self.literal(literal, e, b),
             ExprKind::Name(name) => self.name_operand(name),
@@ -164,13 +169,13 @@ impl FnLower<'_, '_> {
                 let Ok(value) = i64::try_from(*magnitude) else {
                     return internal("an Int literal outside the 64-bit range");
                 };
-                Operand::Literal(Literal::Int(value))
+                self.l.literal_operand(Literal::Int(value))
             }
-            AstLiteral::Float(value) => Operand::Literal(Literal::Float(*value)),
-            AstLiteral::Decimal(value) => Operand::Literal(Literal::Decimal(*value)),
-            AstLiteral::Bool(value) => Operand::Literal(Literal::Bool(*value)),
-            AstLiteral::Unit => Operand::Literal(Literal::Unit),
-            AstLiteral::Time(value) => Operand::Literal(Literal::Time(value.clone())),
+            AstLiteral::Float(value) => self.l.literal_operand(Literal::Float(*value)),
+            AstLiteral::Decimal(value) => self.l.literal_operand(Literal::Decimal(*value)),
+            AstLiteral::Bool(value) => self.l.literal_operand(Literal::Bool(*value)),
+            AstLiteral::Unit => self.l.literal_operand(Literal::Unit),
+            AstLiteral::Time(value) => self.l.literal_operand(Literal::Time(value.clone())),
             AstLiteral::String(text) => {
                 if text
                     .parts
@@ -183,7 +188,7 @@ impl FnLower<'_, '_> {
                             joined.push_str(piece);
                         }
                     }
-                    Operand::Literal(Literal::String(joined))
+                    self.l.literal_operand(Literal::String(joined))
                 } else {
                     let mut parts = Vec::new();
                     for part in &text.parts {
@@ -213,7 +218,7 @@ impl FnLower<'_, '_> {
         let mut value = self.name_operand(root)?;
         let mut ty = match &value {
             Operand::Local { local, .. } => self.builder.locals[local.0 as usize].ty,
-            Operand::Literal(literal) => self.literal_type(literal),
+            Operand::Literal(literal) => self.l.literal_type(literal),
             Operand::Constant(constant) => self.l.constants[constant.0 as usize].ty,
         };
         for field in fields {
@@ -222,45 +227,6 @@ impl FnLower<'_, '_> {
             ty = next_ty;
         }
         Ok((value, ty))
-    }
-
-    pub fn literal_type(&mut self, literal: &Literal) -> TypeId {
-        match literal {
-            Literal::Bool(_) => self.l.bool_type(),
-            Literal::Int(_) => self.l.int_type(),
-            Literal::Float(_) => self.l.primitive(TypeKind::Float, "Float"),
-            Literal::Decimal(_) => self.l.primitive(TypeKind::Decimal, "Decimal"),
-            Literal::String(_) => self.l.string_type(),
-            Literal::Unit => self.l.unit_type(),
-            Literal::Time(value) => {
-                let (kind, name) = match value {
-                    tero_base::TimeValue::Instant { .. } => {
-                        (tero_core::TimeKind::Instant, "Instant")
-                    }
-                    tero_base::TimeValue::ZonedDateTime { .. } => {
-                        (tero_core::TimeKind::ZonedDateTime, "ZonedDateTime")
-                    }
-                    tero_base::TimeValue::DateTime(..) => {
-                        (tero_core::TimeKind::DateTime, "DateTime")
-                    }
-                    tero_base::TimeValue::Date(_) => (tero_core::TimeKind::Date, "Date"),
-                    tero_base::TimeValue::Time(_) => (tero_core::TimeKind::Time, "Time"),
-                    tero_base::TimeValue::YearMonth { .. } => {
-                        (tero_core::TimeKind::YearMonth, "YearMonth")
-                    }
-                    tero_base::TimeValue::MonthDay { .. } => {
-                        (tero_core::TimeKind::MonthDay, "MonthDay")
-                    }
-                    tero_base::TimeValue::Duration(_) => {
-                        (tero_core::TimeKind::Duration, "Duration")
-                    }
-                    tero_base::TimeValue::TimeZone(_) => {
-                        (tero_core::TimeKind::TimeZone, "TimeZone")
-                    }
-                };
-                self.l.primitive(TypeKind::Time(kind), name)
-            }
-        }
     }
 
     fn project_field(
@@ -320,7 +286,7 @@ impl FnLower<'_, '_> {
     pub fn operand_type(&mut self, operand: &Operand) -> TypeId {
         match operand {
             Operand::Local { local, .. } => self.builder.locals[local.0 as usize].ty,
-            Operand::Literal(literal) => self.literal_type(literal),
+            Operand::Literal(literal) => self.l.literal_type(literal),
             Operand::Constant(constant) => self.l.constants[constant.0 as usize].ty,
         }
     }
@@ -521,9 +487,10 @@ impl FnLower<'_, '_> {
         let value = self.expr(right, &mut evaluated)?;
         let evaluated = evaluated.finish(BlockEnd::Yield(Box::new(CoreExpr::Operand(value))));
         let constant = matches!(op, BinaryOp::Or);
-        let skipped = BlockBuilder::new(ScopeKind::Synthetic, e.span).finish(BlockEnd::Yield(
-            Box::new(CoreExpr::Operand(Operand::Literal(Literal::Bool(constant)))),
-        ));
+        let skipped =
+            BlockBuilder::new(ScopeKind::Synthetic, e.span).finish(BlockEnd::Yield(Box::new(
+                CoreExpr::Operand(self.l.literal_operand(Literal::Bool(constant))),
+            )));
         let (then, otherwise) = if matches!(op, BinaryOp::And) {
             (evaluated, skipped)
         } else {

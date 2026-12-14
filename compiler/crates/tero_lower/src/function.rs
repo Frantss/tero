@@ -112,7 +112,7 @@ impl<'l, 'a> FnLower<'l, 'a> {
     ) -> Operand {
         if discard {
             b.run(value, span);
-            Operand::Literal(Literal::Unit)
+            self.l.literal_operand(Literal::Unit)
         } else {
             self.bind(b, name, ty, value, span)
         }
@@ -190,7 +190,9 @@ impl<'l, 'a> FnLower<'l, 'a> {
     }
 
     fn unit_end(&mut self, _b: &mut BlockBuilder) -> BlockEnd {
-        BlockEnd::Yield(Box::new(CoreExpr::Operand(Operand::Literal(Literal::Unit))))
+        BlockEnd::Yield(Box::new(CoreExpr::Operand(
+            self.l.literal_operand(Literal::Unit),
+        )))
     }
 
     pub fn fail_end(

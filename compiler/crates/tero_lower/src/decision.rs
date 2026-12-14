@@ -187,7 +187,7 @@ impl FnLower<'_, '_> {
     fn continuations(&mut self, table: &[(Constructor, Decision)], cx: &MatchCx) -> Lowered<Block> {
         let mut outer = BlockBuilder::new(ScopeKind::Synthetic, cx.span);
         let int = self.l.int_type();
-        let mut state = Operand::Literal(Literal::Int(0));
+        let mut state = self.l.literal_operand(Literal::Int(0));
         let mut exits = Vec::new();
         let mut reachable = vec![false; table.len()];
         reachable[0] = true;
@@ -285,7 +285,10 @@ impl FnLower<'_, '_> {
                     }
                     _ => return internal("expected a decision continuation"),
                 };
-                blocks.push(yield_value(cx.span, Operand::Literal(Literal::Int(target))));
+                blocks.push(yield_value(
+                    cx.span,
+                    self.l.literal_operand(Literal::Int(target)),
+                ));
             }
             let step = b.finish(branch.finish(blocks, int));
             let value = if i == 0 {
@@ -386,13 +389,14 @@ impl FnLower<'_, '_> {
                     _ => return internal("a pattern literal of a type that is not a literal type"),
                 };
                 let bool_type = self.l.bool_type();
+                let literal = self.l.literal_operand(literal);
                 Branch::If(self.bind(
                     b,
                     "_matches",
                     bool_type,
                     CoreExpr::Prim {
                         op: PrimOp::Equal(ty),
-                        args: vec![on, Operand::Literal(literal)],
+                        args: vec![on, literal],
                         defect: None,
                     },
                     cx.span,
