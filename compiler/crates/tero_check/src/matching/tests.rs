@@ -796,3 +796,6 @@ fn literals_and_ranges_keep_source_order_and_project_after_the_tag() {
         ));
     });
 }
+
+#[path = "scale.rs"]
+mod scale;

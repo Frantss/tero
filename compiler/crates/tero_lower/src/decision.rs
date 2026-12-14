@@ -28,6 +28,71 @@ pub struct MatchCx<'p> {
     yield_local: Option<tero_resolve::LocalId>,
 }
 
+const CONTINUATION_TABLE: u32 = u32::MAX;
+
+enum Branch {
+    Switch(Operand, TypeId, Vec<CaseTest>),
+    If(Operand),
+}
+
+impl Branch {
+    fn finish(self, mut blocks: Vec<Block>, result: TypeId) -> BlockEnd {
+        let expr = match self {
+            Self::If(condition) => {
+                let otherwise = blocks.pop().unwrap();
+                CoreExpr::If {
+                    condition,
+                    then: blocks.pop().unwrap(),
+                    otherwise,
+                    result,
+                }
+            }
+            Self::Switch(on, on_type, tests) => {
+                let default = (blocks.len() > tests.len()).then(|| blocks.pop().unwrap());
+                let cases = tests
+                    .into_iter()
+                    .zip(blocks)
+                    .map(|(test, body)| Case { test, body })
+                    .collect();
+                CoreExpr::Switch(Switch {
+                    on,
+                    on_type,
+                    cases,
+                    default,
+                    result,
+                })
+            }
+        };
+        BlockEnd::Yield(Box::new(expr))
+    }
+}
+
+fn case_test(constructor: &Constructor) -> CaseTest {
+    match *constructor {
+        Constructor::Bool(value) => CaseTest::Bool(value),
+        Constructor::Variant(index) => CaseTest::Variant(index),
+        Constructor::UnionMember(index) => CaseTest::UnionMember(index),
+        Constructor::ArrayLength { length, or_more } => CaseTest::ArrayLength { length, or_more },
+    }
+}
+
+enum Task<'a> {
+    Enter(&'a Decision, PlaceCache),
+    Finish(BlockBuilder, Branch, usize),
+}
+
+fn index_case(label: i64) -> CaseTest {
+    CaseTest::IntRange {
+        low: label,
+        high: label,
+    }
+}
+
+fn yield_value(span: Span, value: Operand) -> Block {
+    BlockBuilder::new(ScopeKind::Synthetic, span)
+        .finish(BlockEnd::Yield(Box::new(CoreExpr::Operand(value))))
+}
+
 impl FnLower<'_, '_> {
     pub fn match_expr(
         &mut self,
@@ -54,12 +119,7 @@ impl FnLower<'_, '_> {
             span: e.span,
             yield_local: None,
         };
-        let block = self.decision_block(
-            &plan.tree,
-            &cx,
-            &PlaceCache::default(),
-            ScopeKind::Synthetic,
-        )?;
+        let block = self.decision_block(&plan.tree, &cx)?;
         if block.statements.is_empty()
             && let BlockEnd::Yield(value) = block.end
         {
@@ -68,143 +128,255 @@ impl FnLower<'_, '_> {
         Ok(CoreExpr::Block(block))
     }
 
-    fn decision_block(
-        &mut self,
-        decision: &Decision,
-        cx: &MatchCx,
-        cache: &PlaceCache,
-        scope: ScopeKind,
-    ) -> Lowered<Block> {
-        if let Decision::Arm {
-            arm,
-            bindings,
-            guarded,
-            otherwise,
-        } = decision
+    fn decision_block(&mut self, decision: &Decision, cx: &MatchCx) -> Lowered<Block> {
+        if let Decision::Switch { place, cases, .. } = decision
+            && place.scrutinee == CONTINUATION_TABLE
         {
-            return self.arm_block(*arm, bindings, *guarded, otherwise.as_deref(), cx, cache);
+            return self.continuations(cases, cx);
         }
-        let mut b = BlockBuilder::new(scope, cx.span);
-        let mut cache = cache.clone();
-        let end = self.decision_end(decision, cx, &mut cache, &mut b)?;
-        Ok(b.finish(end))
-    }
-
-    fn decision_end(
-        &mut self,
-        decision: &Decision,
-        cx: &MatchCx,
-        cache: &mut PlaceCache,
-        b: &mut BlockBuilder,
-    ) -> Lowered<BlockEnd> {
-        match decision {
-            Decision::Unreachable => Ok(BlockEnd::Unreachable(cx.span)),
-            Decision::Arm {
-                arm,
-                bindings,
-                guarded,
-                otherwise,
-            } => {
-                let arm_block =
-                    self.arm_block(*arm, bindings, *guarded, otherwise.as_deref(), cx, cache)?;
-                Ok(BlockEnd::Yield(Box::new(CoreExpr::Block(arm_block))))
-            }
-            Decision::Switch {
-                place,
-                cases,
-                default,
-            } => {
-                let (on, on_type) = self.place_operand(place, cx, cache, b)?;
-                let mut lowered = Vec::new();
-                for (constructor, sub) in cases {
-                    let test = match constructor {
-                        Constructor::Bool(value) => CaseTest::Bool(*value),
-                        Constructor::Variant(index) => CaseTest::Variant(*index),
-                        Constructor::UnionMember(index) => CaseTest::UnionMember(*index),
-                        Constructor::ArrayLength { length, or_more } => CaseTest::ArrayLength {
-                            length: *length,
-                            or_more: *or_more,
-                        },
-                    };
-                    lowered.push(Case {
-                        test,
-                        body: self.decision_block(sub, cx, cache, ScopeKind::Synthetic)?,
-                    });
+        let mut tasks = vec![Task::Enter(decision, PlaceCache::default())];
+        let mut blocks = Vec::new();
+        while let Some(task) = tasks.pop() {
+            let (node, mut cache) = match task {
+                Task::Finish(builder, branch, start) => {
+                    let children = blocks.split_off(start);
+                    blocks.push(builder.finish(branch.finish(children, cx.result)));
+                    continue;
                 }
-                let default = match default {
-                    Some(sub) => Some(self.decision_block(sub, cx, cache, ScopeKind::Synthetic)?),
-                    None => None,
-                };
-                Ok(BlockEnd::Yield(Box::new(CoreExpr::Switch(Switch {
-                    on,
-                    on_type,
-                    cases: lowered,
-                    default,
-                    result: cx.result,
-                }))))
+                Task::Enter(node, cache) => (node, cache),
+            };
+            match node {
+                Decision::Unreachable => blocks.push(
+                    BlockBuilder::new(ScopeKind::Synthetic, cx.span)
+                        .finish(BlockEnd::Unreachable(cx.span)),
+                ),
+                Decision::Arm {
+                    arm,
+                    bindings,
+                    guarded,
+                    otherwise,
+                } => {
+                    if !guarded {
+                        blocks.push(self.arm_block(*arm, bindings, cx, &mut cache)?);
+                        continue;
+                    }
+                    let Some(next) = otherwise.as_deref() else {
+                        return internal("a guarded decision without a fallback");
+                    };
+                    let (builder, condition, source) =
+                        self.guard(*arm, bindings, cx, &mut cache)?;
+                    let mut inner = BlockBuilder::new(ScopeKind::Synthetic, source.span);
+                    let end = self.arm_end(source, cx, &mut inner)?;
+                    tasks.push(Task::Finish(builder, Branch::If(condition), blocks.len()));
+                    blocks.push(inner.finish(end));
+                    tasks.push(Task::Enter(next, cache));
+                }
+                _ => {
+                    let mut b = BlockBuilder::new(ScopeKind::Synthetic, cx.span);
+                    let (branch, children) = self.fork(node, cx, &mut cache, &mut b)?;
+                    tasks.push(Task::Finish(b, branch, blocks.len()));
+                    for child in children.into_iter().rev() {
+                        tasks.push(Task::Enter(child, cache.clone()));
+                    }
+                }
             }
-            Decision::Test {
-                place,
-                test,
-                then,
-                otherwise,
-            } => self.test_end(place, test, then, otherwise, cx, cache, b),
         }
+        Ok(blocks.pop().unwrap())
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn test_end(
+    fn continuations(&mut self, table: &[(Constructor, Decision)], cx: &MatchCx) -> Lowered<Block> {
+        let mut outer = BlockBuilder::new(ScopeKind::Synthetic, cx.span);
+        let int = self.l.int_type();
+        let mut state = Operand::Literal(Literal::Int(0));
+        let mut exits = Vec::new();
+        let mut reachable = vec![false; table.len()];
+        reachable[0] = true;
+        for (i, (_, node)) in table.iter().enumerate() {
+            if !reachable[i] {
+                continue;
+            }
+            let mut cache = PlaceCache::default();
+            let mut b = BlockBuilder::new(ScopeKind::Synthetic, cx.span);
+            let (branch, children) = match node {
+                Decision::Arm {
+                    arm,
+                    bindings,
+                    otherwise: Some(next),
+                    ..
+                } => {
+                    let (builder, condition, _) = self.guard(*arm, bindings, cx, &mut cache)?;
+                    b = builder;
+                    (Branch::If(condition), vec![node, next.as_ref()])
+                }
+                Decision::Test {
+                    place,
+                    test: Test::Equal(Value::String(_)),
+                    ..
+                } => {
+                    let (on, ty) = self.place_operand(place, cx, &mut cache, &mut b)?;
+                    let mut tests = Vec::new();
+                    let mut children = Vec::new();
+                    let mut cursor = node;
+                    loop {
+                        let test = match cursor {
+                            Decision::Switch { place, cases, .. } if cases.is_empty() => {
+                                &table[place.scrutinee as usize].1
+                            }
+                            _ => cursor,
+                        };
+                        let Decision::Test {
+                            place: at,
+                            test: Test::Equal(Value::String(s)),
+                            then,
+                            otherwise,
+                        } = test
+                        else {
+                            break;
+                        };
+                        if at != place {
+                            break;
+                        }
+                        tests.push(CaseTest::String(s.clone()));
+                        children.push(then.as_ref());
+                        cursor = otherwise;
+                    }
+                    children.push(cursor);
+                    (Branch::Switch(on, ty, tests), children)
+                }
+                _ => self.fork(node, cx, &mut cache, &mut b)?,
+            };
+            if i == 0
+                && children
+                    .iter()
+                    .all(|node| matches!(node, Decision::Arm { guarded: false, .. }))
+            {
+                let mut blocks = Vec::new();
+                for child in children {
+                    let Decision::Arm { arm, bindings, .. } = child else {
+                        unreachable!()
+                    };
+                    blocks.push(self.arm_block(*arm, bindings, cx, &mut cache.clone())?);
+                }
+                return Ok(b.finish(branch.finish(blocks, cx.result)));
+            }
+            let mut blocks = Vec::new();
+            for child in children {
+                let target = match child {
+                    Decision::Arm { arm, bindings, .. } => {
+                        let label = -(exits.len() as i64) - 1;
+                        let body =
+                            self.arm_block(*arm, bindings, cx, &mut PlaceCache::default())?;
+                        exits.push(Case {
+                            test: index_case(label),
+                            body,
+                        });
+                        label
+                    }
+                    Decision::Switch { place, cases, .. } if cases.is_empty() => {
+                        reachable[place.scrutinee as usize] = true;
+                        i64::from(place.scrutinee)
+                    }
+                    Decision::Unreachable => {
+                        blocks.push(
+                            BlockBuilder::new(ScopeKind::Synthetic, cx.span)
+                                .finish(BlockEnd::Unreachable(cx.span)),
+                        );
+                        continue;
+                    }
+                    _ => return internal("expected a decision continuation"),
+                };
+                blocks.push(yield_value(cx.span, Operand::Literal(Literal::Int(target))));
+            }
+            let step = b.finish(branch.finish(blocks, int));
+            let value = if i == 0 {
+                CoreExpr::Block(step)
+            } else {
+                CoreExpr::Switch(Switch {
+                    on: state.clone(),
+                    on_type: int,
+                    cases: vec![Case {
+                        test: index_case(i as i64),
+                        body: step,
+                    }],
+                    default: Some(yield_value(cx.span, state)),
+                    result: int,
+                })
+            };
+            state = self.bind(&mut outer, "_decision", int, value, cx.span);
+        }
+        let dispatch = CoreExpr::Switch(Switch {
+            on: state,
+            on_type: int,
+            cases: exits,
+            default: Some(
+                BlockBuilder::new(ScopeKind::Synthetic, cx.span)
+                    .finish(BlockEnd::Unreachable(cx.span)),
+            ),
+            result: cx.result,
+        });
+        Ok(outer.finish(BlockEnd::Yield(Box::new(dispatch))))
+    }
+
+    fn guard<'a>(
         &mut self,
-        place: &Place,
-        test: &Test,
-        then: &Decision,
-        otherwise: &Decision,
+        index: u32,
+        bindings: &[Binding],
+        cx: &MatchCx<'a>,
+        cache: &mut PlaceCache,
+    ) -> Lowered<(BlockBuilder, Operand, &'a Arm)> {
+        let Some(arm) = cx.arms.get(index as usize) else {
+            return internal("a decision plan names an arm that does not exist");
+        };
+        let Some(guard) = &arm.guard else {
+            return internal("a guarded decision for an arm without a guard");
+        };
+        let mut b = BlockBuilder::new(ScopeKind::Source, arm.span);
+        self.bind_bindings(bindings, cx, cache, &mut b)?;
+        let condition = self.expr(guard, &mut b)?;
+        Ok((b, condition, arm))
+    }
+
+    fn fork<'a>(
+        &mut self,
+        node: &'a Decision,
         cx: &MatchCx,
         cache: &mut PlaceCache,
         b: &mut BlockBuilder,
-    ) -> Lowered<BlockEnd> {
-        let (on, on_type) = self.place_operand(place, cx, cache, b)?;
-        let single = |this: &mut Self,
-                      test: CaseTest,
-                      on_type: TypeId,
-                      cache: &PlaceCache|
-         -> Lowered<BlockEnd> {
-            let then_block = this.decision_block(then, cx, cache, ScopeKind::Synthetic)?;
-            let default = this.decision_block(otherwise, cx, cache, ScopeKind::Synthetic)?;
-            Ok(BlockEnd::Yield(Box::new(CoreExpr::Switch(Switch {
-                on: on.clone(),
-                on_type,
-                cases: vec![Case {
-                    test,
-                    body: then_block,
-                }],
-                default: Some(default),
-                result: cx.result,
-            }))))
+    ) -> Lowered<(Branch, Vec<&'a Decision>)> {
+        if let Decision::Switch {
+            place,
+            cases,
+            default,
+        } = node
+        {
+            let (on, ty) = self.place_operand(place, cx, cache, b)?;
+            let tests = cases.iter().map(|(tag, _)| case_test(tag)).collect();
+            let children = cases
+                .iter()
+                .map(|(_, sub)| sub)
+                .chain(default.as_deref())
+                .collect();
+            return Ok((Branch::Switch(on, ty, tests), children));
+        }
+        let Decision::Test {
+            place,
+            test,
+            then,
+            otherwise,
+        } = node
+        else {
+            return internal("expected a test or switch");
         };
-        match test {
-            Test::IntRange { low, high } => single(
-                self,
-                CaseTest::IntRange {
-                    low: *low,
-                    high: *high,
-                },
-                on_type,
-                cache,
-            ),
-            Test::Equal(Value::Int(value)) => single(
-                self,
-                CaseTest::IntRange {
-                    low: *value,
-                    high: *value,
-                },
-                on_type,
-                cache,
-            ),
-            Test::Equal(Value::String(text)) => {
-                single(self, CaseTest::String(text.clone()), on_type, cache)
-            }
-            Test::Equal(Value::Bool(value)) => single(self, CaseTest::Bool(*value), on_type, cache),
+        let (on, ty) = self.place_operand(place, cx, cache, b)?;
+        let single = |test| Branch::Switch(on.clone(), ty, vec![test]);
+        let branch = match test {
+            Test::IntRange { low, high } => single(CaseTest::IntRange {
+                low: *low,
+                high: *high,
+            }),
+            Test::Equal(Value::Int(n)) => single(index_case(*n)),
+            Test::Equal(Value::String(text)) => single(CaseTest::String(text.clone())),
+            Test::Equal(Value::Bool(value)) => single(CaseTest::Bool(*value)),
             Test::Equal(value) => {
                 let literal = match value {
                     Value::Float(number) => Literal::Float(*number),
@@ -214,80 +386,68 @@ impl FnLower<'_, '_> {
                     _ => return internal("a pattern literal of a type that is not a literal type"),
                 };
                 let bool_type = self.l.bool_type();
-                let condition = self.bind(
+                Branch::If(self.bind(
                     b,
                     "_matches",
                     bool_type,
                     CoreExpr::Prim {
-                        op: PrimOp::Equal(on_type),
+                        op: PrimOp::Equal(ty),
                         args: vec![on, Operand::Literal(literal)],
                         defect: None,
                     },
                     cx.span,
-                );
-                let then_block = self.decision_block(then, cx, cache, ScopeKind::Synthetic)?;
-                let else_block = self.decision_block(otherwise, cx, cache, ScopeKind::Synthetic)?;
-                Ok(BlockEnd::Yield(Box::new(CoreExpr::If {
-                    condition,
-                    then: then_block,
-                    otherwise: else_block,
-                    result: cx.result,
-                })))
+                ))
             }
             Test::Template(index) => {
-                let pieces: Vec<TemplatePiece> = cx.plan.templates[*index as usize]
-                    .iter()
-                    .map(|piece| match piece {
-                        tero_types::TemplatePiece::Text(text) => TemplatePiece::Text(text.clone()),
-                        tero_types::TemplatePiece::Capture => TemplatePiece::Capture,
-                    })
-                    .collect();
-                let option = self.l.template_match_type();
-                let matched = self.bind(
-                    b,
-                    "_template",
-                    option,
-                    CoreExpr::MatchTemplate {
-                        value: on,
-                        pieces,
-                        result: option,
-                    },
-                    cx.span,
-                );
-                let mut then_cache = cache.clone();
-                then_cache
+                let (matched, option) = self.template(on, *index, cx, b);
+                cache
                     .templates
                     .insert((place.clone(), *index), matched.clone());
-                let then_block =
-                    self.decision_block(then, cx, &then_cache, ScopeKind::Synthetic)?;
-                let else_block = self.decision_block(otherwise, cx, cache, ScopeKind::Synthetic)?;
-                Ok(BlockEnd::Yield(Box::new(CoreExpr::Switch(Switch {
-                    on: matched,
-                    on_type: option,
-                    cases: vec![Case {
-                        test: CaseTest::Variant(0),
-                        body: then_block,
-                    }],
-                    default: Some(else_block),
-                    result: cx.result,
-                }))))
+                Branch::Switch(matched, option, vec![CaseTest::Variant(0)])
             }
-        }
+        };
+        Ok((branch, vec![then, otherwise]))
+    }
+
+    fn template(
+        &mut self,
+        on: Operand,
+        index: u32,
+        cx: &MatchCx,
+        b: &mut BlockBuilder,
+    ) -> (Operand, TypeId) {
+        let pieces = cx.plan.templates[index as usize]
+            .iter()
+            .map(|piece| match piece {
+                tero_types::TemplatePiece::Text(text) => TemplatePiece::Text(text.clone()),
+                tero_types::TemplatePiece::Capture => TemplatePiece::Capture,
+            })
+            .collect();
+        let option = self.l.template_match_type();
+        let matched = self.bind(
+            b,
+            "_template",
+            option,
+            CoreExpr::MatchTemplate {
+                value: on,
+                pieces,
+                result: option,
+            },
+            cx.span,
+        );
+        (matched, option)
     }
 
     fn arm_block(
         &mut self,
         arm_index: u32,
         bindings: &[Binding],
-        guarded: bool,
-        otherwise: Option<&Decision>,
         cx: &MatchCx,
-        cache: &PlaceCache,
+        cache: &mut PlaceCache,
     ) -> Lowered<Block> {
         if let Some(local) = cx.yield_local {
             let mut b = BlockBuilder::new(ScopeKind::Source, cx.span);
-            let mut cache = cache.clone();
-            self.bind_bindings(bindings, cx, &mut cache, &mut b)?;
+            self.bind_bindings(bindings, cx, cache, &mut b)?;
             let Some(operand) = self.env.get(&local).cloned() else {
                 return internal("an alternative of a pattern does not bind every name");
             };
@@ -297,27 +457,7 @@ impl FnLower<'_, '_> {
             return internal("a decision plan names an arm that does not exist");
         };
         let mut b = BlockBuilder::new(ScopeKind::Source, arm.span);
-        let mut cache = cache.clone();
-        self.bind_bindings(bindings, cx, &mut cache, &mut b)?;
-        if guarded {
-            let Some(guard) = &arm.guard else {
-                return internal("a guarded decision for an arm without a guard");
-            };
-            let Some(otherwise) = otherwise else {
-                return internal("a guarded decision without a fallback");
-            };
-            let condition = self.expr(guard, &mut b)?;
-            let mut inner = BlockBuilder::new(ScopeKind::Synthetic, arm.span);
-            let end = self.arm_end(arm, cx, &mut inner)?;
-            let then_block = inner.finish(end);
-            let else_block = self.decision_block(otherwise, cx, &cache, ScopeKind::Synthetic)?;
-            return Ok(b.finish(BlockEnd::Yield(Box::new(CoreExpr::If {
-                condition,
-                then: then_block,
-                otherwise: else_block,
-                result: cx.result,
-            }))));
-        }
+        self.bind_bindings(bindings, cx, cache, &mut b)?;
         let end = self.arm_end(arm, cx, &mut b)?;
         Ok(b.finish(end))
     }
@@ -360,34 +500,33 @@ impl FnLower<'_, '_> {
         plan: &DecisionPlan,
         operand: Operand,
     ) -> Lowered<()> {
-        fn leaves<'p>(decision: &'p Decision, found: &mut Vec<&'p [Binding]>) {
-            match decision {
-                Decision::Arm { bindings, .. } => found.push(bindings),
+        let mut pending = vec![&plan.tree];
+        let mut locals = Vec::new();
+        let mut places = HashMap::new();
+        while let Some(node) = pending.pop() {
+            match node {
+                Decision::Arm { bindings, .. } => {
+                    for binding in bindings {
+                        let place = places.entry(binding.local).or_insert_with(|| {
+                            locals.push(binding.local);
+                            Some(&binding.place)
+                        });
+                        if *place != Some(&binding.place) {
+                            *place = None;
+                        }
+                    }
+                }
                 Decision::Switch { cases, default, .. } => {
-                    for (_, sub) in cases {
-                        leaves(sub, found);
-                    }
-                    if let Some(default) = default {
-                        leaves(default, found);
-                    }
+                    pending.extend(default.as_deref());
+                    pending.extend(cases.iter().rev().map(|(_, child)| child));
                 }
                 Decision::Test {
                     then, otherwise, ..
                 } => {
-                    leaves(then, found);
-                    leaves(otherwise, found);
+                    pending.push(otherwise);
+                    pending.push(then);
                 }
                 Decision::Unreachable => {}
-            }
-        }
-        let mut found = Vec::new();
-        leaves(&plan.tree, &mut found);
-        let mut locals: Vec<tero_resolve::LocalId> = Vec::new();
-        for bindings in &found {
-            for binding in *bindings {
-                if !locals.contains(&binding.local) {
-                    locals.push(binding.local);
-                }
             }
         }
         let unit = self.l.unit_type();
@@ -401,22 +540,10 @@ impl FnLower<'_, '_> {
             yield_local: None,
         };
         for local in locals {
-            let places: Vec<Option<&Place>> = found
-                .iter()
-                .map(|bindings| {
-                    bindings
-                        .iter()
-                        .find(|binding| binding.local == local)
-                        .map(|binding| &binding.place)
-                })
-                .collect();
-            let same = places
-                .iter()
-                .all(|place| place.is_some() && *place == places[0]);
-            if same {
+            if let Some(place) = places[&local] {
                 let binding = Binding {
                     local,
-                    place: places[0].expect("a place").clone(),
+                    place: place.clone(),
                 };
                 let mut cache = PlaceCache::default();
                 self.bind_bindings(&[binding], &cx, &mut cache, b)?;
@@ -424,12 +551,7 @@ impl FnLower<'_, '_> {
             }
             cx.yield_local = Some(local);
             cx.result = self.local_type(local)?;
-            let block = self.decision_block(
-                &plan.tree,
-                &cx,
-                &PlaceCache::default(),
-                ScopeKind::Synthetic,
-            )?;
+            let block = self.decision_block(&plan.tree, &cx)?;
             let name = self.l.input.resolved.local(local).name.clone();
             let ty = cx.result;
             let operand = self.bind(b, &name, ty, CoreExpr::Block(block), cx.span);
@@ -448,21 +570,26 @@ impl FnLower<'_, '_> {
         if let Some(found) = cache.places.get(place) {
             return Ok(found.clone());
         }
-        let result = if place.path.is_empty() {
-            let operand = cx.scrutinees[place.scrutinee as usize].clone();
-            let ty = self.operand_type(&operand);
-            (operand, ty)
-        } else {
-            let mut parent_path = place.path.clone();
-            let last = parent_path.pop().expect("a projection");
-            let parent = Place {
-                scrutinee: place.scrutinee,
-                path: parent_path,
-            };
-            let (value, ty) = self.place_operand(&parent, cx, cache, b)?;
-            self.project(value, ty, &last, &parent, cx, cache, b)?
+        let mut parent = Place {
+            scrutinee: place.scrutinee,
+            path: Vec::new(),
         };
-        cache.places.insert(place.clone(), result.clone());
+        let operand = cx.scrutinees[place.scrutinee as usize].clone();
+        let ty = self.operand_type(&operand);
+        let mut result = (operand, ty);
+        for projection in &place.path {
+            let mut child = parent.clone();
+            child.path.push(projection.clone());
+            result = if let Some(found) = cache.places.get(&child) {
+                found.clone()
+            } else {
+                let projected =
+                    self.project(result.0, result.1, projection, &parent, cx, cache, b)?;
+                cache.places.insert(child.clone(), projected.clone());
+                projected
+            };
+            parent = child;
+        }
         Ok(result)
     }
 
@@ -579,10 +706,11 @@ impl FnLower<'_, '_> {
                 Ok((operand, ty))
             }
             (Projection::TemplateCapture { template, capture }, _) => {
-                let Some(matched) = cache.templates.get(&(parent.clone(), *template)).cloned()
-                else {
-                    return internal("a template capture is read before its template matched");
-                };
+                let matched = cache
+                    .templates
+                    .entry((parent.clone(), *template))
+                    .or_insert_with(|| self.template(value, *template, cx, b).0)
+                    .clone();
                 let option = self.l.template_match_type();
                 let string = self.l.string_type();
                 let captures = self.l.array_of(string);

@@ -1,8 +1,8 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use tero_ast::{FieldPatterns, Literal, Name, Pattern, PatternKind, TemplatePart, TextPart};
 use tero_base::{Diagnostic, Span, TimeValue, Value};
-use tero_resolve::{DefId, Res};
+use tero_resolve::{DefId, DefKind, Res};
 use tero_rules::matching::{self, coverage};
 use tero_types::{Binding, Constructor, Place, Projection, TemplatePiece, Test, TypeDefKind};
 
@@ -11,6 +11,7 @@ use super::{Context, Domain, project};
 
 pub(super) struct Patterns<'a> {
     pub cx: Context<'a>,
+    indices: HashMap<Place, usize>,
     pub columns: Vec<Column>,
     pub templates: Vec<Vec<TemplatePiece>>,
     pub names: Vec<(Place, Span)>,
@@ -21,6 +22,7 @@ impl<'a> Patterns<'a> {
     pub fn new(cx: Context<'a>) -> Self {
         Self {
             cx,
+            indices: HashMap::new(),
             columns: vec![],
             templates: vec![],
             names: vec![],
@@ -34,26 +36,18 @@ impl<'a> Patterns<'a> {
     }
 
     fn condition(&mut self, rows: &mut [Row], place: &Place, ty: &Domain, predicate: Predicate) {
-        let col = self
-            .columns
-            .iter()
-            .position(|c| c.place == *place)
-            .unwrap_or_else(|| {
-                self.columns.push(Column {
-                    place: place.clone(),
-                    ty: ty.clone(),
-                    predicates: vec![],
-                });
-                self.columns.len() - 1
+        let col = *self.indices.entry(place.clone()).or_insert_with(|| {
+            self.columns.push(Column {
+                place: place.clone(),
+                ty: ty.clone(),
+                predicates: vec![],
             });
+            self.columns.len() - 1
+        });
         let predicates = &mut self.columns[col].predicates;
-        let index = predicates
-            .iter()
-            .position(|p| p == &predicate)
-            .unwrap_or_else(|| {
-                predicates.push(predicate);
-                predicates.len() - 1
-            });
+        let index = predicates.len();
+        super::matrix::visit();
+        predicates.push(predicate);
         for row in rows {
             row.conditions.push((col, index));
         }
@@ -78,10 +72,9 @@ impl<'a> Patterns<'a> {
     }
 
     pub fn conflicting_name(&self) -> Option<Diagnostic> {
-        for (i, (place, span)) in self.names.iter().enumerate() {
-            if self.columns.iter().any(|c| c.place == *place)
-                || self.names[..i].iter().any(|(other, _)| other == place)
-            {
+        let mut seen = HashSet::new();
+        for (place, span) in &self.names {
+            if self.indices.contains_key(place) || !seen.insert(place) {
                 return Some(Diagnostic::rule(
                     coverage::SOLE_NAME,
                     *span,
@@ -237,8 +230,11 @@ impl<'a> Patterns<'a> {
                 let TypeDefKind::Sum(variants) = self.cx.kind(def)? else {
                     return None;
                 };
-                let index = variants.iter().position(|v| v.name == variant.text)? as u32;
-                let variant = &variants[index as usize];
+                let index = match self.cx.input.resolved.def(self.def(variant)?).kind {
+                    DefKind::Variant { index, .. } | DefKind::State { index, .. } => index,
+                    _ => return None,
+                };
+                let variant = variants.get(index as usize)?;
                 self.condition(
                     rows,
                     &target,

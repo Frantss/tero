@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use tero_base::{CalendarDate, TimeOfDay, TimeValue};
 use tero_resolve::DefId;
 use tero_types::{Place, Projection, TypeDefKind};
@@ -81,7 +83,7 @@ pub(super) fn render(
     cells: &[Vec<Cell>],
     choices: &[usize],
 ) -> String {
-    let samples: Vec<_> = columns
+    let samples: HashMap<_, _> = columns
         .iter()
         .enumerate()
         .filter_map(|(i, col)| Some((&col.place, &cells[i].get(choices[i])?.sample)))
@@ -104,8 +106,8 @@ pub(super) fn render(
         .join(", ")
 }
 
-fn show(cx: &Context, ty: &Domain, place: &Place, samples: &[(&Place, &Sample)]) -> String {
-    let sample = samples.iter().find(|(p, _)| *p == place).map(|(_, s)| *s);
+fn show(cx: &Context, ty: &Domain, place: &Place, samples: &HashMap<&Place, &Sample>) -> String {
+    let sample = samples.get(place).copied();
     let tag = match sample {
         Some(Sample::Bool(b)) => return b.to_string(),
         Some(Sample::Int(i)) => return int(*i),
