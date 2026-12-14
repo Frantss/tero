@@ -294,7 +294,21 @@ field_path    = snake_name { "." snake_name } .
 
 [lexical.interpolation.not_printable] **Provisional.** Unit and Never values aren't printable. A brand is printable only if its wrapped type is printable. It's a compile error to interpolate a value that isn't printable.
 
-[lexical.interpolation.text] **Provisional.** An interpolated value gives this text. An Int gives its decimal digits, with a leading `-` when it's negative. A Float gives the shortest text that reads back as the same value. A Decimal gives its digits and keeps its scale: `2.50d` gives `2.50`. A Bool gives `true` or `false`. A String gives its own text. A brand gives the text of its wrapped value. A time value gives its Temporal text ([prelude.time.text]).
+[lexical.interpolation.text] **Provisional.** An interpolated value gives this text. An Int gives its decimal digits, with a leading `-` when it's negative. A Float gives the shortest digits that read back as the same value, in plain decimal notation. The exception is a magnitude of 10^21 or more, or below 10^-6, which uses an exponent, placed as JavaScript's `toString` places it. A Float always looks like a Float: a whole number keeps `.0`, and the mantissa of an exponent form always has a fractional part. The examples below show the text. A Decimal gives its digits and keeps its scale: `2.50d` gives `2.50`. A Bool gives `true` or `false`. A String gives its own text. A brand gives the text of its wrapped value. A time value gives its Temporal text ([prelude.time.text]).
+
+| Float value | Text |
+|---|---|
+| `0.001f` | `0.001` |
+| `1000.0f` | `1000.0` |
+| `100.0f` | `100.0` |
+| `0.0f` | `0.0` |
+| `-0.0f` | `-0.0` |
+| `1.5f` | `1.5` |
+| 10^21 | `1.0e21` |
+| 1.5 × 10^-10 | `1.5e-10` |
+| 10^-7 | `1.0e-7` |
+
+NaN and the infinities have no text yet.
 
 [lexical.interpolation.spacing] **Open.** Whether whitespace is allowed inside the braces (`{ days }`).
 

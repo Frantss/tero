@@ -173,7 +173,7 @@ Status: Provisional.
 
 | Function | Meaning | Tier |
 |---|---|---|
-| `fn Float.to_string(value: Float) -> String` | the shortest text that reads back as the same value, as interpolation | Core |
+| `fn Float.to_string(value: Float) -> String` | the text of [lexical.interpolation.text]: the shortest digits that read back as the same value, in plain decimal notation with `.0` kept, and an exponent form from 10^21 or below 10^-6 | Core |
 | `fn Float.parse(text: String) -> Option<Float>` | the Float that `text` writes ([prelude.float.text]) | Core |
 | `fn Float.to_fixed(value: Float, decimals: Int) -> String` | text with exactly `decimals` digits after the point ([prelude.float.to_fixed]) | Common |
 | `fn Float.abs(value: Float) -> Float` | the absolute value | Core |
@@ -216,7 +216,7 @@ Status: Provisional.
 
 [prelude.float.ieee] **Provisional.** The Float functions follow IEEE 754 binary64 arithmetic. A result that has no real value is NaN, not `Option.None` and not a defect: `Float.sqrt(-1.0f)` is NaN. `Float.ln(0.0f)` is negative infinity.
 
-[prelude.float.text] **Provisional.** `Float.parse` accepts an optional `-`, one or more digits, an optional `.` followed by one or more digits, and an optional exponent: `e` or `E`, an optional sign, and one or more digits. It accepts nothing else: no `+` at the start, no white space, no `_`, no `NaN` and no infinity. Text whose value is too large for a finite Float gives `Option.None`. Text with more digits than a Float holds gives the nearest Float.
+[prelude.float.text] **Provisional.** `Float.parse` accepts an optional `-`, one or more digits, an optional `.` followed by one or more digits, and an optional exponent: `e` or `E`, an optional sign, and one or more digits. It accepts nothing else: no `+` at the start, no white space, no `_`, no `NaN` and no infinity. It reads every text that `Float.to_string` writes: `1000.0`, `0.001`, `1.0e21` and `1.5e-10`. Text whose value is too large for a finite Float gives `Option.None`. Text with more digits than a Float holds gives the nearest Float.
 
 [prelude.float.to_fixed] **Provisional.** `Float.to_fixed(value, decimals)` writes `value` with exactly `decimals` digits after the point, rounded half to even, and no exponent. With `0i` decimals there's no point. A negative `decimals` is a defect. NaN and the infinities are written as `Float.to_string` writes them.
 
