@@ -46,7 +46,7 @@ impl FunctionEmitter<'_, '_> {
         self.allocate(Size::Constant(bytes.next_multiple_of(8).max(8)), site)
     }
 
-    fn store_operand(
+    pub(crate) fn store_operand(
         &mut self,
         block: u32,
         at: u32,
@@ -97,7 +97,7 @@ impl FunctionEmitter<'_, '_> {
         }
     }
 
-    fn load_top(&mut self, repr: Repr, at: u32) {
+    pub(crate) fn load_top(&mut self, repr: Repr, at: u32) {
         let memory = memory_argument(at, alignment_exponent(repr));
         match repr {
             Repr::Empty => {

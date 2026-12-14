@@ -1,3 +1,4 @@
+mod closures;
 mod error;
 mod failures;
 mod function;

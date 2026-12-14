@@ -175,7 +175,7 @@ impl Body {
     }
 }
 
-pub(super) struct Gen<'a, 'p> {
+pub(crate) struct Gen<'a, 'p> {
     pub emitter: &'a mut Emitter<'p>,
     pub body: Body,
     pub span: Span,
@@ -184,6 +184,19 @@ pub(super) struct Gen<'a, 'p> {
 type Each<'e, 'a, 'p> = &'e mut dyn FnMut(&mut Gen<'a, 'p>, usize) -> Result<(), EmitError>;
 
 impl<'a, 'p> Gen<'a, 'p> {
+    pub(crate) fn begin(emitter: &'a mut Emitter<'p>, params: u32, span: Span) -> Gen<'a, 'p> {
+        Gen {
+            emitter,
+            body: Body::new(params),
+            span,
+        }
+    }
+
+    pub(crate) fn finish(mut self) -> wasm_encoder::Function {
+        self.ins().end();
+        self.body.finish()
+    }
+
     fn generate(&mut self, kind: Kind, ty: TypeId) -> Result<(), EmitError> {
         match kind {
             Kind::Copy => self.copy(ty)?,

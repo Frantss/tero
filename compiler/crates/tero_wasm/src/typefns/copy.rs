@@ -62,7 +62,16 @@ impl<'a, 'p> Gen<'a, 'p> {
             Shape::Map { .. } | Shape::Set { .. } => {
                 Err(self.unsupported("moving maps and sets (the storage of track B8)"))
             }
-            Shape::Function => Err(self.unsupported("moving function values (track B6)")),
+            Shape::Function => {
+                self.move_closure(
+                    matches!(movement, Movement::Relocate),
+                    arguments.value,
+                    arguments.low,
+                    arguments.high,
+                    arguments.delta,
+                );
+                Ok(())
+            }
             Shape::Time(_) => Err(self.unsupported("moving time values (track B8)")),
             Shape::Scalar | Shape::Address => {
                 self.ins().local_get(arguments.value);

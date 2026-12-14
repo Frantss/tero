@@ -40,12 +40,12 @@ pub(crate) enum Size {
 pub(crate) struct FunctionEmitter<'e, 'p> {
     pub emitter: &'e mut Emitter<'p>,
     pub function: &'p Function,
-    id: FunctionId,
+    pub id: FunctionId,
     code: Code,
     extra_locals: Vec<ValType>,
     parameter_locals: u32,
-    local_map: Vec<u32>,
-    evidence_start: u32,
+    pub local_map: Vec<u32>,
+    pub evidence_start: u32,
     base_local: Option<u32>,
     mark: Option<u32>,
     regions: HashMap<RegionId, u32>,
@@ -77,8 +77,6 @@ pub(crate) fn emit_function(emitter: &mut Emitter<'_>, id: FunctionId) -> Result
 fn reject_unsupported(function: &Function) -> Result<(), EmitError> {
     let feature = if function.suspends {
         "suspendable functions"
-    } else if !function.captures.is_empty() {
-        "function values with captures"
     } else if matches!(
         function.kind,
         FunctionKind::MachineInitial(_)
@@ -127,21 +125,28 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
     fn new(emitter: &'e mut Emitter<'p>, id: FunctionId, inner: bool) -> FunctionEmitter<'e, 'p> {
         let program: &'p tero_core::Program = emitter.program;
         let function = program.function(id);
+        let closure = function.kind == FunctionKind::FunctionValue;
         let mut local_map = vec![u32::MAX; function.locals.len()];
-        let mut next = 0;
+        let mut next = u32::from(closure);
         for param in &function.params {
             local_map[param.0 as usize] = next;
             let ty = function.locals[param.0 as usize].ty;
             next += emitter.layouts.repr(ty).wasm().len() as u32;
         }
-        let evidence_start = next;
-        next += function.evidence.len() as u32;
+        let mut evidence_start = next;
+        if !closure {
+            next += function.evidence.len() as u32;
+        }
         let base_local = inner.then(|| {
             next += 1;
             next - 1
         });
         let parameter_locals = next;
         let mut extra_locals = Vec::new();
+        if closure {
+            evidence_start = parameter_locals;
+            extra_locals.resize(function.evidence.len(), ValType::I32);
+        }
         for (index, decl) in function.locals.iter().enumerate() {
             if local_map[index] == u32::MAX {
                 local_map[index] = parameter_locals + extra_locals.len() as u32;
@@ -186,6 +191,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
     fn emit(mut self) -> Result<wasm_encoder::Function, EmitError> {
         let function = self.function;
         let result = self.emitter.layouts.repr(function.result);
+        self.load_closure_state()?;
         let looped = self.base_local.is_some();
         if looped {
             let (_, results) = self.emitter.function_signature(function);
@@ -265,7 +271,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         Ok(())
     }
 
-    fn store_local(&mut self, local: LocalId, repr: Repr) -> Result<(), EmitError> {
+    pub fn store_local(&mut self, local: LocalId, repr: Repr) -> Result<(), EmitError> {
         let declared = self
             .emitter
             .layouts
@@ -364,6 +370,11 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             Expr::Switch(switch) => self.switch(switch).map(Some),
             Expr::Interpolate { parts } => self.interpolate(parts).map(Some),
             Expr::Call(call) => self.call(call),
+            Expr::Closure {
+                function,
+                captures,
+                evidence,
+            } => self.closure(*function, captures, evidence).map(Some),
             Expr::If {
                 condition,
                 then,
@@ -504,7 +515,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
                 handler,
             } => self.operation_call(call, *capability, *operation, *handler),
             Callee::Intrinsic(function) => self.intrinsic_call(call, *function),
-            Callee::Closure(_) => Err(self.unsupported("calls of function values")),
+            Callee::Closure(closure) => self.closure_call(call, closure),
             Callee::Machine { .. } => Err(self.unsupported("machine operations")),
         }
     }

@@ -6,10 +6,11 @@ use tero_abi::{
     export, offset, status,
 };
 use tero_base::{SourceMap, Span};
-use tero_core::{Function, FunctionId, Literal, Operand, Program, TypeId, TypeKind};
+use tero_core::{Function, FunctionId, FunctionKind, Literal, Operand, Program, TypeId, TypeKind};
 use wasm_encoder::{BlockType, ConstExpr, MemArg, MemArgTarget, ValType};
 
 use crate::EmitError;
+use crate::closures::Closures;
 use crate::function::{self, Code};
 use crate::handlers::HostState;
 use crate::intrinsics::StorageState;
@@ -40,6 +41,7 @@ pub(crate) struct Emitter<'p> {
     pub globals: Globals,
     pub functions: Vec<FunctionEntry>,
     pub host: HostState,
+    pub closures: Closures,
     pub typefns: TypeFns,
     pub storage: StorageState,
     literals: HashMap<String, u32>,
@@ -91,6 +93,7 @@ impl<'p> Emitter<'p> {
             globals,
             functions: Vec::new(),
             host: HostState::default(),
+            closures: Closures::default(),
             typefns: TypeFns::default(),
             storage: StorageState::default(),
             literals: HashMap::new(),
@@ -129,11 +132,17 @@ impl<'p> Emitter<'p> {
 
     pub fn function_signature(&self, function: &Function) -> (Vec<ValType>, Vec<ValType>) {
         let mut params = Vec::new();
+        let closure = function.kind == FunctionKind::FunctionValue;
+        if closure {
+            params.push(ValType::I32);
+        }
         for &param in &function.params {
             let ty = function.locals[param.0 as usize].ty;
             params.extend_from_slice(self.layouts.repr(ty).wasm());
         }
-        params.extend(function.evidence.iter().map(|_| ValType::I32));
+        if !closure {
+            params.extend(function.evidence.iter().map(|_| ValType::I32));
+        }
         let mut results = Vec::new();
         if !function.fails.is_empty() {
             results.push(ValType::I32);
@@ -451,6 +460,7 @@ impl<'p> Emitter<'p> {
                 .i32_add()
                 .i32_store(memory_argument(record + offset::HANDLER_OPERATIONS, 2));
         }
+        self.emit_closure_patches(&mut sink);
         sink.global_get(static_base)
             .i32_const(init_args as i32)
             .i32_add()
