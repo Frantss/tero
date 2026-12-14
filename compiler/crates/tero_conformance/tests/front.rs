@@ -103,3 +103,18 @@ fn a_leap_second_is_a_time_literal_as_temporal_reads_it() {
         [rule(tero_rules::lexical::time::CHECKED)]
     );
 }
+
+#[test]
+fn a_carriage_return_in_a_comment_is_undecided_like_one_between_tokens() {
+    let compilation = compile_files(&[("app/values.tero", "// note\r\nlet limit = 30i;\n")]);
+    assert_eq!(
+        compilation.diagnostics.len(),
+        1,
+        "{:?}",
+        rendered(&compilation)
+    );
+    assert_eq!(
+        compilation.diagnostics[0].code,
+        tero_base::Code::Undecided(tero_rules::lexical::source::LINE_END)
+    );
+}

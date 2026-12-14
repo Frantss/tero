@@ -147,6 +147,17 @@ fn a_carriage_return_outside_a_string_is_undecided() {
 }
 
 #[test]
+fn a_carriage_return_inside_a_comment_is_undecided() {
+    let (_, diagnostics) = lex_text("// note\r\nlet limit = 30i;\n");
+    assert_eq!(diagnostics.len(), 1);
+    assert_eq!(
+        diagnostics[0].code,
+        Code::Undecided(lexical::source::LINE_END)
+    );
+    assert_eq!((diagnostics[0].span.start, diagnostics[0].span.end), (7, 8));
+}
+
+#[test]
 fn a_carriage_return_inside_a_string_is_text() {
     assert_eq!(kinds("\"a\rb\"").len(), 1);
 }

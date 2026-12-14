@@ -119,7 +119,15 @@ impl<'a> Lexer<'a> {
                     self.position += 1;
                 }
                 Some(b'/') if bytes.get(self.position + 1) == Some(&b'/') => {
-                    while bytes.get(self.position).is_some_and(|byte| *byte != b'\n') {
+                    while let Some(byte) = bytes.get(self.position).filter(|byte| **byte != b'\n') {
+                        if *byte == b'\r' {
+                            self.push_rejection(Rejection::undecided(
+                                lexical::source::LINE_END,
+                                self.position,
+                                self.position + 1,
+                                "a carriage return outside a string",
+                            ));
+                        }
                         self.position += 1;
                     }
                 }
