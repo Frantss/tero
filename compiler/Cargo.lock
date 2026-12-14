@@ -51,6 +51,7 @@ dependencies = [
 name = "tero_base"
 version = "0.1.0"
 dependencies = [
+ "tero_num",
  "tero_rules",
 ]
 
@@ -146,6 +147,10 @@ dependencies = [
  "tero_rules",
  "tero_types",
 ]
+
+[[package]]
+name = "tero_num"
+version = "0.1.0"
 
 [[package]]
 name = "tero_parser"

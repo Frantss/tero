@@ -1,5 +1,5 @@
 pub mod calendar;
-pub mod decimal;
+pub use tero_num::decimal;
 mod diagnostic;
 mod source;
 mod span;

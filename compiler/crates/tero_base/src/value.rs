@@ -1,9 +1,4 @@
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Decimal {
-    pub negative: bool,
-    pub coefficient: u128,
-    pub scale: u8,
-}
+pub use tero_num::Decimal;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CalendarDate {
