@@ -1,4 +1,7 @@
-import type { CompileReply, CompileResult, OutputStream, RunEnd, RunMessage, RunRequest } from "./protocol.ts";
+import { internalFailure } from "./failure.ts";
+import type {
+  CompileReply, CompileRequest, CompileResult, OutputStream, RunEnd, RunMessage, RunRequest,
+} from "./protocol.ts";
 
 export type {
   CompileResult,
@@ -19,43 +22,111 @@ export interface Compiler {
   dispose(): void;
 }
 
-export function createCompiler(): Compiler {
-  const worker = new Worker(new URL("./compile-worker.ts", import.meta.url), { type: "module" });
-  const waiting = new Map<number, { resolve: (result: CompileResult) => void; reject: (error: Error) => void }>();
+export const DEFAULT_COMPILE_TIMEOUT_MS = 30_000;
+
+export interface CompilerWorker {
+  onmessage: ((event: { data: CompileReply }) => void) | null;
+  onerror: ((event: { message?: string; preventDefault(): void }) => void) | null;
+  onmessageerror: (() => void) | null;
+  postMessage(message: CompileRequest): void;
+  terminate(): void;
+}
+
+export interface CompilerOptions {
+  timeoutMs?: number;
+  spawn?: () => CompilerWorker;
+}
+
+interface Job {
+  id: number;
+  files: Record<string, string>;
+  resolve: (result: CompileResult) => void;
+  reject: (error: Error) => void;
+}
+
+function spawnCompileWorker(): CompilerWorker {
+  return new Worker(new URL("./compile-worker.ts", import.meta.url), { type: "module" }) as unknown as CompilerWorker;
+}
+
+export function createCompiler(options: CompilerOptions = {}): Compiler {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_COMPILE_TIMEOUT_MS;
+  const spawn = options.spawn ?? spawnCompileWorker;
+  const queue: Job[] = [];
+  let worker: CompilerWorker | null = null;
+  let current: Job | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let disposed: Error | null = null;
   let next = 0;
-  let failure: Error | null = null;
-  const close = (error: Error) => {
-    failure ??= error;
-    worker.terminate();
-    for (const pending of waiting.values()) pending.reject(failure);
-    waiting.clear();
+
+  const retire = () => {
+    clearTimeout(timer);
+    worker?.terminate();
+    worker = null;
+    current = null;
   };
-  worker.onmessage = (event: MessageEvent<CompileReply>) => {
-    const pending = waiting.get(event.data.id);
-    waiting.delete(event.data.id);
-    pending?.resolve(event.data.result);
+  const start = (): CompilerWorker => {
+    const created = spawn();
+    created.onmessage = (event) => {
+      const job = current;
+      if (created !== worker || !job || event.data.id !== job.id) return;
+      if (event.data.discard) {
+        retire();
+      } else {
+        clearTimeout(timer);
+        current = null;
+      }
+      job.resolve(event.data.result);
+      dispatch();
+    };
+    created.onerror = (event) => {
+      event.preventDefault();
+      if (created !== worker) return;
+      const job = current;
+      retire();
+      job?.reject(new Error(event.message || "the compiler worker failed"));
+      dispatch();
+    };
+    created.onmessageerror = () => {
+      if (created !== worker) return;
+      const job = current;
+      retire();
+      job?.reject(new Error("the compiler worker sent an unreadable message"));
+      dispatch();
+    };
+    return created;
   };
-  worker.onerror = (event) => {
-    event.preventDefault();
-    close(new Error(event.message || "the compiler worker failed"));
+  const dispatch = () => {
+    if (disposed || current || queue.length === 0) return;
+    const job = queue.shift() as Job;
+    try {
+      worker ??= start();
+      current = job;
+      timer = setTimeout(() => {
+        if (current !== job) return;
+        retire();
+        job.resolve(internalFailure(`the compiler did not answer within ${timeoutMs} ms and was stopped`));
+        dispatch();
+      }, timeoutMs);
+      worker.postMessage({ type: "compile", id: job.id, files: job.files });
+    } catch (error) {
+      retire();
+      job.reject(error instanceof Error ? error : new Error(String(error)));
+      dispatch();
+    }
   };
-  worker.onmessageerror = () => close(new Error("the compiler worker sent an unreadable message"));
   return {
     compile(files) {
-      if (failure) return Promise.reject(failure);
-      const id = next++;
+      if (disposed) return Promise.reject(disposed);
       return new Promise((resolve, reject) => {
-        waiting.set(id, { resolve, reject });
-        try {
-          worker.postMessage({ type: "compile", id, files });
-        } catch (error) {
-          waiting.delete(id);
-          reject(error);
-        }
+        queue.push({ id: next++, files, resolve, reject });
+        dispatch();
       });
     },
     dispose() {
-      close(new Error("the compiler was disposed"));
+      disposed ??= new Error("the compiler was disposed");
+      const pending = [...(current ? [current] : []), ...queue.splice(0)];
+      retire();
+      for (const job of pending) job.reject(disposed);
     },
   };
 }

@@ -3,6 +3,7 @@ import type { CompilerExports } from "./abi.ts";
 import type { CompileReply, CompileRequest } from "./protocol.ts";
 import { loadWasm } from "./load-wasm.ts";
 import { requireWasmFeatures } from "./features.ts";
+import { internalFailure, messageOf } from "./failure.ts";
 
 interface WorkerScope {
   onmessage: ((event: MessageEvent<CompileRequest>) => void) | null;
@@ -27,24 +28,17 @@ scope.onmessage = (event) => {
   compiler ??= loadCompiler();
   void compiler.then(
     (exports) => {
-      let result;
       try {
-        result = compileWith(exports, request.files);
+        const result = compileWith(exports, request.files);
+        scope.postMessage({ type: "compiled", id: request.id, result });
       } catch (error) {
-        result = failed(error);
+        scope.postMessage({
+          type: "compiled", id: request.id, result: internalFailure(messageOf(error)), discard: true,
+        });
       }
-      scope.postMessage({ type: "compiled", id: request.id, result });
     },
-    (error: unknown) => scope.postMessage({ type: "compiled", id: request.id, result: failed(error) }),
+    (error: unknown) => scope.postMessage({
+      type: "compiled", id: request.id, result: internalFailure(messageOf(error)), discard: true,
+    }),
   );
 };
-
-function failed(error: unknown): import("./protocol.ts").CompileResult {
-  return {
-    ok: false,
-    diagnostics: [{
-      kind: "internal", rule: null, path: null, start: null, end: null,
-      message: error instanceof Error ? error.message : String(error), labels: [],
-    }],
-  };
-}

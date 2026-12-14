@@ -13,7 +13,7 @@
   "scripts": {
     "build:wasm": "sh scripts/build-wasm.sh",
     "check": "tsc --noEmit",
-    "test": "bun test test/stack-overflow.test.ts test/package.test.ts test/programs.test.ts",
+    "test": "bun test test/stack-overflow.test.ts test/recovery.test.ts test/package.test.ts test/programs.test.ts",
     "test:browser": "bun test test/browser.test.ts",
     "example": "vite example --host 127.0.0.1",
     "build:example": "vite build example"

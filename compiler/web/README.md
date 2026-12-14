@@ -45,7 +45,7 @@ compiler.dispose();
 ## API
 
 ```ts
-function createCompiler(): Compiler;
+function createCompiler(options?: { timeoutMs?: number }): Compiler;
 interface Compiler {
   compile(files: Record<string, string>): Promise<CompileResult>;
   dispose(): void;
@@ -87,10 +87,13 @@ invalid modules, loading errors, and runtime internal errors are `error`, not
 language defects. M3 host waiting is not implemented; an Idle status reports an
 error. Stalled has its own result, not an invented defect.
 
-Each compiler owns one worker and correlates concurrent requests by ID.
-Disposal rejects pending and subsequent requests. A failed compiler load gives
-an internal diagnostic for each request. Other worker failures reject pending
-compilations. Run errors always settle `done`; a throwing output callback ends
+Each compiler owns one worker and runs one compilation at a time; later
+requests wait in order. A trap or panic inside the compiler, a failed compiler
+load, and a compilation that does not answer within `timeoutMs` (30 s by
+default) each give an internal diagnostic for that request and end the worker;
+the next request starts a fresh one. Disposal rejects pending and subsequent
+requests. Other worker failures reject the running compilation and the next
+request starts a fresh worker. Run errors always settle `done`; a throwing output callback ends
 the run with an error. Transport failures do not acquire a language rule ID.
 
 ## Boundary and build
