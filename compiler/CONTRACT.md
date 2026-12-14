@@ -3222,3 +3222,15 @@ fn total(amount: Decimal) -> Decimal {
 ```
 
 No rule says that text which doesn't match Annex A is a compile error. Meanwhile the parser cites the `*.form` rule of the construct, or [notation.grammar]. Could the Reference add one?
+
+### 18. Two rule IDs for one fault: arithmetic across number types
+
+Rules: [types.conversion.none], [expressions.arithmetic.same_type].
+
+```tero
+fn total(count: Int, price: Decimal) -> Decimal {
+  return count * price;
+}
+```
+
+06#3 cites [types.conversion.none] for this fault. The example in 7.3 that cites [expressions.arithmetic.same_type] has the same fault: `invoice.amount + 1i` mixes `Decimal` and `Int`. Both rules are Approved and both apply. The compiler reports [expressions.arithmetic.same_type] and the harness accepts either (`conformance/equivalent.txt`). Which one should the examples cite?
