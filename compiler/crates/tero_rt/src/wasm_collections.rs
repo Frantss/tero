@@ -11,6 +11,11 @@ fn callbacks(equal: i32, hash: i32) -> Callbacks {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rt_map_rehash(view: i64, kind: i32, equal: i32, hash: i32) {
+    runtime().map_rehash(View::unpack(view), kind as u32, callbacks(equal, hash));
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn rt_storage_allocate(stride: i32, capacity: i32, site: i32) -> i64 {
     settle(runtime().storage_allocate(stride as u32, capacity as u32, site)).pack()
 }

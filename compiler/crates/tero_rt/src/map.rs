@@ -133,6 +133,12 @@ impl<P: Platform> Runtime<P> {
         }
     }
 
+    #[cfg(any(test, target_arch = "wasm32"))]
+    pub fn map_rehash(&self, view: View, kind_address: u32, callbacks: Callbacks) {
+        let kind = self.collection_kind(kind_address);
+        self.rehash(view, &kind, callbacks);
+    }
+
     fn record_in_index(&self, index: u32, capacity: u32, hash: u64, entry: u32) {
         let mask = u64::from(capacity - 1);
         let mut slot = hash & mask;
@@ -499,6 +505,29 @@ mod tests {
             runtime.platform.store(address + index as u32 * 4, word);
         }
         assert_eq!(runtime.collection_kind(address), PAIR);
+    }
+
+    #[test]
+    fn rehashing_a_map_whose_index_was_zeroed_makes_every_key_findable_again() {
+        let runtime = started();
+        let view = filled(&runtime, 40);
+        let address = runtime.allocate_block(32, NO_SITE).expect("block");
+        for (index, word) in [16, 8, 8, 8, 1, 16, 0, 8].into_iter().enumerate() {
+            runtime.platform.store(address + index as u32 * 4, word);
+        }
+        let index = runtime.index_address(view);
+        for slot in 0..runtime.index_capacity(view) {
+            runtime.platform.store(index + slot * 4, 0);
+        }
+        assert_eq!(get(&runtime, &PAIR, NO_CALLBACKS, view, 3), None);
+        runtime.map_rehash(view, address, NO_CALLBACKS);
+        for key in 0..40 {
+            assert_eq!(
+                get(&runtime, &PAIR, NO_CALLBACKS, view, key * 3),
+                Some(key * 10)
+            );
+        }
+        assert_eq!(get(&runtime, &PAIR, NO_CALLBACKS, view, 1), None);
     }
 
     #[test]
