@@ -29,6 +29,7 @@ pub struct FnLower<'l, 'a> {
     pub placeholder: Option<Operand>,
     pub owner: DefId,
     pub self_id: FunctionId,
+    pub machine: Option<crate::machines::MachineBody>,
 }
 
 impl<'l, 'a> FnLower<'l, 'a> {
@@ -58,6 +59,7 @@ impl<'l, 'a> FnLower<'l, 'a> {
             placeholder: None,
             owner,
             self_id,
+            machine: None,
         }
     }
 
@@ -66,6 +68,11 @@ impl<'l, 'a> FnLower<'l, 'a> {
     }
 
     pub fn expr_type(&mut self, node: tero_ast::NodeId) -> Lowered<TypeId> {
+        if self.l.input.typed.machine_outcomes.contains(&node)
+            && let Some(outcome) = self.machine_outcome_type()
+        {
+            return Ok(outcome);
+        }
         let Some(ty) = self.l.input.typed.expr_types.get(&node).copied() else {
             return internal(format!("expression {node:?} has no type"));
         };

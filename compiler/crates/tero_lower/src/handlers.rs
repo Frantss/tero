@@ -21,7 +21,7 @@ fn handler_needs(l: &mut Lowering, def: DefId) -> Lowered<Vec<tero_core::Capabil
     Ok(l.capability_set(&needs))
 }
 
-fn evidence_providers(
+pub fn evidence_providers(
     capabilities: &[tero_core::CapabilityId],
 ) -> Vec<(tero_core::CapabilityId, tero_core::EvidenceRef)> {
     capabilities

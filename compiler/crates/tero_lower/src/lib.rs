@@ -34,7 +34,7 @@ pub struct LowerInput<'a> {
 }
 
 pub fn lower(input: &LowerInput, diagnostics: &mut Diagnostics) -> Option<tero_core::Program> {
-    let _ = (machines::lower_machine, tasks::lower_tasks_call);
+    let _ = tasks::lower_tasks_call;
     match program::lower_program(input) {
         Ok(program) => Some(program),
         Err(error) => {

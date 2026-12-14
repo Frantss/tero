@@ -132,7 +132,7 @@ impl Checker<'_> {
     }
 
     pub(crate) fn outcome(&mut self, expr: &Expr, site: OutcomeSite) {
-        let unit = self.unit_t();
+        self.typed.machine_outcomes.insert(expr.id);
         match &expr.kind {
             ExprKind::Paren(inner) => self.outcome(inner, site),
             ExprKind::Transition(transition) => self.transition(transition),
@@ -165,7 +165,6 @@ impl Checker<'_> {
                 self.expr(expr, None);
             }
         }
-        self.body.exprs.push((expr.id, unit));
     }
 
     fn match_outcome(&mut self, matched: &MatchExpr, site: OutcomeSite) {

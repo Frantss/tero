@@ -14,7 +14,7 @@ use tero_types::TypeDefKind;
 use crate::builder::BlockBuilder;
 use crate::calls::RoutePlan;
 use crate::function::FnLower;
-use crate::state::{Lowered, internal, unsupported};
+use crate::state::{Lowered, internal};
 
 type FieldValues = (Option<Operand>, Vec<(u32, Operand)>);
 
@@ -124,9 +124,8 @@ impl FnLower<'_, '_> {
                 self.catch_call(e, call, outer, b)
             }
             ExprKind::CatchBlock(block) => self.catch_block(e, block, b),
-            ExprKind::Transition(_) | ExprKind::Reject(_) => {
-                unsupported("machine outcomes", Some(e.span))
-            }
+            ExprKind::Transition(transition) => self.transition_value(e, transition, b),
+            ExprKind::Reject(reason) => self.reject_value(e, reason, b),
         }
     }
 
@@ -154,6 +153,7 @@ impl FnLower<'_, '_> {
                     internal(format!("name {} is not a value", name.text))
                 }
             }
+            Some(Res::Context) => self.context_operand(),
             _ => internal(format!("name {} is not resolved", name.text)),
         }
     }
@@ -594,7 +594,8 @@ impl FnLower<'_, '_> {
         let Some(Res::Def(def)) = self.l.input.resolved.res(variant.id) else {
             return internal(format!("variant {} is not resolved", variant.text));
         };
-        let DefKind::Variant { index, .. } = self.l.def(def).kind else {
+        let (DefKind::Variant { index, .. } | DefKind::State { index, .. }) = self.l.def(def).kind
+        else {
             return internal(format!("{} is not a variant", variant.text));
         };
         let mut operands = Vec::new();

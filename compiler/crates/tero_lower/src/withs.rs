@@ -74,8 +74,51 @@ impl<'l, 'a> FnLower<'l, 'a> {
                 }
                 self.with_lines(&lines, b, result, body)
             }
-            WithSource::MachineRun(_) => unsupported("machine regions", Some(clause.span)),
+            WithSource::MachineRun(machine) => self.with_machine(clause, machine, b, result, body),
         }
+    }
+
+    fn with_machine(
+        &mut self,
+        clause: &WithClause,
+        machine: tero_resolve::DefId,
+        _b: &mut BlockBuilder,
+        result: TypeId,
+        body: Body<'_, 'l, 'a>,
+    ) -> Lowered<CoreExpr> {
+        let capability = self.l.capability(tero_types::CapRef {
+            capability: machine,
+            tag: None,
+        });
+        let handler = self.l.machine_handler(machine, capability);
+        let Some(signature) = self.l.input.typed.signatures.get(&machine) else {
+            return internal("a machine has no signature");
+        };
+        let needs = self.l.capability_set(&signature.needs);
+        let mut evidence = Vec::new();
+        for need in needs {
+            evidence.push(self.provider(need)?);
+        }
+        let exit = self.current_exit();
+        let _ = exit;
+        let region = self.region();
+        self.providers
+            .push((capability, tero_core::EvidenceRef::Installed(region)));
+        self.with_depth += 1;
+        let inner = body(self);
+        self.with_depth -= 1;
+        self.providers.pop();
+        Ok(CoreExpr::With(With {
+            region,
+            handler,
+            args: Vec::new(),
+            evidence,
+            setup_failure: Vec::new(),
+            suspends: false,
+            body: inner?,
+            result,
+            span: clause.span,
+        }))
     }
 
     fn with_lines(

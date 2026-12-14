@@ -1,6 +1,6 @@
 mod plan;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use tero_ast::NodeId;
 use tero_base::{Span, Value};
@@ -297,6 +297,7 @@ pub struct TypedProgram {
     pub builtins: Option<Builtins>,
     pub type_defs: HashMap<DefId, TypeDefInfo>,
     pub machines: HashMap<DefId, MachineInfo>,
+    pub machine_outcomes: HashSet<NodeId>,
     pub signatures: HashMap<DefId, FnSig>,
     pub constant_types: HashMap<DefId, TyId>,
     pub expr_types: HashMap<NodeId, TyId>,

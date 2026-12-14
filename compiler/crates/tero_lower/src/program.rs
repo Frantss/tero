@@ -65,7 +65,9 @@ fn lower_once(input: &LowerInput, oracle: &Oracle) -> Lowered<Outcome> {
             } = work;
             lower_declared(&mut l, id, def, type_args, bits, id == entry)?;
         }
-        if !lower_pending_operations(&mut l)? && l.queue.is_empty() {
+        let operations = lower_pending_operations(&mut l)?;
+        let machines = crate::machines::lower_pending_machines(&mut l)?;
+        if !operations && !machines && l.queue.is_empty() {
             break;
         }
     }
@@ -180,9 +182,10 @@ fn assemble(mut l: Lowering, entry: FunctionId) -> Lowered<Outcome> {
     }
     let mut handlers = Vec::new();
     for (index, entry_handler) in l.handlers.iter().enumerate() {
-        let kind = match entry_handler.host {
-            Some(host) => HandlerKind::Host(host),
-            None => {
+        let kind = match (entry_handler.host, entry_handler.machine) {
+            (Some(host), _) => HandlerKind::Host(host),
+            (None, Some(machine)) => HandlerKind::MachineRun(machine),
+            (None, None) => {
                 let mapping = &remap[entry_handler.capability.0 as usize];
                 let mut operations = vec![FunctionId(0); mapping.len()];
                 for (old, function) in &entry_handler.operations {
@@ -211,6 +214,13 @@ fn assemble(mut l: Lowering, entry: FunctionId) -> Lowered<Outcome> {
             kind,
             span: entry_handler.span,
         });
+    }
+    let mut machines = Vec::new();
+    for (index, slot) in std::mem::take(&mut l.machines).into_iter().enumerate() {
+        match slot.machine {
+            Some(machine) => machines.push(machine),
+            None => return internal(format!("machine {index} was reserved and never lowered")),
+        }
     }
     let mut functions = Vec::new();
     for (index, function) in std::mem::take(&mut l.functions).into_iter().enumerate() {
@@ -263,7 +273,7 @@ fn assemble(mut l: Lowering, entry: FunctionId) -> Lowered<Outcome> {
         capabilities,
         functions,
         handlers,
-        machines: Vec::new(),
+        machines,
         constants: l.constants.clone(),
         entry,
         tests: Vec::new(),

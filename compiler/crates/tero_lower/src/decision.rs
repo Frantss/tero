@@ -128,6 +128,36 @@ impl FnLower<'_, '_> {
         Ok(CoreExpr::Block(block))
     }
 
+    pub fn match_arms(
+        &mut self,
+        key: tero_ast::NodeId,
+        scrutinees: Vec<Operand>,
+        arms: &[Arm],
+        result: TypeId,
+        span: Span,
+    ) -> Lowered<CoreExpr> {
+        let typed = self.l.input.typed;
+        let Some(plan) = typed.matches.get(&key) else {
+            return internal("a match has no decision plan");
+        };
+        let cx = MatchCx {
+            plan,
+            scrutinees,
+            arms,
+            tail: false,
+            result,
+            span,
+            yield_local: None,
+        };
+        let block = self.decision_block(&plan.tree, &cx)?;
+        if block.statements.is_empty()
+            && let BlockEnd::Yield(value) = block.end
+        {
+            return Ok(*value);
+        }
+        Ok(CoreExpr::Block(block))
+    }
+
     fn decision_block(&mut self, decision: &Decision, cx: &MatchCx) -> Lowered<Block> {
         if let Decision::Switch { place, cases, .. } = decision
             && place.scrutinee == CONTINUATION_TABLE

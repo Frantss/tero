@@ -29,8 +29,17 @@ pub fn root_every_declaration(l: &mut Lowering) -> Lowered<()> {
         }
     }
     for def in &input.resolved.defs {
-        if def.kind == DefKind::Constant && input.sources.get(def.file).origin == Origin::User {
-            l.constant(def.id)?;
+        if input.sources.get(def.file).origin != Origin::User {
+            continue;
+        }
+        match def.kind {
+            DefKind::Constant => {
+                l.constant(def.id)?;
+            }
+            DefKind::Machine => {
+                l.machine_id(def.id);
+            }
+            _ => {}
         }
     }
     Ok(())

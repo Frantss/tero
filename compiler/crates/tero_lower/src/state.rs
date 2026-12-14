@@ -4,8 +4,8 @@ use tero_ast::{Binder, FunctionDecl, HandlerDecl, Item, NodeId, WithClause};
 use tero_base::Span;
 use tero_core::{
     Capability, CapabilityId, Constant, ConstantId, FieldDef, Function, FunctionId, HandlerId,
-    InstanceKey, Literal, Operand, OperationSig, TimeKind, TypeDef, TypeId, TypeKind, UndecidedUse,
-    VariantDef,
+    InstanceKey, Literal, Machine, MachineId, Operand, OperationSig, TimeKind, TypeDef, TypeId,
+    TypeKind, UndecidedUse, VariantDef,
 };
 use tero_library::{HostCapability, Intrinsic, IntrinsicType};
 use tero_resolve::{Def, DefId, DefKind};
@@ -78,8 +78,14 @@ pub struct CapabilityEntry {
     pub keys: Vec<(u32, Vec<TypeId>)>,
 }
 
+pub struct MachineSlot {
+    pub def: DefId,
+    pub machine: Option<Machine>,
+}
+
 pub struct HandlerEntry {
     pub def: DefId,
+    pub machine: Option<MachineId>,
     pub capability: CapabilityId,
     pub name: String,
     pub span: Span,
@@ -119,6 +125,9 @@ pub struct Lowering<'a> {
     pub closures: HashMap<FunctionId, ClosureInfo>,
     pub reachable: HashSet<(DefId, Vec<TypeId>)>,
     pub handler_environment: HashMap<HandlerId, Vec<crate::handlers::EnvironmentField>>,
+    pub machines: Vec<MachineSlot>,
+    machine_ids: HashMap<DefId, MachineId>,
+    pub pending_machines: VecDeque<MachineId>,
 }
 
 impl<'a> Lowering<'a> {
@@ -143,6 +152,9 @@ impl<'a> Lowering<'a> {
             closures: HashMap::new(),
             reachable: HashSet::new(),
             handler_environment: HashMap::new(),
+            machines: Vec::new(),
+            machine_ids: HashMap::new(),
+            pending_machines: VecDeque::new(),
         }
     }
 
@@ -341,9 +353,76 @@ impl<'a> Lowering<'a> {
                 }
                 Ok(self.union_type(lowered))
             }
-            Ty::FinalSnapshot { .. } => unsupported("a final snapshot type", None),
+            Ty::FinalSnapshot { machine } => self.snapshot_type(machine),
             Ty::Error => internal("a type with an error reached lowering"),
         }
+    }
+
+    pub fn machine_id(&mut self, def: DefId) -> MachineId {
+        if let Some(id) = self.machine_ids.get(&def) {
+            return *id;
+        }
+        let id = MachineId(self.machines.len() as u32);
+        self.machines.push(MachineSlot { def, machine: None });
+        self.machine_ids.insert(def, id);
+        self.pending_machines.push_back(id);
+        id
+    }
+
+    fn machine_of_state_type(&mut self, state: Option<TypeId>) -> Lowered<MachineId> {
+        let Some((def, _)) = state.and_then(|state| self.origins[state.0 as usize].clone()) else {
+            return internal("an address of a type that is not a machine");
+        };
+        Ok(self.machine_id(def))
+    }
+
+    pub fn snapshot_type(&mut self, machine: DefId) -> Lowered<TypeId> {
+        let Some(info) = self.input.typed.machines.get(&machine) else {
+            return internal("a snapshot of a type that is not a machine");
+        };
+        let context = info.context;
+        let state = self.named_type(machine, Vec::new())?;
+        let context = self.ty(context, &Subst::default())?;
+        let key = format!("snapshot {}", machine.0);
+        Ok(self.structural_type(
+            key,
+            "Snapshot",
+            TypeKind::Record {
+                fields: vec![
+                    FieldDef {
+                        name: "state".into(),
+                        ty: state,
+                    },
+                    FieldDef {
+                        name: "context".into(),
+                        ty: context,
+                    },
+                ],
+            },
+        ))
+    }
+
+    pub fn machine_handler(&mut self, def: DefId, capability: CapabilityId) -> HandlerId {
+        if let Some(id) = self.handler_ids.get(&(def, capability)) {
+            return *id;
+        }
+        let machine = self.machine_id(def);
+        let id = HandlerId(self.handlers.len() as u32);
+        let definition = self.def(def);
+        self.handlers.push(HandlerEntry {
+            def,
+            capability,
+            name: format!("{}.run", definition.name),
+            span: definition.span,
+            host: None,
+            machine: Some(machine),
+            setup: None,
+            environment: None,
+            operations: HashMap::new(),
+            cleanup: None,
+        });
+        self.handler_ids.insert((def, capability), id);
+        id
     }
 
     pub fn union_type(&mut self, members: Vec<TypeId>) -> TypeId {
@@ -388,8 +467,29 @@ impl<'a> Lowering<'a> {
                 IntrinsicType::MonthDay => TypeKind::Time(TimeKind::MonthDay),
                 IntrinsicType::Duration => TypeKind::Time(TimeKind::Duration),
                 IntrinsicType::TimeZone => TypeKind::Time(TimeKind::TimeZone),
-                IntrinsicType::Machine | IntrinsicType::Address | IntrinsicType::Snapshot => {
+                IntrinsicType::Machine => {
                     return unsupported("machine types", Some(definition.span));
+                }
+                IntrinsicType::Address => {
+                    let machine = self.machine_of_state_type(args.first().copied())?;
+                    let id = self.structural_type(
+                        format!("address {}", machine.0),
+                        "Address",
+                        TypeKind::Address(machine),
+                    );
+                    self.named.insert((def, args), id);
+                    return Ok(id);
+                }
+                IntrinsicType::Snapshot => {
+                    let Some((machine, _)) = args
+                        .first()
+                        .and_then(|state| self.origins[state.0 as usize].clone())
+                    else {
+                        return internal("a snapshot of a type that is not a machine");
+                    };
+                    let id = self.snapshot_type(machine)?;
+                    self.named.insert((def, args), id);
+                    return Ok(id);
                 }
                 IntrinsicType::Bytes
                 | IntrinsicType::Connection
@@ -677,6 +777,7 @@ impl<'a> Lowering<'a> {
             name: definition.name.clone(),
             span: definition.span,
             host,
+            machine: None,
             setup: None,
             environment: None,
             operations: HashMap::new(),
