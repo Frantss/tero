@@ -157,38 +157,135 @@ fn a_constant_list_that_is_the_tail_of_a_list_built_in_a_tail_loop_is_left_uncha
 }
 
 #[test]
-fn a_deep_constant_is_diagnosed_at_its_use_before_writing_the_static_image() {
+fn a_hundred_thousand_nested_nodes_emit_without_a_depth_limit() {
     use tero_base::Value;
     let (mut program, sources) = lower(SPINE);
-    let list = |n| {
-        (0..n).fold(
-            Value::Variant {
-                index: 0,
-                fields: vec![].into(),
-            },
-            |tail, i| Value::Variant {
-                index: 1,
-                fields: vec![Value::Int(i), tail].into(),
-            },
-        )
-    };
-    let position = program
+    let base = program
         .constants
-        .iter()
-        .position(|c| c.name.ends_with("base"))
+        .iter_mut()
+        .find(|c| c.name.ends_with("base"))
         .unwrap();
-    program.constants[position].value = list(64);
-    tero_wasm::emit(&program, &sources).unwrap();
-    program.constants[position].value = list(100_000);
-    let result = tero_wasm::emit(&program, &sources);
-    assert!(
-        matches!(
-            result,
-            Err(tero_wasm::EmitError::NotImplemented {
-                feature: "constants nested more than 64 levels deep",
-                span: Some(_)
-            })
-        ),
-        "[memory.defect.memory]"
+    base.value = (0..100_000).fold(
+        Value::Variant {
+            index: 0,
+            fields: vec![].into(),
+        },
+        |tail, i| Value::Variant {
+            index: 1,
+            fields: vec![Value::Int(i), tail].into(),
+        },
     );
+    let bytes = tero_wasm::emit(&program, &sources).expect("[bindings.constant.form]");
+    assert!(bytes.len() < 3_000_000, "[bindings.constant.form]");
+}
+
+#[test]
+fn named_spine_exceeds_the_old_bound() {
+    let mut list = String::from("let node0 = L.Nil;\n");
+    for i in 1..=66 {
+        let prev = i - 1;
+        list.push_str(&format!(
+            "let node{i} = L.Cons {{head: {i}i, tail: node{prev}}};\n"
+        ));
+    }
+    let source = SPINE.replace(
+        "let base = L.Cons { head: 100i, tail: L.Cons { head: 200i, tail: L.Nil } };",
+        &format!("{list}let base = node66;"),
+    );
+    let (program, sources) = lower(&source);
+    let bytes = tero_wasm::emit(&program, &sources).unwrap();
+    assert_eq!(
+        frame::Node::new().run(&bytes),
+        "3066 2211 4503711|71 2211|true",
+        "[bindings.constant.form]"
+    );
+}
+
+fn doubling(n: usize, seed: &str) -> String {
+    let mut source = format!("from \"@tero/host\" import {{ Console, native_console }};\n{seed}\n");
+    for i in 1..=n {
+        let prev = i - 1;
+        source.push_str(&format!("let r{i} = [r{prev}, r{prev}];\n"));
+    }
+    source
+}
+
+#[test]
+fn a_doubling_array_emits_two_slots_and_two_relocations_per_step() {
+    let mut sizes = vec![];
+    let mut node = frame::Node::new();
+    for n in [35, 70] {
+        let mut source = doubling(n, "let r0 = [1i];");
+        source.push_str(&format!("fn main() -> ExitCode {{with native_console(); let n=Array.length(r{n}); Console.print(\"{{n}}\"); return ExitCode.Success;}}"));
+        let (program, sources) = lower(&source);
+        let bytes = tero_wasm::emit(&program, &sources).unwrap();
+        assert_eq!(node.run(&bytes), "2", "[bindings.constant.form]");
+        let size: usize = wasmparser::Parser::new(0)
+            .parse_all(&bytes)
+            .filter_map(|p| match p.unwrap() {
+                wasmparser::Payload::DataSection(s) => {
+                    Some(s.into_iter().map(|d| d.unwrap().data.len()).sum::<usize>())
+                }
+                _ => None,
+            })
+            .sum();
+        sizes.push(size);
+    }
+    assert_eq!(
+        sizes[1] - sizes[0],
+        35 * (8 + 2 * 8 + 2 * 4),
+        "[bindings.constant.form]"
+    );
+}
+
+#[test]
+fn one_shared_map_is_relocated_and_indexed_once() {
+    let mut source = doubling(
+        70,
+        "let r0 = #{1i: 10i, 2i: 20i, 3i: 30i, 4i: 40i, 5i: 50i, 6i: 60i, 7i: 70i, 8i: 80i, 9i: 90i};",
+    );
+    source.push_str(
+        r#"
+fn main() -> ExitCode {
+    with native_console();
+    let n = Array.length(r70);
+    let row = Option.value_or(Array.get(r1, 1i), r0);
+    let changed = Map.insert(row, 9i, 7i);
+    let before = Option.value_or(Map.get(r0,9i),0i);
+    let after = Option.value_or(Map.get(changed,9i),0i);
+    Console.print("{n} {before} {after}");
+    return ExitCode.Success;
+}
+"#,
+    );
+    let (program, sources) = lower(&source);
+    let bytes = tero_wasm::emit(&program, &sources).unwrap();
+    assert_eq!(
+        frame::Node::new().run(&bytes),
+        "2 90 7",
+        "[memory.value.semantics]"
+    );
+    let mut rehash = None;
+    let mut calls = 0;
+    for payload in wasmparser::Parser::new(0).parse_all(&bytes) {
+        match payload.unwrap() {
+            wasmparser::Payload::ImportSection(imports) => {
+                rehash = imports
+                    .into_imports()
+                    .map(Result::unwrap)
+                    .filter(|i| matches!(i.ty, wasmparser::TypeRef::Func(_)))
+                    .position(|i| i.name == "rt_map_rehash");
+            }
+            wasmparser::Payload::CodeSectionEntry(body) => {
+                for op in body.get_operators_reader().unwrap() {
+                    if matches!(op.unwrap(),wasmparser::Operator::Call{function_index} if Some(function_index as usize)==rehash)
+                    {
+                        calls += 1;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(calls, 1, "[bindings.constant.compile_time]");
 }

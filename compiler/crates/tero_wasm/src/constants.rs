@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::mem::offset_of;
 
 use tero_abi::{MapHeader, STORAGE_HEADER_SIZE, VIEW_STORAGE_START};
-use tero_base::Value;
+use tero_base::{NodeId, Value};
 use tero_core::{ConstantId, TypeId};
 
 use crate::EmitError;
@@ -35,6 +35,7 @@ pub(crate) struct Rehash {
 #[derive(Default)]
 pub(crate) struct ConstantState {
     placed: HashMap<u32, Immediate>,
+    nodes: HashMap<(TypeId, NodeId), Immediate>,
     relocations: Vec<u32>,
     pub rehash: Vec<Rehash>,
 }
@@ -54,68 +55,93 @@ fn not_a_constant(ty: TypeId) -> EmitError {
     ))
 }
 
-fn check_depth(value: &Value, span: tero_base::Span) -> Result<(), EmitError> {
-    let mut stack = vec![(value, 0)];
-    while let Some((parent, index)) = stack.pop() {
-        let child = match parent {
-            Value::Array(items)
-            | Value::Set(items)
-            | Value::Record(items)
-            | Value::Variant { fields: items, .. } => items.get(index),
-            Value::Map(entries) => entries
-                .get(index / 2)
-                .map(|(key, value)| if index % 2 == 0 { key } else { value }),
-            _ => None,
-        };
-        if let Some(child) = child {
-            if stack.len() == 64 {
-                return Err(EmitError::NotImplemented {
-                    feature: "constants nested more than 64 levels deep",
-                    span: Some(span),
-                });
+impl Immediate {
+    fn write(self, out: &mut [u8], at: usize, relocs: &mut Vec<u32>) {
+        match self {
+            Self::Empty => {}
+            Self::Bool(value) => out[at] = u8::from(value),
+            Self::Int(value) => put(out, at, &value.to_le_bytes()),
+            Self::Float(value) => put(out, at, &value.to_le_bytes()),
+            Self::Decimal(low, high) => {
+                put(out, at, &low.to_le_bytes());
+                put(out, at + 8, &high.to_le_bytes());
             }
-            stack.push((parent, index + 1));
-            stack.push((child, 0));
+            Self::Tag(index) => put(out, at, &index.to_le_bytes()),
+            Self::Pointer(offset) => {
+                put(out, at, &offset.to_le_bytes());
+                relocs.push(at as u32);
+            }
+            Self::View(view) => {
+                put(out, at, &view.to_le_bytes());
+                if view != 0 {
+                    relocs.push(at as u32);
+                }
+            }
         }
     }
-    Ok(())
+}
+
+enum Job<'a> {
+    Visit(TypeId, &'a Value),
+    Finish(TypeId, &'a Value, NodeId, usize),
 }
 
 impl Emitter<'_> {
-    pub(crate) fn constant_immediate(
-        &mut self,
-        id: ConstantId,
-        span: tero_base::Span,
-    ) -> Result<Immediate, EmitError> {
+    pub(crate) fn constant_immediate(&mut self, id: ConstantId) -> Result<Immediate, EmitError> {
         if let Some(&immediate) = self.constants.placed.get(&id.0) {
             return Ok(immediate);
         }
-        let program = self.program;
-        let constant = &program.constants[id.0 as usize];
-        check_depth(&constant.value, span)?;
-        let repr = self.layouts.repr(constant.ty);
-        let mut slot = vec![0u8; repr.slot().size as usize];
-        let mut relocations = Vec::new();
-        self.write_value(constant.ty, &constant.value, &mut slot, 0, &mut relocations)?;
-        let immediate = match repr {
-            Repr::Empty => Immediate::Empty,
-            Repr::Bool => Immediate::Bool(slot[0] != 0),
-            Repr::Int => Immediate::Int(i64::from_le_bytes(slot[..8].try_into().unwrap())),
-            Repr::Float => Immediate::Float(f64::from_le_bytes(slot[..8].try_into().unwrap())),
-            Repr::Decimal => Immediate::Decimal(
-                i64::from_le_bytes(slot[..8].try_into().unwrap()),
-                i64::from_le_bytes(slot[8..16].try_into().unwrap()),
-            ),
-            Repr::Tag => Immediate::Tag(u32::from_le_bytes(slot[..4].try_into().unwrap())),
-            Repr::Pointer => Immediate::Pointer(u32::from_le_bytes(slot[..4].try_into().unwrap())),
-            Repr::View => Immediate::View(i64::from_le_bytes(slot[..8].try_into().unwrap())),
-            Repr::Union | Repr::Address => {
-                return Err(EmitError::NotImplemented {
-                    feature: "constants that are failure unions or machine addresses",
-                    span: None,
-                });
+        let constant = &self.program.constants[id.0 as usize];
+        let mut jobs = vec![Job::Visit(constant.ty, &constant.value)];
+        let mut results = Vec::new();
+        while let Some(job) = jobs.pop() {
+            match job {
+                Job::Visit(ty, value) => {
+                    if let Some(node) = value.node_id() {
+                        if let Some(&placed) = self.constants.nodes.get(&(ty, node)) {
+                            results.push(placed);
+                            continue;
+                        }
+                        jobs.push(Job::Finish(ty, value, node, results.len()));
+                        match (&self.layouts.get(ty).shape, value) {
+                            (Shape::Record(block), Value::Record(fields)) => {
+                                for (field, v) in block.fields.iter().zip(fields.iter()).rev() {
+                                    jobs.push(Job::Visit(field.ty, v));
+                                }
+                            }
+                            (Shape::Sum { variants }, Value::Variant { index, fields }) => {
+                                let layout = variants
+                                    .get(*index as usize)
+                                    .ok_or_else(|| not_a_constant(ty))?;
+                                for (field, v) in layout.fields.iter().zip(fields.iter()).rev() {
+                                    jobs.push(Job::Visit(field.ty, v));
+                                }
+                            }
+                            (Shape::Array { item, .. }, Value::Array(values))
+                            | (Shape::Set { item, .. }, Value::Set(values)) => {
+                                jobs.extend(values.iter().rev().map(|v| Job::Visit(*item, v)));
+                            }
+                            (Shape::Map { key, value, .. }, Value::Map(entries)) => {
+                                for (k, v) in entries.iter().rev() {
+                                    jobs.push(Job::Visit(*value, v));
+                                    jobs.push(Job::Visit(*key, k));
+                                }
+                            }
+                            _ => return Err(not_a_constant(ty)),
+                        }
+                    } else {
+                        results.push(self.place_node(ty, value, &[])?);
+                    }
+                }
+                Job::Finish(ty, value, node, start) => {
+                    let immediate = self.place_node(ty, value, &results[start..])?;
+                    self.constants.nodes.insert((ty, node), immediate);
+                    results.truncate(start);
+                    results.push(immediate);
+                }
             }
-        };
+        }
+        let immediate = results[0];
         self.constants.placed.insert(id.0, immediate);
         Ok(immediate)
     }
@@ -128,81 +154,36 @@ impl Emitter<'_> {
         offset
     }
 
-    fn write_view(&mut self, out: &mut [u8], at: usize, relocs: &mut Vec<u32>, view: i64) {
-        put(out, at, &view.to_le_bytes());
-        if view != 0 {
-            relocs.push(at as u32);
-        }
-    }
-
-    fn write_pointer(&mut self, out: &mut [u8], at: usize, relocs: &mut Vec<u32>, offset: u32) {
-        put(out, at, &offset.to_le_bytes());
-        relocs.push(at as u32);
-    }
-
-    fn write_value(
+    fn place_node(
         &mut self,
         ty: TypeId,
         value: &Value,
-        out: &mut [u8],
-        at: usize,
-        relocs: &mut Vec<u32>,
-    ) -> Result<(), EmitError> {
+        children: &[Immediate],
+    ) -> Result<Immediate, EmitError> {
         let layout = self.layouts.get(ty).clone();
-        match (layout.repr, &layout.shape, value) {
-            (Repr::Empty, _, _) => {}
-            (Repr::Bool, _, Value::Bool(value)) => out[at] = u8::from(*value),
-            (Repr::Int, _, Value::Int(value)) => put(out, at, &value.to_le_bytes()),
-            (Repr::Float, _, Value::Float(value)) => put(out, at, &value.to_le_bytes()),
-            (Repr::Decimal, _, Value::Decimal(value)) => {
-                let (low, high) = decimal_words(*value);
-                put(out, at, &low.to_le_bytes());
-                put(out, at + 8, &high.to_le_bytes());
+        Ok(match (layout.repr, &layout.shape, value) {
+            (Repr::Empty, _, _) => Immediate::Empty,
+            (Repr::Bool, _, Value::Bool(v)) => Immediate::Bool(*v),
+            (Repr::Int, _, Value::Int(v)) => Immediate::Int(*v),
+            (Repr::Float, _, Value::Float(v)) => Immediate::Float(*v),
+            (Repr::Decimal, _, Value::Decimal(v)) => {
+                let (a, b) = decimal_words(*v);
+                Immediate::Decimal(a, b)
             }
-            (Repr::Tag, _, Value::Variant { index, .. }) => put(out, at, &index.to_le_bytes()),
-            (_, Shape::Record(block), Value::Record(fields)) => {
-                if block.size == 0 {
-                    let empty = self.empty_block();
-                    self.write_pointer(out, at, relocs, empty);
-                    return Ok(());
-                }
-                let mut image = vec![0u8; block.size.next_multiple_of(8) as usize];
-                let mut inner = Vec::new();
-                for (field, value) in block.fields.iter().zip(fields.iter()) {
-                    self.write_value(
-                        field.ty,
-                        value,
-                        &mut image,
-                        field.offset as usize,
-                        &mut inner,
-                    )?;
-                }
-                let offset = self.place_image(&image, block.align.max(8), &inner);
-                self.write_pointer(out, at, relocs, offset);
-            }
-            (_, Shape::Sum { variants }, Value::Variant { index, fields }) => {
-                let variant = variants
-                    .get(*index as usize)
-                    .ok_or_else(|| not_a_constant(ty))?;
-                let offset = if variant.fields.is_empty() {
+            (Repr::Tag, _, Value::Variant { index, .. }) => Immediate::Tag(*index),
+            (_, Shape::Record(block), Value::Record(_)) => Immediate::Pointer(if block.size == 0 {
+                self.empty_block()
+            } else {
+                self.block_image(block, None, children)
+            }),
+            (_, Shape::Sum { variants }, Value::Variant { index, .. }) => {
+                let block = &variants[*index as usize];
+                Immediate::Pointer(if block.fields.is_empty() {
                     self.static_variant(ty, *index, &[])?
                         .ok_or_else(|| not_a_constant(ty))?
                 } else {
-                    let mut image = vec![0u8; variant.size.next_multiple_of(8) as usize];
-                    put(&mut image, 0, &index.to_le_bytes());
-                    let mut inner = Vec::new();
-                    for (field, value) in variant.fields.iter().zip(fields.iter()) {
-                        self.write_value(
-                            field.ty,
-                            value,
-                            &mut image,
-                            field.offset as usize,
-                            &mut inner,
-                        )?;
-                    }
-                    self.place_image(&image, variant.align.max(8), &inner)
-                };
-                self.write_pointer(out, at, relocs, offset);
+                    self.block_image(block, Some(*index), children)
+                })
             }
             (_, Shape::Time(kind), Value::Time(time)) => {
                 let block = time_block(time);
@@ -215,11 +196,11 @@ impl Emitter<'_> {
                         let mut inner = Vec::new();
                         let storage = self.literal(&text);
                         let view = view_bits(storage, text.len());
-                        self.write_view(&mut image, name_at as usize, &mut inner, view);
+                        Immediate::View(view).write(&mut image, name_at as usize, &mut inner);
                         self.place_image(&image, 8, &inner)
                     }
                 };
-                self.write_pointer(out, at, relocs, offset);
+                Immediate::Pointer(offset)
             }
             (_, Shape::String, Value::String(text)) => {
                 let view = if text.is_empty() {
@@ -227,99 +208,66 @@ impl Emitter<'_> {
                 } else {
                     view_bits(self.literal(text), text.len())
                 };
-                self.write_view(out, at, relocs, view);
+                Immediate::View(view)
             }
-            (_, Shape::Array { item, stride }, Value::Array(items)) => {
-                let view = self.array_image(*item, *stride, items)?;
-                self.write_view(out, at, relocs, view);
-            }
-            (_, Shape::Set { item, stride }, Value::Set(items)) => {
-                let mut distinct: Vec<&Value> = Vec::new();
-                for item in items.iter() {
-                    if !distinct.contains(&item) {
-                        distinct.push(item);
-                    }
+
+            (_, Shape::Array { stride, .. }, Value::Array(_)) => {
+                if children.is_empty() {
+                    return Ok(Immediate::View(0));
                 }
-                let slots: Vec<(TypeId, usize, &Value)> = distinct
-                    .iter()
-                    .enumerate()
-                    .map(|(index, value)| (*item, index * *stride as usize, *value))
-                    .collect();
-                let view = self.map_image(ty, None, *stride as usize, &slots, distinct.len())?;
-                self.write_view(out, at, relocs, view);
-            }
-            (
-                _,
-                Shape::Map {
-                    key,
-                    value: value_ty,
-                    entry,
-                },
-                Value::Map(entries),
-            ) => {
-                let mut distinct: Vec<(&Value, &Value)> = Vec::new();
-                for (entry_key, entry_value) in entries.iter() {
-                    match distinct.iter_mut().find(|(known, _)| *known == entry_key) {
-                        Some(found) => found.1 = entry_value,
-                        None => distinct.push((entry_key, entry_value)),
-                    }
+                let header = STORAGE_HEADER_SIZE as usize;
+                let size = (header + children.len() * *stride as usize).next_multiple_of(8);
+                let mut image = vec![0; size];
+                let len = (children.len() as u32).to_le_bytes();
+                put(&mut image, 0, &len);
+                put(&mut image, 4, &len);
+                let mut inner = Vec::new();
+                for (i, item) in children.iter().enumerate() {
+                    item.write(&mut image, header + i * *stride as usize, &mut inner);
                 }
-                let stride = entry.size as usize;
-                let (key_at, value_at) = (
-                    entry.fields[0].offset as usize,
-                    entry.fields[1].offset as usize,
-                );
-                let mut slots: Vec<(TypeId, usize, &Value)> = Vec::new();
-                for (index, (entry_key, entry_value)) in distinct.iter().enumerate() {
-                    slots.push((*key, index * stride + key_at, *entry_key));
-                    slots.push((*value_ty, index * stride + value_at, *entry_value));
-                }
-                let view = self.map_image(ty, Some(entry.size), stride, &slots, distinct.len())?;
-                self.write_view(out, at, relocs, view);
+                let offset = self.place_image(&image, 8, &inner);
+                Immediate::View(view_bits(offset + STORAGE_HEADER_SIZE, children.len()))
             }
+            (_, Shape::Set { stride, .. }, Value::Set(_)) => {
+                self.map_image(ty, *stride as usize, &[0], children)?
+            }
+            (_, Shape::Map { entry, .. }, Value::Map(_)) => self.map_image(
+                ty,
+                entry.size as usize,
+                &[entry.fields[0].offset, entry.fields[1].offset],
+                children,
+            )?,
             _ => return Err(not_a_constant(ty)),
-        }
-        Ok(())
+        })
     }
 
-    fn array_image(
+    fn block_image(
         &mut self,
-        item: TypeId,
-        stride: u32,
-        items: &[Value],
-    ) -> Result<i64, EmitError> {
-        if items.is_empty() {
-            return Ok(0);
+        block: &crate::BlockLayout,
+        tag: Option<u32>,
+        children: &[Immediate],
+    ) -> u32 {
+        let mut image = vec![0; block.size.next_multiple_of(8) as usize];
+        if let Some(index) = tag {
+            put(&mut image, 0, &index.to_le_bytes());
         }
-        let header = STORAGE_HEADER_SIZE as usize;
-        let size = (header + items.len() * stride as usize).next_multiple_of(8);
-        let mut image = vec![0u8; size];
-        put(&mut image, 0, &(items.len() as u32).to_le_bytes());
-        put(&mut image, 4, &(items.len() as u32).to_le_bytes());
         let mut inner = Vec::new();
-        for (index, value) in items.iter().enumerate() {
-            self.write_value(
-                item,
-                value,
-                &mut image,
-                header + index * stride as usize,
-                &mut inner,
-            )?;
+        for (field, value) in block.fields.iter().zip(children) {
+            value.write(&mut image, field.offset as usize, &mut inner);
         }
-        let offset = self.place_image(&image, 8, &inner);
-        Ok(view_bits(offset + STORAGE_HEADER_SIZE, items.len()))
+        self.place_image(&image, block.align.max(8), &inner)
     }
 
     fn map_image(
         &mut self,
         ty: TypeId,
-        _entry: Option<u32>,
         stride: usize,
-        slots: &[(TypeId, usize, &Value)],
-        count: usize,
-    ) -> Result<i64, EmitError> {
+        offsets: &[u32],
+        children: &[Immediate],
+    ) -> Result<Immediate, EmitError> {
+        let count = children.len() / offsets.len();
         if count == 0 {
-            return Ok(0);
+            return Ok(Immediate::View(0));
         }
         let header = std::mem::size_of::<MapHeader>();
         let entries = count * stride;
@@ -345,8 +293,14 @@ impl Emitter<'_> {
         put(&mut image, storage, &(count as u32).to_le_bytes());
         put(&mut image, storage + 4, &(count as u32).to_le_bytes());
         let mut inner = Vec::new();
-        for (slot_ty, at, value) in slots {
-            self.write_value(*slot_ty, value, &mut image, header + at, &mut inner)?;
+        for (index, entry) in children.chunks_exact(offsets.len()).enumerate() {
+            for (&at, value) in offsets.iter().zip(entry) {
+                value.write(
+                    &mut image,
+                    header + index * stride + at as usize,
+                    &mut inner,
+                );
+            }
         }
         let offset = self.place_image(&image, 8, &inner);
         let view = view_bits(offset + header as u32, count);
@@ -359,7 +313,7 @@ impl Emitter<'_> {
                 functions: info.functions,
             });
         }
-        Ok(view)
+        Ok(Immediate::View(view))
     }
 
     pub(crate) fn relocation_table(&mut self) -> Option<(u32, u32)> {
