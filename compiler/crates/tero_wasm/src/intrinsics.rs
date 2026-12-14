@@ -17,7 +17,7 @@ use crate::layout::{Repr, Shape};
 use crate::module::LINK_GLOBAL_TABLE_BASE;
 use crate::program::{Emitter, memory_argument};
 
-pub(crate) use keys::KeyFunctions;
+pub(crate) use keys::{KeyFunctions, load_slot};
 
 #[derive(Default)]
 pub(crate) struct StorageState {

@@ -223,9 +223,10 @@ impl<P: Platform> Runtime<P> {
 }
 const OUTER: u32 = 16;
 const LIMIT: u32 = 20;
-const ALARM: u32 = 24;
+const SHIELD: u32 = tero_abi::FRAME_SLOTS_OFFSET + 8;
+const ALARM: u32 = 32;
 const ORIGIN: u32 = 28;
-const TIMEOUT_SIZE: u32 = 32;
+const TIMEOUT_SIZE: u32 = 40;
 
 impl<P: Platform> Runtime<P> {
     pub fn within(
@@ -249,6 +250,7 @@ impl<P: Platform> Runtime<P> {
         p.store(frame + offset::FRAME_BODY, body);
         p.store(frame + offset::FRAME_RESUME_POINT, 0);
         p.store(frame + offset::FRAME_RESULT_SLOT, slot);
+        p.store(frame + SHIELD, p.load(parent + SHIELD));
         p.store(frame + OUTER, p.load(task + WITHIN));
         p.store(frame + LIMIT, duration);
         p.store(frame + ORIGIN, site as u32);
@@ -285,7 +287,7 @@ impl<P: Platform> Runtime<P> {
 
     pub fn task_poll(&self) -> i32 {
         let task = self.register(offset::REGISTERS_TASK);
-        if self.platform.load(task + WITHIN) != 0 {
+        if self.timers.len.get() != 0 {
             self.fire_due(self.platform.steady_now());
             return self.take_code(task);
         }
@@ -333,6 +335,12 @@ impl<P: Platform> Runtime<P> {
         let already = p.load(task + CANCEL);
         p.store(task + CANCEL, until);
         if already != 0 {
+            return 0;
+        }
+        let top = p.load(task + TOP);
+        if top != 0 && p.load(top + SHIELD) != 0 {
+            let owner = p.load(top + SHIELD);
+            p.store(owner + SHIELD + 4, 1);
             return 0;
         }
         p.store(task + RESUME, status::CANCELLED as u32);
@@ -434,6 +442,26 @@ mod tests {
     use std::rc::Rc;
     use tero_abi::{NO_SITE, RunStatus, SEGMENT_SIZE};
 
+    #[test]
+    fn returning_past_a_deadline_before_an_operation_stops_on_the_open_rule() {
+        let rt = runtime(2, 8);
+        rt.start_main_task().unwrap();
+        let task = rt.dequeue().unwrap();
+        rt.copy_registers(task + task::REGISTERS, REGISTERS);
+        let duration = rt.allocate_block(80, NO_SITE).unwrap();
+        rt.platform.store_wide(duration + 72, 5);
+        let parent = rt.allocate_block(64, NO_SITE).unwrap();
+        let frame = rt.within(duration, parent, 0, 0, 42).unwrap();
+        rt.platform.now.set(6);
+        assert_eq!(
+            rt.within_end(frame, status::READY),
+            Err(Stop::Defect {
+                rule: RuntimeRule::LateValue,
+                site: 42
+            }),
+            "[tasks.within.late_value]"
+        );
+    }
     #[test]
     fn idle_children_have_independent_stacks_and_linear_queue_work() {
         for n in [1_000, 100_000] {

@@ -3,6 +3,8 @@ mod chapter14;
 #[path = "support/clock.rs"]
 mod sample;
 mod support;
+#[path = "support/tasks.rs"]
+mod tasks;
 
 use support::*;
 

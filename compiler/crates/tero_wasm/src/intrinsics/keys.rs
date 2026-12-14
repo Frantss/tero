@@ -15,7 +15,7 @@ pub(crate) struct KeyFunctions {
     pub hash_slot: u32,
 }
 
-fn load_slot(sink: &mut InstructionSink<'_>, repr: Repr, address: u32) {
+pub(crate) fn load_slot(sink: &mut InstructionSink<'_>, repr: Repr, address: u32) {
     match repr {
         Repr::Empty => {}
         Repr::Bool => {

@@ -89,6 +89,11 @@ impl FunctionEmitter<'_, '_> {
         self.jump(resume);
         self.begin(resume)?;
         self.check_cancel();
+        if self.emitter.host.native_tasks {
+            self.call_runtime(tero_abi::RuntimeImport::TaskPoll)?;
+            self.ins().local_set(CODE);
+            self.check_cancel();
+        }
         Ok(())
     }
 

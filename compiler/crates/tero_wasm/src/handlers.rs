@@ -1,3 +1,4 @@
+mod tasks;
 use std::collections::{HashMap, HashSet};
 
 use tero_abi::{HANDLER_EVIDENCE_OFFSET, HostImport, Stream, VIEW_MAX_LEN, offset};
@@ -21,6 +22,7 @@ const NEWLINE: &str = "\n";
 #[derive(Default)]
 pub(crate) struct HostState {
     clock_site: Option<u32>,
+    pub native_tasks: bool,
     pub waiting: HashSet<(CapabilityId, u32)>,
     records: HashMap<HandlerId, u32>,
     tables: HashMap<CapabilityId, u32>,
@@ -32,13 +34,16 @@ impl HostState {
     pub fn new(program: &tero_core::Program) -> Self {
         let mut state = Self::default();
         for handler in &program.handlers {
-            if let HandlerKind::Host(HostCapability::Clock) = &handler.kind {
+            if let HandlerKind::Host(host @ (HostCapability::Clock | HostCapability::Tasks)) =
+                &handler.kind
+            {
+                state.native_tasks |= *host == HostCapability::Tasks;
                 for (i, op) in program.capabilities[handler.capability.0 as usize]
                     .operations
                     .iter()
                     .enumerate()
                 {
-                    if tero_core::host_operation_waits(HostCapability::Clock, &op.name) {
+                    if tero_core::host_operation_waits(*host, &op.name) {
                         state.waiting.insert((handler.capability, i as u32));
                     }
                 }
@@ -67,9 +72,12 @@ impl Emitter<'_> {
                 definition.name
             )));
         };
-        if !matches!(host, HostCapability::Console | HostCapability::Clock) {
+        if !matches!(
+            host,
+            HostCapability::Console | HostCapability::Clock | HostCapability::Tasks
+        ) {
             return Err(EmitError::NotImplemented {
-                feature: "host handlers other than Console and Clock",
+                feature: "host handlers other than Console, Clock and Tasks",
                 span: Some(definition.span),
             });
         }
@@ -92,23 +100,33 @@ impl Emitter<'_> {
             return Ok(first);
         }
         let program = self.program;
-        let mut first = None;
+        let mut operations = Vec::new();
         for (i, signature) in program.capabilities[capability.0 as usize]
             .operations
             .iter()
             .enumerate()
         {
-            let wait = host == HostCapability::Clock
+            let wait = matches!(host, HostCapability::Clock | HostCapability::Tasks)
                 && tero_core::host_operation_waits(host, &signature.name);
             let function = if host == HostCapability::Clock {
                 self.clock_operation(signature, wait)?
+            } else if host == HostCapability::Tasks {
+                self.task_operation(signature, span)?
             } else {
                 self.console_operation(signature, span)?
             };
-            let slot = self.operation_slot(capability, i, signature, function, wait)?;
-            first.get_or_insert(slot);
+            operations.push((i, signature, function, wait));
         }
-        let first = first.unwrap_or_else(|| self.module.table_len());
+        let first = self.module.table_len();
+        for (i, signature, function, wait) in operations {
+            self.operation_slot(capability, i, signature, function, wait)?;
+        }
+        if host == HostCapability::Clock && self.host.native_tasks {
+            let arm = self
+                .module
+                .import_runtime(tero_abi::RuntimeImport::Within)?;
+            self.module.add_table_entry(arm);
+        }
         self.host.tables.insert(capability, first);
         Ok(first)
     }
@@ -242,6 +260,15 @@ impl Emitter<'_> {
             first.get_or_insert(slot);
         }
         let first = first.unwrap_or_else(|| self.module.table_len());
+        if self.host.native_tasks
+            && program.capabilities[definition.capability.0 as usize].host
+                == Some(HostCapability::Clock)
+        {
+            return Err(EmitError::NotImplemented {
+                feature: "[tasks.within.clock] deadlines from a user Clock",
+                span: Some(definition.span),
+            });
+        }
         self.host.defined.insert(handler, first);
         Ok(first)
     }
@@ -490,9 +517,10 @@ impl FunctionEmitter<'_, '_> {
     }
 
     pub(crate) fn set_clock_site(&mut self, capability: CapabilityId, call: &Call) {
-        if self.emitter.program.capabilities[capability.0 as usize].host
-            == Some(HostCapability::Clock)
-        {
+        if matches!(
+            self.emitter.program.capabilities[capability.0 as usize].host,
+            Some(HostCapability::Clock | HostCapability::Tasks)
+        ) {
             let site = self.emitter.site(call.span);
             let global = self.emitter.clock_site();
             self.ins().i32_const(site).global_set(global);

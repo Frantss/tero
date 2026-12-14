@@ -1,6 +1,10 @@
 #[path = "support/frame.rs"]
 mod frame;
+#[path = "support/clock.rs"]
+pub mod sample;
 mod support;
+#[path = "support/tasks.rs"]
+mod tasks;
 
 use frame::{Node, lower};
 use std::cell::RefCell;
@@ -90,6 +94,83 @@ fn main() -> ExitCode {{
             assert!(waits.parse::<usize>().unwrap() >= 2);
             assert_eq!(actual, expected.to_string(), "seed {seed}\n{source}");
         }
+    }
+    #[test]
+    fn random_suspensions_and_scope_cancellation_match_the_evaluator() {
+        use super::support::{Host, exit_line, printed, run_everywhere};
+        use std::fmt::Write;
+        let mut rng = generate::Seed(12014);
+        let mut checks = String::new();
+        let mut answers = String::new();
+        for index in 0..64 {
+            let a = 1 + rng.next(30);
+            let b = 1 + rng.next(30);
+            let c = 1 + rng.next(30);
+            let limit = 1 + rng.next(21);
+            let factor = 1 + rng.next(23);
+            let pure = generate::compile(&format!(
+                r#"
+fn sooner(a:Int,b:Int) -> Int {{
+    return match a < b {{ true => a, false => b }};
+}}
+fn sample() -> Int {{
+    let first=sooner({a}i,sooner({b}i,{c}i));
+    return match first < {limit}i {{ true => first * {factor}i, false => 0i }};
+}}"#
+            ));
+            writeln!(answers, "{}", expected(&pure)).unwrap();
+            writeln!(checks,"    let v{index} = timed([{a}i, {b}i, {c}i], {limit}i, {factor}i);\n    Console.print(\"{{v{index}}}\");").unwrap();
+        }
+        let source = format!(
+            r#"
+needs Clock
+fn pause(left:Int) -> Int {{
+    Clock.wait(Duration.nanoseconds(1i));
+    return match left {{ 1i => 0i, _ => pause(left - 1i) }};
+}}
+needs Clock
+fn run(n:Int, factor:Int) -> Result<Int, Int> {{
+    let _ = pause(n);
+    return Result.Ok {{ value: n * factor }};
+}}
+needs Clock, Tasks
+fn race(items:Array<Int>, factor:Int) -> Int {{
+    let result=Tasks.first(items, 3i, (n) => run(n,factor));
+    return match result {{
+        Result.Ok {{ value }} => value,
+        Result.Err {{ error }} => Array.length(error),
+    }};
+}}
+needs Clock, Tasks
+fn timed(items:Array<Int>, limit:Int, factor:Int) -> Int {{
+    let result=catch Tasks.within(Duration.nanoseconds(limit), () => race(items,factor));
+    return match result {{
+        Result.Ok {{ value }} => value,
+        Result.Err {{ error: TimedOut.After {{ ... }} }} => 0i,
+    }};
+}}
+needs Clock, Tasks, Console
+fn exercise() -> ExitCode {{
+{checks}
+    return ExitCode.Success;
+}}"#
+        );
+        let bytes = super::tasks::native(&source);
+        let (out, events) = printed(&run_everywhere(
+            "task-differential",
+            &bytes,
+            &Host::FakeClock,
+        ));
+        assert_eq!(
+            events.last(),
+            Some(&exit_line(0)),
+            "[tasks.scope.own] {:?}",
+            events.last()
+        );
+        assert_eq!(
+            out, answers,
+            "[tasks.first.form] [tasks.within.form] [tasks.cancel.scope]"
+        );
     }
     pub fn expected(program: &Program) -> i64 {
         run(program, generate::root(program, "sample"), false).unwrap()

@@ -487,7 +487,6 @@ impl Emitter<'_> {
     pub(crate) fn start_or_resume(&mut self, sink: &mut InstructionSink<'_>, entry: u32) -> Result {
         let (task, frame, code) = (4, 5, 6);
         let g = self.globals;
-        let sig = self.module.signature(&[ValType::I32; 3], &[ValType::I32]);
         sink.global_get(g.registers)
             .i32_load(mem(offset::REGISTERS_TASK))
             .local_tee(task)
@@ -506,12 +505,43 @@ impl Emitter<'_> {
             .call(entry)
             .local_set(code)
             .else_()
-            .i32_const(status::READY)
-            .local_set(code);
+            .local_get(task)
+            .i32_load(mem(offset_of!(TaskControlBlock, resume_code) as u32))
+            .local_set(code)
+            .local_get(task)
+            .i32_const(0)
+            .i32_store(mem(offset_of!(TaskControlBlock, resume_code) as u32));
         #[cfg(feature = "probes")]
         self.cancel_probe(sink, code)?;
-        sink.end()
-            .block(BlockType::Empty)
+        sink.end();
+        self.resume_frames(sink, task, frame, code);
+        sink.local_get(code)
+            .i32_const(status::CANCELLED)
+            .i32_eq()
+            .if_(BlockType::Empty);
+        self.sync_out(sink);
+        sink.i32_const(status::READY)
+            .return_()
+            .end()
+            .local_get(task)
+            .i32_load(mem(TASK_RESULT))
+            .i32_load(mem(0))
+            .local_set(0);
+        if !self.program.function(self.program.entry).fails.is_empty() {
+            sink.local_get(code);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn resume_frames(
+        &mut self,
+        sink: &mut InstructionSink<'_>,
+        task: u32,
+        frame: u32,
+        code: u32,
+    ) {
+        let sig = self.module.signature(&[ValType::I32; 3], &[ValType::I32]);
+        sink.block(BlockType::Empty)
             .loop_(BlockType::Empty)
             .local_get(code)
             .i32_const(status::PENDING)
@@ -536,22 +566,6 @@ impl Emitter<'_> {
             .local_set(code)
             .br(0)
             .end()
-            .end()
-            .local_get(code)
-            .i32_const(status::CANCELLED)
-            .i32_eq()
-            .if_(BlockType::Empty);
-        self.sync_out(sink);
-        sink.i32_const(status::READY)
-            .return_()
-            .end()
-            .local_get(task)
-            .i32_load(mem(TASK_RESULT))
-            .i32_load(mem(0))
-            .local_set(0);
-        if !self.program.function(self.program.entry).fails.is_empty() {
-            sink.local_get(code);
-        }
-        Ok(())
+            .end();
     }
 }
