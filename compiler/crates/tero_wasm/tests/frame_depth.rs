@@ -158,7 +158,7 @@ fn walks_cover_nested_lists_and_full_literal_reports() {
             "[memory.value.semantics]"
         );
     }
-    for n in [12, 256] {
+    for n in [12, 256, 100_000, 1_000_000] {
         let report = exercise(&format!("{prelude}{REPORT}"), n, true, 4096);
         assert_eq!(report, "reported", "[failures.try.passes_on]");
     }
@@ -200,4 +200,50 @@ fn main() -> ExitCode {
             "[memory.scope.free]"
         );
     }
+}
+
+#[test]
+fn literal_output_exhaustion_reports_the_position_of_the_request() {
+    let (prelude, _) = LIST.split_once("fn main").unwrap();
+    let source = format!(
+        "{prelude}{}",
+        r#"
+fn probe_literal(_: L) -> String {return "";}
+fn main() -> ExitCode {
+    with native_console();
+    let list = build(DEPTH, L.Nil);
+    let text = probe_literal(list);
+    Console.print(text);
+    return ExitCode.Success;
+}
+"#
+    );
+    assert_eq!(
+        exercise(&source, 100_000, false, 64),
+        "positioned",
+        "[memory.defect.memory]"
+    );
+}
+
+#[test]
+fn nested_map_entries_and_record_siblings_keep_their_literal_order() {
+    let (prelude, _) = LIST.split_once("fn main").unwrap();
+    let source = format!(
+        "{prelude}{}",
+        r#"
+type Row = { items: Array<L>, end: Int };
+fn probe_literal(_: Map<Int, Row>) -> String {return "";}
+fn main() -> ExitCode {
+    with native_console();
+    let both = #{1i: Row {items: [build(1i,L.Nil), L.Nil], end: 2i}, 3i: Row {items: [], end: 4i}};
+    Console.print(probe_literal(both));
+    return ExitCode.Success;
+}
+"#
+    );
+    assert_eq!(
+        exercise(&source, 12, false, 128),
+        "#{ 1i: Row { items: [L.Cons { head: 1i, tail: L.Nil }, L.Nil], end: 2i }, 3i: Row { items: [], end: 4i } }",
+        "[host.test.report]"
+    );
 }

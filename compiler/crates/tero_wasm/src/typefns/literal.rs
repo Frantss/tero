@@ -2,7 +2,7 @@ use tero_abi::{NO_SITE, RuntimeImport, STORAGE_HEADER_SIZE, offset};
 use tero_core::{TypeId, TypeKind};
 use wasm_encoder::{BlockType, ValType};
 
-use super::Gen;
+use super::{Gen, Kind};
 use crate::EmitError;
 use crate::function::Size;
 use crate::layout::{BlockLayout, Repr, Shape};
@@ -217,7 +217,12 @@ impl<'a, 'p> Gen<'a, 'p> {
     }
 
     fn write_parts(&mut self, parts: &[Part], block: u32) -> Result<(), EmitError> {
-        for part in parts {
+        let split = parts
+            .iter()
+            .position(|p| matches!(p,Part::Field{ty,..} if self.emitter.compound(*ty)))
+            .unwrap_or(parts.len());
+        let (direct, deferred) = parts.split_at(split);
+        for part in direct {
             match part {
                 Part::Text(text) => self.put_text(text),
                 Part::Field { offset, ty, repr } => {
@@ -234,17 +239,29 @@ impl<'a, 'p> Gen<'a, 'p> {
                 }
             }
         }
+        for part in deferred.iter().rev() {
+            match part {
+                Part::Text(text) => self.defer_text(text)?,
+                Part::Field { offset, ty, .. } => {
+                    self.defer(Kind::Literal, *ty, block, *offset, None)?
+                }
+            }
+        }
         Ok(())
     }
 
     fn bound_parts(&mut self, parts: &[Part], block: u32, total: u32) -> Result<(), EmitError> {
         let mut fixed = 0i64;
-        for part in parts {
+        for part in parts.iter().rev() {
             match part {
                 Part::Text(text) => fixed += text.len() as i64,
                 Part::Field { offset, ty, repr } => {
                     if *repr == Repr::Empty {
                         fixed += 2;
+                        continue;
+                    }
+                    if self.emitter.compound(*ty) {
+                        self.defer(Kind::LiteralBound, *ty, block, *offset, None)?;
                         continue;
                     }
                     let temp = self.temps(*repr);
@@ -326,7 +343,7 @@ impl<'a, 'p> Gen<'a, 'p> {
                     BlockType::Empty,
                     &mut |generator, index| {
                         let span = generator.span;
-                        let function = generator.emitter.literal_function(members[index], span);
+                        let function = generator.emitter.step(Kind::Literal, members[index], span);
                         generator.ins().local_get(payload).call(function);
                         Ok(())
                     },
@@ -377,46 +394,38 @@ impl<'a, 'p> Gen<'a, 'p> {
         self.view_address(view);
         self.ins().local_set(address);
         self.put_text(open);
+        self.ins().local_get(length).if_(BlockType::Empty);
         if pairs {
-            self.ins().local_get(length).if_(BlockType::Empty);
             self.put_text(" ");
-            self.ins().end();
+            self.defer_text(" }")?;
+        } else {
+            self.defer_text(close)?;
         }
-        self.counted_loop(length, &mut |generator, index| {
-            generator.ins().local_get(index).if_(BlockType::Empty);
-            generator.put_text(", ");
-            generator.ins().end();
-            let slot = generator.local(ValType::I32);
-            generator
-                .ins()
-                .local_get(address)
-                .local_get(index)
-                .i32_const(stride as i32)
-                .i32_mul()
-                .i32_add()
-                .local_set(slot);
-            for (position, (ty, field_offset)) in parts.iter().enumerate() {
-                if position == 1 {
-                    generator.put_text(": ");
-                }
-                let repr = generator.emitter.layouts.repr(*ty);
-                generator.write_parts(
-                    &[Part::Field {
-                        offset: *field_offset,
-                        ty: *ty,
-                        repr,
-                    }],
-                    slot,
-                )?;
+        let signature = self.emitter.module.signature(&[ValType::I32; 2], &[]);
+        let index = self.emitter.module.declare_function(signature);
+        let mut entry = Gen::begin(self.emitter, 2, self.span);
+        entry.ins().local_get(1).if_(BlockType::Empty);
+        entry.defer_text(", ")?;
+        entry.ins().end();
+        let mut plan = Vec::new();
+        for (position, &(ty, offset)) in parts.iter().enumerate() {
+            if position == 1 {
+                plan.push(Part::Text(": ".to_string()));
             }
-            Ok(())
-        })?;
-        if pairs {
-            self.ins().local_get(length).if_(BlockType::Empty);
-            self.put_text(" ");
-            self.ins().end();
+            plan.push(Part::Field {
+                ty,
+                offset,
+                repr: entry.emitter.layouts.repr(ty),
+            });
         }
+        entry.write_parts(&plan, 0)?;
+        let body = entry.finish();
+        self.emitter.module.define_function(index, body)?;
+        let callback = self.emitter.module.add_table_entry(index);
+        self.defer_slot(callback, address, 0, Some((length, stride)))?;
+        self.ins().else_();
         self.put_text(close);
+        self.ins().end();
         Ok(())
     }
 
@@ -480,9 +489,10 @@ impl<'a, 'p> Gen<'a, 'p> {
                     BlockType::Empty,
                     &mut |generator, index| {
                         let span = generator.span;
-                        let function = generator
-                            .emitter
-                            .literal_bound_function(members[index], span);
+                        let function =
+                            generator
+                                .emitter
+                                .step(Kind::LiteralBound, members[index], span);
                         generator
                             .ins()
                             .local_get(payload)
@@ -548,30 +558,18 @@ impl<'a, 'p> Gen<'a, 'p> {
             .local_get(total)
             .i64_add()
             .local_set(total);
-        self.counted_loop(length, &mut |generator, index| {
-            let slot = generator.local(ValType::I32);
-            generator
-                .ins()
-                .local_get(address)
-                .local_get(index)
-                .i32_const(stride as i32)
-                .i32_mul()
-                .i32_add()
-                .local_set(slot);
-            for (ty, field_offset) in parts {
-                let repr = generator.emitter.layouts.repr(*ty);
-                generator.bound_parts(
-                    &[Part::Field {
-                        offset: *field_offset,
-                        ty: *ty,
-                        repr,
-                    }],
-                    slot,
-                    total,
-                )?;
-            }
-            Ok(())
-        })
+        self.ins().local_get(length).if_(BlockType::Empty);
+        for &(ty, offset) in parts {
+            self.defer(
+                Kind::LiteralBound,
+                ty,
+                address,
+                offset,
+                Some((length, stride)),
+            )?;
+        }
+        self.ins().end();
+        Ok(())
     }
 
     pub(super) fn literal_text(&mut self, ty: TypeId) -> Result<(), EmitError> {
@@ -593,13 +591,14 @@ impl<'a, 'p> Gen<'a, 'p> {
             .i64_const(LARGEST_ALLOCATION)
             .i64_gt_u()
             .if_(BlockType::Empty);
-        self.defect(tero_rules::memory::defect::MEMORY, NO_SITE)?;
+        let site = self.emitter.site(span);
+        self.defect(tero_rules::memory::defect::MEMORY, site)?;
         self.ins()
             .end()
             .local_get(total)
             .i32_wrap_i64()
             .local_set(size);
-        let block = self.allocate(Size::Local(size), NO_SITE)?;
+        let block = self.allocate(Size::Local(size), site)?;
         let start = self.local(ValType::I32);
         let end = self.local(ValType::I32);
         let length = self.local(ValType::I32);

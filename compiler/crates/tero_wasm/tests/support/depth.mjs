@@ -7,6 +7,29 @@ const program = new WebAssembly.Module(readFileSync(0));
 WebAssembly.Memory = class extends WebAssembly.Memory {
   constructor(options) { super({ ...options, maximum: Number(pages) }); }
 };
+let pending = 0, peak = 0;
+const instantiate = WebAssembly.instantiate;
+WebAssembly.instantiate = (module, imports) => {
+  if (module === program) {
+    const key = WebAssembly.Module.imports(module).find(i => i.name === "rt_walk_push")?.module;
+    if (key) {
+      const rt = imports[key];
+      imports[key] = {
+        ...rt,
+        rt_walk_push(site) {
+          const slot = rt.rt_walk_push(site);
+          peak = Math.max(peak, ++pending);
+          return slot;
+        },
+        rt_walk_pop() {
+          pending--;
+          return rt.rt_walk_pop();
+        },
+      };
+    }
+  }
+  return instantiate(module, imports);
+};
 let out = "";
 const end = await runProgram({
   program, runtime, fuel: 1000,
@@ -20,6 +43,7 @@ if (pages === "64") {
   process.exit(0);
 }
 if (end.kind !== "exit") throw Error(JSON.stringify(end));
+if (pending !== 0 || (Number(depth) >= 100_000 && peak > 8)) throw Error("walk slots: " + JSON.stringify({ pending, peak }));
 if (report === "true") {
   if (end.code !== 1) throw Error(JSON.stringify(end));
   let offset = 0;

@@ -7,6 +7,7 @@ use super::{Gen, Kind};
 use crate::program::{Emitter, memory_argument};
 use crate::{EmitError, LINK_GLOBAL_TABLE_BASE, Shape};
 
+const TEXT: u32 = u32::MAX;
 const CALLBACK: u32 = 0;
 const ADDRESS: u32 = 4;
 const STRIDE: u32 = 8;
@@ -79,6 +80,11 @@ impl Gen<'_, '_> {
                 .emitter
                 .module
                 .signature(&[ValType::I32, ValType::I64], &[ValType::I64]),
+            Kind::Literal => self.emitter.module.signature(&[ValType::I32; 2], &[]),
+            Kind::LiteralBound => self
+                .emitter
+                .module
+                .signature(&[ValType::I32], &[ValType::I64]),
             _ => unreachable!(),
         }
     }
@@ -91,17 +97,18 @@ impl Gen<'_, '_> {
         let index = self.emitter.module.declare_function(signature);
         let params = match kind {
             Kind::Copy | Kind::Relocate => 4,
+            Kind::LiteralBound => 1,
             _ => 2,
         };
         let mut g = Gen::begin(self.emitter, params, self.span);
         match kind {
             Kind::Copy | Kind::Relocate => g.move_slot(kind, ty)?,
-            Kind::Equal | Kind::Hash => {
+            Kind::Equal | Kind::Hash | Kind::Literal | Kind::LiteralBound => {
                 let step = g.emitter.step(kind, ty, g.span);
                 g.push_field_value(ty, 0);
                 if kind == Kind::Equal {
                     g.push_field_value(ty, 1);
-                } else {
+                } else if kind == Kind::Hash {
                     g.ins().local_get(1);
                 }
                 g.ins().call(step);
@@ -151,6 +158,16 @@ impl Gen<'_, '_> {
         range: Option<(u32, u32)>,
     ) -> Result<(), EmitError> {
         let callback = self.callback(kind, ty)?;
+        self.defer_slot(callback, block, offset, range)
+    }
+
+    pub(super) fn defer_slot(
+        &mut self,
+        callback: u32,
+        block: u32,
+        offset: u32,
+        range: Option<(u32, u32)>,
+    ) -> Result<(), EmitError> {
         let slot = self.job(callback)?;
         self.ins()
             .local_get(slot)
@@ -175,6 +192,66 @@ impl Gen<'_, '_> {
                 .i32_store(memory_argument(REMAINING, 2));
         }
         Ok(())
+    }
+
+    pub(super) fn defer_text(&mut self, text: &str) -> Result<(), EmitError> {
+        let offset = self.emitter.literal(text);
+        let top = self.floor()?;
+        self.ins()
+            .block(BlockType::Empty)
+            .local_get(top)
+            .if_(BlockType::Empty)
+            .local_get(top)
+            .i32_load(memory_argument(CALLBACK, 2))
+            .i32_const(TEXT as i32)
+            .i32_eq()
+            .local_get(top)
+            .i32_load(memory_argument(ADDRESS, 2))
+            .i32_const(offset as i32)
+            .i32_eq()
+            .i32_and()
+            .if_(BlockType::Empty)
+            .local_get(top)
+            .local_get(top)
+            .i32_load(memory_argument(REMAINING, 2))
+            .i32_const(1)
+            .i32_add()
+            .i32_store(memory_argument(REMAINING, 2))
+            .br(2)
+            .end()
+            .end();
+        let slot = self.job(TEXT)?;
+        self.ins()
+            .local_get(slot)
+            .i32_const(offset as i32)
+            .i32_store(memory_argument(ADDRESS, 2))
+            .local_get(slot)
+            .i64_const(0)
+            .i64_store(memory_argument(STRIDE, 2))
+            .end();
+        Ok(())
+    }
+
+    fn write_text(&mut self, offset: u32) {
+        let sp = self.emitter.globals.sp;
+        let start = self.local(ValType::I32);
+        let len = self.local(ValType::I32);
+        self.ins()
+            .global_get(sp)
+            .global_get(crate::LINK_GLOBAL_STATIC_BASE)
+            .local_get(offset)
+            .i32_add()
+            .local_tee(start)
+            .local_get(start)
+            .i32_const(tero_abi::STORAGE_HEADER_SIZE as i32)
+            .i32_sub()
+            .i32_load(memory_argument(tero_abi::offset::STORAGE_USED, 2))
+            .local_tee(len)
+            .memory_copy(0, 0)
+            .global_get(sp)
+            .local_get(len)
+            .i32_add()
+            .global_set(sp);
     }
 
     pub(super) fn defer_equal(
@@ -206,7 +283,7 @@ impl Gen<'_, '_> {
         let address = self.local(ValType::I32);
         let result = match kind {
             Kind::Equal => Some(self.local(ValType::I32)),
-            Kind::Hash => Some(self.local(ValType::I64)),
+            Kind::Hash | Kind::LiteralBound => Some(self.local(ValType::I64)),
             _ => None,
         };
         if let Some(acc) = result {
@@ -256,6 +333,24 @@ impl Gen<'_, '_> {
                     .local_get(address)
                     .local_get(result.unwrap());
             }
+            Kind::LiteralBound => {
+                self.advance(slot, address, pop);
+                self.ins().local_get(result.unwrap()).local_get(address);
+            }
+            Kind::Literal => {
+                let remaining = self.advance(slot, address, pop);
+                self.ins()
+                    .local_get(function)
+                    .i32_const(TEXT as i32)
+                    .i32_eq()
+                    .if_(BlockType::Empty);
+                self.write_text(address);
+                self.ins()
+                    .br(1)
+                    .end()
+                    .local_get(address)
+                    .local_get(remaining);
+            }
             _ => unreachable!(),
         }
         self.ins()
@@ -263,6 +358,9 @@ impl Gen<'_, '_> {
             .local_get(function)
             .i32_add()
             .call_indirect(0, signature);
+        if kind == Kind::LiteralBound {
+            self.ins().i64_add();
+        }
         if let Some(acc) = result {
             self.ins().local_set(acc);
         }
@@ -273,7 +371,7 @@ impl Gen<'_, '_> {
         Ok(())
     }
 
-    fn advance(&mut self, slot: u32, address: u32, pop: u32) {
+    fn advance(&mut self, slot: u32, address: u32, pop: u32) -> u32 {
         let remaining = self.local(ValType::I32);
         self.ins()
             .local_get(slot)
@@ -295,5 +393,6 @@ impl Gen<'_, '_> {
             .call(pop)
             .drop()
             .end();
+        remaining
     }
 }

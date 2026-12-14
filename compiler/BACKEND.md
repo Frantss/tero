@@ -401,6 +401,10 @@ The emitter writes these on demand, once for each Core type that needs them. `T`
 
 A type whose representation holds no address needs no `copy_T` or `relocate_T`. A function that the runtime calls (`eq` and `hash` for maps, `copy` for tasks and machines) gets a table entry and a wrapper that syncs the registers.
 
+**Walking compound values.** The entry saves the scratch top, runs one step, then drains the jobs above that floor. A step visits a single block. It emits leaf operations directly and queues child slots in reverse order, so the last field consumes the current job before adding its own. A range job advances one element at a time. A job holds the table slot of the field operation, the address of the field, and either a second address for equality or a stride and remaining count. No address into a popped job survives the pop.
+
+Copy jobs patch fields in the new block, returning already shifted addresses. Look up each shared source before copying. Record the result when another branch can still reach it; the last outstanding branch of an acyclic graph cannot revisit its own ancestors. Closure descriptors schedule captures on the same walk. Equality discards queued siblings on a mismatch. Hashing threads the seed through jobs in field order. The literal bound sums jobs; the writer represents adjacent identical delimiters with a repeat count. A list with a scalar head and recursive last field thus needs constant traversal space, including the closing braces. The output and the copied value occupy their own storage.
+
 ## 4. Memory
 
 ### 4.1 Memory map
