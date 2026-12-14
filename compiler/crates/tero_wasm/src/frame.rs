@@ -698,6 +698,29 @@ impl FunctionEmitter<'_, '_> {
                 .local_get(r.size)
                 .i32_add()
                 .global_set(g.sp)
+                .else_()
+                .local_get(r.address)
+                .global_get(g.base)
+                .i32_eq()
+                .local_get(r.size)
+                .i32_eqz()
+                .i32_eqz()
+                .i32_and()
+                .global_get(g.base)
+                .i32_const(tero_abi::SEGMENT_HEADER_SIZE as i32)
+                .i32_sub()
+                .i32_load(memory_argument(
+                    offset_of!(tero_abi::SegmentHeader, previous_sp) as u32,
+                    2,
+                ))
+                .local_get(mark)
+                .i32_eq()
+                .i32_and()
+                .if_(BlockType::Empty)
+                .local_get(r.address)
+                .local_get(r.size)
+                .i32_add()
+                .global_set(g.sp)
                 .else_();
         }
         if roots.is_empty() {
@@ -730,7 +753,7 @@ impl FunctionEmitter<'_, '_> {
             }
         }
         if fast {
-            self.ins().end();
+            self.ins().end().end();
         }
         for r in roots {
             if r.root.header() == 0 {
