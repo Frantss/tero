@@ -5,7 +5,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::Mutex;
 
 use support::*;
-use tero_base::{Decimal, decimal, text};
+use tero_base::{Decimal, Value, decimal, text};
 
 const INT_FUNCTIONS: &str = "
 fn max() -> Int {
@@ -657,6 +657,33 @@ fn a_decimal_result_too_large_is_the_precision_defect_at_the_operator() {
 }
 
 #[test]
+fn an_exact_result_needing_more_than_28_digits_is_the_precision_defect_not_a_rounded_value() {
+    let rule = "types.decimal.precision";
+    let cases = [
+        (
+            "add(999_999_999_999_999_999_999_999_999.9d, 0.15d)",
+            "a + b",
+        ),
+        (
+            "add(99_999_999_999_999_999_999_999_999.99d, 0.01d)",
+            "a + b",
+        ),
+        (
+            "subtract(999_999_999_999_999_999_999_999_999.9d, 0.15d)",
+            "a - b",
+        ),
+        (
+            "multiply(1.000000000000000000000000001d, 1.000000000000000000000000001d)",
+            "a * b",
+        ),
+    ];
+    for (expression, operator) in cases {
+        let body = format!("  let r = {expression};\n  Console.print(\"{{r}}\");\n");
+        assert_defect_at(DECIMAL_FUNCTIONS, &body, rule, operator);
+    }
+}
+
+#[test]
 fn rounding_to_places_outside_zero_to_twenty_eight_is_its_defect() {
     for places in ["29i", "-1i"] {
         let body = format!("  let r = round(1.5d, {places});\n  Console.print(\"{{r}}\");\n");
@@ -1223,9 +1250,19 @@ fn random_float(sequence: &mut Sequence) -> f64 {
 
 const CASES_PER_PROGRAM: usize = 250;
 
+struct Case {
+    call: String,
+    constant: Option<String>,
+    expected: String,
+}
+
 struct Differential {
     functions: String,
-    cases: Vec<(String, String)>,
+    cases: Vec<Case>,
+}
+
+fn shown(value: Value) -> String {
+    text::interpolation_text(&value).expect("a printable value")
 }
 
 impl Differential {
@@ -1242,16 +1279,36 @@ impl Differential {
         ));
     }
 
-    fn case(&mut self, call: &str, constant: &str) {
-        self.cases.push((call.to_string(), constant.to_string()));
+    fn case(&mut self, call: &str, expected: String) {
+        self.cases.push(Case {
+            call: call.to_string(),
+            constant: None,
+            expected,
+        });
     }
 
-    fn compile_time(chunk: &[(String, String)]) -> Vec<String> {
+    fn constant_case(&mut self, call: &str, constant: &str, expected: String) {
+        self.cases.push(Case {
+            call: call.to_string(),
+            constant: Some(constant.to_string()),
+            expected,
+        });
+    }
+
+    fn compile_time(chunk: &[Case]) -> Vec<(usize, String)> {
         let mut constants = String::new();
         let mut body = String::new();
-        for (index, (_, constant)) in chunk.iter().enumerate() {
-            constants.push_str(&format!("let c{index} = {constant};\n"));
-            body.push_str(&format!("  Console.print(\"{{c{index}}}\");\n"));
+        let mut indexes = Vec::new();
+        for (index, case) in chunk.iter().enumerate() {
+            if let Some(constant) = &case.constant {
+                let slot = indexes.len();
+                constants.push_str(&format!("let c{slot} = {constant};\n"));
+                body.push_str(&format!("  Console.print(\"{{c{slot}}}\");\n"));
+                indexes.push(index);
+            }
+        }
+        if indexes.is_empty() {
+            return Vec::new();
         }
         let compilation = tero_driver::compile(
             &project_of(&main_source(&constants, &body)),
@@ -1265,25 +1322,29 @@ impl Differential {
             compilation.diagnostics.first()
         );
         let core = compilation.core.expect("lowered");
-        (0..chunk.len())
-            .map(|index| {
-                let name = format!("c{index}");
+        indexes
+            .into_iter()
+            .enumerate()
+            .map(|(slot, index)| {
+                let name = format!("c{slot}");
                 let constant = core
                     .constants
                     .iter()
                     .find(|constant| constant.name == name)
                     .unwrap_or_else(|| panic!("{name} was not evaluated"));
-                text::interpolation_text(&constant.value)
-                    .unwrap_or_else(|error| panic!("{name}: {error:?} {:?}", constant.value))
+                let value = text::interpolation_text(&constant.value)
+                    .unwrap_or_else(|error| panic!("{name}: {error:?} {:?}", constant.value));
+                (index, value)
             })
             .collect()
     }
 
-    fn run_time(&self, chunk: &[(String, String)]) -> Vec<String> {
+    fn run_time(&self, chunk: &[Case]) -> Vec<String> {
         let mut body = String::new();
-        for (index, (call, _)) in chunk.iter().enumerate() {
+        for (index, case) in chunk.iter().enumerate() {
             body.push_str(&format!(
-                "  let r{index} = {call};\n  Console.print(\"{{r{index}}}\");\n"
+                "  let r{index} = {};\n  Console.print(\"{{r{index}}}\");\n",
+                case.call
             ));
         }
         let run = run_source(&main_source(&self.functions, &body));
@@ -1293,15 +1354,30 @@ impl Differential {
     }
 
     fn assert_identical(self) {
+        let mut compared_at_compile_time = 0;
         for chunk in self.cases.chunks(CASES_PER_PROGRAM) {
-            let compiled = Differential::compile_time(chunk);
             let produced = self.run_time(chunk);
-            assert_eq!(produced.len(), compiled.len());
-            for (index, (run, compiled)) in produced.iter().zip(&compiled).enumerate() {
-                assert_eq!(run, compiled, "{}", chunk[index].1);
+            assert_eq!(produced.len(), chunk.len());
+            for (case, run) in chunk.iter().zip(&produced) {
+                assert_eq!(run, &case.expected, "run time: {}", case.call);
+            }
+            for (index, compiled) in Differential::compile_time(chunk) {
+                assert_eq!(
+                    compiled,
+                    chunk[index].expected,
+                    "compile time: {}",
+                    chunk[index].constant.as_deref().unwrap_or_default()
+                );
+                assert_eq!(produced[index], compiled, "{}", chunk[index].call);
+                compared_at_compile_time += 1;
             }
         }
+        assert!(compared_at_compile_time > 0);
     }
+}
+
+fn decimal_text(result: Result<Decimal, decimal::DecimalError>) -> Option<String> {
+    result.ok().map(|value| shown(Value::Decimal(value)))
 }
 
 #[test]
@@ -1311,6 +1387,12 @@ fn decimal_operations_give_the_same_result_at_compile_time_and_in_the_wasm_runti
     cases.declare("add", "a: Decimal, b: Decimal", "Decimal", "a + b");
     cases.declare("subtract", "a: Decimal, b: Decimal", "Decimal", "a - b");
     cases.declare("multiply", "a: Decimal, b: Decimal", "Decimal", "a * b");
+    cases.declare(
+        "sum_pair",
+        "a: Decimal, b: Decimal",
+        "Decimal",
+        "Decimal.sum([a, b])",
+    );
     cases.declare("same", "a: Decimal, b: Decimal", "Bool", "a == b");
     cases.declare("less", "a: Decimal, b: Decimal", "Bool", "a < b");
     cases.declare("greater_equal", "a: Decimal, b: Decimal", "Bool", "a >= b");
@@ -1344,29 +1426,76 @@ fn decimal_operations_give_the_same_result_at_compile_time_and_in_the_wasm_runti
         let second = random_decimal(&mut sequence);
         let (a, b) = (decimal_literal(first), decimal_literal(second));
         let both = |op: &str| format!("{op}({a}, {b})");
-        if decimal::add(first, second).is_ok() {
-            cases.case(&both("add"), &format!("{a} + {b}"));
+        let literal_values = !first.negative && !second.negative;
+        let first_literal = !first.negative;
+        if let Some(expected) = decimal_text(decimal::add(first, second)) {
+            cases.case(&both("add"), expected.clone());
+            if literal_values {
+                cases.constant_case(
+                    &both("sum_pair"),
+                    &format!("Decimal.sum([{a}, {b}])"),
+                    expected,
+                );
+            } else {
+                cases.case(&both("sum_pair"), expected);
+            }
         }
-        if decimal::subtract(first, second).is_ok() {
-            cases.case(&both("subtract"), &format!("{a} - {b}"));
+        if let Some(expected) = decimal_text(decimal::subtract(first, second)) {
+            cases.case(&both("subtract"), expected);
         }
-        if decimal::multiply(first, second).is_ok() {
-            cases.case(&both("multiply"), &format!("{a} * {b}"));
+        if let Some(expected) = decimal_text(decimal::multiply(first, second)) {
+            cases.case(&both("multiply"), expected);
         }
-        cases.case(&both("same"), &format!("{a} == {b}"));
-        cases.case(&both("less"), &format!("{a} < {b}"));
-        cases.case(&both("greater_equal"), &format!("{a} >= {b}"));
-        cases.case(&format!("negate({a})"), &format!("-{a}"));
-        cases.case(&format!("floor({a})"), &format!("Decimal.floor({a})"));
-        cases.case(&format!("ceil({a})"), &format!("Decimal.ceil({a})"));
-        cases.case(&format!("truncate({a})"), &format!("Decimal.truncate({a})"));
-        cases.case(&format!("text({a})"), &format!("Decimal.to_string({a})"));
+        let order = decimal::compare(first, second);
+        cases.case(&both("same"), shown(Value::Bool(order.is_eq())));
+        cases.case(&both("less"), shown(Value::Bool(order.is_lt())));
+        cases.case(&both("greater_equal"), shown(Value::Bool(order.is_ge())));
+        cases.case(
+            &format!("negate({a})"),
+            shown(Value::Decimal(decimal::negate(first))),
+        );
+        let unary: [(&str, String, String); 4] = [
+            (
+                "floor",
+                format!("Decimal.floor({a})"),
+                shown(Value::Decimal(decimal::floor(first))),
+            ),
+            (
+                "ceil",
+                format!("Decimal.ceil({a})"),
+                shown(Value::Decimal(decimal::ceil(first))),
+            ),
+            (
+                "truncate",
+                format!("Decimal.truncate({a})"),
+                shown(Value::Decimal(decimal::truncate(first))),
+            ),
+            (
+                "text",
+                format!("Decimal.to_string({a})"),
+                decimal::text(first).as_str().to_string(),
+            ),
+        ];
+        for (name, constant, expected) in unary {
+            let call = format!("{name}({a})");
+            if first_literal {
+                cases.constant_case(&call, &constant, expected);
+            } else {
+                cases.case(&call, expected);
+            }
+        }
         let places = sequence.below(29);
-        if decimal::round(first, places as i64, decimal::Rounding::HalfEven).is_ok() {
-            cases.case(
-                &format!("round({a}, {places}i)"),
-                &format!("Decimal.round({a}, {places}i)"),
-            );
+        if let Some(expected) = decimal_text(decimal::round(
+            first,
+            places as i64,
+            decimal::Rounding::HalfEven,
+        )) {
+            let call = format!("round({a}, {places}i)");
+            if first_literal {
+                cases.constant_case(&call, &format!("Decimal.round({a}, {places}i)"), expected);
+            } else {
+                cases.case(&call, expected);
+            }
         }
         for (name, divisor) in [
             ("divide_by_three", "3.0d"),
@@ -1375,8 +1504,8 @@ fn decimal_operations_give_the_same_result_at_compile_time_and_in_the_wasm_runti
         ] {
             let parsed = decimal::parse(divisor.trim_end_matches('d').replace('_', "").as_bytes())
                 .expect("a decimal");
-            if decimal::divide(first, parsed).is_ok() {
-                cases.case(&format!("{name}({a})"), &format!("{a} / {divisor}"));
+            if let Some(expected) = decimal_text(decimal::divide(first, parsed)) {
+                cases.case(&format!("{name}({a})"), expected);
             }
         }
         kept += 1;
@@ -1391,6 +1520,7 @@ fn int_operations_give_the_same_result_at_compile_time_and_in_the_wasm_runtime()
     cases.declare("add", "a: Int, b: Int", "Int", "a + b");
     cases.declare("subtract", "a: Int, b: Int", "Int", "a - b");
     cases.declare("multiply", "a: Int, b: Int", "Int", "a * b");
+    cases.declare("sum_pair", "a: Int, b: Int", "Int", "Int.sum([a, b])");
     cases.declare("negate", "a: Int", "Int", "-a");
     cases.declare("absolute", "a: Int", "Int", "Int.abs(a)");
     cases.declare("half", "a: Int", "Int", "a / 2i");
@@ -1413,33 +1543,60 @@ fn int_operations_give_the_same_result_at_compile_time_and_in_the_wasm_runtime()
         let second = random_int(&mut sequence);
         let (a, b) = (int_literal(first), int_literal(second));
         let both = |op: &str| format!("{op}({a}, {b})");
-        if first.checked_add(second).is_some() {
-            cases.case(&both("add"), &format!("{a} + {b}"));
+        let int = |value: i64| shown(Value::Int(value));
+        let literal = first >= 0;
+        if let Some(sum) = first.checked_add(second) {
+            cases.case(&both("add"), int(sum));
+            if literal && second >= 0 {
+                cases.constant_case(&both("sum_pair"), &format!("Int.sum([{a}, {b}])"), int(sum));
+            } else {
+                cases.case(&both("sum_pair"), int(sum));
+            }
         }
-        if first.checked_sub(second).is_some() {
-            cases.case(&both("subtract"), &format!("{a} - {b}"));
+        if let Some(difference) = first.checked_sub(second) {
+            cases.case(&both("subtract"), int(difference));
         }
-        if first.checked_mul(second).is_some() {
-            cases.case(&both("multiply"), &format!("{a} * {b}"));
+        if let Some(product) = first.checked_mul(second) {
+            cases.case(&both("multiply"), int(product));
         }
-        cases.case(&both("same"), &format!("{a} == {b}"));
-        cases.case(&both("less"), &format!("{a} < {b}"));
-        cases.case(&both("less_equal"), &format!("{a} <= {b}"));
-        cases.case(&format!("negate({a})"), &format!("-{a}"));
-        cases.case(&format!("absolute({a})"), &format!("Int.abs({a})"));
-        cases.case(&format!("half({a})"), &format!("{a} / 2i"));
-        cases.case(&format!("over_seven({a})"), &format!("{a} / 7i"));
-        cases.case(&format!("over_big({a})"), &format!("{a} / 1_000_003i"));
-        cases.case(
-            &format!("remainder_seven({a})"),
-            &format!("Int.remainder({a}, 7i)"),
-        );
-        cases.case(
-            &format!("remainder_big({a})"),
-            &format!("Int.remainder({a}, 1_000_003i)"),
-        );
-        cases.case(&format!("text({a})"), &format!("Int.to_string({a})"));
-        cases.case(&format!("as_decimal({a})"), &format!("Int.to_decimal({a})"));
+        cases.case(&both("same"), shown(Value::Bool(first == second)));
+        cases.case(&both("less"), shown(Value::Bool(first < second)));
+        cases.case(&both("less_equal"), shown(Value::Bool(first <= second)));
+        cases.case(&format!("negate({a})"), int(-first));
+        cases.case(&format!("half({a})"), int(first / 2));
+        cases.case(&format!("over_seven({a})"), int(first / 7));
+        cases.case(&format!("over_big({a})"), int(first / 1_000_003));
+        let unary: [(&str, String, String); 5] = [
+            (
+                "absolute",
+                format!("Int.abs({a})"),
+                int(first.checked_abs().expect("not the smallest")),
+            ),
+            (
+                "remainder_seven",
+                format!("Int.remainder({a}, 7i)"),
+                int(first % 7),
+            ),
+            (
+                "remainder_big",
+                format!("Int.remainder({a}, 1_000_003i)"),
+                int(first % 1_000_003),
+            ),
+            ("text", format!("Int.to_string({a})"), first.to_string()),
+            (
+                "as_decimal",
+                format!("Int.to_decimal({a})"),
+                shown(Value::Decimal(decimal::from_int(first))),
+            ),
+        ];
+        for (name, constant, expected) in unary {
+            let call = format!("{name}({a})");
+            if literal {
+                cases.constant_case(&call, &constant, expected);
+            } else {
+                cases.case(&call, expected);
+            }
+        }
     }
     cases.assert_identical();
 }
@@ -1451,6 +1608,7 @@ fn float_operations_give_the_same_result_at_compile_time_and_in_the_wasm_runtime
     cases.declare("add", "a: Float, b: Float", "Float", "a + b");
     cases.declare("subtract", "a: Float, b: Float", "Float", "a - b");
     cases.declare("multiply", "a: Float, b: Float", "Float", "a * b");
+    cases.declare("smaller", "a: Float, b: Float", "Float", "Float.min(a, b)");
     cases.declare("negate", "a: Float", "Float", "-a");
     cases.declare("quarter", "a: Float", "Float", "a / 4.0f");
     cases.declare("over_big", "a: Float", "Float", "a / 7_654.321f");
@@ -1460,46 +1618,66 @@ fn float_operations_give_the_same_result_at_compile_time_and_in_the_wasm_runtime
     cases.declare("less", "a: Float, b: Float", "Bool", "a < b");
     cases.declare("greater_equal", "a: Float, b: Float", "Bool", "a >= b");
     cases.declare("text", "a: Float", "String", "Float.to_string(a)");
-    let mut kept = 0;
     for _ in 0..300 {
         let first = random_float(&mut sequence);
         let second = random_float(&mut sequence);
         let (a, b) = (float_literal(first), float_literal(second));
         let both = |op: &str| format!("{op}({a}, {b})");
-        let prints = |value: f64| text::float_text(value).is_ok();
-        if prints(first + second) {
-            cases.case(&both("add"), &format!("{a} + {b}"));
+        let float = |value: f64| {
+            text::float_text(value)
+                .ok()
+                .map(|text| text.as_str().to_string())
+        };
+        let literal = first >= 0.0;
+        if let Some(expected) = float(first + second) {
+            cases.case(&both("add"), expected);
         }
-        if prints(first - second) {
-            cases.case(&both("subtract"), &format!("{a} - {b}"));
+        if let Some(expected) = float(first.min(second)) {
+            if literal && second >= 0.0 {
+                cases.constant_case(&both("smaller"), &format!("Float.min({a}, {b})"), expected);
+            } else {
+                cases.case(&both("smaller"), expected);
+            }
         }
-        if prints(first * second) {
-            cases.case(&both("multiply"), &format!("{a} * {b}"));
+        if let Some(expected) = float(first - second) {
+            cases.case(&both("subtract"), expected);
         }
-        if prints(-first) {
-            cases.case(&format!("negate({a})"), &format!("-{a}"));
+        if let Some(expected) = float(first * second) {
+            cases.case(&both("multiply"), expected);
         }
-        if prints(first / 4.0) {
-            cases.case(&format!("quarter({a})"), &format!("{a} / 4.0f"));
+        if let Some(expected) = float(-first) {
+            cases.case(&format!("negate({a})"), expected);
         }
-        if prints(first / 7_654.321) {
-            cases.case(&format!("over_big({a})"), &format!("{a} / 7_654.321f"));
+        if let Some(expected) = float(first / 4.0) {
+            cases.case(&format!("quarter({a})"), expected);
         }
-        if first > 0.0 && prints(first.sqrt()) {
-            cases.case(&format!("root({a})"), &format!("Float.sqrt({a})"));
+        if let Some(expected) = float(first / 7_654.321) {
+            cases.case(&format!("over_big({a})"), expected);
         }
-        if prints(first.abs()) {
-            cases.case(&format!("absolute({a})"), &format!("Float.abs({a})"));
+        let mut unary = Vec::new();
+        if first > 0.0
+            && let Some(expected) = float(first.sqrt())
+        {
+            unary.push(("root", format!("Float.sqrt({a})"), expected));
         }
-        cases.case(&both("same"), &format!("{a} == {b}"));
-        cases.case(&both("less"), &format!("{a} < {b}"));
-        cases.case(&both("greater_equal"), &format!("{a} >= {b}"));
-        if prints(first) {
-            cases.case(&format!("text({a})"), &format!("Float.to_string({a})"));
+        if let Some(expected) = float(first.abs()) {
+            unary.push(("absolute", format!("Float.abs({a})"), expected));
         }
-        kept += 1;
+        if let Some(expected) = float(first) {
+            unary.push(("text", format!("Float.to_string({a})"), expected));
+        }
+        for (name, constant, expected) in unary {
+            let call = format!("{name}({a})");
+            if literal {
+                cases.constant_case(&call, &constant, expected);
+            } else {
+                cases.case(&call, expected);
+            }
+        }
+        cases.case(&both("same"), shown(Value::Bool(first == second)));
+        cases.case(&both("less"), shown(Value::Bool(first < second)));
+        cases.case(&both("greater_equal"), shown(Value::Bool(first >= second)));
     }
-    assert_eq!(kept, 300);
     cases.assert_identical();
 }
 

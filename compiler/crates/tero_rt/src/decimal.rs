@@ -211,6 +211,42 @@ mod tests {
     }
 
     #[test]
+    fn an_exact_result_needing_more_than_28_digits_is_a_defect_not_a_rounded_value() {
+        let digits = [
+            ("999999999999999999999999999.9", "0.15"),
+            ("99999999999999999999999999.99", "0.01"),
+        ];
+        for (first, second) in digits {
+            for op in [DecimalOp::Add, DecimalOp::Subtract] {
+                let second = if op == DecimalOp::Subtract {
+                    decimal(&format!("-{second}"))
+                } else {
+                    decimal(second)
+                };
+                assert_eq!(
+                    operate(op, decimal(first), second).status,
+                    number_status::DEFECT,
+                    "{first}"
+                );
+            }
+        }
+        assert_eq!(
+            operate(
+                DecimalOp::Multiply,
+                decimal("1.000000000000000000000000001"),
+                decimal("1.000000000000000000000000001")
+            )
+            .status,
+            number_status::DEFECT
+        );
+        assert_eq!(
+            sum_result([decimal("999999999999999999999999999.9"), decimal("0.15")].into_iter())
+                .status,
+            number_status::DEFECT
+        );
+    }
+
+    #[test]
     fn round_floor_ceil_truncate_and_to_int() {
         assert_eq!(
             shown(operate(DecimalOp::Round, decimal("2.345"), (2, 0))).1,
