@@ -2,6 +2,7 @@ mod support;
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use std::sync::Mutex;
 
 use support::*;
 use tero_base::{Decimal, decimal, text};
@@ -52,11 +53,17 @@ fn project_of(source: &str) -> tero_base::VirtualProject {
     project
 }
 
+static JAVASCRIPT: Mutex<()> = Mutex::new(());
+
 fn run_source(source: &str) -> Run {
     let mut hasher = DefaultHasher::new();
     source.hash(&mut hasher);
     let name = format!("numbers-{:016x}", hasher.finish());
-    run_everywhere(&name, &compile_valid(&project_of(source)))
+    let bytes = compile_valid(&project_of(source));
+    let _one_at_a_time = JAVASCRIPT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    run_everywhere(&name, &bytes)
 }
 
 fn run(functions: &str, body: &str) -> Run {
