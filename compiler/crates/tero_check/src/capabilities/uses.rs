@@ -1,0 +1,560 @@
+use std::collections::BTreeSet;
+
+use tero_ast::{
+    Block, Body, CheckArg, Expr, ExprKind, Item, LetStmt, NodeId, Stmt, TestBody, TestStmt,
+    WithClause,
+};
+use tero_base::{Diagnostic, Diagnostics, Span};
+use tero_resolve::{DefId, MachineOp};
+use tero_rules::RuleId;
+use tero_types::{BodyFacts, CallTarget, CapRef, WithSource};
+
+use super::index::Ctx;
+use super::shape::{Child, Position, children, clause_arguments};
+
+#[derive(Clone, Copy)]
+pub(super) enum Origin {
+    Direct,
+    HandlerNeeds,
+    FunctionValue(Span),
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Use {
+    pub cap: CapRef,
+    pub span: Span,
+    pub origin: Origin,
+}
+
+pub(super) struct Collected {
+    pub exact: bool,
+    pub uses: Vec<Use>,
+    pub function_values: Vec<(NodeId, BodyFacts)>,
+    pub machine_starts: Vec<Span>,
+}
+
+impl Default for Collected {
+    fn default() -> Collected {
+        Collected {
+            exact: true,
+            uses: Vec::new(),
+            function_values: Vec::new(),
+            machine_starts: Vec::new(),
+        }
+    }
+}
+
+struct Frame {
+    span: Span,
+    uses: BTreeSet<CapRef>,
+}
+
+pub(super) struct Collector<'c, 'a> {
+    ctx: &'c Ctx<'a>,
+    diagnostics: &'c mut Diagnostics,
+    provided: Vec<CapRef>,
+    frames: Vec<Frame>,
+    pub collected: Collected,
+}
+
+fn forbidden_place(position: Position) -> Option<&'static str> {
+    match position {
+        Position::Arm => Some("a match arm"),
+        Position::FunctionValue => Some("a function value"),
+        Position::WithBody | Position::CatchBlock => None,
+    }
+}
+
+impl<'c, 'a> Collector<'c, 'a> {
+    pub fn new(ctx: &'c Ctx<'a>, diagnostics: &'c mut Diagnostics) -> Collector<'c, 'a> {
+        Collector {
+            ctx,
+            diagnostics,
+            provided: Vec::new(),
+            frames: Vec::new(),
+            collected: Collected::default(),
+        }
+    }
+
+    pub fn block(&mut self, block: &Block, forbidden: Option<&'static str>) {
+        let mark = self.provided.len();
+        for stmt in &block.statements {
+            self.stmt(stmt, forbidden);
+        }
+        self.provided.truncate(mark);
+    }
+
+    pub fn body(&mut self, body: &Body, forbidden: Option<&'static str>) {
+        match body {
+            Body::Expr(expr) => {
+                self.forbid_expression(expr, forbidden);
+                self.expr(expr);
+            }
+            Body::Block(block) => self.block(block, forbidden),
+        }
+    }
+
+    pub fn let_value(&mut self, binding: &LetStmt, forbidden: Option<&'static str>) {
+        match &binding.value {
+            Body::Expr(expr) => {
+                self.forbid_expression(expr, forbidden);
+                self.expr(expr);
+            }
+            Body::Block(block) => self.block(block, None),
+        }
+    }
+
+    pub fn test_body(&mut self, body: &TestBody) {
+        let mark = self.provided.len();
+        for statement in &body.statements {
+            match statement {
+                TestStmt::Stmt(stmt) => self.stmt(stmt, None),
+                TestStmt::Check(check) => {
+                    for argument in &check.args {
+                        if let CheckArg::Value(value) = argument {
+                            self.expr(value);
+                        }
+                    }
+                }
+            }
+        }
+        self.provided.truncate(mark);
+    }
+
+    pub fn with_clause(&mut self, clause: &WithClause) {
+        for argument in clause_arguments(clause) {
+            self.expr(argument);
+        }
+        let Some(info) = self.ctx.typed.withs.get(&clause.id) else {
+            self.collected.exact = false;
+            return;
+        };
+        let needs: Vec<CapRef> = match info.source {
+            WithSource::Handler(def)
+            | WithSource::HandlerGroup(def)
+            | WithSource::MachineRun(def) => self
+                .ctx
+                .signature(def)
+                .map(|signature| signature.needs.iter().copied().collect())
+                .unwrap_or_default(),
+        };
+        for cap in needs {
+            self.record(cap, clause.span, Origin::HandlerNeeds);
+        }
+        self.provided.extend(info.provides.iter().copied());
+    }
+
+    fn forbid_expression(&mut self, expr: &Expr, forbidden: Option<&'static str>) {
+        if let ExprKind::With { clause, .. } = &expr.kind {
+            self.forbid(clause, forbidden);
+        }
+    }
+
+    fn forbid(&mut self, clause: &WithClause, place: Option<&'static str>) {
+        if let Some(place) = place {
+            self.diagnostics.push(Diagnostic::undecided(
+                tero_rules::capabilities::with::PLACEMENT,
+                clause.span,
+                &format!("`with` in {place}"),
+            ));
+        }
+    }
+
+    fn stmt(&mut self, stmt: &Stmt, forbidden: Option<&'static str>) {
+        match stmt {
+            Stmt::Let(binding) => self.let_value(binding, None),
+            Stmt::With(clause) => {
+                self.forbid(clause, forbidden);
+                self.with_clause(clause);
+            }
+            Stmt::Expr(expr) => {
+                self.forbid_expression(expr, forbidden);
+                self.expr(expr);
+            }
+            Stmt::Return { value, .. } | Stmt::Fail { value, .. } => self.expr(value),
+        }
+    }
+
+    fn expr(&mut self, expr: &Expr) {
+        match &expr.kind {
+            ExprKind::With { clause, body } => {
+                let mark = self.provided.len();
+                self.with_clause(clause);
+                self.block(body, None);
+                self.provided.truncate(mark);
+            }
+            ExprKind::Function { body, .. } => {
+                self.frames.push(Frame {
+                    span: expr.span,
+                    uses: BTreeSet::new(),
+                });
+                self.body(body, Some("a function value"));
+                let frame = self.frames.pop().expect("a frame was pushed");
+                self.collected.function_values.push((
+                    expr.id,
+                    BodyFacts {
+                        uses: frame.uses,
+                        fails: BTreeSet::new(),
+                    },
+                ));
+            }
+            _ => {
+                if matches!(expr.kind, ExprKind::Call(_)) {
+                    self.call(expr);
+                }
+                for child in children(expr) {
+                    match child {
+                        Child::Expr(inner) => self.expr(inner),
+                        Child::Body(body, position) => self.body(body, forbidden_place(position)),
+                        Child::Block(block, position) => {
+                            self.block(block, forbidden_place(position))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn call(&mut self, expr: &Expr) {
+        let Some(info) = self.ctx.call(expr.id) else {
+            self.collected.exact = false;
+            return;
+        };
+        match info.target {
+            CallTarget::Function(def) => {
+                if let Some(signature) = self.ctx.signature(def) {
+                    for cap in &signature.needs {
+                        self.record(*cap, expr.span, Origin::Direct);
+                    }
+                }
+            }
+            CallTarget::Operation { capability, .. } => {
+                self.record(capability, expr.span, Origin::Direct)
+            }
+            CallTarget::Machine { machine, op } => {
+                let cap = CapRef {
+                    capability: machine,
+                    tag: None,
+                };
+                self.record(cap, expr.span, Origin::Direct);
+                if op == MachineOp::Start {
+                    self.collected.machine_starts.push(expr.span);
+                }
+            }
+            CallTarget::Value(_) => {}
+        }
+        for cap in &info.implicit_needs {
+            self.record(*cap, expr.span, Origin::Direct);
+        }
+    }
+
+    fn record(&mut self, cap: CapRef, span: Span, origin: Origin) {
+        for frame in &mut self.frames {
+            frame.uses.insert(cap);
+        }
+        if self.provided.contains(&cap) {
+            return;
+        }
+        let origin = match self.frames.first() {
+            Some(frame) => Origin::FunctionValue(frame.span),
+            None => origin,
+        };
+        self.collected.uses.push(Use { cap, span, origin });
+    }
+}
+
+pub(super) struct Subject<'s> {
+    pub name: &'s str,
+    pub missing_rule: RuleId,
+    pub with_rule: RuleId,
+    pub declared: Vec<(CapRef, Span)>,
+}
+
+pub(super) fn compare(
+    ctx: &Ctx,
+    subject: Subject,
+    collected: &Collected,
+    diagnostics: &mut Diagnostics,
+) {
+    let uses = collected.uses.as_slice();
+    let mut seen: Vec<CapRef> = Vec::new();
+    let mut first_uses: Vec<&Use> = Vec::new();
+    for used in uses {
+        if !seen.contains(&used.cap) {
+            seen.push(used.cap);
+            first_uses.push(used);
+        }
+    }
+    report_mixed_tags(ctx, &subject, &first_uses, diagnostics);
+    for used in &first_uses {
+        if subject.declared.iter().any(|(cap, _)| *cap == used.cap) {
+            continue;
+        }
+        let shown = ctx.display(used.cap);
+        let (rule, message, label) = match used.origin {
+            Origin::Direct => (
+                subject.missing_rule,
+                format!(
+                    "`{}` uses `{shown}` but its `needs` line doesn't list it",
+                    subject.name
+                ),
+                None,
+            ),
+            Origin::HandlerNeeds => (
+                subject.with_rule,
+                format!(
+                    "this handler needs `{shown}`, which isn't in place here and isn't in the `needs` line of `{}`",
+                    subject.name
+                ),
+                None,
+            ),
+            Origin::FunctionValue(function_span) => (
+                tero_rules::expressions::function::EFFECTS,
+                format!(
+                    "a function value in `{}` uses `{shown}`, which its `needs` line doesn't list",
+                    subject.name
+                ),
+                Some(function_span),
+            ),
+        };
+        let mut diagnostic = Diagnostic::rule(rule, used.span, message);
+        if let Some(function_span) = label {
+            diagnostic = diagnostic.with_label(function_span, "the function value is written here");
+        }
+        diagnostics.push(diagnostic);
+    }
+    let mut listed: Vec<CapRef> = Vec::new();
+    for (cap, span) in &subject.declared {
+        if listed.contains(cap) {
+            continue;
+        }
+        listed.push(*cap);
+        if collected.exact && !seen.contains(cap) {
+            diagnostics.push(Diagnostic::rule(
+                tero_rules::capabilities::needs::USED,
+                *span,
+                format!(
+                    "`{}` lists `{}` but doesn't use it",
+                    subject.name,
+                    ctx.display(*cap)
+                ),
+            ));
+        }
+    }
+}
+
+fn mixed_pair(caps: &[CapRef]) -> Option<CapRef> {
+    caps.iter().copied().find(|cap| {
+        cap.tag.is_some()
+            && caps
+                .iter()
+                .any(|other| other.capability == cap.capability && other.tag.is_none())
+    })
+}
+
+fn report_mixed_tags(
+    ctx: &Ctx,
+    subject: &Subject,
+    first_uses: &[&Use],
+    diagnostics: &mut Diagnostics,
+) {
+    let declared: Vec<CapRef> = subject.declared.iter().map(|(cap, _)| *cap).collect();
+    if let Some(cap) = mixed_pair(&declared) {
+        let span = subject
+            .declared
+            .iter()
+            .find(|(candidate, _)| *candidate == cap)
+            .map(|(_, span)| *span)
+            .expect("the capability comes from the declared list");
+        diagnostics.push(Diagnostic::undecided(
+            tero_rules::capabilities::tag::MIXED,
+            span,
+            &format!(
+                "a `needs` line that lists `{}` with and without a tag",
+                ctx.def(cap.capability).name
+            ),
+        ));
+        return;
+    }
+    let used: Vec<CapRef> = first_uses.iter().map(|used| used.cap).collect();
+    if let Some(cap) = mixed_pair(&used) {
+        let span = first_uses
+            .iter()
+            .find(|used| used.cap == cap)
+            .map(|used| used.span)
+            .expect("the capability comes from the used list");
+        diagnostics.push(Diagnostic::undecided(
+            tero_rules::capabilities::tag::MIXED,
+            span,
+            &format!(
+                "a body that uses `{}` with and without a tag",
+                ctx.def(cap.capability).name
+            ),
+        ));
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Results {
+    pub bodies: Vec<(DefId, BTreeSet<CapRef>)>,
+    pub function_values: Vec<(NodeId, BodyFacts)>,
+}
+
+impl Results {
+    fn add(&mut self, def: DefId, collected: Collected) {
+        let uses = collected.uses.iter().map(|used| used.cap).collect();
+        self.bodies.push((def, uses));
+        self.function_values.extend(collected.function_values);
+    }
+}
+
+pub(super) fn analyse(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Results {
+    let mut results = Results::default();
+    for site in ctx.sites() {
+        let Some(def) = site.def else { continue };
+        let name = ctx.def(def).name.as_str();
+        match site.item {
+            Item::Function(function) => {
+                let Some(body) = &function.body else { continue };
+                let mut collector = Collector::new(ctx, diagnostics);
+                collector.block(body, None);
+                let collected = std::mem::take(&mut collector.collected);
+                let main = ctx.is_main(ctx.def(def));
+                let declared = ctx.declared_caps(&function.lines.needs);
+                match declared {
+                    Some(_) if main && function.lines.needs.is_some() => {}
+                    Some(declared) => compare(
+                        ctx,
+                        Subject {
+                            name,
+                            missing_rule: tero_rules::capabilities::needs::COMPLETE,
+                            with_rule: tero_rules::capabilities::with::HANDLER_NEEDS,
+                            declared,
+                        },
+                        &collected,
+                        diagnostics,
+                    ),
+                    None => {}
+                }
+                results.add(def, collected);
+            }
+            Item::Handler(handler) => {
+                let Some(body) = &handler.body else { continue };
+                let mut collector = Collector::new(ctx, diagnostics);
+                for setup in &body.setup {
+                    collector.let_value(setup, Some("handler setup"));
+                }
+                let setup_starts = std::mem::take(&mut collector.collected.machine_starts);
+                for operation in &body.operations {
+                    collector.block(&operation.body, None);
+                }
+                if let Some(cleanup) = &body.cleanup {
+                    collector.block(cleanup, None);
+                }
+                let mut collected = std::mem::take(&mut collector.collected);
+                for span in setup_starts {
+                    diagnostics.push(Diagnostic::undecided(
+                        tero_rules::capabilities::handler::MACHINE_IN_SETUP,
+                        span,
+                        "starting a machine in handler setup",
+                    ));
+                }
+                let implemented = ctx.resolved_def(handler.capability.id);
+                if let Some(mut declared) = ctx.declared_caps(&handler.lines.needs) {
+                    if let Some(effect) = implemented {
+                        declared.retain(|(cap, span)| {
+                            if cap.capability == effect {
+                                diagnostics.push(Diagnostic::rule(
+                                    tero_rules::capabilities::handler::NOT_SELF,
+                                    *span,
+                                    format!("handler `{name}` needs the capability it implements"),
+                                ));
+                                false
+                            } else {
+                                true
+                            }
+                        });
+                        let own = collected
+                            .uses
+                            .iter()
+                            .position(|used| used.cap.capability == effect);
+                        if let Some(position) = own {
+                            if !declared_own_reported(&handler.lines.needs, ctx, effect) {
+                                diagnostics.push(Diagnostic::rule(
+                                    tero_rules::capabilities::handler::NOT_SELF,
+                                    collected.uses[position].span,
+                                    format!("handler `{name}` uses the capability it implements"),
+                                ));
+                            }
+                            collected.uses.retain(|used| used.cap.capability != effect);
+                        }
+                    }
+                    compare(
+                        ctx,
+                        Subject {
+                            name,
+                            missing_rule: tero_rules::capabilities::handler::NEEDS,
+                            with_rule: tero_rules::capabilities::handler::NEEDS,
+                            declared,
+                        },
+                        &collected,
+                        diagnostics,
+                    );
+                }
+                results.add(def, collected);
+            }
+            Item::HandlerGroup(group) => {
+                let mut collector = Collector::new(ctx, diagnostics);
+                for clause in &group.installs {
+                    collector.with_clause(clause);
+                }
+                let collected = std::mem::take(&mut collector.collected);
+                if let Some(declared) = ctx.declared_caps(&group.lines.needs) {
+                    compare(
+                        ctx,
+                        Subject {
+                            name,
+                            missing_rule: tero_rules::capabilities::group::NEEDS,
+                            with_rule: tero_rules::capabilities::group::NEEDS,
+                            declared,
+                        },
+                        &collected,
+                        diagnostics,
+                    );
+                }
+                results.add(def, collected);
+            }
+            Item::Test(test) => {
+                let mut collector = Collector::new(ctx, diagnostics);
+                collector.test_body(&test.body);
+                let collected = std::mem::take(&mut collector.collected);
+                results.add(def, collected);
+            }
+            Item::Suite(suite) => {
+                let mut collector = Collector::new(ctx, diagnostics);
+                for case in &suite.cases {
+                    collector.test_body(&case.body);
+                }
+                let collected = std::mem::take(&mut collector.collected);
+                results.add(def, collected);
+            }
+            _ => {}
+        }
+    }
+    results
+}
+
+fn declared_own_reported(
+    lines: &Option<Vec<tero_ast::CapabilityRef>>,
+    ctx: &Ctx,
+    effect: DefId,
+) -> bool {
+    lines
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .any(|reference| {
+            ctx.cap_ref(reference)
+                .is_some_and(|cap| cap.capability == effect)
+        })
+}
