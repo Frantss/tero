@@ -1,3 +1,4 @@
+use tero_base::calendar::days_in_month;
 use tero_base::{CalendarDate, TimeOfDay, TimeValue};
 use tero_rules::lexical;
 
@@ -39,17 +40,23 @@ struct Offset {
     minute: u32,
 }
 
-fn is_leap_year(year: u32) -> bool {
-    year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
+fn days_from_civil(date: &CalendarDate) -> i64 {
+    let year = i64::from(date.year) - i64::from(date.month <= 2);
+    let era = year.div_euclid(400);
+    let year_of_era = year.rem_euclid(400);
+    let shifted_month = (i64::from(date.month) + 9) % 12;
+    let day_of_year = (153 * shifted_month + 2) / 5 + i64::from(date.day) - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
 }
 
-fn days_in_month(year: u32, month: u32) -> u32 {
-    match month {
-        2 if is_leap_year(year) => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    }
+fn epoch_nanoseconds(date: &CalendarDate, time: &TimeOfDay, offset_minutes: i16) -> i128 {
+    let seconds = i128::from(days_from_civil(date)) * 86_400
+        + i128::from(time.hour) * 3_600
+        + i128::from(time.minute) * 60
+        + i128::from(time.second)
+        - i128::from(offset_minutes) * 60;
+    seconds * 1_000_000_000 + i128::from(time.nanosecond)
 }
 
 fn digits_at(bytes: &[u8], at: usize, count: usize) -> Option<u32> {
@@ -193,20 +200,23 @@ impl Reader<'_> {
 }
 
 fn checked_date(year: u32, month: u32, day: u32) -> Result<CalendarDate, String> {
-    if !(1..=12).contains(&month) {
+    let year = year as i32;
+    let Some(length) = u8::try_from(month)
+        .ok()
+        .and_then(|month| days_in_month(year, month))
+    else {
         return Err(format!(
             "month {month:02} doesn't exist: months go from 01 to 12"
         ));
-    }
-    let length = days_in_month(year, month);
-    if day < 1 || day > length {
+    };
+    if day < 1 || day > u32::from(length) {
         return Err(format!(
             "{} {year:04} has no day {day:02}: it has {length} days",
             MONTH_NAMES[month as usize - 1]
         ));
     }
     Ok(CalendarDate {
-        year: year as i32,
+        year,
         month: month as u8,
         day: day as u8,
     })
@@ -346,11 +356,12 @@ fn parse_time(text: &str, start: usize) -> Result<(TimeValue, usize), Failure> {
         None => None,
     };
     let value = match (date, time, offset) {
-        (Some(date), Some(time), Some(offset)) => TimeValue::Instant {
-            date,
-            time,
-            offset_minutes: checked_offset(&offset).map_err(unchecked)?,
-        },
+        (Some(date), Some(time), Some(offset)) => {
+            let offset_minutes = checked_offset(&offset).map_err(unchecked)?;
+            TimeValue::Instant {
+                epoch_nanoseconds: epoch_nanoseconds(&date, &time, offset_minutes),
+            }
+        }
         (Some(date), Some(time), None) => TimeValue::DateTime(date, time),
         (Some(date), None, _) => TimeValue::Date(date),
         (None, Some(time), _) => TimeValue::Time(time),

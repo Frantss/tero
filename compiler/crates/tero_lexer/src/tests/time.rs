@@ -66,17 +66,45 @@ fn a_date_and_clock_literal_is_a_date_time() {
 
 #[test]
 fn a_literal_with_an_offset_is_an_instant() {
-    let instant = |hour, minute, offset_minutes| {
+    let instant = |epoch_seconds: i128| {
         TokenKind::Time(TimeValue::Instant {
-            date: date(2026, 12, 14),
-            time: clock(hour, minute, 0, 0),
-            offset_minutes,
+            epoch_nanoseconds: epoch_seconds * 1_000_000_000,
         })
     };
-    assert_eq!(single_kind("@2026-12-14T08:00:00Z"), instant(8, 0, 0));
-    assert_eq!(single_kind("@2026-12-14T09:00:00+01:00"), instant(9, 0, 60));
-    assert_eq!(single_kind("@2026-12-14T09:00-05:30"), instant(9, 0, -330));
-    assert_eq!(single_kind("@2026-12-14T09:00+23:59"), instant(9, 0, 1439));
+    assert_eq!(single_kind("@2026-12-14T08:00:00Z"), instant(1_797_235_200));
+    assert_eq!(
+        single_kind("@2026-12-14T09:00:00+01:00"),
+        instant(1_797_235_200)
+    );
+    assert_eq!(
+        single_kind("@2026-12-14T09:00-05:30"),
+        instant(1_797_258_600)
+    );
+    assert_eq!(
+        single_kind("@2026-12-14T09:00+23:59"),
+        instant(1_797_152_460)
+    );
+}
+
+#[test]
+fn an_instant_counts_nanoseconds_from_the_epoch() {
+    let instant =
+        |epoch_nanoseconds: i128| TokenKind::Time(TimeValue::Instant { epoch_nanoseconds });
+    assert_eq!(single_kind("@1970-01-01T00:00:00Z"), instant(0));
+    assert_eq!(single_kind("@1970-01-01T00:00:00.000000001Z"), instant(1));
+    assert_eq!(
+        single_kind("@2000-01-01T00:00:00Z"),
+        instant(946_684_800_000_000_000)
+    );
+    assert_eq!(
+        single_kind("@0001-01-01T00:00:00Z"),
+        instant(-62_135_596_800_000_000_000)
+    );
+    assert_eq!(
+        single_kind("@1969-12-31T23:59:59Z"),
+        instant(-1_000_000_000)
+    );
+    assert_eq!(single_kind("@1970-01-01T01:00:00+01:00"), instant(0));
 }
 
 #[test]
