@@ -1058,25 +1058,27 @@ Each track works in its own worktree and branch from the integration branch, edi
 
 ## 11. Questions for the language owner
 
+The owner confirmed choices 1, 2, 3, 4, 5, 7, 9, 13, 16 and 17 as written; they are marked *Settled by the owner*. Choices 8, 10, 14 and 15 are decided by Reference rules that are now Provisional ([host.wasm], Float text, [tasks.first.error_order], [tasks.first.empty], [host.clock.not_positive] and [machines.after.not_positive]). Choices 6, 11 and 12 stay open.
+
 Each has the choice this backend made until the owner decides.
 
-1. **Is a segment pool a heap allocator** in the sense of [memory.alloc.model]? Choice: no. It hands whole segments to stacks and regions, never memory to one value.
-2. **[memory.scope.extent]**: which forms free memory? Choice: activations, tasks and machine steps (4.3).
-3. **[memory.scope.return]**: does "build directly in the caller's memory" allow building in the callee's part of that memory and then moving the result once? Choice: yes (4.4).
-4. **Does "stack space" in [functions.tail.guaranteed] include the data stack?** Choice: yes; the discipline of 4.5 keeps it flat for every argument that the front end marks correctly.
-5. **A tail call with a pending `else` mapper** keeps one frame per pending mapper on the task's mapper stack (4.6). Does that meet [functions.tail.guaranteed]? Choice: yes for the wasm stack; the records are data.
+1. *Settled by the owner.* **Is a segment pool a heap allocator** in the sense of [memory.alloc.model]? Choice: no. It hands whole segments to stacks and regions, never memory to one value.
+2. *Settled by the owner.* **[memory.scope.extent]**: which forms free memory? Choice: activations, tasks and machine steps (4.3).
+3. *Settled by the owner.* **[memory.scope.return]**: does "build directly in the caller's memory" allow building in the callee's part of that memory and then moving the result once? Choice: yes (4.4).
+4. *Settled by the owner.* **Does "stack space" in [functions.tail.guaranteed] include the data stack?** Choice: yes; the discipline of 4.5 keeps it flat for every argument that the front end marks correctly.
+5. *Settled by the owner.* **A tail call with a pending `else` mapper** keeps one frame per pending mapper on the task's mapper stack (4.6). Does that meet [functions.tail.guaranteed]? Choice: yes for the wasm stack; the records are data.
 6. **[memory.defect.report]**: the playground reports the rule ID and position and no exit status. What should a native host print, and with which status?
-7. **Cleanups during cancellation**: may a cleanup that runs because of cancellation wait and call capabilities? Choice: yes, and the task is not cancelled again inside it ([tasks.cancel.stop] against [capabilities.cleanup.runs]).
+7. *Settled by the owner.* **Cleanups during cancellation**: may a cleanup that runs because of cancellation wait and call capabilities? Choice: yes, and the task is not cancelled again inside it ([tasks.cancel.stop] against [capabilities.cleanup.runs]).
 8. **[host.wasm]**: decided (Provisional): `Console`, `Clock` and `Tasks`.
-9. **[tasks.memory.separate]** says captures are copied into a task. The backend lets child tasks borrow them, because the parent waits and values are immutable, so no program can tell. Confirm that the rule describes what a program sees, not the mechanism.
+9. *Settled by the owner.* **[tasks.memory.separate]** says captures are copied into a task. The backend lets child tasks borrow them, because the parent waits and values are immutable, so no program can tell. Confirm that the rule describes what a program sees, not the mechanism.
 10. **Float text**: settled by [lexical.interpolation.text] and [prelude.float.text]. Only NaN and the infinities have no text that `Float.parse` accepts; they stop the program.
 11. **Stack overflow position**: the engine reports a wasm call-stack overflow without a position. Is a defect without a position acceptable?
 12. **A program that waits forever** (no ready task, no host operation, no timer, `main` not ended): the playground reports `stalled`. Is that a defect, and which rule?
-13. **Duplicate map keys at run time** ([types.map.duplicate]): first position, last value?
+13. *Settled by the owner.* **Duplicate map keys at run time** ([types.map.duplicate]): first position, last value?
 14. **[tasks.first.error_order]**: decided (Provisional), item order. **[tasks.first.empty]**: decided (Provisional), `Result.Err([])`.
 15. **A zero or negative wait**: both [host.clock.not_positive] (yield once) and [machines.after.not_positive] (fire at once, behind the queued events) are decided (Provisional).
-16. **Fuel**: the backend has no step limit and runs pure code until it ends or the user stops it. Confirm that the playground needs no step limit.
-17. **Stop**: is a hard stop with no cleanups the right meaning of the Stop button ([host.cancel.signal], [capabilities.cleanup.defect])?
+16. *Settled by the owner.* **Fuel**: the backend has no step limit and runs pure code until it ends or the user stops it. Confirm that the playground needs no step limit.
+17. *Settled by the owner.* **Stop**: is a hard stop with no cleanups the right meaning of the Stop button ([host.cancel.signal], [capabilities.cleanup.defect])?
 
 ## 12. Requests to the front end
 
