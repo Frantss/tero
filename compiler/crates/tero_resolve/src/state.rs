@@ -23,6 +23,7 @@ pub(crate) struct Resolver<'a> {
     pub out: Resolved,
     pub tops: Vec<HashMap<String, Vec<DefId>>>,
     pub top_owners: HashMap<String, Vec<ModuleId>>,
+    pub internal_tops: HashMap<ModuleId, HashMap<String, DefId>>,
     pub scope_cache: RefCell<HashMap<FileId, Rc<Vec<DefId>>>>,
     pub imports: HashMap<FileId, HashMap<String, DefId>>,
     pub failed_imports: HashMap<FileId, HashSet<String>>,
@@ -63,6 +64,7 @@ impl<'a> Resolver<'a> {
             out: Resolved::default(),
             tops: vec![HashMap::new(); graph.modules.len()],
             top_owners: HashMap::new(),
+            internal_tops: HashMap::new(),
             scope_cache: RefCell::new(HashMap::new()),
             imports: HashMap::new(),
             failed_imports: HashMap::new(),
@@ -128,6 +130,21 @@ impl<'a> Resolver<'a> {
         id
     }
 
+    pub(crate) fn add_function_top(&mut self, module: ModuleId, name: &str, def: DefId) {
+        let internal = match self.graph.module(module).kind {
+            ModuleKind::Standard(standard) => tero_library::is_internal(standard, name),
+            _ => false,
+        };
+        if internal {
+            self.internal_tops
+                .entry(module)
+                .or_default()
+                .insert(name.to_string(), def);
+        } else {
+            self.add_top(module, name, def);
+        }
+    }
+
     pub(crate) fn add_top(&mut self, module: ModuleId, name: &str, def: DefId) {
         let owners = self.top_owners.entry(name.to_string()).or_default();
         if owners.last() != Some(&module) {
@@ -154,8 +171,23 @@ impl<'a> Resolver<'a> {
         if let Some(def) = self.imports.get(&file).and_then(|table| table.get(text)) {
             return Some(*def);
         }
-        self.prelude
+        if let Some(def) = self
+            .prelude
             .and_then(|prelude| self.first_top(prelude, text))
+        {
+            return Some(def);
+        }
+        self.internal_top(file, module, text)
+    }
+
+    fn internal_top(&self, file: FileId, module: ModuleId, text: &str) -> Option<DefId> {
+        if !self.is_library(file) {
+            return None;
+        }
+        [Some(module), self.prelude]
+            .into_iter()
+            .flatten()
+            .find_map(|owner| self.internal_tops.get(&owner)?.get(text).copied())
     }
 
     pub(crate) fn first_top(&self, module: ModuleId, text: &str) -> Option<DefId> {

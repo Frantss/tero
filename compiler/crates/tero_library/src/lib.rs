@@ -1,7 +1,9 @@
 mod fields;
+mod internal;
 mod intrinsic;
 
 pub use fields::{FieldKind, TimeField, time_fields};
+pub use internal::{INTERNAL_FUNCTIONS, is_internal};
 
 pub use intrinsic::{
     HostCapability, INTRINSICS, Intrinsic, IntrinsicEntry, IntrinsicFunction, IntrinsicType,

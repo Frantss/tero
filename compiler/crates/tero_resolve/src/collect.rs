@@ -72,7 +72,7 @@ impl Resolver<'_> {
                     Some(key),
                 );
                 if decl.namespace.is_none() {
-                    self.add_top(site.module, &decl.name.text, def);
+                    self.add_function_top(site.module, &decl.name.text, def);
                 }
                 self.item_defs.insert(position, def);
             }
