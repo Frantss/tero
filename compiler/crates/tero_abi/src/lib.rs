@@ -2,7 +2,7 @@
 
 use core::mem::{offset_of, size_of};
 
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 pub const ALLOC_ALIGN: u32 = 8;
 pub const SEGMENT_SIZE: u32 = 65_536;
@@ -120,6 +120,16 @@ pub enum RuntimeImport {
     OpComplete,
     StackGrow,
     StackReset,
+    CopyLookup,
+    CopyRecord,
+    CopyEnd,
+    FrameSlide,
+    FrameRoom,
+    FramePeak,
+    MapperFrame,
+    MapperEnter,
+    MapperLeave,
+    MapperRelease,
     WriteInt,
     StorageAllocate,
     StorageGrow,
@@ -155,7 +165,7 @@ pub enum RuntimeImport {
 }
 
 impl RuntimeImport {
-    pub const ALL: [RuntimeImport; 41] = [
+    pub const ALL: [RuntimeImport; 51] = [
         RuntimeImport::Init,
         RuntimeImport::Run,
         RuntimeImport::ExitCode,
@@ -165,6 +175,16 @@ impl RuntimeImport {
         RuntimeImport::OpComplete,
         RuntimeImport::StackGrow,
         RuntimeImport::StackReset,
+        RuntimeImport::CopyLookup,
+        RuntimeImport::CopyRecord,
+        RuntimeImport::CopyEnd,
+        RuntimeImport::FrameSlide,
+        RuntimeImport::FrameRoom,
+        RuntimeImport::FramePeak,
+        RuntimeImport::MapperFrame,
+        RuntimeImport::MapperEnter,
+        RuntimeImport::MapperLeave,
+        RuntimeImport::MapperRelease,
         RuntimeImport::WriteInt,
         RuntimeImport::StorageAllocate,
         RuntimeImport::StorageGrow,
@@ -210,6 +230,22 @@ impl RuntimeImport {
             RuntimeImport::OpComplete => spec("rt_op_complete", &[I32, I32], &[], Milestone::M3),
             RuntimeImport::StackGrow => spec("rt_stack_grow", &[I32, I32], &[I32], Milestone::M1),
             RuntimeImport::StackReset => spec("rt_stack_reset", &[I32], &[], Milestone::M1),
+            RuntimeImport::CopyLookup => spec("rt_copy_lookup", &[I32, I32], &[I32], Milestone::M2),
+            RuntimeImport::CopyRecord => {
+                spec("rt_copy_record", &[I32, I32, I32, I32], &[], Milestone::M2)
+            }
+            RuntimeImport::CopyEnd => spec("rt_copy_end", &[], &[], Milestone::M2),
+            RuntimeImport::FrameSlide => {
+                spec("rt_frame_slide", &[I32, I32, I32, I32], &[], Milestone::M2)
+            }
+            RuntimeImport::FrameRoom => spec("rt_frame_room", &[I32], &[I32], Milestone::M2),
+            RuntimeImport::FramePeak => spec("rt_frame_peak", &[I32, I32], &[I32], Milestone::M2),
+            RuntimeImport::MapperFrame => {
+                spec("rt_mapper_frame", &[I32, I32], &[I32], Milestone::M2)
+            }
+            RuntimeImport::MapperEnter => spec("rt_mapper_enter", &[], &[], Milestone::M2),
+            RuntimeImport::MapperLeave => spec("rt_mapper_leave", &[], &[], Milestone::M2),
+            RuntimeImport::MapperRelease => spec("rt_mapper_release", &[I32], &[], Milestone::M2),
             RuntimeImport::WriteInt => spec("rt_write_int", &[I64, I32], &[], Milestone::M1),
             RuntimeImport::StorageAllocate => spec(
                 "rt_storage_allocate",
@@ -337,6 +373,13 @@ impl RuntimeImport {
             RuntimeImport::Run
                 | RuntimeImport::StackGrow
                 | RuntimeImport::StackReset
+                | RuntimeImport::FrameSlide
+                | RuntimeImport::FrameRoom
+                | RuntimeImport::FramePeak
+                | RuntimeImport::MapperFrame
+                | RuntimeImport::MapperEnter
+                | RuntimeImport::MapperLeave
+                | RuntimeImport::MapperRelease
                 | RuntimeImport::WriteInt
                 | RuntimeImport::StorageAllocate
                 | RuntimeImport::StorageGrow
@@ -523,6 +566,9 @@ pub struct TaskControlBlock {
     pub cancel_until: u32,
     pub waiting_on: u32,
     pub next: u32,
+    pub mapper_sp: u32,
+    pub mapper_limit: u32,
+    pub mapper_base: u32,
 }
 
 #[repr(C)]
@@ -573,10 +619,33 @@ pub struct MapHeader {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct MapperRecord {
-    pub closure: u32,
-    pub target_status: i32,
+pub struct MapperFrame {
     pub previous: u32,
+    pub size: u32,
+    pub base: u32,
+    pub routes: u32,
+    pub source: u32,
+    pub target: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RouteTable {
+    pub count: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Route {
+    pub mapper: i32,
+    pub target: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FrameRoot {
+    pub address: u32,
+    pub size: u32,
 }
 
 pub const SCRATCH_SIZE: u32 = 32;
@@ -773,9 +842,6 @@ pub mod offset {
     pub const CLOSURE_DESCRIPTOR: u32 = offset_of!(ClosureHeader, descriptor) as u32;
     pub const STORAGE_CAPACITY: u32 = offset_of!(StorageHeader, capacity) as u32;
     pub const STORAGE_USED: u32 = offset_of!(StorageHeader, used) as u32;
-    pub const MAPPER_CLOSURE: u32 = offset_of!(MapperRecord, closure) as u32;
-    pub const MAPPER_TARGET_STATUS: u32 = offset_of!(MapperRecord, target_status) as u32;
-    pub const MAPPER_PREVIOUS: u32 = offset_of!(MapperRecord, previous) as u32;
     pub const NUMBER_RESULT_LOW: u32 = offset_of!(NumberResult, low) as u32;
     pub const NUMBER_RESULT_HIGH: u32 = offset_of!(NumberResult, high) as u32;
     pub const NUMBER_RESULT_STATUS: u32 = offset_of!(NumberResult, status) as u32;
@@ -803,6 +869,11 @@ mod tests {
         assert_eq!(size_of::<Registers>(), 28);
         assert_eq!(size_of::<InitArgs>(), 24);
         assert_eq!(size_of::<FrameHeader>(), 16);
+        assert_eq!(size_of::<MapperFrame>(), 24);
+        assert_eq!(size_of::<Route>(), 8);
+        assert_eq!(size_of::<RouteTable>(), 4);
+        assert_eq!(size_of::<FrameRoot>(), 8);
+        assert_eq!(size_of::<TaskControlBlock>(), 76);
         assert_eq!(size_of::<HandlerRecord>(), 8);
         assert_eq!(size_of::<ClosureHeader>(), 8);
         assert_eq!(SEGMENT_HEADER_SIZE, 8);

@@ -144,6 +144,17 @@ The emitter imports a function only when the program uses it. `ModuleBuilder` re
 | `rt_op_buffer` | `(ticket: i32, len: i32) -> i32` | Space for the answer of a host operation, on the waiting task's stack. | M3 |
 | `rt_op_complete` | `(ticket: i32, status: i32)` | The host operation ended; make its task ready. | M3 |
 
+Frame rows (B9, M2, ABI 2). All arguments and results are i32. The mapper calls of 4.6 sync the registers.
+
+| Name | Signature | Meaning |
+|---|---|---|
+| `rt_copy_lookup` | (address, length) → address | Find a forwarded block (length 0) or view. Different slices can start at the same byte. Zero means missing. |
+| `rt_copy_record` | (address, length, destination, site) | Add a forwarding entry to the scratch table. |
+| `rt_copy_end` | () | Return the forwarding table to the pool. |
+| `rt_frame_room`* | (mark) → bytes | Payload remaining in the segment containing the mark. |
+| `rt_frame_slide`* | (mark, roots, count, first) | Slide each segment's live `FrameRoot { address, size }` blocks in address order, writing back addresses; release dead segments. If first is nonzero, keep the new chain beginning at that payload above them. |
+| `rt_frame_peak`* | (mark, reset) → bytes | Test probe: sample stack usage and return the peak since reset. |
+
 Tracks add rows with a `feat(abi)` commit. A runtime function that can stop the program with a defect takes a trailing `site: i32`.
 
 Storage rows (B8, M2). A view is the i64 of section 3.3. `stride` is the item stride in bytes. `site` is the defect site of the allocation. `*` syncs the registers. Capacity and used count items, not bytes.
@@ -190,7 +201,7 @@ The program module exports nothing else. A future single-module build (section 6
 The program module has exactly one custom section named `tero`. It holds UTF-8 JSON:
 
 ```json
-{"abi":1,"static_size":4096,"table_size":12,
+{"abi":2,"static_size":4096,"table_size":12,
  "rules":["memory.defect.memory","functions.recursion.stack","memory.defect.overflow","host.entry.exit_code","tasks.limit.below_one","host.clock.exact_duration","prelude.int.defects"],
  "sites":[{"path":"app/main.tero","line":4,"column":3}]}
 ```
@@ -428,6 +439,8 @@ Sections 4.4 to 4.6 cite the numbered "backend obligations for ownership" of `CO
 **Moving deep values.** B9 changes `copy_T` to `(T, low: i32, high: i32, delta: i32) -> T`. It copies the parts that lie in `[low, high)` to the stack top, and writes every address that points into the copy already shifted by `delta`. The copy is then moved as one block by `delta` with `memory.copy`, and no relocation pass is needed. A part that the value reaches twice, which an immutable value may do (`Pair { a: p, b: p }`), is copied once: `copy_T` keeps a forwarding table, an open-addressing map from source address to copy address that the runtime keeps in scratch memory and releases after the copy. Without the table a copy of a shared graph is a tree and can grow exponentially, and a relocation pass would shift a shared block twice. Types whose values cannot reach one address twice, such as flat types and strings, skip the table.
 
 **Range.** `copy_T` takes a range `[low, high)` and copies only the parts inside it. For a release they get `[mark, $sp)` when `$base <= mark`, that is, when the activation has not left the segment of its mark. Otherwise they get `[pool_base, 2^32)`, which also copies borrowed parts in the pool. That is correct, because copies are invisible ([memory.copy.invisible]), and it costs one extra copy per segment crossing.
+
+**Segment boundaries.** The single `memory.copy` below requires the copy to fit in one source segment and in the remaining space of the mark's segment. Otherwise discard the tentative copy and copy once into new segments with zero delta; `rt_frame_slide` links them above the retained roots. Root-only arguments in different segments slide within their own segments; no move crosses a header. Only a segment with a retained root or the mark survives. Segment order is chain order, not numeric address order.
 
 **Two kinds of value.** The emitter decides the kind statically, from the type:
 
