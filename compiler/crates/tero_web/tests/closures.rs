@@ -228,7 +228,7 @@ fn main() -> ExitCode {
 "#;
 
 #[test]
-#[ignore = "needs the storage intrinsics of B8 and the owned tail arguments of B9"]
+#[ignore = "needs the owned tail arguments of B9 for Array.reduce"]
 fn the_library_maps_filters_and_reduces_with_a_capturing_function_value() {
     assert_prints(
         "closures-library",
@@ -253,7 +253,74 @@ fn main() -> ExitCode {
 "#;
 
 #[test]
-#[ignore = "needs the storage intrinsics of B8 and the owned tail arguments of B9"]
+#[ignore = "needs the owned tail arguments of B9 for Array.reduce"]
 fn a_pipe_runs_several_library_calls_that_take_function_values() {
     assert_prints("closures-pipe", PIPE, &["@cy @ann"]);
+}
+
+const CAPTURING_MAPPER: &str = r#"from "@tero/host" import { Console, native_console };
+
+type Low = | TooSmall { value: Int };
+type Wrapped = | Around { note: String };
+
+fails Low
+fn check(value: Int) -> Int {
+  return match value {
+    ..=0i => fail Low.TooSmall { value },
+    _ => value,
+  };
+}
+
+fails Wrapped
+fn mapped(amount: Int, source: String) -> Int {
+  let prefix = "from";
+  let checked = try check(amount) else (_) => Wrapped.Around { note: "{prefix} {source}" };
+  return checked;
+}
+
+fn describe(amount: Int) -> String {
+  let outcome = catch mapped(amount, "billing");
+  return match outcome {
+    Result.Ok { value } => "ok {value}",
+    Result.Err { error: Wrapped.Around { note } } => "wrapped {note}",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  Console.print(describe(4i));
+  Console.print(describe(-1i));
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn a_try_else_mapper_captures_values_of_its_function() {
+    assert_prints(
+        "closures-mapper",
+        CAPTURING_MAPPER,
+        &["ok 4", "wrapped from billing"],
+    );
+}
+
+const WALKS: &str = r#"from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode {
+  with native_console();
+  let wanted = "bob";
+  let names = ["ann", "bob", "cy"];
+  let rest = Array.drop_while(names, (name) => name != wanted);
+  Console.print(String.join(rest, ","));
+  Array.each(names, (name) => Console.print("- {wanted} {name}"));
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn library_walks_take_capturing_function_values() {
+    assert_prints(
+        "closures-walks",
+        WALKS,
+        &["bob,cy", "- bob ann", "- bob bob", "- bob cy"],
+    );
 }
