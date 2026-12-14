@@ -2,6 +2,7 @@
 
 pub mod decimal;
 pub mod text;
+pub mod time;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Decimal {
