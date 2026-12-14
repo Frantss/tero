@@ -126,7 +126,7 @@ fn f4 Array.map<Int, String>(l0: Array<Int>, l1: (Int) => String) -> Array<Strin
   local l2 _call: Array<String> owned
   body source {
     let l2 = array Array<String> []
-    tailcall call f5(l0!, l1!, l2!) -> Array<String> modes [borrowed, borrowed, fresh]
+    tailcall call f5(l0!, l1!, l2!) -> Array<String> modes [borrowed, borrowed, fresh] frontiers [whole, whole, clean]
   }
 fn f5 array_map_loop<Int, String>(l0: Array<Int>, l1: (Int) => String, l2: Array<String>) -> Array<String>
   kind Declared; suspends false; tail_group 0
@@ -148,7 +148,7 @@ fn f5 array_map_loop<Int, String>(l0: Array<Int>, l1: (Int) => String, l2: Array
         let l5 = call closure l1(l3!) -> String
         let l7 = call f6(l5!) -> String
         let l6 = grow append Array<String> base l2! args [l7!] consumes true
-        tailcall call f5(l4!, l1, l6!) -> Array<String> modes [borrowed, borrowed, reuses l2]
+        tailcall call f5(l4!, l1, l6!) -> Array<String> modes [borrowed, borrowed, reuses l2] frontiers [whole, whole, appended l2]
       }
       default source {
         yield l2!

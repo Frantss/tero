@@ -559,6 +559,15 @@ pub struct Call {
 pub struct TailCall {
     pub call: Call,
     pub arg_modes: Vec<ArgMode>,
+    pub frontiers: Vec<Frontier>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Frontier {
+    #[default]
+    Whole,
+    Clean,
+    Appended(LocalId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

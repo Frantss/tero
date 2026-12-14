@@ -313,3 +313,48 @@ fn ownership_mutations() {
         );
     }
 }
+
+#[test]
+fn frontier_mutations() {
+    let mut tried: BTreeMap<&'static str, usize> = BTreeMap::new();
+    for i in 0..512 {
+        let p = compile(&Seed(200_000 + i).loops());
+        validate(&p).unwrap();
+        let hop = root(&p, "hop0").0 as usize;
+        let mut original = p.clone();
+        let call = tail(arm(&mut original.functions[hop].body));
+        let (frontiers, modes) = (call.frontiers.clone(), call.arg_modes.clone());
+        let mut reject = |name: &'static str, edit: &dyn Fn(&mut Vec<Frontier>)| {
+            let mut changed = p.clone();
+            edit(&mut tail(arm(&mut changed.functions[hop].body)).frontiers);
+            assert!(
+                validate(&changed).is_err(),
+                "accepted {name}\n{}",
+                print_program(&changed)
+            );
+            *tried.entry(name).or_default() += 1;
+        };
+        if let Some(at) = frontiers
+            .iter()
+            .position(|f| matches!(f, Frontier::Appended(_)))
+        {
+            reject("frontier-clean", &|f| f[at] = Frontier::Clean);
+            reject("frontier-base", &|f| f[at] = Frontier::Appended(LocalId(0)));
+        }
+        if let Some(at) = modes.iter().position(|m| *m == ArgMode::Fresh) {
+            reject("frontier-claim", &|f| {
+                f.resize(modes.len(), Frontier::Whole);
+                f[at] = Frontier::Appended(LocalId(3));
+            });
+        }
+        if !frontiers.is_empty() {
+            reject("frontier-length", &|f| {
+                f.pop();
+            });
+        }
+    }
+    assert_eq!(tried.len(), 4);
+    for (name, count) in tried {
+        assert!(count >= 64, "{name}: {count}");
+    }
+}

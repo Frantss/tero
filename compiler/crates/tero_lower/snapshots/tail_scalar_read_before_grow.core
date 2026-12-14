@@ -41,7 +41,7 @@ fn f1 build(l0: Array<Int>, l1: Array<Int>) -> Array<Int>
         let l4 = call intrinsic ArrayLength(l0) -> Int
         let l5 = intadd l2!, l4! defect memory.defect.overflow
         let l6 = grow append Array<Int> base l0! args [l5!] consumes true
-        tailcall call f1(l6!, l3!) -> Array<Int> modes [reuses l0, borrowed]
+        tailcall call f1(l6!, l3!) -> Array<Int> modes [reuses l0, borrowed] frontiers [clean, whole]
       }
       default source {
         yield l0!

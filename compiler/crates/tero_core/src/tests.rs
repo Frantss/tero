@@ -76,6 +76,7 @@ fn types() -> Vec<TypeDef> {
                 result: INT,
             },
         ),
+        def("Pairs", TypeKind::Array(PAIR)),
     ]
 }
 
@@ -467,6 +468,7 @@ fn a_tail_call_is_a_node_in_tail_position_with_one_mode_per_argument() {
             BlockEnd::TailCall(Box::new(TailCall {
                 call: call(Callee::Function(FunctionId(1)), vec![read(0)], INT),
                 arg_modes: vec![ArgMode::Scalar],
+                frontiers: vec![],
             })),
         ),
     );
@@ -476,6 +478,7 @@ fn a_tail_call_is_a_node_in_tail_position_with_one_mode_per_argument() {
         BlockEnd::TailCall(Box::new(TailCall {
             call: call(Callee::Function(FunctionId(1)), vec![last(0)], INT),
             arg_modes: vec![ArgMode::Scalar],
+            frontiers: vec![],
         })),
     );
     let program = program_with(vec![recursive.clone()]);
@@ -508,6 +511,7 @@ fn a_tail_call_is_refused_under_a_with_or_a_catch() {
         BlockEnd::TailCall(Box::new(TailCall {
             call: call(Callee::Function(FunctionId(1)), vec![last(0)], INT),
             arg_modes: vec![ArgMode::Scalar],
+            frontiers: vec![],
         })),
     );
     recursive.body = block(
@@ -537,6 +541,7 @@ fn a_tail_group_is_a_connected_component() {
                 BlockEnd::TailCall(Box::new(TailCall {
                     call: call(Callee::Function(FunctionId(target)), vec![last(0)], INT),
                     arg_modes: vec![ArgMode::Scalar],
+                    frontiers: vec![],
                 })),
             ),
         );
@@ -901,6 +906,7 @@ fn owned_parameters_need_owned_modes_from_every_tail_call() {
                 INTS,
             ),
             arg_modes: vec![ArgMode::Reuses(LocalId(0)), ArgMode::Scalar],
+            frontiers: vec![],
         })),
     );
     f.locals[0].ownership = Ownership::Owned;
@@ -930,6 +936,7 @@ fn the_printer_gives_a_stable_text() {
   t6 record Pair { first: Int, rest: Array<Int> }
   t7 sum Oops = Oops
   t8 (Int) => Int
+  t9 Array<Pair>
 capabilities
 handlers
 entry f0

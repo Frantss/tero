@@ -26,7 +26,7 @@ fn f1 compute(l0: Int) -> Int
   body source {
     let l1 = intmultiply l0!, 2i defect memory.defect.overflow
     let l2 = closure f2 captures [l1!] evidence []
-    tailcall call f3(l2!, 5i) -> Int modes [fresh, scalar]
+    tailcall call f3(l2!, 5i) -> Int modes [fresh, scalar] frontiers [clean, whole]
   }
 fn f2 compute.closure0(l0: Int) -> Int
   kind FunctionValue; suspends false; tail_group -

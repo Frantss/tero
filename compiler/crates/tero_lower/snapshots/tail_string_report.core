@@ -38,7 +38,7 @@ fn f1 report(l0: String, l1: Int, l2: Int) -> String
         let l6 = interpolate "line " {l1: Int} ": ok\n"
         let l4 = grow concat String base l0! args [l6!] consumes true
         let l5 = intadd l1!, 1i defect memory.defect.overflow
-        tailcall call f1(l4!, l5!, l2!) -> String modes [reuses l0, scalar, scalar]
+        tailcall call f1(l4!, l5!, l2!) -> String modes [reuses l0, scalar, scalar] frontiers [clean, whole, whole]
       }
     }
   }

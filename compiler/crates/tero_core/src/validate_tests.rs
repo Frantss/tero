@@ -951,6 +951,171 @@ fn a_time_field_has_the_type_the_library_table_gives_it() {
     refused(&time_read(zoned, zoned, 19, INT), "type");
 }
 
+const PAIRS: TypeId = TypeId(9);
+
+fn growing(element: (TypeId, Expr), base: TypeId, update: fn(Operand, Operand) -> Expr) -> Program {
+    let (item, element) = element;
+    let done = local("done", BOOL, Ownership::Scalar);
+    let mut f = crate::tests::function(
+        "grow",
+        FunctionKind::Declared,
+        vec![("acc", base), ("i", INT), ("n", INT)],
+        base,
+        vec![
+            done,
+            local("empty", INTS, Ownership::Owned),
+            local("item", item, Ownership::Owned),
+            local("next", base, Ownership::Owned),
+            local("step", INT, Ownership::Scalar),
+        ],
+        block(vec![], success()),
+    );
+    let compare = let_(
+        3,
+        Expr::Prim {
+            op: PrimOp::GreaterEqual(INT),
+            args: vec![read(1), read(2)],
+            defect: None,
+        },
+    );
+    let otherwise = block(
+        vec![
+            let_(
+                4,
+                Expr::Array {
+                    ty: INTS,
+                    items: vec![],
+                },
+            ),
+            let_(5, element),
+            let_(6, update(read(0), read(5))),
+            let_(
+                7,
+                Expr::Prim {
+                    op: PrimOp::IntAdd,
+                    args: vec![read(1), int(1)],
+                    defect: None,
+                },
+            ),
+        ],
+        BlockEnd::TailCall(Box::new(TailCall {
+            call: call(
+                Callee::Function(FunctionId(1)),
+                vec![read(6), read(7), read(2)],
+                base,
+            ),
+            arg_modes: vec![],
+            frontiers: vec![],
+        })),
+    );
+    f.body = block(
+        vec![compare],
+        yield_(Expr::If {
+            condition: read(3),
+            then: block(vec![], yield_(Expr::Operand(read(0)))),
+            otherwise,
+            result: base,
+        }),
+    );
+    let mut program = program_with(vec![f]);
+    finalize_ownership(&mut program.functions, &program.types, &program.constants);
+    program
+}
+
+fn appending() -> Program {
+    growing(
+        (
+            PAIR,
+            Expr::Record {
+                ty: PAIR,
+                fields: vec![read(1), read(4)],
+            },
+        ),
+        PAIRS,
+        |base, item| Expr::Grow {
+            op: GrowOp::Append,
+            ty: PAIRS,
+            base,
+            args: vec![item],
+            consumes: false,
+        },
+    )
+}
+
+fn replacing() -> Program {
+    growing(
+        (
+            INTS,
+            Expr::Array {
+                ty: INTS,
+                items: vec![Element::Item(read(1))],
+            },
+        ),
+        PAIR,
+        |base, rest| Expr::RecordUpdate {
+            ty: PAIR,
+            base,
+            fields: vec![(1, rest)],
+            consumes: false,
+        },
+    )
+}
+
+fn frontiers(program: &mut Program) -> &mut Vec<Frontier> {
+    let BlockEnd::Yield(value) = &mut program.functions[1].body.end else {
+        unreachable!()
+    };
+    let Expr::If { otherwise, .. } = value.as_mut() else {
+        unreachable!()
+    };
+    let BlockEnd::TailCall(tail) = &mut otherwise.end else {
+        unreachable!()
+    };
+    &mut tail.frontiers
+}
+
+#[test]
+fn a_tail_argument_built_by_appending_to_an_old_array_names_that_array() {
+    let mut program = appending();
+    assert_eq!(
+        *frontiers(&mut program),
+        vec![
+            Frontier::Appended(LocalId(0)),
+            Frontier::Whole,
+            Frontier::Whole
+        ]
+    );
+    validate(&program).unwrap();
+    for (wrong, expected) in [
+        (Frontier::Clean, "frontier of tail argument 0"),
+        (
+            Frontier::Appended(LocalId(6)),
+            "frontier of tail argument 0",
+        ),
+    ] {
+        let mut changed = program.clone();
+        frontiers(&mut changed)[0] = wrong;
+        refused(&changed, expected);
+    }
+    let mut changed = program.clone();
+    frontiers(&mut changed)[1] = Frontier::Appended(LocalId(0));
+    refused(&changed, "frontier of tail argument 1");
+    let mut changed = program.clone();
+    frontiers(&mut changed).pop();
+    refused(&changed, "one frontier per argument");
+}
+
+#[test]
+fn a_consuming_update_of_an_address_field_keeps_the_whole_frontier() {
+    let mut program = replacing();
+    assert!(print_program(&program).contains("consumes true"));
+    assert!(frontiers(&mut program).is_empty());
+    validate(&program).unwrap();
+    let mut changed = program.clone();
+    *frontiers(&mut changed) = vec![Frontier::Clean, Frontier::Whole, Frontier::Whole];
+    refused(&changed, "frontier of tail argument 0");
+}
+
 fn transferred(items: Operand, pair: Ownership) -> Program {
     main_with(
         vec![owned("items", INTS), local("pair", PAIR, pair)],

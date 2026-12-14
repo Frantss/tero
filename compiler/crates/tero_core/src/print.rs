@@ -1,7 +1,7 @@
 use crate::{
     ArgMode, ArrayIndex, Block, BlockEnd, Call, Callee, CaseTest, Element, EvidenceRef, Expr,
-    FailAction, FailExit, FailRoute, Function, FunctionKind, GrowOp, HandlerKind, Literal,
-    MachineOperation, Operand, Ownership, PrimOp, Program, ScopeKind, Stmt, TemplatePiece,
+    FailAction, FailExit, FailRoute, Frontier, Function, FunctionKind, GrowOp, HandlerKind,
+    Literal, MachineOperation, Operand, Ownership, PrimOp, Program, ScopeKind, Stmt, TemplatePiece,
     TextPart, TimeKind, TypeId, TypeKind,
 };
 
@@ -327,7 +327,24 @@ impl Printer<'_> {
             BlockEnd::TailCall(tail) => {
                 let modes: Vec<String> = tail.arg_modes.iter().map(mode_text).collect();
                 let call = self.call_text(&tail.call);
-                self.line(&format!("tailcall {call} modes [{}]", modes.join(", ")));
+                let frontiers = if tail.frontiers.is_empty() {
+                    String::new()
+                } else {
+                    let each: Vec<String> = tail
+                        .frontiers
+                        .iter()
+                        .map(|frontier| match frontier {
+                            Frontier::Whole => "whole".to_string(),
+                            Frontier::Clean => "clean".to_string(),
+                            Frontier::Appended(base) => format!("appended l{}", base.0),
+                        })
+                        .collect();
+                    format!(" frontiers [{}]", each.join(", "))
+                };
+                self.line(&format!(
+                    "tailcall {call} modes [{}]{frontiers}",
+                    modes.join(", ")
+                ));
             }
             BlockEnd::Fail {
                 value,

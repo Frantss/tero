@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+mod frontier;
 mod live;
 mod parameters;
 use live::Live;
@@ -7,8 +8,9 @@ use parameters::Demand;
 
 use crate::{
     ArgMode, Block, BlockEnd, Call, Callee, Constant, Element, Expr, FailAction, FailExit,
-    Function, FunctionId, FunctionKind, GrowOp, InstanceKey, Literal, LocalDecl, LocalId, Operand,
-    Ownership, RegionId, ScopeKind, Stmt, TailCall, TextPart, TimeKind, TypeDef, TypeId, TypeKind,
+    Frontier, Function, FunctionId, FunctionKind, GrowOp, InstanceKey, Literal, LocalDecl, LocalId,
+    Operand, Ownership, RegionId, ScopeKind, Stmt, TailCall, TextPart, TimeKind, TypeDef, TypeId,
+    TypeKind,
 };
 
 pub fn is_scalar_type(types: &[TypeDef], ty: TypeId) -> bool {
@@ -1206,6 +1208,15 @@ pub fn finalize_ownership(
         if !consume_strings(functions, types) {
             break;
         }
+    }
+    let copies: HashSet<_> = functions
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| f.instance.source == "$copy")
+        .map(|(i, _)| FunctionId(i as u32))
+        .collect();
+    for function in functions.iter_mut() {
+        frontier::assign_frontiers(function, types, &props, &copies);
     }
 }
 

@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use tero_library::{Intrinsic, host_defects};
 
+mod frontier;
 mod ownership;
 mod regions;
 use crate::{
@@ -244,6 +245,8 @@ impl Validator<'_> {
             regions::check(function, &carriers)
                 .map_err(|message| format!("f{index} {}: {message}", function.name))?;
             ownership::check(program, function, &self.scalars, &flat, &effects)
+                .map_err(|message| format!("f{index} {}: {message}", function.name))?;
+            frontier::check(program, function, &self.scalars)
                 .map_err(|message| format!("f{index} {}: {message}", function.name))?;
         }
         Ok(())

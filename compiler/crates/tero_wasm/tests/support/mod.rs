@@ -264,6 +264,7 @@ pub fn tail_call(
     BlockEnd::TailCall(Box::new(TailCall {
         call: call(function, args, evidence, result),
         arg_modes: modes,
+        frontiers: vec![],
     }))
 }
 

@@ -11,6 +11,7 @@ fn tail(target: u32, args: Vec<Operand>, result: TypeId) -> BlockEnd {
     BlockEnd::TailCall(Box::new(TailCall {
         call: call(Callee::Function(FunctionId(target)), args, result),
         arg_modes: vec![],
+        frontiers: vec![],
     }))
 }
 
@@ -206,6 +207,7 @@ fn a_record_fold_over_a_borrowed_array_reuses_the_record_and_borrows_the_slice()
                 PAIR,
             ),
             arg_modes: vec![],
+            frontiers: vec![],
         })),
     );
     let empty = block(vec![], yield_(Expr::Operand(read(1))));
@@ -357,6 +359,7 @@ fn mutual_tail_recursion_shares_one_group_and_owns_the_record() {
                     PAIR,
                 ),
                 arg_modes: vec![],
+                frontiers: vec![],
             })),
         );
         f

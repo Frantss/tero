@@ -794,6 +794,7 @@ impl FnLower<'_, '_> {
                 Some(BlockEnd::TailCall(Box::new(tero_core::TailCall {
                     call,
                     arg_modes: Vec::new(),
+                    frontiers: Vec::new(),
                 })))
             }
             other => Some(BlockEnd::Yield(Box::new(other))),

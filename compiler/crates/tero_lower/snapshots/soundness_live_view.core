@@ -32,7 +32,7 @@ fn f1 start(l0: Int) -> Int
         let l2 = array_item l1 front 0 of Array<Int>
         let l3 = array_slice l1! skip 1..0 of Array<Int>
         let l4 = call f3(l3!) -> Array<Int>
-        tailcall call f2(l4!, l2!) -> Int modes [fresh, scalar]
+        tailcall call f2(l4!, l2!) -> Int modes [fresh, scalar] frontiers [clean, whole]
       }
       default source {
         yield 0i
@@ -56,7 +56,7 @@ fn f2 drain(l0: Array<Int>, l1: Int) -> Int
         let l3 = array_slice l0! skip 1..0 of Array<Int>
         let l4 = intadd l1!, l2! defect memory.defect.overflow
         let l5 = call f3(l3!) -> Array<Int>
-        tailcall call f2(l5!, l4!) -> Int modes [fresh, scalar]
+        tailcall call f2(l5!, l4!) -> Int modes [fresh, scalar] frontiers [clean, whole]
       }
       default source {
         yield l1!

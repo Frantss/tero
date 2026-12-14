@@ -42,7 +42,7 @@ fn f1 build(l0: Array<Int>, l1: Int) -> Array<Int>
       }
       default source {
         let l6 = intadd l1!, l4! defect memory.defect.overflow
-        tailcall call f1(l3!, l6!) -> Array<Int> modes [fresh, scalar]
+        tailcall call f1(l3!, l6!) -> Array<Int> modes [fresh, scalar] frontiers [clean, whole]
       }
     }
   }

@@ -43,7 +43,7 @@ fn f1 ping(l0: Total, l1: Int) -> Total
         let l4 = intadd l3!, l1 defect memory.defect.overflow
         let l5 = record_update Total base l0! set [0: l4!] consumes true
         let l6 = intsubtract l1!, 1i defect memory.defect.overflow
-        tailcall call f2(l5!, l6!) -> Total modes [reuses l0, scalar]
+        tailcall call f2(l5!, l6!) -> Total modes [reuses l0, scalar] frontiers [clean, whole]
       }
     }
   }
@@ -69,7 +69,7 @@ fn f2 pong(l0: Total, l1: Int) -> Total
         let l4 = intadd l3!, 1i defect memory.defect.overflow
         let l5 = record_update Total base l0! set [1: l4!] consumes true
         let l6 = intsubtract l1!, 1i defect memory.defect.overflow
-        tailcall call f1(l5!, l6!) -> Total modes [reuses l0, scalar]
+        tailcall call f1(l5!, l6!) -> Total modes [reuses l0, scalar] frontiers [clean, whole]
       }
     }
   }

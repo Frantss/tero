@@ -29,7 +29,7 @@ fn f1 start() -> Array<Int>
     let l0 = call f2() -> Array<Int>
     let l1 = array Array<Int> []
     let l2 = call f4(l0!) -> Array<Int>
-    tailcall call f3(l2!, l1!) -> Array<Int> modes [fresh, fresh]
+    tailcall call f3(l2!, l1!) -> Array<Int> modes [fresh, fresh] frontiers [clean, clean]
   }
 fn f2 source() -> Array<Int>
   kind Declared; suspends false; tail_group -
@@ -57,7 +57,7 @@ fn f3 keep(l0: Array<Int>, l1: Array<Int>) -> Array<Int>
         let l3 = array_slice l0! skip 1..0 of Array<Int>
         let l4 = grow append Array<Int> base l1! args [l2!] consumes true
         let l5 = call f4(l3!) -> Array<Int>
-        tailcall call f3(l5!, l4!) -> Array<Int> modes [fresh, reuses l1]
+        tailcall call f3(l5!, l4!) -> Array<Int> modes [fresh, reuses l1] frontiers [clean, clean]
       }
       default source {
         yield l1!
