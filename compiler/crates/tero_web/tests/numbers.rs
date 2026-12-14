@@ -1502,3 +1502,92 @@ fn float_operations_give_the_same_result_at_compile_time_and_in_the_wasm_runtime
     assert_eq!(kept, 300);
     cases.assert_identical();
 }
+
+const STRUCTURES: &str = "
+type Line = {
+  name: String,
+  amount: Decimal,
+};
+
+fn same(first: Line, second: Line) -> Bool {
+  return first == second;
+}
+
+fn before(first: Decimal, second: Decimal) -> Bool {
+  return first < second;
+}
+";
+
+#[test]
+fn records_holding_decimals_compare_by_value() {
+    assert_prints(
+        STRUCTURES,
+        &[
+            (
+                "same(Line { name: \"a\", amount: 1.0d }, Line { name: \"a\", amount: 1.00d })",
+                "true",
+            ),
+            (
+                "same(Line { name: \"a\", amount: 1.0d }, Line { name: \"a\", amount: 1.01d })",
+                "false",
+            ),
+            (
+                "same(Line { name: \"a\", amount: 1.0d }, Line { name: \"b\", amount: 1.0d })",
+                "false",
+            ),
+            ("before(1.5d, 2.0d)", "true"),
+        ],
+    );
+}
+
+const MAP_KEYS: &str = "
+fn table() -> Map<Decimal, String> {
+  return Map.insert(Map.insert(Map.empty<Decimal, String>(), 1.5d, \"one and a half\"), 2.0d, \"two\");
+}
+
+fn lookup(key: Decimal) -> String {
+  return match Map.get(table(), key) {
+    Option.Some { value } => value,
+    Option.None => \"missing\",
+  };
+}
+";
+
+#[test]
+fn a_decimal_key_finds_its_entry_whatever_the_scale() {
+    assert_prints(
+        MAP_KEYS,
+        &[
+            ("lookup(1.50d)", "one and a half"),
+            ("lookup(2.000d)", "two"),
+            ("lookup(2.5d)", "missing"),
+        ],
+    );
+}
+
+fn failure_of(report: &str, constructor: &str) -> Run {
+    let source = format!(
+        "type Bad = | Over {{ {report} }};\n\nfails Bad\nfn main() -> ExitCode {{\n  fail Bad.Over {{ {constructor} }};\n}}\n"
+    );
+    run_source(&source)
+}
+
+#[test]
+fn the_report_of_a_failure_writes_decimals_and_floats_in_literal_syntax() {
+    let run = failure_of(
+        "amount: Decimal, ratio: Float",
+        "amount: 12.50d, ratio: 0.5f",
+    );
+    assert_eq!(run.stderr, "Bad.Over { amount: 12.50d, ratio: 0.5f }\n");
+    assert_eq!(run.end, exit_line(1));
+}
+
+#[test]
+fn the_report_of_a_failure_holding_a_whole_float_stops_with_the_text_rule() {
+    let run = failure_of("ratio: Float", "ratio: 2.0f");
+    assert!(
+        run.end.contains("lexical.interpolation.text"),
+        "{}",
+        run.end
+    );
+}
