@@ -54,12 +54,24 @@ fn an_import_resolves_each_item_to_its_declaration() {
 }
 
 #[test]
-fn an_import_of_a_name_the_module_does_not_declare_is_not_an_error_until_the_name_is_used() {
+fn an_import_of_a_name_the_module_does_not_declare_is_rejected() {
     let (mut world, billing, app) = billing_world();
     world.source(
         app,
         "app/a.tero",
         &[(billing, &[("Receipt", None)])],
+        |_| vec![],
+    );
+    assert_eq!(world.run().only_rule(), modules::visible::DECLARATIONS);
+}
+
+#[test]
+fn an_import_of_a_declared_name_is_accepted() {
+    let (mut world, billing, app) = billing_world();
+    world.source(
+        app,
+        "app/a.tero",
+        &[(billing, &[("Invoice", None), ("remind", None)])],
         |_| vec![],
     );
     world.run().assert_clean();
@@ -76,9 +88,14 @@ fn a_name_imported_from_a_module_that_does_not_declare_it_is_not_in_scope() {
             k.block(vec![k.ret(k.var("receipt"))]),
         )]
     });
-    assert_eq!(world.run().only_rule(), tero_rules::prelude::NO_IMPORT);
+    assert_eq!(
+        world.run().rules(),
+        vec![
+            modules::visible::DECLARATIONS,
+            tero_rules::prelude::NO_IMPORT
+        ]
+    );
 }
-
 #[test]
 fn a_rename_is_checked_even_when_the_module_does_not_declare_the_name() {
     let (mut world, billing, app) = billing_world();
@@ -88,7 +105,25 @@ fn a_rename_is_checked_even_when_the_module_does_not_declare_the_name() {
         &[(billing, &[("Receipt", Some("Slip"))])],
         |_| vec![],
     );
-    assert_eq!(world.run().only_rule(), modules::import::RENAME);
+    assert_eq!(
+        world.run().rules(),
+        vec![modules::visible::DECLARATIONS, modules::import::RENAME]
+    );
+}
+
+#[test]
+fn a_rename_is_justified_by_a_declaration_the_module_makes_in_another_file() {
+    let (mut world, billing, app) = billing_world();
+    world.source(app, "app/a.tero", &[], |k| {
+        vec![k.record_type("Invoice", &[("id", "Int")])]
+    });
+    world.source(
+        app,
+        "app/b.tero",
+        &[(billing, &[("Invoice", Some("BillingInvoice"))])],
+        |_| vec![],
+    );
+    world.run().assert_clean();
 }
 
 #[test]

@@ -32,8 +32,18 @@ impl Resolver<'_> {
             };
             for item in &import.items {
                 let def = self.first_top(target, &item.name.text);
-                if let Some(def) = def {
-                    self.out.names.insert(item.name.id, Res::Def(def));
+                match def {
+                    Some(def) => {
+                        self.out.names.insert(item.name.id, Res::Def(def));
+                    }
+                    None => {
+                        let path = self.graph.module(target).path.clone();
+                        self.report(
+                            modules::visible::DECLARATIONS,
+                            item.name.span,
+                            format!("module `{path}` declares no `{}` to import", item.name.text),
+                        );
+                    }
                 }
                 let effective = match &item.alias {
                     Some(alias) => alias,
