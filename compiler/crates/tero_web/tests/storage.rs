@@ -357,7 +357,7 @@ fn an_array_as_a_key_stops_at_the_open_rule_for_comparing_collections() {
     assert_eq!(run.stdout, "");
     assert_eq!(
         run.end,
-        r#"{"event":"defect","end":{"kind":"defect","defect":{"rule":"expressions.comparison.collections","site":null}}}"#
+        r#"{"event":"undecided","end":{"kind":"undecided","undecided":{"rule":"expressions.comparison.collections","site":null}}}"#
     );
 }
 

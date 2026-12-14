@@ -12,6 +12,7 @@ mod imports {
     unsafe extern "C" {
         pub fn op_cancel(ticket: u32);
         pub fn steady_now() -> i64;
+        pub fn undecided(rule: i32, site: i32);
         pub fn defect(rule: i32, site: i32);
         pub fn internal_error(code: i32);
     }
@@ -108,6 +109,7 @@ pub(crate) fn runtime() -> &'static Runtime<Linear> {
 
 fn report(stop: Stop) {
     match stop {
+        Stop::Undecided { rule, site } => unsafe { imports::undecided(rule as i32, site) },
         Stop::Defect { rule, site } => unsafe { imports::defect(rule as i32, site) },
         Stop::Internal(error) => unsafe { imports::internal_error(error as i32) },
     }

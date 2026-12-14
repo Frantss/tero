@@ -39,7 +39,11 @@ impl<'a, 'p> Gen<'a, 'p> {
             (_, Shape::Sum { variants }) => self.equal_sum(variants, first, second)?,
             (_, Shape::Union { .. }) => self.equal_union(ty, first, second)?,
             (_, Shape::Array { .. } | Shape::Map { .. } | Shape::Set { .. }) => {
-                self.defect(tero_rules::expressions::comparison::COLLECTIONS, NO_SITE)?;
+                self.stop(
+                    tero_abi::HostImport::Undecided,
+                    tero_rules::expressions::comparison::COLLECTIONS,
+                    NO_SITE,
+                )?;
             }
             (_, Shape::Function) => return Err(self.unsupported("equality of function values")),
             (_, Shape::Time(kind)) => self.equal_time(*kind, first, second)?,
@@ -493,7 +497,11 @@ impl<'a, 'p> Gen<'a, 'p> {
                 )?;
             }
             (_, Shape::Array { .. } | Shape::Map { .. } | Shape::Set { .. }) => {
-                self.defect(tero_rules::expressions::comparison::COLLECTIONS, NO_SITE)?;
+                self.stop(
+                    tero_abi::HostImport::Undecided,
+                    tero_rules::expressions::comparison::COLLECTIONS,
+                    NO_SITE,
+                )?;
             }
             (_, Shape::Function) => return Err(self.unsupported("hashing function values")),
             (_, Shape::Time(kind)) => self.hash_time(*kind, value, hash),

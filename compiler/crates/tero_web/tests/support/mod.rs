@@ -217,7 +217,7 @@ impl Run {
         let line = self.end.as_str();
         match json_field(line, "event") {
             Some("exit") => format!("exit {}", json_field(line, "code").unwrap_or("?")),
-            Some("defect") => {
+            Some(kind @ ("defect" | "undecided")) => {
                 let rule = json_field(line, "rule").unwrap_or("?");
                 match (
                     json_field(line, "path"),
@@ -225,9 +225,9 @@ impl Run {
                     json_field(line, "column"),
                 ) {
                     (Some(path), Some(row), Some(column)) => {
-                        format!("defect {rule} {path}:{row}:{column}")
+                        format!("{kind} {rule} {path}:{row}:{column}")
                     }
-                    _ => format!("defect {rule}"),
+                    _ => format!("{kind} {rule}"),
                 }
             }
             _ => line.to_string(),

@@ -426,10 +426,15 @@ impl<'a, 'p> Gen<'a, 'p> {
     }
 
     pub fn defect(&mut self, rule: RuleId, site: i32) -> Result<(), EmitError> {
-        let defect = self
-            .emitter
-            .module
-            .import_host(tero_abi::HostImport::Defect)?;
+        self.stop(tero_abi::HostImport::Defect, rule, site)
+    }
+    fn stop(
+        &mut self,
+        kind: tero_abi::HostImport,
+        rule: RuleId,
+        site: i32,
+    ) -> Result<(), EmitError> {
+        let defect = self.emitter.module.import_host(kind)?;
         let rule = self.emitter.module.link.rule(rule);
         self.ins()
             .i32_const(rule)

@@ -41,9 +41,10 @@ fn module() -> Module<Layer> {
 function describe(end: RunEnd): string {
   switch (end.kind) {
     case "exit": return `exit ${end.code}`;
+    case "undecided":
     case "defect": {
-      const { rule, site } = end.defect;
-      return `defect [${rule}]${site ? ` at ${site.path}:${site.line}:${site.column}` : ""}`;
+      const { rule, site } = end.kind === "defect" ? end.defect : end.undecided;
+      return `${end.kind} [${rule}]${site ? ` at ${site.path}:${site.line}:${site.column}` : ""}`;
     }
     case "error": return `error: ${end.message}`;
     default: return end.kind;

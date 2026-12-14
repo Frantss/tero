@@ -160,7 +160,7 @@ impl Emitter<'_> {
             let mut params = self.operation_params(signature);
             params.extend([ValType::I32; 2]);
             let start = self.module.import_runtime(RuntimeImport::Wait)?;
-            let stop = self.module.import_host(HostImport::Defect)?;
+            let stop = self.module.import_host(HostImport::Undecided)?;
             let rule = self.module.link.rule(tero_rules::host::clock::NOT_POSITIVE);
             sink.local_get(1)
                 .global_get(site)

@@ -16,6 +16,7 @@ export type OutputStream = "stdout" | "stderr";
 
 export type RunEnd =
   | { kind: "exit"; code: number }
+  | { kind: "undecided"; undecided: { rule: string; site: Site | null } }
   | { kind: "defect"; defect: DefectReport }
   | { kind: "stopped" }
   | { kind: "stalled" }

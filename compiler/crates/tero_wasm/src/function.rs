@@ -525,7 +525,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             } => self.match_template(value, pieces, *result).map(Some),
             Expr::Catch(catch) => self.catch(catch),
             Expr::Undecided { rule, span, .. } => {
-                self.defect(*rule, *span)?;
+                self.stop(HostImport::Undecided, *rule, *span)?;
                 Ok(None)
             }
             other => Err(self.unsupported(unsupported_name(other))),
@@ -850,7 +850,11 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
     }
 
     pub fn defect(&mut self, rule: RuleId, span: Span) -> Result<(), EmitError> {
-        let defect = self.emitter.module.import_host(HostImport::Defect)?;
+        self.stop(HostImport::Defect, rule, span)
+    }
+
+    fn stop(&mut self, kind: HostImport, rule: RuleId, span: Span) -> Result<(), EmitError> {
+        let defect = self.emitter.module.import_host(kind)?;
         let rule = self.emitter.module.link.rule(rule);
         let site = self.emitter.site(span);
         self.ins()

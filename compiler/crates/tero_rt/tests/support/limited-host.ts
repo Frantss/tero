@@ -37,6 +37,9 @@ const host = {
     const text = decoder.decode(new Uint8Array(memory.buffer, address, len));
     console.log(JSON.stringify({ event: "output", stream: "stdout", text }));
   },
+  undecided(rule: number, site: number) {
+    throw new Stop({ kind: "undecided", undecided: { rule: link.rules[rule], site: link.sites[site] ?? null } });
+  },
   defect(rule: number, site: number) {
     throw new Stop({
       kind: "defect",

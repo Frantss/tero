@@ -62,6 +62,16 @@ fn calendar_and_unresolved_waits_stop_at_the_operation() {
             "{}",
             run.1[0]
         );
+        let kind = if *rule == "host.clock.not_positive" {
+            "undecided"
+        } else {
+            "defect"
+        };
+        assert!(
+            run.1[0].contains(&format!(r#""kind":"{kind}","{kind}":"#)),
+            "[{rule}] {:?}",
+            run.1
+        );
         assert!(run.0.is_empty(), "[{rule}]");
     }
 }

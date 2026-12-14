@@ -561,7 +561,7 @@ enum Outcome {
     Prints(Vec<String>),
     Fails(String),
     Rejected(String),
-    Defect(String),
+    Stopped(String),
     NotImplemented(String),
     Broken(String),
 }
@@ -593,7 +593,7 @@ fn outcome_of(name: &str, source: &str) -> Outcome {
             } else if run.end == exit_line(1) {
                 Outcome::Fails(run.stderr.trim_end().to_string())
             } else {
-                Outcome::Defect(run.end_text())
+                Outcome::Stopped(run.end_text())
             }
         }
     }
@@ -624,7 +624,7 @@ enum Expect {
     Prints(Vec<String>),
     Fails(String),
     Rejected(&'static str),
-    Defect(&'static str),
+    Undecided(&'static str),
     NotImplemented(&'static str),
 }
 
@@ -633,8 +633,8 @@ fn matches(expect: &Expect, outcome: &Outcome) -> bool {
         (Expect::Prints(want), Outcome::Prints(found)) => want == found,
         (Expect::Fails(want), Outcome::Fails(found)) => want == found,
         (Expect::Rejected(want), Outcome::Rejected(found)) => want == found,
-        (Expect::Defect(want), Outcome::Defect(found)) => {
-            found.starts_with(&format!("defect {want}"))
+        (Expect::Undecided(want), Outcome::Stopped(found)) => {
+            found.starts_with(&format!("undecided {want}"))
         }
         (Expect::NotImplemented(want), Outcome::NotImplemented(found)) => found.contains(want),
         _ => false,
@@ -699,14 +699,14 @@ fn expected(shape: &Shape, operation: Operation, constants: bool) -> Expect {
         Operation::Payload => printed(shape.first_text),
         Operation::Equal => match name {
             "Function value" => Expect::Rejected("expressions.comparison.functions"),
-            _ if is_collection => Expect::Defect("expressions.comparison.collections"),
+            _ if is_collection => Expect::Undecided("expressions.comparison.collections"),
             _ => printed(equal_text),
         },
         Operation::Order if ORDERED.contains(&name) => printed("true false false"),
         Operation::Order => Expect::Rejected("expressions.comparison.ordering"),
         Operation::Key => match name {
             "Function value" => Expect::Rejected("types.map.key"),
-            _ if is_collection => Expect::Defect("expressions.comparison.collections"),
+            _ if is_collection => Expect::Undecided("expressions.comparison.collections"),
             "Unit" if constants => printed("2 2 true true"),
             "Unit" => Expect::Rejected("types.map.duplicate"),
             _ => printed("1 2 true false"),

@@ -72,7 +72,7 @@ impl<P: Platform> Runtime<P> {
         let p = &self.platform;
         let parent = self.register(offset::REGISTERS_TASK);
         if first && items.len == 0 {
-            return Err(Stop::Defect {
+            return Err(Stop::Undecided {
                 rule: RuntimeRule::FirstEmpty,
                 site,
             });
@@ -225,7 +225,7 @@ impl<P: Platform> Runtime<P> {
         p.store(group + ACTIVE, active);
         if active == 0 {
             if !stopped && first && length > 1 {
-                return Err(Stop::Defect {
+                return Err(Stop::Undecided {
                     rule: RuntimeRule::FirstErrorOrder,
                     site,
                 });
@@ -257,7 +257,7 @@ impl<P: Platform> Runtime<P> {
     ) -> Result<u32, Stop> {
         let task = self.register(offset::REGISTERS_TASK);
         let Some(deadline) = self.deadline(duration, site)? else {
-            return Err(Stop::Defect {
+            return Err(Stop::Undecided {
                 rule: RuntimeRule::ClockNotPositive,
                 site,
             });
@@ -333,7 +333,7 @@ impl<P: Platform> Runtime<P> {
         let cancel = p.load(task + CANCEL);
         let site = p.load(frame + ORIGIN) as i32;
         if code == status::READY && (cancel == frame || self.is_due(frame + ALARM)) {
-            return Err(Stop::Defect {
+            return Err(Stop::Undecided {
                 rule: RuntimeRule::LateValue,
                 site,
             });
@@ -523,7 +523,7 @@ mod tests {
         rt.platform.now.set(6);
         assert_eq!(
             rt.within_end(frame, status::READY),
-            Err(Stop::Defect {
+            Err(Stop::Undecided {
                 rule: RuntimeRule::LateValue,
                 site: 42
             }),

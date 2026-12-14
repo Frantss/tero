@@ -287,6 +287,11 @@ fn first_stops_on_open_inputs_and_nonpositive_limits() {
             ),
         );
         let stop = events.last().unwrap();
+        let kind = if limit == 0 { "defect" } else { "undecided" };
+        assert!(
+            stop.contains(&format!(r#""kind":"{kind}","{kind}":"#)),
+            "[{rule}] {stop}"
+        );
         assert!(
             stop.contains(rule) && stop.contains("app/main.tero"),
             "[{rule}] {events:?}"

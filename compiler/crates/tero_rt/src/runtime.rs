@@ -9,6 +9,7 @@ use crate::task;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
+    Undecided { rule: RuntimeRule, site: i32 },
     Defect { rule: RuntimeRule, site: i32 },
     Internal(InternalError),
 }

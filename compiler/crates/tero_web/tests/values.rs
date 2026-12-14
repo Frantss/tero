@@ -392,7 +392,7 @@ fn comparing_arrays_stops_with_the_open_rule_at_the_comparison() {
     assert_eq!(run.stdout, "before\n");
     assert_eq!(
         run.end,
-        r#"{"event":"defect","end":{"kind":"defect","defect":{"rule":"expressions.comparison.collections","site":{"path":"app/main.tero","line":4,"column":10}}}}"#
+        r#"{"event":"undecided","end":{"kind":"undecided","undecided":{"rule":"expressions.comparison.collections","site":{"path":"app/main.tero","line":4,"column":10}}}}"#
     );
 }
 

@@ -92,11 +92,13 @@ const PAGE = 65_536;
 const INITIAL_PAGES = 64;
 const MAXIMUM_PAGES = 65_536;
 
-class DefectSignal extends Error {
+class RuleSignal extends Error {
+  kind: "defect" | "undecided";
   report: DefectReport;
 
-  constructor(report: DefectReport) {
-    super(`defect [${report.rule}]`);
+  constructor(kind: "defect" | "undecided", report: DefectReport) {
+    super(`${kind} [${report.rule}]`);
+    this.kind = kind;
     this.report = report;
   }
 }
@@ -152,6 +154,15 @@ function hostImports(
   clock: Clock, wake: Wake, program: () => Record<string, (...args: number[]) => number>,
 ) {
   const decoder = new TextDecoder();
+  function stop(kind: "defect" | "undecided", rule: number, site: number): never {
+    if (link.rules[rule] === undefined || (site !== -1 && link.sites[site] === undefined)) {
+      throw new InternalSignal(InternalError.Corrupt);
+    }
+    throw new RuleSignal(kind, {
+      rule: link.rules[rule],
+      site: link.sites[site] ?? null,
+    });
+  }
   return {
     write(stream: number, address: number, len: number): void {
       if ((stream !== Stream.Stdout && stream !== Stream.Stderr) ||
@@ -161,15 +172,8 @@ function hostImports(
       const text = decoder.decode(new Uint8Array(memory.buffer, address, len));
       options.output(stream === Stream.Stderr ? "stderr" : "stdout", text);
     },
-    defect(rule: number, site: number): void {
-      if (link.rules[rule] === undefined || (site !== -1 && link.sites[site] === undefined)) {
-        throw new InternalSignal(InternalError.Corrupt);
-      }
-      throw new DefectSignal({
-        rule: link.rules[rule],
-        site: link.sites[site] ?? null,
-      });
-    },
+    defect: (rule: number, site: number) => stop("defect", rule, site),
+    undecided: (rule: number, site: number) => stop("undecided", rule, site),
     internal_error(code: number): void {
       if (code === InternalError.ZoneRules) throw new Error("unsupported [prelude.time_zone.rules]: named zone data is unavailable");
       throw new InternalSignal(code);
@@ -202,7 +206,8 @@ function isStackOverflow(error: unknown): boolean {
 }
 
 export function endOf(error: unknown): RunEnd {
-  if (error instanceof DefectSignal) {
+  if (error instanceof RuleSignal) {
+    if (error.kind === "undecided") return { kind: "undecided", undecided: error.report };
     return { kind: "defect", defect: error.report };
   }
   if (isStackOverflow(error)) {

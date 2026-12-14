@@ -577,7 +577,7 @@ fn undecided_program(reached: bool) -> Program {
 
 #[test]
 fn an_undecided_operation_stops_the_program_only_when_it_is_reached() {
-    let stopped = r#"{"event":"defect","end":{"kind":"defect","defect":{"rule":"expressions.comparison.collections","site":{"path":"app/main.tero","line":2,"column":5}}}}"#;
+    let stopped = r#"{"event":"undecided","end":{"kind":"undecided","undecided":{"rule":"expressions.comparison.collections","site":{"path":"app/main.tero","line":2,"column":5}}}}"#;
     let reached = emit_valid(&undecided_program(true));
     let (written, rest) = printed(&run_everywhere("undecided-reached", &reached, &Host::Web));
     assert_eq!(written, "before\n");

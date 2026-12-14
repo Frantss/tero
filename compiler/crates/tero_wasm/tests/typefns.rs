@@ -675,7 +675,7 @@ fn equality_on_arrays_stops_with_the_open_rule() {
     assert_eq!(
         events,
         [
-            r#"{"event":"defect","end":{"kind":"defect","defect":{"rule":"expressions.comparison.collections","site":null}}}"#
+            r#"{"event":"undecided","end":{"kind":"undecided","undecided":{"rule":"expressions.comparison.collections","site":null}}}"#
         ]
     );
 }
