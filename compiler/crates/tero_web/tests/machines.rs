@@ -375,3 +375,59 @@ fn work_calls_an_operation_of_another_machine() {
     assert_eq!(run.stderr, "");
     assert_eq!(run.end, exit_line(0));
 }
+
+const FINAL: &str = r#"from "@tero/host" import { Clock, Console, native_clock, native_console };
+
+type RaceEvent =
+  | Go;
+
+type RaceContext = {
+  delay: Duration,
+};
+
+needs Clock
+machine Race(delay: Duration) -> Machine<RaceContext, RaceEvent, Never> {
+  initial {
+    return RaceContext { delay };
+  }
+
+  start state Racing {
+    after context.delay => Short;
+    on RaceEvent.Go => Long;
+  }
+
+  final state Short;
+  final state Long;
+}
+
+fn describe(end: FinalSnapshot<Race>) -> String {
+  return match end.state {
+    Race.Short => "short",
+    Race.Long => "long",
+  };
+}
+
+needs Race
+fn finish(race: Address<Race>) -> String {
+  return describe(Race.done(race));
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  with Race.run();
+  let race = Race.start(Duration.milliseconds(20i));
+  Console.print(finish(race));
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn done_gives_a_final_snapshot_that_a_function_can_name() {
+    let mut project = program("hello");
+    project.insert("app/main.tero", FINAL);
+    let run = run_everywhere("final-snapshot", &compile_valid(&project));
+    assert_eq!(run.stdout, "short\n", "[machines.done.type]");
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+}

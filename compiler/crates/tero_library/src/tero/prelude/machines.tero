@@ -4,6 +4,8 @@ type Address<M>;
 
 type Snapshot<M>;
 
+type FinalSnapshot<M>;
+
 effect Tasks {
   all<T, U>(items: Array<T>, limit: Int, run: (T) => U) -> Array<U>;
   first<T, U, E>(items: Array<T>, limit: Int, run: (T) => Result<U, E>) -> Result<U, Array<E>>;

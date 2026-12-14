@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 421 rules that a program can break, so that each one gets a diagnostic: 386 compile errors and 35 defects at run time. By status, 255 are Approved, 89 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 422 rules that a program can break, so that each one gets a diagnostic: 387 compile errors and 35 defects at run time. By status, 255 are Approved, 90 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -403,6 +403,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [machines.wait_event.rejection] | Approved | compile error | A function calling `wait` must list the rejection type in its `fails` line unless it handles it |
 | [machines.ops.ended] | Approved | compile error | Calls to send, wait and snapshot can fail with MachineEnded, so they must be handled as failing calls (try/catch). |
 | [machines.done] | Approved | compile error | A match on the state from done covers only the final states; it must not include arms for non-final states. |
+| [machines.done.type] | Provisional | compile error | A FinalSnapshot<M> and a Snapshot<M> are different types and don't convert |
 | [machines.done.final_required] | Approved | compile error | done must not be called on a machine that has no final state; doing so is a compile error. |
 | [machines.done.no_fail] | Approved | compile error | done can't fail, so a call to it must not be treated as a failing call (no try). |
 | [machines.capability.other_region] | Provisional | defect | `done` on a machine that ended because its region ended, without reaching a final state, stops the program |

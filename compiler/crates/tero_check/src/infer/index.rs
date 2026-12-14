@@ -133,6 +133,7 @@ pub(crate) fn resolve_builtins(input: &CheckInput) -> Option<Builtins> {
         machine: ty("Machine")?,
         address: ty("Address")?,
         snapshot: ty("Snapshot")?,
+        final_snapshot: ty("FinalSnapshot")?,
         tasks: find("Tasks", DefKind::Effect)?,
         timed_out: ty("TimedOut")?,
         machine_ended: ty("MachineEnded")?,

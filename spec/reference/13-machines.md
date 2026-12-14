@@ -1145,7 +1145,7 @@ Status: Open.
 
 [machines.done.no_fail] **Approved.** `done` can't fail.
 
-[machines.done.type] **Open.** What is the name of the type of a snapshot whose state can only be a final state?
+[machines.done.type] **Provisional.** The snapshot that `done` returns has the type `FinalSnapshot<M>`. It has the fields `state` and `context`, as `Snapshot<M>` has, but its `state` can only be one of M's final states. `FinalSnapshot<M>` is a distinct type from `Snapshot<M>`: neither converts to the other, and a function that wants one doesn't accept the other.
 
 [machines.done.already_ended] **Provisional.** When the machine is already in a final state, `done` returns the final snapshot at once, every time it is called, for as long as the region of the machine's `run()` lasts. A machine that ended because its region ended can't be reached by `done`, except through [machines.capability.other_region], which is still open.
 
@@ -1260,6 +1260,79 @@ fn main() -> ExitCode {
   let second = finish(race);
   Console.print("{first} {second}");
   return ExitCode.Success;
+}
+```
+
+```tero
+// Valid
+// main prints "short"
+from "@tero/host" import { Clock, Console, native_clock, native_console };
+
+type RaceEvent =
+  | Go;
+
+type RaceContext = {
+  delay: Duration,
+};
+
+needs Clock
+machine Race(delay: Duration) -> Machine<RaceContext, RaceEvent, Never> {
+  initial {
+    return RaceContext { delay };
+  }
+
+  start state Racing {
+    after context.delay => Short;
+    on RaceEvent.Go => Long;
+  }
+
+  final state Short;
+  final state Long;
+}
+
+fn describe(end: FinalSnapshot<Race>) -> String {
+  return match end.state {
+    Race.Short => "short",
+    Race.Long => "long",
+  };
+}
+
+needs Race
+fn finish(race: Address<Race>) -> String {
+  return describe(Race.done(race));
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  with Race.run();
+  let race = Race.start(Duration.milliseconds(20i));
+  Console.print(finish(race));
+  return ExitCode.Success;
+}
+```
+
+```tero
+// Invalid: [machines.done.type]
+type RaceEvent =
+  | Go;
+
+machine Race() -> Machine<Unit, RaceEvent, Never> {
+  start state Racing {
+    on RaceEvent.Go => Over;
+  }
+
+  final state Over;
+}
+
+fn plain(snapshot: Snapshot<Race>) -> String {
+  let _ = snapshot;
+  return "snapshot";
+}
+
+needs Race
+fn finish(race: Address<Race>) -> String {
+  return plain(Race.done(race));
 }
 ```
 

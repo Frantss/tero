@@ -2789,7 +2789,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [machines.after.not_positive] | A | Provisional: an `after` whose duration is zero or negative fires at once, behind the events already queued when the state was entered; it reads no clock. |
 | [machines.capability.fake_form] | R | A handler declared for a machine capability is rejected (M3). |
 | [machines.capability.other_region] | A | Provisional: an address works through any region while its machine runs; once the starting region ended, `send`, `wait` and `snapshot` fail with `MachineEnded` and `done` is a defect with this rule. A region's epoch is never reused. |
-| [machines.done.type] | A | `done` is accepted. Its result has the internal type `Ty::FinalSnapshot`, which has no source name; a source type name for it is not offered ([matching.coverage.final_states]). |
+| [machines.done.type] | A | Provisional: `done` gives `FinalSnapshot<M>`, written in source as that name (`FinalSnapshot<Race>`); it is `Ty::FinalSnapshot`, distinct from `Snapshot<M>`, and a mismatch between them cites this rule ([matching.coverage.final_states]). |
 | [machines.done.already_ended] | A | Provisional: `done` on a machine in a final state gives the final snapshot at once, every time, while the region lasts. |
 | [machines.address.equality] | R | Provisional: `==` and `!=` on an `Address`, or on a type that holds one at any depth, are compile errors, and so is an address as a map key or set item (also through a generic parameter). |
 | [tasks.capability.handler_form] | R | A handler declared for `Tasks` is rejected (M3). |

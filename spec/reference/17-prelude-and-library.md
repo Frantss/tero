@@ -10,7 +10,7 @@ Signatures are written as function declarations (chapter 10). A rule marked Draf
 
 Status: Provisional.
 
-[prelude.contents] **Provisional.** The prelude holds only built-in types and their operations: the primitive types `Bool`, `Int`, `Float`, `Decimal`, `String`, `Unit` and `Never`, and `Option`, `Result`, `Array`, `Map`, `Set`, `Ordering`, `Entry`, `Partition`, `Split`, `Outcomes`, `NonZero`, the time types `Instant`, `ZonedDateTime`, `DateTime`, `Date`, `Time`, `YearMonth`, `MonthDay`, `Duration` and `TimeZone` (17.14), `ExitCode`, `Address`, `Snapshot`, `Machine`, `Tasks`, `TimedOut`, `MachineEnded` and `TemporalFailure`. A program imports every other name (chapter 4). *Note:* this rule was Approved without `Ordering`, `Entry`, `Partition`, `Split` and `Outcomes` (17.12). With them added, it's Provisional.
+[prelude.contents] **Provisional.** The prelude holds only built-in types and their operations: the primitive types `Bool`, `Int`, `Float`, `Decimal`, `String`, `Unit` and `Never`, and `Option`, `Result`, `Array`, `Map`, `Set`, `Ordering`, `Entry`, `Partition`, `Split`, `Outcomes`, `NonZero`, the time types `Instant`, `ZonedDateTime`, `DateTime`, `Date`, `Time`, `YearMonth`, `MonthDay`, `Duration` and `TimeZone` (17.14), `ExitCode`, `Address`, `Snapshot`, `FinalSnapshot`, `Machine`, `Tasks`, `TimedOut`, `MachineEnded` and `TemporalFailure`. A program imports every other name (chapter 4). *Note:* this rule was Approved without `Ordering`, `Entry`, `Partition`, `Split` and `Outcomes` (17.12). With them added, it's Provisional.
 
 [prelude.no_import] **Approved.** Prelude names are in scope in every file without an import.
 
@@ -1222,7 +1222,7 @@ The machine operations `start`, `send`, `wait`, `snapshot`, `done` and `run` are
 
 See [machines.address.value] and [machines.snapshot.form].
 
-[prelude.machine_values.functions] **Provisional.** `Address<M>`, the address of a running machine ([machines.address.value]), and `Snapshot<M>`, the record `{ state, context }` ([machines.snapshot.form]), have no functions in their namespaces. A program uses them through the machine operations of chapter 13 and reads the fields of a snapshot.
+[prelude.machine_values.functions] **Provisional.** `Address<M>`, the address of a running machine ([machines.address.value]), `Snapshot<M>`, the record `{ state, context }` ([machines.snapshot.form]), and `FinalSnapshot<M>`, the same record for a final state ([machines.done.type]), have no functions in their namespaces. A program uses them through the machine operations of chapter 13 and reads the fields of a snapshot.
 
 [prelude.tasks.operations] **Approved.** The `Tasks` capability has the operations `all`, `first` and `within`. `Tasks.all(items, limit, f)` gives the results in item order. `Tasks.first(items, limit, f)` gives a `Result` that holds the first success, or an `Array` of all the errors. `Tasks.within(duration, f)` fails with `TimedOut` when the duration passes. It waits through the `Clock` handler in place ([tasks.within.clock]).
 

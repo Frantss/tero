@@ -932,6 +932,7 @@ impl Fixture {
             machine: get("Machine"),
             address: get("Address"),
             snapshot: get("Snapshot"),
+            final_snapshot: get("FinalSnapshot"),
             tasks: get("Tasks"),
             timed_out: get("TimedOut"),
             machine_ended: get("MachineEnded"),

@@ -480,7 +480,7 @@ impl<'a> Lowering<'a> {
                     self.named.insert((def, args), id);
                     return Ok(id);
                 }
-                IntrinsicType::Snapshot => {
+                IntrinsicType::Snapshot | IntrinsicType::FinalSnapshot => {
                     let Some((machine, _)) = args
                         .first()
                         .and_then(|state| self.origins[state.0 as usize].clone())

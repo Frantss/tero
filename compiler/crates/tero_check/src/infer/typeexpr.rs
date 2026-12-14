@@ -140,6 +140,24 @@ impl Checker<'_> {
             .map(|(index, arg)| self.convert(arg, def == self.b.result && index == 1))
             .collect();
         self.check_type_args(def, &converted, args);
+        if def == self.b.final_snapshot {
+            return match self.typed.types.get(converted[0]).clone() {
+                Ty::Named { def: machine, .. }
+                    if self.resolved.defs[machine.0 as usize].kind == DefKind::Machine =>
+                {
+                    self.typed.types.intern(Ty::FinalSnapshot { machine })
+                }
+                Ty::Error => self.error_ty(),
+                _ => {
+                    self.report(
+                        tero_rules::machines::done::TYPE,
+                        args[0].span,
+                        "`FinalSnapshot` takes a machine",
+                    );
+                    self.error_ty()
+                }
+            };
+        }
         self.typed.types.intern(Ty::Named {
             def,
             args: converted,

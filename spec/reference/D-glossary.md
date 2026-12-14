@@ -64,7 +64,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 | Scope | (1) The part of a program where a name can be used (5.4). (2) The extent of one call to `Tasks.all`, `Tasks.first` or `Tasks.within`, which returns only when all its work has ended (14.6). |
 | send | A machine operation that queues an event and returns at once (13.12). |
 | Signature | A function's `needs` line, `fails` line, name, parameters and return type. It states everything the function can do. |
-| Snapshot | A copy of a machine's state and context, of type `Snapshot<M>`, given by `wait`, `snapshot` and `done` (13.13). Also the machine operation `snapshot`, which waits until every event queued before it has been handled and gives the current snapshot (13.12). |
+| Snapshot | A copy of a machine's state and context, of type `Snapshot<M>`, given by `wait` and `snapshot`; `done` gives a `FinalSnapshot<M>` (13.13). Also the machine operation `snapshot`, which waits until every event queued before it has been handled and gives the current snapshot (13.12). |
 | Standard module | A module that ships with the compiler, imported with an `@tero` path: `"@tero/build"`, `"@tero/host"`, `"@tero/json"` and `"@tero/test"` (chapter 19). |
 | start | A machine operation that starts a machine and gives its address. Also, inside a machine, the keyword that marks the start state (13.3, 13.12). |
 | State | One of the named states of a machine. It may hold fields that the transition into it gives (13.3). |
@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 257 Provisional, 125 Draft and 80 Open. None is On hold.
+Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 258 Provisional, 125 Draft and 79 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -761,7 +761,7 @@ Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 257 Provis
 | [machines.done] | Approved | 13.12 start, send, wait, snapshot and done |
 | [machines.done.final_required] | Approved | 13.12 start, send, wait, snapshot and done |
 | [machines.done.no_fail] | Approved | 13.12 start, send, wait, snapshot and done |
-| [machines.done.type] | Open | 13.12 start, send, wait, snapshot and done |
+| [machines.done.type] | Provisional | 13.12 start, send, wait, snapshot and done |
 | [machines.done.already_ended] | Provisional | 13.12 start, send, wait, snapshot and done |
 | [machines.address.value] | Approved | 13.13 Address and Snapshot |
 | [machines.address.equality] | Provisional | 13.13 Address and Snapshot |

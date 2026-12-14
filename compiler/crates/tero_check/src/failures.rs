@@ -188,6 +188,7 @@ mod catch_result_tests {
             machine: any,
             address: any,
             snapshot: any,
+            final_snapshot: any,
             tasks: any,
             timed_out: any,
             machine_ended: any,

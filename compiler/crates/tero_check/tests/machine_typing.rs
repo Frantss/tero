@@ -230,3 +230,47 @@ fn snapshots_of_machines_compare_by_value() {
         "needs Turnstile\nfails MachineEnded\nfn same_state(first: Address<Turnstile>, second: Address<Turnstile>) -> Bool {\n  let before = try Turnstile.snapshot(first);\n  let after = try Turnstile.snapshot(second);\n  return before == after;\n}\n",
     ));
 }
+
+const DONE_TYPE: &str = "[machines.done.type]";
+
+#[test]
+fn a_final_snapshot_is_its_own_type_with_the_fields_of_a_snapshot() {
+    let race = "type RaceEvent =\n  | Go;\n\nmachine Race() -> Machine<Unit, RaceEvent, Never> {\n  start state Racing {\n    on RaceEvent.Go => Over;\n  }\n\n  final state Over;\n}\n\n";
+    accepted(&program(
+        &format!(
+            "{race}fn name(end: FinalSnapshot<Race>) -> String {{\n  return match end.state {{\n    Race.Over => \"over\",\n  }};\n}}\n"
+        ),
+        "needs Race\nfn finish(race: Address<Race>) -> String {\n  return name(Race.done(race));\n}\n",
+    ));
+    accepted(&program(
+        &format!(
+            "{race}fn same(first: FinalSnapshot<Race>, second: FinalSnapshot<Race>) -> Bool {{\n  return first == second;\n}}\n"
+        ),
+        "",
+    ));
+    rejected(
+        &program(
+            &format!(
+                "{race}fn plain(snapshot: Snapshot<Race>) -> Bool {{\n  let _ = snapshot;\n  return true;\n}}\n"
+            ),
+            "needs Race\nfn finish(race: Address<Race>) -> Bool {\n  return plain(Race.done(race));\n}\n",
+        ),
+        &[DONE_TYPE],
+    );
+    rejected(
+        &program(
+            &format!(
+                "{race}fn final_only(end: FinalSnapshot<Race>) -> Bool {{\n  let _ = end;\n  return true;\n}}\n"
+            ),
+            "needs Race\nfails MachineEnded\nfn look(race: Address<Race>) -> Bool {\n  let seen = try Race.snapshot(race);\n  return final_only(seen);\n}\n",
+        ),
+        &[DONE_TYPE],
+    );
+    rejected(
+        &program(
+            "fn bad(end: FinalSnapshot<Int>) -> Bool {\n  let _ = end;\n  return true;\n}\n",
+            "",
+        ),
+        &[DONE_TYPE],
+    );
+}

@@ -122,6 +122,7 @@ pub struct Builtins {
     pub machine: DefId,
     pub address: DefId,
     pub snapshot: DefId,
+    pub final_snapshot: DefId,
     pub tasks: DefId,
     pub timed_out: DefId,
     pub machine_ended: DefId,

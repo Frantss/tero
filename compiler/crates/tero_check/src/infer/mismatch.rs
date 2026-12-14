@@ -98,6 +98,21 @@ impl Checker<'_> {
         {
             return tero_rules::prelude::ordering::COMPARE;
         }
+        let snapshot_of = |ty: &T| match ty {
+            T::Named(def, args) if *def == self.b.snapshot => match args.first() {
+                Some(T::Named(machine, _)) => Some(*machine),
+                _ => None,
+            },
+            _ => None,
+        };
+        match (&actual, &expected) {
+            (T::Final(machine), other) | (other, T::Final(machine))
+                if snapshot_of(other) == Some(*machine) =>
+            {
+                return tero_rules::machines::done::TYPE;
+            }
+            _ => {}
+        }
         if let Some(inner) = self.brand_inner(&expected)
             && self.same_type(&inner, &actual)
         {
