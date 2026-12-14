@@ -1,8 +1,8 @@
 #![cfg_attr(target_arch = "wasm32", no_std)]
 
-mod decimal;
-mod float;
-mod int;
+pub mod decimal;
+pub mod float;
+pub mod int;
 mod int_text;
 mod map;
 mod platform;

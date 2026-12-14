@@ -1,3 +1,4 @@
+mod arith;
 mod closures;
 mod error;
 mod failures;

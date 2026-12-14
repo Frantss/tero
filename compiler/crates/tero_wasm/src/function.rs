@@ -369,6 +369,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             } => self.record_update(*ty, base, fields).map(Some),
             Expr::Switch(switch) => self.switch(switch).map(Some),
             Expr::Interpolate { parts } => self.interpolate(parts).map(Some),
+            Expr::Prim { op, args, defect } => self.prim(*op, args, *defect).map(Some),
             Expr::Call(call) => self.call(call),
             Expr::Closure {
                 function,
@@ -441,7 +442,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
                 Ok(Repr::View)
             }
             Literal::Unit => Ok(Repr::Empty),
-            Literal::Decimal(_) => Err(self.unsupported("Decimal literals")),
+            Literal::Decimal(value) => Ok(self.decimal_literal(*value)),
             Literal::Time(_) => Err(self.unsupported("time literals")),
         }
     }
@@ -514,7 +515,10 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
                 operation,
                 handler,
             } => self.operation_call(call, *capability, *operation, *handler),
-            Callee::Intrinsic(function) => self.intrinsic_call(call, *function),
+            Callee::Intrinsic(function) => match self.numeric_intrinsic(call, *function)? {
+                Some(repr) => Ok(Some(repr)),
+                None => self.intrinsic_call(call, *function),
+            },
             Callee::Closure(closure) => self.closure_call(call, closure),
             Callee::Machine { .. } => Err(self.unsupported("machine operations")),
         }
