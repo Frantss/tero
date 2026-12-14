@@ -175,12 +175,6 @@ impl<P: Platform> Runtime<P> {
             self.platform.store(handle, 0);
         }
     }
-    pub(crate) fn is_due(&self, handle: u32) -> bool {
-        self.platform.load(handle).checked_sub(1).is_some_and(|i| {
-            self.timers.load(&self.platform, i).deadline <= i128::from(self.platform.steady_now())
-        })
-    }
-
     pub(crate) fn fire_due(&self, now: i64) -> Result<(), Stop> {
         while self.timers.len.get() != 0 {
             let timer = self.timers.load(&self.platform, 0);

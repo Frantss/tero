@@ -362,11 +362,10 @@ impl<P: Platform> Runtime<P> {
         }
         let cancel = p.load(task + CANCEL);
         let site = p.load(frame + ORIGIN) as i32;
-        if code == status::READY && (cancel == frame || self.is_due(frame + ALARM)) {
-            return Err(Stop::Undecided {
-                rule: RuntimeRule::LateValue,
-                site,
-            });
+        if code == status::READY && cancel == frame {
+            // The limit passed but no capability call stopped the work: it gives its value
+            // ([tasks.within.late_value]).
+            p.store(task + CANCEL, 0);
         }
         self.remove_timer(frame + ALARM);
         p.store(task + TOP, p.load(frame + offset::FRAME_PARENT));
@@ -542,7 +541,7 @@ mod tests {
     use tero_abi::{NO_SITE, RunStatus, SEGMENT_SIZE};
 
     #[test]
-    fn returning_past_a_deadline_before_an_operation_stops_on_the_open_rule() {
+    fn returning_past_a_deadline_before_an_operation_gives_the_value() {
         let rt = runtime(2, 8);
         rt.start_main_task().unwrap();
         let task = rt.dequeue().unwrap();
@@ -554,12 +553,10 @@ mod tests {
         rt.platform.now.set(6);
         assert_eq!(
             rt.within_end(frame, status::READY),
-            Err(Stop::Undecided {
-                rule: RuntimeRule::LateValue,
-                site: 42
-            }),
+            Ok(status::READY),
             "[tasks.within.late_value]"
         );
+        assert_eq!(rt.timers.len.get(), 0);
     }
     #[test]
     fn simultaneous_deadlines_keep_the_outer_scope_without_walking_ancestors() {

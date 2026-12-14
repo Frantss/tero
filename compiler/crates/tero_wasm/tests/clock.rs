@@ -101,3 +101,81 @@ fn main() -> ExitCode {
         "[failures.builtin.temporal]"
     );
 }
+
+const WITHIN: &str = r#"from "@tero/host" import { Clock, Console, native_clock, native_console, native_tasks };
+
+needs Clock
+fn pause(nanoseconds: Int) -> Int {
+    Clock.wait(Duration.nanoseconds(nanoseconds));
+    return nanoseconds;
+}
+
+fn outcome(result: Result<Int, TimedOut>) -> String {
+    return match result {
+        Result.Ok { value } => "value {value}",
+        Result.Err { error: TimedOut.After { limit } } => "timed out after {limit}",
+    };
+}
+
+fn main() -> ExitCode {
+    with native_console();
+    with native_clock();
+    with native_tasks();
+    BODY
+    return ExitCode.Success;
+}
+"#;
+
+fn within(name: &str, body: &str, host: &Host) -> (String, Vec<String>) {
+    let bytes = sample::fixture(&WITHIN.replace("BODY", body));
+    printed(&run_everywhere(name, &bytes, host))
+}
+
+#[test]
+fn work_that_returns_after_the_limit_without_a_capability_call_gives_its_value() {
+    let run = within(
+        "within-late-value",
+        r#"let late = catch Tasks.within(Duration.nanoseconds(1i), () => Array.length(Array.range(0i, 20_000i)));
+    Console.print(outcome(late));
+    Clock.wait(Duration.nanoseconds(1i));
+    Console.print("a later wait still runs");"#,
+        &Host::Web,
+    );
+    assert_eq!(
+        run.0, "value 20000\na later wait still runs\n",
+        "[tasks.within.late_value]"
+    );
+    assert_eq!(run.1, [exit_line(0)]);
+}
+
+#[test]
+fn work_stopped_at_a_capability_call_after_the_limit_fails_with_timed_out() {
+    let run = within(
+        "within-stopped",
+        r#"let stopped = catch Tasks.within(Duration.milliseconds(10i), () => pause(50_000_000i));
+    Console.print(outcome(stopped));"#,
+        &Host::FakeClock,
+    );
+    assert_eq!(
+        run.0, "timed out after PT0.01S\n",
+        "[tasks.within.stop_point]"
+    );
+    assert_eq!(run.1.last(), Some(&exit_line(0)));
+}
+
+#[test]
+fn work_that_waits_exactly_the_limit_is_stopped_at_the_wait_and_one_nanosecond_less_is_not() {
+    let run = within(
+        "within-at-the-limit",
+        r#"let exact = catch Tasks.within(Duration.milliseconds(10i), () => pause(10_000_000i));
+    Console.print(outcome(exact));
+    let inside = catch Tasks.within(Duration.milliseconds(10i), () => pause(9_999_999i));
+    Console.print(outcome(inside));"#,
+        &Host::FakeClock,
+    );
+    assert_eq!(
+        run.0, "timed out after PT0.01S\nvalue 9999999\n",
+        "[tasks.within.stop_point]"
+    );
+    assert_eq!(run.1.last(), Some(&exit_line(0)));
+}
