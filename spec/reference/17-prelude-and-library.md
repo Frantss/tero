@@ -551,12 +551,12 @@ Status: Provisional.
 | `fn Array.last<T>(items: Array<T>) -> Option<T>` | the last item | Core |
 | `fn Array.contains<T>(items: Array<T>, item: T) -> Bool` | an item is `==` to `item` ([prelude.array.equality]) | Core |
 | `fn Array.index_of<T>(items: Array<T>, item: T) -> Option<Int>` | the index of the first item `==` to `item` | Common |
-| `fn Array.find<T>(items: Array<T>, test: (T) => Bool) -> Option<T>` | the first item that passes `test` | Core |
-| `fn Array.find_index<T>(items: Array<T>, test: (T) => Bool) -> Option<Int>` | the index of the first item that passes `test` | Core |
+| `fn Array.find<T>(items: Array<T>, test: (T) => Bool) -> Option<T>` | the first item that passes `test`; stops calling `test` at that item | Core |
+| `fn Array.find_index<T>(items: Array<T>, test: (T) => Bool) -> Option<Int>` | the index of the first item that passes `test`; stops calling `test` at that item | Core |
 | `fn Array.find_last<T>(items: Array<T>, test: (T) => Bool) -> Option<T>` | the last item that passes `test` | Common |
 | `fn Array.find_map<T, U>(items: Array<T>, pick: (T) => Option<U>) -> Option<U>` | the first `Option.Some` that `pick` gives | Common |
-| `fn Array.any<T>(items: Array<T>, test: (T) => Bool) -> Bool` | an item passes `test`; `false` for an empty array | Core |
-| `fn Array.all<T>(items: Array<T>, test: (T) => Bool) -> Bool` | every item passes `test`; `true` for an empty array | Core |
+| `fn Array.any<T>(items: Array<T>, test: (T) => Bool) -> Bool` | an item passes `test`; `false` for an empty array; stops calling `test` at the first item that passes | Core |
+| `fn Array.all<T>(items: Array<T>, test: (T) => Bool) -> Bool` | every item passes `test`; `true` for an empty array; stops calling `test` at the first item that fails | Core |
 | `fn Array.count<T>(items: Array<T>, test: (T) => Bool) -> Int` | the number of items that pass `test` | Common |
 
 ### Transform
@@ -595,8 +595,8 @@ Status: Provisional.
 |---|---|---|
 | `fn Array.take<T>(items: Array<T>, count: Int) -> Array<T>` | the first `count` items, or fewer ([prelude.array.clamp]) | Core |
 | `fn Array.drop<T>(items: Array<T>, count: Int) -> Array<T>` | `items` without the first `count` items | Core |
-| `fn Array.take_while<T>(items: Array<T>, test: (T) => Bool) -> Array<T>` | the items from the start while they pass `test` | Core |
-| `fn Array.drop_while<T>(items: Array<T>, test: (T) => Bool) -> Array<T>` | the items after those of `take_while` | Core |
+| `fn Array.take_while<T>(items: Array<T>, test: (T) => Bool) -> Array<T>` | the items from the start while they pass `test`; stops calling `test` at the first item that fails | Core |
+| `fn Array.drop_while<T>(items: Array<T>, test: (T) => Bool) -> Array<T>` | the items after those of `take_while`; stops calling `test` at the first item that fails, and copies the rest without calling it | Core |
 | `fn Array.take_last<T>(items: Array<T>, count: Int) -> Array<T>` | the last `count` items, or fewer | Nice |
 | `fn Array.drop_last<T>(items: Array<T>, count: Int) -> Array<T>` | `items` without the last `count` items | Nice |
 | `fn Array.slice<T>(items: Array<T>, start: Int, end: Int) -> Array<T>` | the items from `start` up to `end`, clamped | Core |
@@ -739,7 +739,7 @@ Status: Provisional.
 | `fn Map.each<K, V>(map: Map<K, V>, act: (K, V) => Unit) -> Unit` | `act` called once for each entry, in order | Common |
 | `fn Map.merge<K, V>(map: Map<K, V>, other: Map<K, V>) -> Map<K, V>` | the entries of both; `other` wins on a shared key ([prelude.map.merge]) | Core |
 | `fn Map.merge_with<K, V>(map: Map<K, V>, other: Map<K, V>, combine: (K, V, V) => V) -> Map<K, V>` | the entries of both; `combine` gives the value of a shared key | Common |
-| `fn Map.find<K, V>(map: Map<K, V>, test: (K, V) => Bool) -> Option<Entry<K, V>>` | the first entry that passes `test` | Nice |
+| `fn Map.find<K, V>(map: Map<K, V>, test: (K, V) => Bool) -> Option<Entry<K, V>>` | the first entry that passes `test`; stops calling `test` at that entry | Nice |
 | `fn Map.take<K, V>(map: Map<K, V>, keys: Set<K>) -> Map<K, V>` | only the entries whose key is in `keys` | Nice |
 | `fn Map.drop<K, V>(map: Map<K, V>, keys: Set<K>) -> Map<K, V>` | the entries whose key isn't in `keys` | Nice |
 | `fn Map.key_set<K, V>(map: Map<K, V>) -> Set<K>` | the keys, as a set | Nice |
