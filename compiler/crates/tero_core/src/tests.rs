@@ -911,3 +911,31 @@ fn owned_parameters_need_owned_modes_from_every_tail_call() {
     owned_without_group.tail_group = None;
     refused(&program_with(vec![owned_without_group]), "tail_group");
 }
+
+#[test]
+fn the_printer_gives_a_stable_text() {
+    let text = print_program(&minimal());
+    let expected = "types
+  t0 Bool
+  t1 Int
+  t2 String
+  t3 Unit
+  t4 sum ExitCode = Success | Failure { code: Int }
+  t5 Array<Int>
+  t6 record Pair { first: Int, rest: Array<Int> }
+  t7 sum Oops = Oops
+  t8 (Int) => Int
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  body source {
+    yield variant ExitCode#0 ()
+  }
+";
+    assert_eq!(text, expected);
+    assert_eq!(minimal().dump(), text);
+}

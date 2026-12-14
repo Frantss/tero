@@ -130,6 +130,9 @@ fn an_accumulator_loop_appending_to_an_array_reuses_the_accumulator() {
         ]
     );
     validate(&program).unwrap();
+    let text = print_program(&program);
+    assert!(text.contains("consumes true"), "{text}");
+    assert!(text.contains("modes [reuses l0, scalar, scalar]"), "{text}");
 }
 
 #[test]

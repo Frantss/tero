@@ -1,4 +1,5 @@
 mod analysis;
+mod print;
 mod validate;
 
 #[cfg(test)]
@@ -10,6 +11,7 @@ pub use analysis::{
     assign_tail_groups, derive_consumes, derive_ownership, finalize_ownership, is_scalar_type,
     recompute_last_use, rederive,
 };
+pub use print::print_program;
 pub use validate::validate;
 
 use tero_base::{Decimal, Span, TimeValue, Value};
@@ -667,7 +669,7 @@ impl Program {
     }
 
     pub fn dump(&self) -> String {
-        format!("{self:#?}")
+        print_program(self)
     }
 }
 
