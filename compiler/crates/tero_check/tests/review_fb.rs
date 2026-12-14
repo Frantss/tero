@@ -414,3 +414,37 @@ fn a_decimal_sum_or_product_beyond_28_digits_is_unsupported_not_rounded() {
         &["[types.decimal.precision] unsupported app/case.tero:1"],
     );
 }
+#[test]
+fn a_type_mismatch_cites_the_rule_that_says_what_was_broken() {
+    rejects(
+        "fn pick(n: Int) -> Bool {\n  return match n {\n    1i => true,\n    _ => 3i,\n  };\n}\n",
+        &["[matching.arm.type] app/case.tero:4"],
+    );
+    rejects(
+        "fn pick(n: Int) -> Bool {\n  return match n {\n    1i => 2i,\n    _ => 3i,\n  };\n}\n",
+        &[
+            "[types.literal.type] app/case.tero:3",
+            "[types.literal.type] app/case.tero:4",
+        ],
+    );
+    rejects(
+        "fn pick() -> Array<Int> {\n  return [1i, \"a\"];\n}\n",
+        &["[types.collection.items] app/case.tero:2"],
+    );
+    rejects(
+        "fn pick() -> Array<Int> {\n  return [\"a\"];\n}\n",
+        &["[types.literal.type] app/case.tero:2"],
+    );
+    rejects(
+        "fn pick() -> Map<String, Int> {\n  return #{ \"a\": 1i, \"b\": \"x\" };\n}\n",
+        &["[types.collection.items] app/case.tero:2"],
+    );
+    rejects(
+        "fn pick(xs: Array<Int>) -> Array<Int> {\n  return Array.sort(xs, (a, b) => a < b);\n}\n",
+        &["[prelude.ordering.compare] app/case.tero:2"],
+    );
+    rejects(
+        "fn pick() -> Ordering {\n  return 1i;\n}\n",
+        &["[types.subtype.none] app/case.tero:2"],
+    );
+}

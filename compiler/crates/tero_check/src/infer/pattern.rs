@@ -18,6 +18,7 @@ impl Checker<'_> {
             None => self.fresh(VarOrigin::Other, matched.span),
         };
         let mut produced = false;
+        let mut first_arm = None;
         for arm in &matched.arms {
             for (pattern, scrutinee) in arm.patterns.iter().zip(&scrutinees) {
                 self.pattern(pattern, scrutinee);
@@ -30,7 +31,8 @@ impl Checker<'_> {
             let ty = match &arm.body {
                 Body::Expr(value) => {
                     let ty = self.expr(value, Some(&result));
-                    self.expect(value.span, &ty, &result, Ctx::Arm, Some(value));
+                    let ctx = self.uniform_context(&mut first_arm, &ty, Ctx::Arm);
+                    self.expect(value.span, &ty, &result, ctx, Some(value));
                     ty
                 }
                 Body::Block(block) => self.block(block, Some(&result), Ctx::Arm),

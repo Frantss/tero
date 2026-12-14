@@ -682,11 +682,13 @@ impl Checker<'_> {
         let args = self.element_of(expected, self.b.array, 1, expr.span, items.is_empty());
         let item_ty = args[0].clone();
         let whole = T::Named(self.b.array, args);
+        let mut first_item = None;
         for item in items {
             match item {
                 ArrayItem::Item(value) => {
                     let ty = self.expr(value, Some(&item_ty));
-                    self.expect(value.span, &ty, &item_ty, Ctx::Item, Some(value));
+                    let ctx = self.uniform_context(&mut first_item, &ty, Ctx::Item);
+                    self.expect(value.span, &ty, &item_ty, ctx, Some(value));
                 }
                 ArrayItem::Spread { value, .. } => {
                     let ty = self.expr(value, Some(&whole));
@@ -746,15 +748,18 @@ impl Checker<'_> {
     fn map_value(&mut self, expr: &Expr, entries: &[MapEntry], expected: Option<&T>) -> T {
         let args = self.element_of(expected, self.b.map, 2, expr.span, entries.is_empty());
         let (key_ty, value_ty) = (args[0].clone(), args[1].clone());
+        let (mut first_key, mut first_value) = (None, None);
         for entry in entries {
             let key = self.expr(&entry.key, Some(&key_ty));
-            self.expect(entry.key.span, &key, &key_ty, Ctx::Item, Some(&entry.key));
+            let key_ctx = self.uniform_context(&mut first_key, &key, Ctx::Item);
+            self.expect(entry.key.span, &key, &key_ty, key_ctx, Some(&entry.key));
             let value = self.expr(&entry.value, Some(&value_ty));
+            let value_ctx = self.uniform_context(&mut first_value, &value, Ctx::Item);
             self.expect(
                 entry.value.span,
                 &value,
                 &value_ty,
-                Ctx::Item,
+                value_ctx,
                 Some(&entry.value),
             );
         }
@@ -768,9 +773,11 @@ impl Checker<'_> {
     fn set_value(&mut self, expr: &Expr, items: &[Expr], expected: Option<&T>) -> T {
         let args = self.element_of(expected, self.b.set, 1, expr.span, items.is_empty());
         let item_ty = args[0].clone();
+        let mut first_item = None;
         for item in items {
             let ty = self.expr(item, Some(&item_ty));
-            self.expect(item.span, &ty, &item_ty, Ctx::Item, Some(item));
+            let ctx = self.uniform_context(&mut first_item, &ty, Ctx::Item);
+            self.expect(item.span, &ty, &item_ty, ctx, Some(item));
         }
         if !items.is_empty() {
             self.check_key(expr.span, &item_ty);
@@ -821,10 +828,10 @@ impl Checker<'_> {
         match body {
             Body::Expr(value) => {
                 let ty = self.expr(value, Some(&result));
-                self.expect(value.span, &ty, &result, Ctx::Default, Some(value));
+                self.expect(value.span, &ty, &result, Ctx::FunctionResult, Some(value));
             }
             Body::Block(block) => {
-                self.block(block, Some(&result), Ctx::Default);
+                self.block(block, Some(&result), Ctx::FunctionResult);
             }
         }
         self.body.fail_scopes.pop();

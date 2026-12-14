@@ -13,6 +13,7 @@ pub(crate) enum Ctx {
     Spread,
     Guard,
     Divisor,
+    FunctionResult,
 }
 
 impl Checker<'_> {
@@ -54,6 +55,21 @@ impl Checker<'_> {
         ].contains(def))
     }
 
+    pub(crate) fn uniform_context(&self, first: &mut Option<T>, actual: &T, ctx: Ctx) -> Ctx {
+        if self.is_never(actual) || self.is_error(actual) {
+            return Ctx::Default;
+        }
+        let actual = self.vars.deep(actual);
+        match first {
+            Some(earlier) if self.vars.deep(earlier) != actual => ctx,
+            Some(_) => Ctx::Default,
+            None => {
+                *first = Some(actual);
+                Ctx::Default
+            }
+        }
+    }
+
     pub(crate) fn mismatch_rule(
         &self,
         actual: &T,
@@ -67,11 +83,13 @@ impl Checker<'_> {
             Ctx::Spread => return tero_rules::types::record::spread::TYPE,
             Ctx::Guard => return tero_rules::matching::guard::BOOL,
             Ctx::Divisor => return tero_rules::expressions::arithmetic::DIVISOR,
-            Ctx::Default => {}
+            Ctx::Default | Ctx::FunctionResult => {}
         }
         let actual = self.vars.deep(actual);
         let expected = self.vars.deep(expected);
-        if matches!(&expected, T::Named(def, _) if *def == self.b.ordering) {
+        if ctx == Ctx::FunctionResult
+            && matches!(&expected, T::Named(def, _) if *def == self.b.ordering)
+        {
             return tero_rules::prelude::ordering::COMPARE;
         }
         if let Some(inner) = self.brand_inner(&expected)
