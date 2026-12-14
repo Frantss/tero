@@ -402,3 +402,46 @@ fn a_chain_of_arrays_that_die_as_they_grow_keeps_every_item() {
     );
     assert_eq!(out, "a,b,c,d,e\n5\n");
 }
+
+#[test]
+fn a_borrowed_array_passed_on_with_one_more_item_is_a_new_value() {
+    let out = printed_with(
+        "borrowed-grow",
+        "fn start(items: Array<String>) -> Array<String> {\n  return [...items, \"z\"];\n}\n",
+        r#"  let base = Array.append(Array.empty<String>(), "a");
+  let first = start(base);
+  let second = start(base);
+  let third = start(first);
+  Console.print(String.join(base, ","));
+  Console.print(String.join(first, ","));
+  Console.print(String.join(second, ","));
+  Console.print(String.join(third, ","));"#,
+    );
+    assert_eq!(out, "a\na,z\na,z\na,z,z\n");
+}
+
+#[test]
+fn sets_and_maps_that_are_inserted_into_without_consuming_keep_their_own_contents() {
+    let out = printed_with(
+        "borrowed-insert",
+        "fn widen(items: Set<String>) -> Set<String> {\n  return Set.insert(items, \"b\");\n}\n\nfn same(items: Set<String>) -> Set<String> {\n  return Set.insert(items, \"a\");\n}\n\nfn price(prices: Map<String, Int>) -> Map<String, Int> {\n  return Map.insert(prices, \"x\", 9i);\n}\n",
+        r#"  let base = Set.insert(Set.empty<String>(), "a");
+  let wider = widen(base);
+  let again = same(base);
+  let prices = Map.insert(Map.empty<String, Int>(), "x", 1i);
+  let changed = price(prices);
+  let before = match Map.get(prices, "x") {
+    Option.Some { value } => value,
+    Option.None => 0i,
+  };
+  let after = match Map.get(changed, "x") {
+    Option.Some { value } => value,
+    Option.None => 0i,
+  };
+  Console.print(String.join(Set.to_array(base), ","));
+  Console.print(String.join(Set.to_array(wider), ","));
+  Console.print(String.join(Set.to_array(again), ","));
+  Console.print("{before} {after}");"#,
+    );
+    assert_eq!(out, "a\na,b\na\n1 9\n");
+}
