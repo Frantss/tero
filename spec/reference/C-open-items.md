@@ -2,7 +2,7 @@
 
 Status: Open.
 
-This annex lists every rule whose status is Open, Draft or On hold: 97 Open and 125 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
+This annex lists every rule whose status is Open, Draft or On hold: 96 Open and 125 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
 
 The column **Blocks a first compiler** is "yes" when a first compiler can't be written without the answer, because the answer is needed for the grammar, names, types, checking of `needs` and `fails`, exhaustiveness, evaluation order, or numbers and strings, and no safe default exists. A first compiler here means one project with no packages, built to C. A Draft rule never blocks, because an implementation may follow its proposal. No rule blocks.
 
@@ -263,7 +263,6 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 | Rule | Status | Question or proposal | Blocks a first compiler |
 |---|---|---|---|
 | [tasks.capability.handler_form] | Open | How is a Tasks handler written, given its operations take function values? | no |
-| [tasks.first.empty] | Open | What does Tasks.first return when items is empty? | no |
 | [tasks.within.limit_field] | Draft | TimedOut.After's limit field holds the duration given to Tasks.within. | no |
 | [tasks.within.stop_point] | Draft | When the limit passes, the function stops at its next capability call. | no |
 | [tasks.within.late_value] | Open | If the function returns after the limit but before being stopped, value or TimedOut? | no |

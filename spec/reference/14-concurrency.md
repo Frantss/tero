@@ -116,7 +116,7 @@ Status: Open.
 
 [tasks.first.error_order] **Provisional.** When every run gives `Result.Err`, the errors in the array are in item order, as [tasks.all.order] gives results, whatever order the runs end in.
 
-[tasks.first.empty] **Open.** What does `Tasks.first` return when `items` is empty?
+[tasks.first.empty] **Provisional.** When `items` is empty, `Tasks.first` returns `Result.Err` with an empty array at once and starts no run: zero runs all failed ([tasks.first.all_fail]).
 
 ```tero
 // Valid
@@ -140,6 +140,19 @@ fn first_errors() -> String {
     Result.Ok { value } => "ok {value}",
     Result.Err { error } => String.join(error, ","),
   };
+}
+```
+
+```tero
+// Valid
+// no_runs() gives Result.Err with []
+fn check(n: Int) -> Result<Int, String> {
+  return Result.Err { error: "bad {n}" };
+}
+
+needs Tasks
+fn no_runs() -> Result<Int, Array<String>> {
+  return Tasks.first([], 3i, (n) => check(n));
 }
 ```
 

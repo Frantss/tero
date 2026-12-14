@@ -1018,7 +1018,7 @@ Run worker (`run-worker.ts`), one per run:
 | [host.console.no_fail] | Provisional | Writes to the page cannot fail; the playground never reports this defect. |
 | [types.map.duplicate] | Open | At run time a duplicate key in a map value keeps the first position and the last value; a set keeps the first item. Owner. |
 | [tasks.first.error_order] | Provisional | Each run that fails writes its error into the slot of its item, so the errors are in item order. |
-| [tasks.first.empty] | Open | Stop on an empty input. |
+| [tasks.first.empty] | Provisional | An empty input gives `Result.Err` with an empty array at once; no group, task or timer is created. |
 | [tasks.within.late_value] | Open | Stop on a late value before the next operation. |
 | [tasks.within.stop_point] | Draft | Followed by construction (5.8). |
 | [tasks.limit.below_one] | Provisional | Defect, raised by the runtime with the call's site. |
@@ -1073,7 +1073,7 @@ Each has the choice this backend made until the owner decides.
 11. **Stack overflow position**: the engine reports a wasm call-stack overflow without a position. Is a defect without a position acceptable?
 12. **A program that waits forever** (no ready task, no host operation, no timer, `main` not ended): the playground reports `stalled`. Is that a defect, and which rule?
 13. **Duplicate map keys at run time** ([types.map.duplicate]): first position, last value?
-14. **[tasks.first.error_order]**: decided (Provisional), item order. **[tasks.first.empty]**: `Result.Err([])`?
+14. **[tasks.first.error_order]**: decided (Provisional), item order. **[tasks.first.empty]**: decided (Provisional), `Result.Err([])`.
 15. **A zero or negative wait** ([host.clock.not_positive], [machines.after.not_positive]): yield once and return?
 16. **Fuel**: the backend has no step limit and runs pure code until it ends or the user stops it. Confirm that the playground needs no step limit.
 17. **Stop**: is a hard stop with no cleanups the right meaning of the Stop button ([host.cancel.signal], [capabilities.cleanup.defect])?
