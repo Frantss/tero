@@ -290,7 +290,7 @@ impl RuntimeImport {
             ),
             RuntimeImport::MapInsert => spec(
                 "rt_map_insert",
-                &[I64, I32, I32, I32, I32, I32],
+                &[I64, I32, I32, I32, I32, I32, I32],
                 &[I64],
                 Milestone::M2,
             ),
