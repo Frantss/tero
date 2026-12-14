@@ -319,11 +319,71 @@ fn o1_a_borrowed_block_stays_below_the_mark_across_tail_calls_and_return() {
     assert!(start < before, "[memory.scope.lifetime]");
     assert_eq!((start, checksum), (at, after), "[memory.value.semantics]");
     assert_eq!(checksum, 723);
-    for step in observed.chunks_exact(3) {
+    for &step in observed.as_chunks::<3>().0 {
         assert_eq!(
             step,
             [start, before, checksum],
             "[functions.tail.guaranteed]"
+        );
+    }
+}
+
+#[test]
+fn slices_starting_at_zero_never_grant_ownership_over_their_base() {
+    for skip_back in [0, 1] {
+        let mut p = program(vec![], 0);
+        let array = TypeId(p.types.len() as u32);
+        p.types.push(TypeDef {
+            name: "Array".into(),
+            kind: TypeKind::Array(INT),
+        });
+        p.functions.push(console_main(
+            &[("base", array), ("slice", array), ("update", array)],
+            vec![
+                let_(
+                    1,
+                    Expr::Array {
+                        ty: array,
+                        items: vec![Element::Item(int(4)), Element::Item(int(5))],
+                    },
+                ),
+                let_(
+                    2,
+                    Expr::ArraySlice {
+                        value: local(1),
+                        ty: array,
+                        skip_front: 0,
+                        skip_back,
+                    },
+                ),
+                let_(
+                    3,
+                    Expr::Grow {
+                        op: tero_core::GrowOp::Append,
+                        ty: array,
+                        base: local(2),
+                        args: vec![int(6)],
+                        consumes: false,
+                    },
+                ),
+            ],
+            exit_success(),
+        ));
+        p.finalize();
+        tero_core::validate(&p).expect("valid slice");
+        let slice = &mut p.functions[0].locals[2];
+        assert_eq!(
+            slice.ownership,
+            tero_core::Ownership::Borrowed,
+            "[memory.reuse.in_place]"
+        );
+        slice.ownership = tero_core::Ownership::Owned;
+        let error = tero_wasm::emit(&p, &sources()).expect_err("a slice is not private");
+        assert!(
+            error
+                .to_string()
+                .contains("ownership of l2 cannot be proven"),
+            "[memory.value.semantics] {error}"
         );
     }
 }
