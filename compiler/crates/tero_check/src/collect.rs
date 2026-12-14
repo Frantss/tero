@@ -1,4 +1,6 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+mod recursion;
+
+use std::collections::{BTreeSet, HashMap};
 
 use tero_ast::{
     CapabilityRef, FieldDecl, Item, Param, SignatureLines, TypeBody, TypeDecl, TypeExpr,
@@ -387,67 +389,15 @@ impl Checker<'_> {
     }
 
     fn check_recursive_records(&mut self) {
-        let mut reported: HashSet<DefId> = HashSet::new();
-        let mut defs: Vec<DefId> = self.typed.type_defs.keys().copied().collect();
-        defs.sort();
-        for def in defs {
-            let Some(info) = self.typed.type_defs.get(&def) else {
-                continue;
-            };
-            if !matches!(info.kind, TypeDefKind::Record(_) | TypeDefKind::Brand(_)) {
-                continue;
-            }
-            let params = info.params;
-            let own = T::Named(def, (0..params).map(|index| T::Param(def, index)).collect());
-            let mut seen = Vec::new();
-            if self.contains_plainly(def, &own, &mut seen, true) {
-                let cycle_members: Vec<DefId> = seen
-                    .iter()
-                    .filter_map(|ty| match ty {
-                        T::Named(member, _) => Some(*member),
-                        _ => None,
-                    })
-                    .collect();
-                if cycle_members.iter().any(|member| reported.contains(member)) {
-                    continue;
-                }
-                reported.insert(def);
-                let span = self.resolved.defs[def.0 as usize].span;
-                let name = self.def_name(def).to_string();
-                self.report(
-                    tero_rules::types::decl::RECURSIVE,
-                    span,
-                    format!("the type `{name}` contains itself with no way to end"),
-                );
-            }
-        }
-    }
-
-    fn contains_plainly(&self, target: DefId, ty: &T, seen: &mut Vec<T>, top: bool) -> bool {
-        use T;
-        let T::Named(def, args) = ty else {
-            return false;
-        };
-        if !top && *def == target {
-            return true;
-        }
-        if seen.contains(ty) {
-            return false;
-        }
-        seen.push(ty.clone());
-        let Some(info) = self.typed.type_defs.get(def) else {
-            return false;
-        };
-        match &info.kind {
-            TypeDefKind::Record(fields) => fields.iter().any(|field| {
-                let field = self.t_from_ty(field.ty, Some((*def, args)));
-                self.contains_plainly(target, &field, seen, false)
-            }),
-            TypeDefKind::Brand(inner) => {
-                let inner = self.t_from_ty(*inner, Some((*def, args)));
-                self.contains_plainly(target, &inner, seen, false)
-            }
-            TypeDefKind::Sum(_) | TypeDefKind::Intrinsic => false,
+        for cycle in recursion::self_containing(self.typed) {
+            let def = cycle[0];
+            let span = self.resolved.defs[def.0 as usize].span;
+            let name = self.def_name(def).to_string();
+            self.report(
+                tero_rules::types::decl::RECURSIVE,
+                span,
+                format!("the type `{name}` contains itself with no way to end"),
+            );
         }
     }
 
