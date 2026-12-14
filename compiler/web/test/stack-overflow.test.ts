@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { endOf } from "../src/host.ts";
 
-const STACK = { kind: "defect", defect: { rule: "functions.recursion.stack", site: null } };
+const STACK: import("../src/protocol.ts").RunEnd = { kind: "defect", defect: { rule: "functions.recursion.stack", site: null } };
 
 class InternalError extends Error {
   override name = "InternalError";
