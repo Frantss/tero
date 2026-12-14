@@ -54,7 +54,7 @@ fn an_import_resolves_each_item_to_its_declaration() {
 }
 
 #[test]
-fn an_import_of_a_name_the_module_does_not_declare_is_rejected() {
+fn an_import_of_a_name_the_module_does_not_declare_is_not_an_error_until_the_name_is_used() {
     let (mut world, billing, app) = billing_world();
     world.source(
         app,
@@ -62,7 +62,33 @@ fn an_import_of_a_name_the_module_does_not_declare_is_rejected() {
         &[(billing, &[("Receipt", None)])],
         |_| vec![],
     );
-    assert_eq!(world.run().only_rule(), modules::visible::DECLARATIONS);
+    world.run().assert_clean();
+}
+
+#[test]
+fn a_name_imported_from_a_module_that_does_not_declare_it_is_not_in_scope() {
+    let (mut world, billing, app) = billing_world();
+    world.source(app, "app/a.tero", &[(billing, &[("Receipt", None)])], |k| {
+        vec![k.function(
+            "keep",
+            &[("receipt", "Receipt")],
+            "Int",
+            k.block(vec![k.ret(k.var("receipt"))]),
+        )]
+    });
+    assert_eq!(world.run().only_rule(), tero_rules::prelude::NO_IMPORT);
+}
+
+#[test]
+fn a_rename_is_checked_even_when_the_module_does_not_declare_the_name() {
+    let (mut world, billing, app) = billing_world();
+    world.source(
+        app,
+        "app/a.tero",
+        &[(billing, &[("Receipt", Some("Slip"))])],
+        |_| vec![],
+    );
+    assert_eq!(world.run().only_rule(), modules::import::RENAME);
 }
 
 #[test]
@@ -122,6 +148,19 @@ fn a_free_function_is_imported_by_name() {
         },
     );
     world.run().assert_clean();
+}
+
+#[test]
+fn a_bare_call_to_a_name_declared_nowhere_asks_for_a_qualified_call() {
+    let outcome = World::new().app(|k| {
+        vec![k.function(
+            "review",
+            &[("flag", "Int")],
+            "Bool",
+            k.block(vec![k.ret(k.call("is_large", vec![k.var("flag")]))]),
+        )]
+    });
+    assert_eq!(outcome.only_rule(), expressions::call::QUALIFIED);
 }
 
 #[test]

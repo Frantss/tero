@@ -6,7 +6,7 @@ use tero_rules::{modules, names};
 
 use crate::names::{is_pascal, is_snake};
 use crate::state::Resolver;
-use crate::{DefId, DefKind, Res};
+use crate::{DefId, Res};
 
 impl Resolver<'_> {
     pub(crate) fn import_files(&mut self) {
@@ -31,16 +31,10 @@ impl Resolver<'_> {
                 continue;
             };
             for item in &import.items {
-                let Some(def) = self.first_top(target, &item.name.text) else {
-                    let path = self.graph.module(target).path.clone();
-                    self.report(
-                        modules::visible::DECLARATIONS,
-                        item.name.span,
-                        format!("module `{path}` declares no `{}`", item.name.text),
-                    );
-                    continue;
-                };
-                self.out.names.insert(item.name.id, Res::Def(def));
+                let def = self.first_top(target, &item.name.text);
+                if let Some(def) = def {
+                    self.out.names.insert(item.name.id, Res::Def(def));
+                }
                 let effective = match &item.alias {
                     Some(alias) => alias,
                     None => &item.name,
@@ -58,10 +52,7 @@ impl Resolver<'_> {
                             ),
                         );
                     }
-                    let pascal_kind = matches!(
-                        self.def(def).kind,
-                        DefKind::Type | DefKind::Effect | DefKind::Machine | DefKind::Suite
-                    );
+                    let pascal_kind = is_pascal(&item.name.text);
                     let fits = if pascal_kind {
                         is_pascal(&alias.text)
                     } else {
@@ -83,6 +74,7 @@ impl Resolver<'_> {
                         );
                     }
                 }
+                let Some(def) = def else { continue };
                 let rule = if is_pascal(&effective.text) {
                     names::space::PASCAL_TOP
                 } else {

@@ -383,6 +383,14 @@ impl<'r, 'a> Walker<'r, 'a> {
             );
             return;
         }
+        if usage == Usage::Callee {
+            self.report(
+                expressions::call::QUALIFIED,
+                name.span,
+                format!("`{text}` is no free function in scope; a function that belongs to a type, a capability or a machine is called through its name"),
+            );
+            return;
+        }
         self.report(
             prelude::NO_IMPORT,
             name.span,
