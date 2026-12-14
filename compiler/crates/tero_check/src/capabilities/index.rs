@@ -3,9 +3,18 @@ use std::collections::HashMap;
 use tero_ast::{CapabilityRef, FileAst, Item, NodeId};
 use tero_base::Span;
 use tero_resolve::{Def, DefId, DefKind, ItemRef, Res};
-use tero_types::{CallInfo, CapRef, FnSig, Ty, TyId, TypedProgram};
+use tero_types::{CallInfo, CapRef, FnSig, Ty, TyId, TypeDefKind, TypedProgram};
 
 use crate::CheckInput;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FailureKind {
+    Sum,
+    Param,
+    Union,
+    NotSum,
+    Unknown,
+}
 
 pub(crate) struct ItemSite<'a> {
     pub file: &'a FileAst,
@@ -114,6 +123,46 @@ impl<'a> Ctx<'a> {
         match cap.tag {
             Some(tag) => format!("{name}<{}>", self.def(tag).name),
             None => name.clone(),
+        }
+    }
+
+    pub fn type_name(&self, ty: TyId) -> String {
+        match self.typed.types.get(ty) {
+            Ty::Named { def, .. } => self.def(*def).name.clone(),
+            Ty::Param { owner, index } => {
+                format!("type parameter {index} of {}", self.def(*owner).name)
+            }
+            Ty::Union(members) => members
+                .iter()
+                .map(|member| self.type_name(*member))
+                .collect::<Vec<_>>()
+                .join(" | "),
+            Ty::Function { .. } => "a function type".to_string(),
+            Ty::FinalSnapshot { .. } => "a final snapshot".to_string(),
+            Ty::Error => "an unknown type".to_string(),
+        }
+    }
+
+    pub fn failure_kind(&self, ty: TyId) -> FailureKind {
+        match self.typed.types.get(ty) {
+            Ty::Named { def, .. } => match self.typed.type_defs.get(def) {
+                Some(info) => match info.kind {
+                    TypeDefKind::Sum(_) => FailureKind::Sum,
+                    _ => FailureKind::NotSum,
+                },
+                None => FailureKind::Unknown,
+            },
+            Ty::Param { .. } => FailureKind::Param,
+            Ty::Union(_) => FailureKind::Union,
+            Ty::Function { .. } | Ty::FinalSnapshot { .. } => FailureKind::NotSum,
+            Ty::Error => FailureKind::Unknown,
+        }
+    }
+
+    pub fn function_result(&self, ty: TyId) -> Option<TyId> {
+        match self.typed.types.get(ty) {
+            Ty::Function { result, .. } => Some(*result),
+            _ => None,
         }
     }
 

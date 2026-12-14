@@ -1,35 +1,109 @@
-use tero_ast::{ExprKind, Item};
-use tero_base::{Diagnostics, Pass};
+use std::collections::BTreeSet;
+
+use tero_ast::Item;
+use tero_base::Diagnostics;
+use tero_resolve::DefId;
 use tero_types::{Builtins, CatchError, CatchInfo, Ty, TyId, TypeTable, TypedProgram};
 
-use crate::{CheckInput, Construct};
+use crate::CheckInput;
+use crate::capabilities::Ctx;
+use walk::{Boundary, Walker};
+
+mod lines;
+#[cfg(test)]
+mod tests;
+mod walk;
 
 pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &mut Diagnostics) {
-    let _ = typed;
-    if input.user_program_has(uses_failures) {
-        input.not_implemented(Pass::Failures, diagnostics);
+    let facts = {
+        let ctx = Ctx::new(input, typed);
+        let facts = bodies(&ctx, diagnostics);
+        lines::operation_lines(&ctx, diagnostics);
+        lines::union_members(&ctx, diagnostics);
+        facts
+    };
+    for (def, fails) in facts {
+        typed.bodies.entry(def).or_default().fails = fails;
     }
 }
 
-fn uses_failures(construct: Construct) -> bool {
-    match construct {
-        Construct::Item(Item::Function(function)) => function.lines.fails.is_some(),
-        Construct::Item(Item::Handler(handler)) => handler.lines.fails.is_some(),
-        Construct::Item(Item::HandlerGroup(group)) => group.lines.fails.is_some(),
-        Construct::Item(Item::Effect(effect)) => effect
-            .operations
-            .iter()
-            .any(|operation| operation.fails.is_some()),
-        Construct::Expr(expr) => match &expr.kind {
-            ExprKind::Try { .. }
-            | ExprKind::Catch { .. }
-            | ExprKind::CatchBlock(_)
-            | ExprKind::Fail(_) => true,
-            ExprKind::With { clause, .. } => clause.marked_try,
-            _ => false,
-        },
-        _ => false,
+fn bodies(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Vec<(DefId, BTreeSet<TyId>)> {
+    let mut facts = Vec::new();
+    for site in ctx.sites() {
+        let Some(def) = site.def else { continue };
+        let name = ctx.def(def).name.as_str();
+        let declared: Vec<TyId> = ctx
+            .signature(def)
+            .map(|signature| signature.fails.clone())
+            .unwrap_or_default();
+        match site.item {
+            Item::Function(function) => {
+                let Some(body) = &function.body else { continue };
+                let mut walker = Walker::new(ctx, diagnostics, Boundary::Body);
+                walker.block(body);
+                let outcome = walker.take_outcome();
+                let fails = lines::compare(
+                    ctx,
+                    name,
+                    &declared,
+                    &function.lines.fails,
+                    &outcome,
+                    diagnostics,
+                );
+                facts.push((def, fails));
+            }
+            Item::Handler(handler) => {
+                let Some(body) = &handler.body else { continue };
+                let mut walker = Walker::new(ctx, diagnostics, Boundary::Body);
+                for setup in &body.setup {
+                    walker.let_statement(setup);
+                }
+                let outcome = walker.take_outcome();
+                let fails = lines::compare(
+                    ctx,
+                    name,
+                    &declared,
+                    &handler.lines.fails,
+                    &outcome,
+                    diagnostics,
+                );
+                facts.push((def, fails));
+                let effect = ctx.resolved_def(handler.capability.id);
+                for operation in &body.operations {
+                    let mut walker = Walker::new(ctx, diagnostics, Boundary::Body);
+                    walker.block(&operation.body);
+                    let sink = walker.take_outcome().sites;
+                    let declared_operation = effect
+                        .and_then(|effect| ctx.input.resolved.member(effect, &operation.name.text));
+                    if let Some(operation_def) = declared_operation {
+                        lines::operation_failures(ctx, operation_def, &sink, diagnostics);
+                    }
+                }
+                if let Some(cleanup) = &body.cleanup {
+                    let mut walker = Walker::new(ctx, diagnostics, Boundary::Cleanup);
+                    walker.block(cleanup);
+                }
+            }
+            Item::HandlerGroup(group) => {
+                let mut walker = Walker::new(ctx, diagnostics, Boundary::Body);
+                for clause in &group.installs {
+                    walker.clause_statement(clause);
+                }
+                let outcome = walker.take_outcome();
+                let fails = lines::compare(
+                    ctx,
+                    name,
+                    &declared,
+                    &group.lines.fails,
+                    &outcome,
+                    diagnostics,
+                );
+                facts.push((def, fails));
+            }
+            _ => {}
+        }
     }
+    facts
 }
 
 pub fn catch_result(

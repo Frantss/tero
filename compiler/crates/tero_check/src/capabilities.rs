@@ -17,7 +17,8 @@ use tero_types::TypedProgram;
 
 use crate::CheckInput;
 
-pub(crate) use index::Ctx;
+pub(crate) use index::{Ctx, FailureKind};
+pub(crate) use shape::{Child, Position, children, clause_arguments};
 
 pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &mut Diagnostics) {
     let results = {
