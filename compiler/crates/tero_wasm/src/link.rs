@@ -137,6 +137,12 @@ mod tests {
             json.contains(r#"{"path":"app/\"odd\".tero","line":3,"column":5}"#),
             "{json}"
         );
-        assert!(json.starts_with(r#"{"abi":1,"static_size":0"#), "{json}");
+        assert!(
+            json.starts_with(&format!(
+                r#"{{"abi":{},"static_size":0"#,
+                tero_abi::ABI_VERSION
+            )),
+            "{json}"
+        );
     }
 }

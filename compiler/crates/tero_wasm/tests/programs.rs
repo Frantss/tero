@@ -78,7 +78,13 @@ fn hello_imports_only_what_it_uses() {
 #[test]
 fn the_link_section_lists_rules_and_the_site_of_the_exit_code_defect() {
     let link = link_section(&emit_valid(&hello()));
-    assert!(link.starts_with(r#"{"abi":1,"static_size":"#), "{link}");
+    assert!(
+        link.starts_with(&format!(
+            r#"{{"abi":{},"static_size":"#,
+            tero_abi::ABI_VERSION
+        )),
+        "{link}"
+    );
     assert!(link.contains(r#""rules":["memory.defect.memory","functions.recursion.stack","memory.defect.overflow","host.entry.exit_code","#), "{link}");
     assert!(
         link.contains(r#""sites":[{"path":"app/main.tero","line":2,"column":1}]"#),
