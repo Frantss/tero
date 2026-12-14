@@ -232,3 +232,62 @@ fn main() -> ExitCode {
     let text = tero_core::print_program(&program);
     assert!(text.contains("on_failure [PayFailure => catch r"), "{text}");
 }
+
+#[test]
+fn a_tail_call_translates_the_callees_failure_index() {
+    use tero_base::BuildMode;
+    use tero_driver::{Stop, compile};
+    let mut files = read_program("hello");
+    files.insert(
+        "app/main.tero",
+        "type A = | First;
+type B = | Second;
+fails B
+fn inner() -> Int { fail B.Second; }
+fails A, B
+fn outer(flag: Bool) -> Int {
+  return match flag {
+    true => { fail A.First; },
+    false => try inner(),
+  };
+}
+fn main() -> ExitCode {
+  let _ = catch outer(false);
+  return ExitCode.Success;
+}",
+    );
+    let built = compile(&files, BuildMode::Program, Stop::AfterLower);
+    assert!(built.diagnostics.is_empty(), "{:?}", built.diagnostics);
+    let mut program = built.core.unwrap();
+    let text = tero_core::print_program(&program);
+    let outer = program
+        .functions
+        .iter_mut()
+        .find(|f| f.name == "outer")
+        .unwrap();
+    let BlockEnd::Yield(value) = &mut outer.body.end else {
+        panic!("{text}")
+    };
+    let Expr::Switch(s) = value.as_mut() else {
+        panic!("{text}")
+    };
+    let BlockEnd::TailCall(tail) = &mut s.default.as_mut().unwrap().end else {
+        panic!("{text}")
+    };
+    let route = &mut tail.call.on_failure[0];
+    assert_eq!(route.failure, outer.fails[1], "{text}");
+    let FailAction::Map { mapper, mapped, .. } = route.action else {
+        panic!("[failures.try.passes_on]\n{text}");
+    };
+    assert_eq!(mapped, route.failure);
+    route.action = FailAction::Exit(FailExit::Function);
+    let forward = program.function(mapper);
+    assert!(
+        matches!(&forward.body.end, BlockEnd::Yield(expr) if matches!(expr.as_ref(), Expr::Operand(tero_core::Operand::Local { local, .. }) if *local == forward.params[0]))
+    );
+    assert!(
+        tero_core::validate(&program)
+            .unwrap_err()
+            .contains("failure index")
+    );
+}

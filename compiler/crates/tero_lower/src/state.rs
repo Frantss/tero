@@ -637,6 +637,62 @@ impl<'a> Lowering<'a> {
         Ok(id)
     }
 
+    pub fn forward_failure(&mut self, ty: TypeId, span: Span) -> tero_core::FailAction {
+        use tero_core::{
+            Block, BlockEnd, Expr, FailAction, FailExit, FunctionKind, LocalDecl, LocalId, Operand,
+            Ownership, ScopeKind,
+        };
+
+        let instance = InstanceKey {
+            source: "$forward_failure".into(),
+            type_args: vec![ty],
+            callback_suspends: Vec::new(),
+        };
+        let mapper = if let Some(id) = self.instances.get(&instance) {
+            *id
+        } else {
+            let local = LocalId(0);
+            let id = self.reserve_function(Some(Function {
+                name: format!("forward_failure<{}>", self.type_label(ty)),
+                instance: instance.clone(),
+                kind: FunctionKind::FunctionValue,
+                span,
+                params: vec![local],
+                captures: Vec::new(),
+                evidence: Vec::new(),
+                result: ty,
+                fails: Vec::new(),
+                suspends: false,
+                tail_group: None,
+                locals: vec![LocalDecl {
+                    name: "failure".into(),
+                    ty,
+                    ownership: Ownership::Borrowed,
+                    span,
+                }],
+                body: Block {
+                    scope: ScopeKind::Source,
+                    statements: Vec::new(),
+                    end: BlockEnd::Yield(Box::new(Expr::Operand(Operand::Local {
+                        local,
+                        last_use: true,
+                    }))),
+                    span,
+                },
+            }));
+            self.instances.insert(instance, id);
+            id
+        };
+        FailAction::Map {
+            mapper,
+            captures: Vec::new(),
+            evidence: Vec::new(),
+            mapped: ty,
+            exit: FailExit::Function,
+            suspends: false,
+        }
+    }
+
     pub fn reserve_function(&mut self, function: Option<Function>) -> FunctionId {
         let id = FunctionId(self.functions.len() as u32);
         self.functions.push(function);

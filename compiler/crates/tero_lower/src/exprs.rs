@@ -709,7 +709,7 @@ impl FnLower<'_, '_> {
     }
 
     pub fn tail_call_end(&mut self, e: &Expr, b: &mut BlockBuilder) -> Lowered<Option<BlockEnd>> {
-        if !self.allow_tail || self.with_depth > 0 || self.catch_depth > 0 {
+        if self.tail_failures.is_none() || self.with_depth > 0 || self.catch_depth > 0 {
             return Ok(None);
         }
         match &e.kind {
@@ -753,7 +753,23 @@ impl FnLower<'_, '_> {
 
     fn as_tail(&mut self, built: CoreExpr) -> Option<BlockEnd> {
         match built {
-            CoreExpr::Call(call) if matches!(call.callee, tero_core::Callee::Function(_)) => {
+            CoreExpr::Call(mut call) if matches!(call.callee, tero_core::Callee::Function(_)) => {
+                let failures = self.tail_failures.as_ref()?;
+                if call
+                    .on_failure
+                    .iter()
+                    .map(|r| r.failure)
+                    .ne(failures.iter().copied())
+                {
+                    for route in &mut call.on_failure {
+                        if matches!(
+                            route.action,
+                            tero_core::FailAction::Exit(FailExit::Function)
+                        ) {
+                            route.action = self.l.forward_failure(route.failure, call.span);
+                        }
+                    }
+                }
                 Some(BlockEnd::TailCall(Box::new(tero_core::TailCall {
                     call,
                     arg_modes: Vec::new(),

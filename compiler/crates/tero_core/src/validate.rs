@@ -595,6 +595,15 @@ impl Validator<'_> {
         };
         self.function_in_range(*target, "tail call")?;
         let target_function = self.program.function(*target);
+        if target_function.fails != context.function.fails
+            && tail
+                .call
+                .on_failure
+                .iter()
+                .any(|route| matches!(route.action, FailAction::Exit(_)))
+        {
+            return fail("a tail call between different failure lists must map each failure index");
+        }
         if tail.arg_modes.len() != tail.call.args.len() {
             return fail("a tail call has one argument mode per argument");
         }

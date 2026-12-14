@@ -87,7 +87,6 @@ fn lower_declared(
     let subst = Subst::of(def, type_args.clone());
     let source = l.qualified_name(def);
     let mut f = FnLower::new(l, def, id, source.clone(), subst.clone(), bits.clone());
-    f.allow_tail = true;
     let needs = f.l.capability_set(&signature.needs);
     f.providers = needs
         .iter()
@@ -125,6 +124,7 @@ fn lower_declared(
     }
     let result = f.l.ty(signature.result, &subst)?;
     let fails = f.l.failures_in_order(&signature.fails, &subst)?;
+    f.tail_failures = Some(fails.clone());
     let block = f.lower_block(body, ScopeKind::Source, true, result)?;
     let locals = std::mem::take(&mut f.builder.locals);
     let function = Function {
