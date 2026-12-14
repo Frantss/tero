@@ -62,9 +62,11 @@ pub fn declared_keys(code: &str) -> BTreeSet<String> {
         if let Some((_, names)) = line.split_once('{') {
             let names = names.trim_end_matches(['}', ';', ' ']);
             for item in names.split(',') {
-                let name = item.split(" as ").last().unwrap_or("").trim();
-                if !name.is_empty() {
-                    keys.insert(name.to_string());
+                for name in item.split(" as ") {
+                    let name = name.trim();
+                    if !name.is_empty() {
+                        keys.insert(name.to_string());
+                    }
                 }
             }
         }
