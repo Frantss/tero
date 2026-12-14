@@ -288,42 +288,155 @@ fn a_backtick_string_without_closing_backtick_breaks_multi_line_backtick() {
     rejected_with("`\n  text\n", lexical::multi_line::BACKTICK);
 }
 
-#[test]
-fn a_backslash_in_a_backtick_string_is_undecided() {
-    undecided_with("`\n  a\\nb\n`", lexical::multi_line::ESCAPES);
+fn value_of(text: &str) -> String {
+    let (tokens, diagnostics) = lex_text(text);
+    assert!(diagnostics.is_empty(), "{text:?}: {diagnostics:?}");
+    let TokenKind::String(literal) = &tokens[0].kind else {
+        panic!("expected a string for {text:?}");
+    };
+    literal
+        .parts
+        .iter()
+        .map(|part| match part {
+            StringPart::Text(text) => text.as_str(),
+            StringPart::Interpolation { .. } => "{}",
+        })
+        .collect()
 }
 
 #[test]
-fn mixed_indentation_in_a_backtick_string_is_undecided() {
-    undecided_with("`\n \ta\n  b\n`", lexical::multi_line::MIXED_INDENT);
-    undecided_with("`\n\ta\n  b\n`", lexical::multi_line::MIXED_INDENT);
+fn a_backtick_string_has_the_escapes_of_a_double_quoted_string_and_one_for_a_backtick() {
+    for (source, value) in [
+        ("`\n  a\\nb\n`", "a\nb"),
+        ("`\n  a\\tb\n`", "a\tb"),
+        ("`\n  a\\\\b\n`", "a\\b"),
+        ("`\n  a\\{b\n`", "a{b"),
+        ("`\n  a\\`b\n`", "a`b"),
+        ("`\n  say \"hi\"\n`", "say \"hi\""),
+    ] {
+        assert_eq!(
+            value_of(source),
+            value,
+            "{source:?} [lexical.multi_line.escapes]"
+        );
+    }
+}
+
+#[test]
+fn an_escape_is_text_that_no_indentation_or_blank_line_rule_touches() {
+    assert_eq!(value_of("`\n  \\ta\n    b\n`"), "\ta\n  b");
+    assert_eq!(value_of("`\n  a\n  \\t\n  b\n`"), "a\n\t\nb");
+    assert_eq!(value_of("`\n  a\\nb\n  c\n`"), "a\nb\nc");
+    assert_eq!(value_of("`\n  \\`x\\`\n`"), "`x`");
+}
+
+#[test]
+fn any_other_backslash_sequence_in_a_backtick_string_breaks_multi_line_escapes() {
+    for (text, covers) in [
+        ("`\n  say \\\"hi\\\"\n`", "\\\""),
+        ("`\n  a\\xb\n`", "\\x"),
+        ("`\n  a\\}b\n`", "\\}"),
+        ("`\n  a\\\n`", "\\"),
+    ] {
+        let diagnostic = rejected_with(text, lexical::multi_line::ESCAPES);
+        assert_eq!(covered(text, &diagnostic), covers, "{text:?}");
+    }
+}
+
+#[test]
+fn mixed_indentation_in_a_backtick_string_breaks_multi_line_mixed_indent() {
+    for text in [
+        "`\n \ta\n  b\n`",
+        "`\n\ta\n  b\n`",
+        "`\n  a\n  \tb\n   c\n`",
+        "`\n  a\n\t  b\n`",
+    ] {
+        rejected_with(text, lexical::multi_line::MIXED_INDENT);
+    }
+}
+
+#[test]
+fn indentation_that_extends_the_shorter_one_is_not_mixed() {
+    assert_eq!(value_of("`\n  a\n  \tb\n`"), "a\n\tb");
+    assert_eq!(value_of("`\n\ta\n\t\tb\n`"), "a\n\tb");
+    assert_eq!(value_of("`\n  a\n  \t b\n  \tc\n`"), "a\n\t b\n\tc");
 }
 
 #[test]
 fn consistent_tab_indentation_in_a_backtick_string_is_accepted() {
     let (tokens, diagnostics) = lex_text("`\n\ta\n\t\tb\n`");
-    assert!(
-        diagnostics.iter().all(|diagnostic| matches!(
-            diagnostic.code,
-            tero_base::Code::Undecided(rule) if rule == lexical::space::TAB
-        )),
-        "{diagnostics:?}"
-    );
-    assert_eq!(diagnostics.len(), 0);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
     assert_eq!(tokens[0].kind, multi_line(vec![text_part("a\n\tb")]));
 }
 
 #[test]
-fn a_blank_line_that_changes_the_common_indentation_is_undecided() {
-    undecided_with("`\n  a\n\n  b\n`", lexical::multi_line::BLANK_LINES);
-    undecided_with("`\n    a\n  \n    b\n`", lexical::multi_line::BLANK_LINES);
+fn blank_and_whitespace_only_lines_take_no_part_in_the_common_indentation() {
+    for (source, value) in [
+        ("`\n  a\n\n  b\n`", "a\n\nb"),
+        ("`\n    a\n  \n    b\n`", "a\n\nb"),
+        ("`\n  a\n          \n  b\n`", "a\n\nb"),
+        ("`\n  a\n \t \n  b\n`", "a\n\nb"),
+        ("`\n\n\n  a\n\n\n`", "\n\na\n\n"),
+        ("`\n   \n   \n`", "\n"),
+    ] {
+        assert_eq!(
+            value_of(source),
+            value,
+            "{source:?} [lexical.multi_line.blank_lines]"
+        );
+    }
 }
 
 #[test]
-fn a_blank_line_that_does_not_change_the_common_indentation_is_accepted() {
-    let (tokens, diagnostics) = lex_text("`\n  a\n  \n  b\n`");
-    assert!(diagnostics.is_empty(), "{diagnostics:?}");
-    assert_eq!(tokens[0].kind, multi_line(vec![text_part("a\n\nb")]));
+fn a_whitespace_only_last_line_before_the_closing_backtick_is_an_edge_and_no_more() {
+    assert_eq!(value_of("`\n  a\n  `"), "a");
+    assert_eq!(value_of("`\n  a\n\t\t`"), "a");
+    assert_eq!(value_of("`\n  a\n\n  `"), "a\n");
+    assert_eq!(value_of("`\n  a\n  \n  `"), "a\n");
+    assert_eq!(value_of("`\n  a\n `"), "a");
+}
+
+#[test]
+fn crlf_line_ends_in_a_backtick_string_follow_the_same_rules_and_stay_in_the_value() {
+    for (source, value) in [
+        ("`\r\n  a\r\n  b\r\n`", "a\r\nb"),
+        ("`\r\n  a\r\n\r\n  b\r\n  `", "a\r\n\r\nb"),
+        ("`\r\n    a\r\n  \r\n    b\r\n`", "a\r\n\r\nb"),
+        ("`\r\n  a\r\n  `", "a"),
+        ("`\r\n  a\r\n\r\n  `", "a\r\n"),
+        ("`\n  a\r\n  b\n`", "a\r\nb"),
+    ] {
+        assert_eq!(value_of(source), value, "{source:?}");
+    }
+    rejected_with("`\r\n \ta\r\n  b\r\n`", lexical::multi_line::MIXED_INDENT);
+    rejected_with("`\r\n  a\\\"\r\n`", lexical::multi_line::ESCAPES);
+}
+
+fn blank_line_work(blank_lines: usize) -> (usize, String) {
+    let mut source = String::from("`\n    first\n");
+    for index in 0..blank_lines {
+        source.push_str(if index % 2 == 0 { "\n" } else { "  \n" });
+    }
+    source.push_str("    last\n`");
+    super::super::string::DEDENT_STEPS.with(|steps| steps.set(0));
+    let value = value_of(&source);
+    let steps = super::super::string::DEDENT_STEPS.with(|steps| steps.replace(0));
+    (steps, value)
+}
+
+#[test]
+fn a_long_backtick_string_with_many_blank_lines_takes_work_that_grows_with_its_lines() {
+    for blank_lines in [1_000usize, 100_000] {
+        let (steps, value) = blank_line_work(blank_lines);
+        let lines = blank_lines + 2;
+        assert_eq!(
+            steps,
+            3 * lines,
+            "[lexical.multi_line.blank_lines] {blank_lines}"
+        );
+        assert_eq!(value.matches('\n').count(), blank_lines + 1);
+        assert!(value.starts_with("first\n") && value.ends_with("\nlast"));
+    }
 }
 
 #[test]

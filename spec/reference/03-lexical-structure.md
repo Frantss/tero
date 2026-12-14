@@ -241,11 +241,12 @@ let path = "C:\temp\docs";
 
 ## 3.8 Multi-line string literals
 
-Status: Open.
+Status: Provisional.
 
 ```
-multi_line_lit  = "`" newline { multi_line_char | interpolation } "`" .
-multi_line_char = /* any character except "`" and "{" */ .
+multi_line_lit    = "`" newline { multi_line_char | multi_line_escape | interpolation } "`" .
+multi_line_char   = /* any character except "`", "\" and "{" */ .
+multi_line_escape = "\" ( "n" | "t" | "\" | "{" | "`" ) .
 ```
 
 A `newline` inside the literal is a `multi_line_char`. Escapes in a backtick string are [lexical.multi_line.escapes].
@@ -260,11 +261,11 @@ A `newline` inside the literal is a `multi_line_char`. Escapes in a backtick str
 
 [lexical.multi_line.edges] **Provisional.** The line break right after the opening backtick isn't part of the value. The line break and the indentation right before the closing backtick aren't part of the value. The indentation common to the lines is removed ([lexical.multi_line.indent]).
 
-[lexical.multi_line.blank_lines] **Open.** Whether blank or whitespace-only lines count when the common indentation is found.
+[lexical.multi_line.blank_lines] **Provisional.** Blank lines and lines of only spaces and tabs are ignored when the common indentation is found. In the value each of them is an empty line: its white space is removed and its line break stays.
 
-[lexical.multi_line.escapes] **Open.** Which escapes a backtick string allows, and how a backtick is written inside one.
+[lexical.multi_line.escapes] **Provisional.** A backtick string has the escapes of a double-quoted string except `\"`: `\n`, `\t`, `\\` and `\{`. It also has `` \` ``, which writes a backtick. Any other backslash sequence, `\"` included, is a compile error. A double quote is written as it is.
 
-[lexical.multi_line.mixed_indent] **Open.** What happens when lines are indented with a mix of tabs and spaces.
+[lexical.multi_line.mixed_indent] **Provisional.** The indentation of the lines is compared character by character. When two lines that hold text start with white space that differs within the shorter one's indentation, such as a tab where the other line has a space, it's a compile error.
 
 ```tero
 // Valid
@@ -277,6 +278,31 @@ let body = `
 ```tero
 // Invalid: [lexical.multi_line.span]
 let label = `overdue`;
+```
+
+```tero
+// Valid
+let name = "Ada";
+let letter = `
+  Dear {name},
+
+  Your order uses \`express\` shipping and costs \{about 10 euros.
+  `;
+```
+
+```tero
+// Invalid: [lexical.multi_line.escapes]
+let quote = `
+  She said \"hello\".
+  `;
+```
+
+```tero
+// Invalid: [lexical.multi_line.mixed_indent]
+let note = `
+  one
+	two
+  `;
 ```
 
 ## 3.9 Interpolation

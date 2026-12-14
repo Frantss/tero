@@ -1,7 +1,7 @@
-03-lexical-structure#22
-03-lexical-structure#23
 03-lexical-structure#25
 03-lexical-structure#26
+03-lexical-structure#28
+03-lexical-structure#29
 04-modules-and-projects#3
 04-modules-and-projects#5
 04-modules-and-projects#6

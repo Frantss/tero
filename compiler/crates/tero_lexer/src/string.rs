@@ -250,6 +250,7 @@ pub(crate) fn scan_string(text: &str, start: usize) -> Scanned {
 
 enum Piece {
     Text(String),
+    Escaped(char),
     Interpolation {
         path: Vec<PathSegment>,
         start: usize,
@@ -257,14 +258,24 @@ enum Piece {
     },
 }
 
-type Line = Vec<Piece>;
+/// One source line of a backtick string. `cr` says that a carriage return stood right before the
+/// line feed that ends the line: it belongs to the line break, not to the text.
+struct Line {
+    pieces: Vec<Piece>,
+    cr: bool,
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static DEDENT_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 fn is_indent_char(character: char) -> bool {
     character == ' ' || character == '\t'
 }
 
 fn indentation(line: &Line) -> &str {
-    match line.first() {
+    match line.pieces.first() {
         Some(Piece::Text(text)) => {
             &text[..text.len() - text.trim_start_matches(is_indent_char).len()]
         }
@@ -273,14 +284,17 @@ fn indentation(line: &Line) -> &str {
 }
 
 fn is_blank(line: &Line) -> bool {
-    line.iter().all(|piece| match piece {
+    line.pieces.iter().all(|piece| match piece {
         Piece::Text(text) => text.chars().all(is_indent_char),
-        Piece::Interpolation { .. } => false,
+        Piece::Escaped(_) | Piece::Interpolation { .. } => false,
     })
 }
 
 fn split_lines(pieces: Vec<Piece>) -> Vec<Line> {
-    let mut lines: Vec<Line> = vec![Vec::new()];
+    let mut lines: Vec<Line> = vec![Line {
+        pieces: Vec::new(),
+        cr: false,
+    }];
     for piece in pieces {
         match piece {
             Piece::Text(text) => {
@@ -290,19 +304,34 @@ fn split_lines(pieces: Vec<Piece>) -> Vec<Line> {
                     lines
                         .last_mut()
                         .unwrap()
+                        .pieces
                         .push(Piece::Text(first.to_string()));
                 }
                 for segment in segments {
-                    lines.push(Vec::new());
+                    let ended = lines.last_mut().unwrap();
+                    if let Some(Piece::Text(last)) = ended.pieces.last_mut()
+                        && last.ends_with('\r')
+                    {
+                        last.pop();
+                        ended.cr = true;
+                        if last.is_empty() {
+                            ended.pieces.pop();
+                        }
+                    }
+                    lines.push(Line {
+                        pieces: Vec::new(),
+                        cr: false,
+                    });
                     if !segment.is_empty() {
                         lines
                             .last_mut()
                             .unwrap()
+                            .pieces
                             .push(Piece::Text(segment.to_string()));
                     }
                 }
             }
-            interpolation => lines.last_mut().unwrap().push(interpolation),
+            other => lines.last_mut().unwrap().pieces.push(other),
         }
     }
     lines
@@ -313,67 +342,75 @@ fn dedent(pieces: Vec<Piece>, start: usize, end: usize) -> Result<StringLiteral,
     lines.remove(0);
     if lines.last().is_some_and(is_blank) {
         lines.pop();
+        if let Some(previous) = lines.last_mut() {
+            previous.cr = false;
+        }
     }
-    let content_lines: Vec<&Line> = lines.iter().filter(|line| !is_blank(line)).collect();
-    let mut indent_chars = content_lines
-        .iter()
-        .flat_map(|line| indentation(line).chars());
-    let mixed = match indent_chars.next() {
-        Some(first) => indent_chars.any(|character| character != first),
-        None => false,
-    };
-    if mixed {
-        return Err(Rejection::undecided(
-            lexical::multi_line::MIXED_INDENT,
-            start,
-            end,
-            "a backtick string whose indentation mixes tabs and spaces",
-        ));
+    // The lines that hold text decide the indentation; a blank line takes no part in it.
+    let mut longest = "";
+    let mut shortest = usize::MAX;
+    for line in &lines {
+        #[cfg(test)]
+        DEDENT_STEPS.with(|steps| steps.set(steps.get() + 1));
+        if is_blank(line) {
+            continue;
+        }
+        let indent = indentation(line);
+        shortest = shortest.min(indent.len());
+        if indent.len() > longest.len() {
+            longest = indent;
+        }
     }
-    let common = content_lines
-        .iter()
-        .map(|line| indentation(line).len())
-        .min()
-        .unwrap_or(0);
-    let counting_blank_lines = lines
-        .iter()
-        .map(|line| match line.first() {
-            Some(Piece::Text(text)) if is_blank(line) => text.len(),
-            _ => indentation(line).len(),
-        })
-        .min()
-        .unwrap_or(0);
-    if !content_lines.is_empty() && counting_blank_lines != common {
-        return Err(Rejection::undecided(
-            lexical::multi_line::BLANK_LINES,
-            start,
-            end,
-            "a backtick string with a blank line indented less than the text",
-        ));
+    for line in &lines {
+        #[cfg(test)]
+        DEDENT_STEPS.with(|steps| steps.set(steps.get() + 1));
+        if !is_blank(line) && !longest.starts_with(indentation(line)) {
+            return Err(Rejection::broken(
+                lexical::multi_line::MIXED_INDENT,
+                start,
+                end,
+                "the lines of this backtick string are indented with tabs where others have spaces: a line's indentation must be the start of the longest indentation",
+            ));
+        }
     }
+    let common = if shortest == usize::MAX { 0 } else { shortest };
     let mut parts = Parts::default();
     for (index, line) in lines.into_iter().enumerate() {
+        #[cfg(test)]
+        DEDENT_STEPS.with(|steps| steps.set(steps.get() + 1));
         if index > 0 {
             parts.push_char('\n');
         }
-        for (position, piece) in line.into_iter().enumerate() {
-            match piece {
-                Piece::Text(text) if position == 0 => {
-                    parts.push_str(&text[common.min(text.len())..])
-                }
-                Piece::Text(text) => parts.push_str(&text),
-                Piece::Interpolation { path, start, end } => {
-                    parts.push_interpolation(path, start, end)
-                }
+        let blank = is_blank(&line);
+        if line.cr {
+            // The carriage return of a line break stays in the value as it stood in the source.
+            if !blank {
+                emit_line(&mut parts, line.pieces, common);
             }
+            parts.push_char('\r');
+            continue;
+        }
+        if !blank {
+            emit_line(&mut parts, line.pieces, common);
         }
     }
     Ok(parts.finish(true))
 }
 
+fn emit_line(parts: &mut Parts, pieces: Vec<Piece>, common: usize) {
+    for (position, piece) in pieces.into_iter().enumerate() {
+        match piece {
+            Piece::Text(text) if position == 0 => parts.push_str(&text[common.min(text.len())..]),
+            Piece::Text(text) => parts.push_str(&text),
+            Piece::Escaped(character) => parts.push_char(character),
+            Piece::Interpolation { path, start, end } => parts.push_interpolation(path, start, end),
+        }
+    }
+}
+
 pub(crate) fn scan_multi_line(text: &str, start: usize) -> Scanned {
     let mut cursor = start + 1;
-    let opening_break = text.as_bytes().get(cursor) == Some(&b'\n');
+    let opening_break = text[cursor..].starts_with('\n') || text[cursor..].starts_with("\r\n");
     let mut pieces: Vec<Piece> = Vec::new();
     let mut current = String::new();
     let mut saw_newline = false;
@@ -405,17 +442,45 @@ pub(crate) fn scan_multi_line(text: &str, start: usize) -> Scanned {
                 cursor += 1;
             }
             '\\' => {
-                note(
-                    &mut first_error,
-                    Rejection::undecided(
-                        lexical::multi_line::ESCAPES,
-                        cursor,
-                        cursor + 1,
-                        "a backslash in a backtick string",
-                    ),
-                );
-                current.push('\\');
-                cursor += 1;
+                let escaped = text[cursor + 1..].chars().next();
+                let value = match escaped {
+                    Some('n') => Some('\n'),
+                    Some('t') => Some('\t'),
+                    Some('\\') => Some('\\'),
+                    Some('{') => Some('{'),
+                    Some('`') => Some('`'),
+                    _ => None,
+                };
+                match value {
+                    Some(value) => {
+                        if !current.is_empty() {
+                            pieces.push(Piece::Text(std::mem::take(&mut current)));
+                        }
+                        pieces.push(Piece::Escaped(value));
+                        cursor += 2;
+                    }
+                    None => {
+                        let length = escaped
+                            .filter(|escaped| *escaped != '\n')
+                            .map_or(0, char::len_utf8);
+                        note(
+                            &mut first_error,
+                            Rejection::broken(
+                                lexical::multi_line::ESCAPES,
+                                cursor,
+                                cursor + 1 + length,
+                                match escaped {
+                                    Some(escaped) if length > 0 => format!(
+                                        "`\\{escaped}` is not an escape in a backtick string: the escapes are `\\n`, `\\t`, `\\\\`, `\\{{` and `\\``"
+                                    ),
+                                    _ => "a backslash at the end of the line starts no escape"
+                                        .to_string(),
+                                },
+                            ),
+                        );
+                        cursor += 1 + length;
+                    }
+                }
             }
             '{' => match scan_interpolation(text, cursor, '`', &mut unclosed_until) {
                 Interpolated::Path { path, end } => {

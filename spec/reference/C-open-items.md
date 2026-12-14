@@ -2,7 +2,7 @@
 
 Status: Open.
 
-This annex lists every rule whose status is Open, Draft or On hold: 90 Open and 125 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
+This annex lists every rule whose status is Open, Draft or On hold: 87 Open and 125 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
 
 The column **Blocks a first compiler** is "yes" when a first compiler can't be written without the answer, because the answer is needed for the grammar, names, types, checking of `needs` and `fails`, exhaustiveness, evaluation order, or numbers and strings, and no safe default exists. A first compiler here means one project with no packages, built to C. A Draft rule never blocks, because an implementation may follow its proposal. No rule blocks.
 
@@ -34,9 +34,6 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 | [lexical.string.brace] | Draft | An unescaped `{` always starts an interpolation; a literal `{` is written `\{`. | no |
 | [lexical.string.close_brace] | Open | Is a `}` that doesn't close an interpolation allowed as plain string text? | no |
 | [lexical.string.unicode_escape] | Open | Is there an escape for a numeric code point, and for control characters like carriage return? | no |
-| [lexical.multi_line.blank_lines] | Open | Do blank or whitespace-only lines count when finding a multi-line string's common indentation? | no |
-| [lexical.multi_line.escapes] | Open | Which escapes does a backtick string allow, and how is a backtick written inside one? | no |
-| [lexical.multi_line.mixed_indent] | Open | What happens when multi-line string lines mix tabs and spaces in their indentation? | no |
 | [lexical.interpolation.spacing] | Open | Is whitespace allowed inside interpolation braces, as in `{ days }`? | no |
 | [lexical.token.hash] | Open | Are `#{` and `#[` single tokens, or may whitespace separate `#` from the bracket? | no |
 | [lexical.time.fraction] | Draft | The fraction of a second in a time literal has 1 to 9 digits. | no |

@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 247 Provisional, 125 Draft and 90 Open. None is On hold.
+Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 250 Provisional, 125 Draft and 87 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -145,9 +145,9 @@ Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 247 Provis
 | [lexical.multi_line.indent] | Approved | 3.8 Multi-line string literals |
 | [lexical.multi_line.interpolation] | Approved | 3.8 Multi-line string literals |
 | [lexical.multi_line.edges] | Provisional | 3.8 Multi-line string literals |
-| [lexical.multi_line.blank_lines] | Open | 3.8 Multi-line string literals |
-| [lexical.multi_line.escapes] | Open | 3.8 Multi-line string literals |
-| [lexical.multi_line.mixed_indent] | Open | 3.8 Multi-line string literals |
+| [lexical.multi_line.blank_lines] | Provisional | 3.8 Multi-line string literals |
+| [lexical.multi_line.escapes] | Provisional | 3.8 Multi-line string literals |
+| [lexical.multi_line.mixed_indent] | Provisional | 3.8 Multi-line string literals |
 | [lexical.interpolation.form] | Approved | 3.9 Interpolation |
 | [lexical.interpolation.printable] | Approved | 3.9 Interpolation |
 | [lexical.interpolation.not_printable] | Provisional | 3.9 Interpolation |

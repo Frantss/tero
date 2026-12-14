@@ -2720,9 +2720,9 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [lexical.string.close_brace] | R | A `}` that closes no interpolation is rejected (lexer). |
 | [lexical.string.unicode_escape] | — | Covered by the Draft [lexical.string.escape_closed]. |
 | [lexical.interpolation.text] | O | Provisional, followed: a Float gives the shortest digits that read back as the same value, in plain decimal notation with `.0` kept, and an exponent from 10^21 or below 10^-6 with a fractional mantissa (`0.0f` gives `0.0`, `-0.0f` gives `-0.0`, `1.5f` gives `1.5`, `0.001f` gives `0.001`, `1000.0f` gives `1000.0`, 10^21 gives `1.0e21`, `1.5e-10f` gives `1.5e-10`). `Float.parse` accepts no text for NaN or an infinity, so their text stays undecided: the program stops with this rule at run time, and the constant evaluator reports `Diagnostic::unsupported` (question 10 of BACKEND.md). A failure or test report writes a Float in literal syntax (a point, grouped digits, no exponent), so a value whose literal needs more than 39 bytes stops the same way. |
-| [lexical.multi_line.blank_lines] | R | Rejected when counting blank or whitespace-only lines would change the common indentation (lexer). |
-| [lexical.multi_line.escapes] | R | A backslash or a backtick inside a backtick string is rejected (lexer). |
-| [lexical.multi_line.mixed_indent] | R | Indentation that mixes tabs and spaces is rejected (lexer). |
+| [lexical.multi_line.blank_lines] | A | Provisional: blank and whitespace-only lines are left out of the common indentation and are empty lines in the value (lexer). |
+| [lexical.multi_line.escapes] | A | Provisional: `\n`, `\t`, `\\`, `\{` and `` \` ``; any other backslash sequence is a compile error (lexer). |
+| [lexical.multi_line.mixed_indent] | A | Provisional: every indentation must be the start of the longest one; otherwise a compile error (lexer). |
 | [lexical.interpolation.spacing] | R | Whitespace inside interpolation braces is rejected (lexer). |
 | [lexical.token.hash] | R | `#` followed by whitespace is rejected (lexer). |
 | [modules.import.repeat] | R | A second import of one module in a file, or one name imported twice, is rejected. |

@@ -6,9 +6,12 @@
 03-lexical-structure#7 1601aaef place app/example.tero
 03-lexical-structure#13 125ce7f3 place app/example.tero
 03-lexical-structure#16 a053851a wrap customer_note
-03-lexical-structure#18 2334dd63 wrap invoice_notice
-03-lexical-structure#24 f4ed6687 place app/example.tero
-03-lexical-structure#27 0e26be55 place app/example.tero
+03-lexical-structure#18 55f65216 place app/example.tero
+03-lexical-structure#19 ae0370e8 place app/example.tero
+03-lexical-structure#20 2e84a486 place app/example.tero
+03-lexical-structure#21 2334dd63 wrap invoice_notice
+03-lexical-structure#27 f4ed6687 place app/example.tero
+03-lexical-structure#30 0e26be55 place app/example.tero
 04-modules-and-projects#1 bf9fa79d exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject
 04-modules-and-projects#2 555c5ccd exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject
 04-modules-and-projects#7 935e90cb exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject

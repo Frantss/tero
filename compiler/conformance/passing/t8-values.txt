@@ -3,7 +3,7 @@
 03-lexical-structure#6
 03-lexical-structure#7
 03-lexical-structure#13
-03-lexical-structure#24
 03-lexical-structure#27
+03-lexical-structure#30
 08-bindings#16
 08-bindings#17
