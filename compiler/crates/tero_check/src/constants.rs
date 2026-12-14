@@ -1,5 +1,6 @@
 mod failure;
 mod form;
+mod keys;
 mod library;
 mod machine;
 mod ops;

@@ -676,3 +676,23 @@ fn repeated_references_share_one_node_per_declaration() {
         );
     }
 }
+
+#[test]
+fn independently_built_doubling_keys_compare_by_value() {
+    let mut source =
+        String::from("type Tree = | Leaf { n: Int } | Pair { left: Tree, right: Tree };\n");
+    for prefix in ["a", "b"] {
+        source.push_str(&format!("let {prefix}0 = Tree.Leaf {{ n: 1i }};\n"));
+        for i in 1..=70 {
+            let prev = i - 1;
+            source.push_str(&format!(
+                "let {prefix}{i} = Tree.Pair {{ left: {prefix}{prev}, right: {prefix}{prev} }};\n"
+            ));
+        }
+    }
+    rejects(
+        &format!("{source}let bad = #{{a70: 1i,b70: 2i}};\n"),
+        &[DUPLICATE],
+    );
+    rejects(&format!("{source}let bad = #[a70,b70];\n"), &[DUPLICATE]);
+}

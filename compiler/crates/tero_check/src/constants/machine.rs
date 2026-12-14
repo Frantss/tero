@@ -12,6 +12,7 @@ use tero_resolve::{DefId, DefKind, LocalId, Res, Resolved};
 use tero_types::{CallTarget, FieldInfo, FieldRef, Ty, TypeDefKind, TypedProgram};
 
 use super::failure::{Failure, Outcome};
+use super::keys::Keys;
 use super::{form, library, ops, time};
 use crate::CheckInput;
 
@@ -438,37 +439,35 @@ impl<'a> Machine<'a> {
             ExprKind::Array(items) => self.array(items, env).map(Rt::Value),
             ExprKind::Map(entries) => {
                 let mut built: Vec<(Value, Value)> = Vec::new();
+                let mut keys = Keys::default();
                 for entry in entries {
                     let key = self.eval(&entry.key, env)?;
                     let key = self.value_of(key)?;
                     let value = self.eval(&entry.value, env)?;
                     let value = self.value_of(value)?;
                     self.at(expr.span);
-                    for (existing, _) in &built {
-                        if ops::equal(existing, &key)? {
-                            return Err(Failure::undecided(
-                                tero_rules::types::map::DUPLICATE,
-                                "a map value whose keys are equal",
-                            ));
-                        }
+                    if keys.duplicate(&key, built.iter().map(|(k, _)| k))? {
+                        return Err(Failure::undecided(
+                            tero_rules::types::map::DUPLICATE,
+                            "a map value whose keys are equal",
+                        ));
                     }
                     built.push((key, value));
                 }
                 Ok(Rt::Value(Value::Map(built.into())))
             }
             ExprKind::Set(items) => {
+                let mut keys = Keys::default();
                 let mut built: Vec<Value> = Vec::new();
                 for item in items {
                     let item = self.eval(item, env)?;
                     let item = self.value_of(item)?;
                     self.at(expr.span);
-                    for existing in &built {
-                        if ops::equal(existing, &item)? {
-                            return Err(Failure::undecided(
-                                tero_rules::types::map::DUPLICATE,
-                                "a set value whose items are equal",
-                            ));
-                        }
+                    if keys.duplicate(&item, built.iter())? {
+                        return Err(Failure::undecided(
+                            tero_rules::types::map::DUPLICATE,
+                            "a set value whose items are equal",
+                        ));
                     }
                     built.push(item);
                 }
