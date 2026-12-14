@@ -49,8 +49,19 @@ pub(crate) struct PendingUse {
     pub(crate) span: Span,
 }
 
+#[derive(Clone, Debug)]
+pub(crate) enum Deferred {
+    Negate { span: Span, ty: T },
+    Arithmetic { span: Span, additive: bool, ty: T },
+    Division { span: Span, ty: T },
+    Ordering { span: Span, ty: T },
+    Equality { span: Span, ty: T },
+    Printable { span: Span, ty: T },
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct BodyState {
+    pub(crate) deferred: Vec<Deferred>,
     pub(crate) owner: Option<DefId>,
     pub(crate) module: Option<ModuleId>,
     pub(crate) exprs: Vec<(NodeId, T)>,
@@ -111,6 +122,16 @@ impl<'a> Checker<'a> {
 
     pub(crate) fn report(&mut self, rule: RuleId, span: Span, message: impl Into<String>) {
         self.diagnostics.push(Diagnostic::rule(rule, span, message));
+    }
+
+    pub(crate) fn is_unresolved(&self, ty: &T) -> bool {
+        let mut open = Vec::new();
+        self.vars.unresolved(ty, &mut open);
+        !open.is_empty()
+    }
+
+    pub(crate) fn defer(&mut self, check: Deferred) {
+        self.body.deferred.push(check);
     }
 
     pub(crate) fn report_undecided(&mut self, rule: RuleId, span: Span, construct: &str) {

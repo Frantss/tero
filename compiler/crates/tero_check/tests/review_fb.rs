@@ -68,3 +68,63 @@ fn a_never_function_cannot_end_normally() {
     );
     accepts("type Stop = | Halt;\nfails Stop\nfn impossible() -> Never { fail Stop.Halt; }\n");
 }
+
+#[test]
+fn unary_minus_on_a_type_resolved_later_is_rechecked() {
+    rejects(
+        "fn broken() -> Bool {\n  let flip = (x) => -x;\n  return flip(true);\n}\n",
+        &["[expressions.arithmetic.operators] app/case.tero:2"],
+    );
+    accepts("fn fine() -> Int {\n  let flip = (x) => -x;\n  return flip(1i);\n}\n");
+}
+#[test]
+fn arithmetic_on_a_type_resolved_later_is_rechecked() {
+    rejects(
+        "fn broken() -> Bool {\n  let twice = (x) => x * x;\n  return twice(true);\n}\n",
+        &["[expressions.arithmetic.operators] app/case.tero:2"],
+    );
+    rejects(
+        "fn broken() -> String {\n  let join = (x) => x + x;\n  return join(\"a\");\n}\n",
+        &["[expressions.arithmetic.strings] app/case.tero:2"],
+    );
+    accepts("fn fine() -> Int {\n  let twice = (x) => x * x;\n  return twice(3i);\n}\n");
+}
+#[test]
+fn ordering_on_a_type_resolved_later_is_rechecked() {
+    rejects(
+        "fn broken() -> Bool {\n  let bigger = (x) => x > x;\n  return bigger(true);\n}\n",
+        &["[expressions.comparison.ordering] app/case.tero:2"],
+    );
+    accepts("fn fine() -> Bool {\n  let bigger = (x) => x > x;\n  return bigger(3i);\n}\n");
+}
+#[test]
+fn equality_on_a_type_resolved_later_is_rechecked() {
+    rejects(
+        "fn broken(f: (Int) => Int) -> Bool {\n  let same = (x) => x == x;\n  return same(f);\n}\n",
+        &["[expressions.comparison.functions] app/case.tero:2"],
+    );
+    rejects(
+        "type Run = { run: () => Int };\nfn broken(r: Run) -> Bool {\n  let same = (x) => x == x;\n  return same(r);\n}\n",
+        &["[expressions.comparison.function_fields] app/case.tero:3"],
+    );
+    rejects(
+        "type Run = { run: () => Int };\nfn broken(r: Run) -> Bool {\n  let same = (x) => [x] == [x];\n  return same(r);\n}\n",
+        &["[expressions.comparison.function_fields] app/case.tero:3"],
+    );
+    accepts("fn fine() -> Bool {\n  let same = (x) => x == x;\n  return same(1i);\n}\n");
+}
+#[test]
+fn interpolation_of_a_type_resolved_later_is_rechecked() {
+    rejects(
+        "fn broken() -> String {\n  let show = (x) => \"{x}\";\n  return show(());\n}\n",
+        &["[lexical.interpolation.not_printable] app/case.tero:2"],
+    );
+    accepts("fn fine() -> String {\n  let show = (x) => \"{x}\";\n  return show(1i);\n}\n");
+}
+#[test]
+fn a_field_read_on_a_type_resolved_later_is_not_accepted_unchecked() {
+    rejects(
+        "type Box = { size: Int };\nfn broken() -> Int {\n  let size_of = (b) => b.size;\n  return size_of(Box { size: 1i });\n}\n",
+        &["[expressions.function.inference_fails] undecided app/case.tero:3"],
+    );
+}

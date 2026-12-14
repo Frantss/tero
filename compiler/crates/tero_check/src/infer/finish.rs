@@ -1,7 +1,7 @@
 use tero_base::Span;
 use tero_types::{CallInfo, CatchInfo, Instance, TyId, Use};
 
-use super::{Checker, T, VarOrigin};
+use super::{Checker, Deferred, T, VarOrigin};
 
 impl Checker<'_> {
     pub(crate) fn report_unresolved(&mut self, var: u32, fallback: Span) {
@@ -60,9 +60,28 @@ impl Checker<'_> {
         self.vars.unresolved(ty, found);
     }
 
+    fn run_deferred(&mut self) {
+        let deferred = std::mem::take(&mut self.body.deferred);
+        for check in deferred {
+            match check {
+                Deferred::Negate { span, ty } => {
+                    self.negate_operand(span, &ty);
+                }
+                Deferred::Arithmetic { span, additive, ty } => {
+                    self.arithmetic_operand(span, additive, &ty);
+                }
+                Deferred::Division { span, ty } => {
+                    self.division_operand(span, &ty);
+                }
+                Deferred::Ordering { span, ty } => self.check_orderable(span, &ty),
+                Deferred::Equality { span, ty } => self.check_comparable(span, &ty),
+                Deferred::Printable { span, ty } => self.check_printable(&ty, span),
+            }
+        }
+    }
+
     pub(crate) fn finish_body(&mut self) {
-        let body = std::mem::take(&mut self.body);
-        self.body = body;
+        self.run_deferred();
         let mut found: Vec<u32> = Vec::new();
         let exprs = self.body.exprs.clone();
         let patterns = self.body.patterns.clone();

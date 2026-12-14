@@ -8,7 +8,7 @@ use tero_resolve::{DefId, DefKind, Res};
 use tero_types::{FieldRef, TypeDefKind};
 
 use super::mismatch::Ctx;
-use super::{Checker, T, VarOrigin, local_binder, res_of};
+use super::{Checker, Deferred, T, VarOrigin, local_binder, res_of};
 
 #[derive(Clone, Debug)]
 pub(crate) struct FieldSpec {
@@ -178,10 +178,17 @@ impl Checker<'_> {
         self.check_printable(&ty, span);
     }
 
-    fn check_printable(&mut self, ty: &T, span: Span) {
+    pub(crate) fn check_printable(&mut self, ty: &T, span: Span) {
         let shown = self.shallow(ty);
         let kind = match &shown {
-            T::Var(_) | T::Error => return,
+            T::Error => return,
+            T::Var(_) => {
+                self.defer(Deferred::Printable {
+                    span,
+                    ty: shown.clone(),
+                });
+                return;
+            }
             T::Named(def, _) => {
                 if self.number_of(&shown).is_some()
                     || [self.b.string, self.b.bool].contains(def)
