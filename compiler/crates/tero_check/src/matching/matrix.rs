@@ -117,7 +117,7 @@ impl Column {
                             vec![TemplatePiece::Text(text.clone())]
                         }
                         Predicate::Test(Test::Template(i)) => templates[*i as usize].clone(),
-                        _ => unreachable!(),
+                        _ => Vec::new(),
                     })
                     .collect();
                 return strings::partition(&languages)
@@ -142,11 +142,10 @@ impl Column {
                         samples.push(Sample::Time(value.clone(), Some(*span)));
                     }
                 }
-                let other = (0..)
+                let other = (0..=self.predicates.len() as u32)
                     .map(|n| super::witness::time(cx, *def, n))
-                    .find(|t| !self.predicates.iter().any(|p| p.accepts(t)))
-                    .unwrap();
-                samples.push(other);
+                    .find(|t| !self.predicates.iter().any(|p| p.accepts(t)));
+                samples.extend(other);
             }
             Domain::Other => {}
         }
