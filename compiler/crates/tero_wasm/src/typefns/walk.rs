@@ -13,6 +13,8 @@ const ADDRESS: u32 = 4;
 const STRIDE: u32 = 8;
 const RIGHT: u32 = 8;
 const REMAINING: u32 = 12;
+const NARROW_STRIDE: u32 = 4;
+const WIDE_STRIDE: u32 = 8;
 
 #[derive(Default)]
 pub(super) struct Walks {
@@ -271,6 +273,39 @@ impl Gen<'_, '_> {
                 .i32_add()
                 .i32_store(memory_argument(at, 2));
         }
+        self.ins()
+            .local_get(slot)
+            .i32_const(0)
+            .i32_store(memory_argument(REMAINING, 2));
+        Ok(())
+    }
+
+    pub(super) fn defer_equal_range(
+        &mut self,
+        ty: TypeId,
+        first: u32,
+        second: u32,
+        length: u32,
+        stride: u32,
+    ) -> Result<(), EmitError> {
+        let callback = self.callback(Kind::Equal, ty)?;
+        let slot = self.job(callback)?;
+        for (at, block) in [(ADDRESS, first), (RIGHT, second)] {
+            self.ins()
+                .local_get(slot)
+                .local_get(block)
+                .i32_store(memory_argument(at, 2));
+        }
+        self.ins()
+            .local_get(slot)
+            .local_get(length)
+            .i32_const(1)
+            .i32_sub()
+            .i32_const(1)
+            .i32_shl()
+            .i32_const(i32::from(stride == WIDE_STRIDE))
+            .i32_or()
+            .i32_store(memory_argument(REMAINING, 2));
         Ok(())
     }
 
@@ -314,24 +349,53 @@ impl Gen<'_, '_> {
             }
             Kind::Equal => {
                 let right = self.local(ValType::I32);
+                let field = self.local(ValType::I32);
                 self.ins()
                     .local_get(slot)
                     .i32_load(memory_argument(RIGHT, 2))
                     .local_set(right)
-                    .call(pop)
-                    .drop()
+                    .local_get(slot)
+                    .i32_load(memory_argument(REMAINING, 2))
+                    .local_set(field)
                     .local_get(result.unwrap())
                     .i32_eqz()
-                    .br_if(0)
+                    .if_(BlockType::Empty)
+                    .call(pop)
+                    .drop()
+                    .br(1)
+                    .end()
+                    .local_get(field)
+                    .i32_const(1)
+                    .i32_shr_u()
+                    .if_(BlockType::Empty);
+                for (at, base) in [(ADDRESS, address), (RIGHT, right)] {
+                    self.ins()
+                        .local_get(slot)
+                        .local_get(base)
+                        .i32_const(NARROW_STRIDE as i32)
+                        .local_get(field)
+                        .i32_const(1)
+                        .i32_and()
+                        .i32_shl()
+                        .i32_add()
+                        .i32_store(memory_argument(at, 2));
+                }
+                self.ins()
+                    .local_get(slot)
+                    .local_get(field)
+                    .i32_const(2)
+                    .i32_sub()
+                    .i32_store(memory_argument(REMAINING, 2))
+                    .else_()
+                    .call(pop)
+                    .drop()
+                    .end()
                     .local_get(address)
                     .local_get(right);
             }
             Kind::Hash => {
-                self.ins()
-                    .call(pop)
-                    .drop()
-                    .local_get(address)
-                    .local_get(result.unwrap());
+                self.advance(slot, address, pop);
+                self.ins().local_get(address).local_get(result.unwrap());
             }
             Kind::LiteralBound => {
                 self.advance(slot, address, pop);

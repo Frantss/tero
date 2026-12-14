@@ -457,6 +457,48 @@ const SHAPES: &[Shape] = &[
         constant: true,
     },
     Shape {
+        name: "Array of Array",
+        declarations: "",
+        ty: "Array<Array<Int>>",
+        first: "[[1i, 2i], [3i]]",
+        second: "[[1i, 2i], [4i]]",
+        probe: "  return match x {\n    [head, ...rest] => {\n      let more = Array.length(rest);\n      let size = Array.length(head);\n      return \"{size} +{more}\";\n    },\n    [] => \"empty\",\n  };",
+        first_text: "2 +1",
+        second_text: "2 +1",
+        literal: "[[1i, 2i], [3i]]",
+        shown: "",
+        distinct: true,
+        constant: true,
+    },
+    Shape {
+        name: "Map of Arrays",
+        declarations: "",
+        ty: "Map<String, Array<Int>>",
+        first: "#{ \"k\": [1i] }",
+        second: "#{ \"k\": [2i] }",
+        probe: "  return match Map.get(x, \"k\") {\n    Option.Some { value } => {\n      let count = Array.length(value);\n      return \"k {count}\";\n    },\n    Option.None => \"no k\",\n  };",
+        first_text: "k 1",
+        second_text: "k 1",
+        literal: "#{ \"k\": [1i] }",
+        shown: "",
+        distinct: true,
+        constant: true,
+    },
+    Shape {
+        name: "Set of Arrays",
+        declarations: "",
+        ty: "Set<Array<Int>>",
+        first: "#[[1i], [2i]]",
+        second: "#[[1i], [3i]]",
+        probe: "  let size = Set.size(x);\n  return \"set {size}\";",
+        first_text: "set 2",
+        second_text: "set 2",
+        literal: "#[[1i], [2i]]",
+        shown: "",
+        distinct: true,
+        constant: true,
+    },
+    Shape {
         name: "Function value",
         declarations: "",
         ty: "(Int) => Int",
@@ -624,7 +666,6 @@ enum Expect {
     Prints(Vec<String>),
     Fails(String),
     Rejected(&'static str),
-    Undecided(&'static str),
     NotImplemented(&'static str),
 }
 
@@ -633,9 +674,6 @@ fn matches(expect: &Expect, outcome: &Outcome) -> bool {
         (Expect::Prints(want), Outcome::Prints(found)) => want == found,
         (Expect::Fails(want), Outcome::Fails(found)) => want == found,
         (Expect::Rejected(want), Outcome::Rejected(found)) => want == found,
-        (Expect::Undecided(want), Outcome::Stopped(found)) => {
-            found.starts_with(&format!("undecided {want}"))
-        }
         (Expect::NotImplemented(want), Outcome::NotImplemented(found)) => found.contains(want),
         _ => false,
     }
@@ -655,14 +693,6 @@ const ORDERED: [&str; 12] = [
     "DateTime",
     "Instant",
 ];
-const COLLECTIONS: [&str; 6] = [
-    "Array of Int",
-    "Array of Date",
-    "Array of String",
-    "Map",
-    "Set",
-    "Function value",
-];
 
 fn printed(text: &str) -> Expect {
     Expect::Prints(vec![text.to_string()])
@@ -673,7 +703,6 @@ fn expected(shape: &Shape, operation: Operation, constants: bool) -> Expect {
     if name == "ZonedDateTime (constant)" {
         return Expect::Rejected("prelude.time.from");
     }
-    let is_collection = COLLECTIONS[..5].contains(&name);
     let equal_text = if shape.distinct {
         "true false true"
     } else {
@@ -699,14 +728,12 @@ fn expected(shape: &Shape, operation: Operation, constants: bool) -> Expect {
         Operation::Payload => printed(shape.first_text),
         Operation::Equal => match name {
             "Function value" => Expect::Rejected("expressions.comparison.functions"),
-            _ if is_collection => Expect::Undecided("expressions.comparison.collections"),
             _ => printed(equal_text),
         },
         Operation::Order if ORDERED.contains(&name) => printed("true false false"),
         Operation::Order => Expect::Rejected("expressions.comparison.ordering"),
         Operation::Key => match name {
             "Function value" => Expect::Rejected("types.map.key"),
-            _ if is_collection => Expect::Undecided("expressions.comparison.collections"),
             "Unit" if constants => printed("2 2 true true"),
             "Unit" => Expect::Rejected("types.map.duplicate"),
             _ => printed("1 2 true false"),

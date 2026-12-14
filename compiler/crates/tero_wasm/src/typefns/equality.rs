@@ -1,4 +1,3 @@
-use tero_abi::NO_SITE;
 use tero_core::TypeId;
 use wasm_encoder::{BlockType, ValType};
 
@@ -38,12 +37,15 @@ impl<'a, 'p> Gen<'a, 'p> {
             (_, Shape::Record(record)) => self.equal_record(record, first, second)?,
             (_, Shape::Sum { variants }) => self.equal_sum(variants, first, second)?,
             (_, Shape::Union { .. }) => self.equal_union(ty, first, second)?,
-            (_, Shape::Array { .. } | Shape::Map { .. } | Shape::Set { .. }) => {
-                self.stop(
-                    tero_abi::HostImport::Undecided,
-                    tero_rules::expressions::comparison::COLLECTIONS,
-                    NO_SITE,
-                )?;
+            (_, Shape::Array { item, stride }) => {
+                self.equal_array(*item, *stride, first, second)?
+            }
+            (_, Shape::Set { stride, .. }) => {
+                self.equal_indexed(ty, first, second, *stride, None)?
+            }
+            (_, Shape::Map { value, entry, .. }) => {
+                let at = entry.fields[1].offset;
+                self.equal_indexed(ty, first, second, entry.size, Some((*value, at)))?
             }
             (_, Shape::Function) => return Err(self.unsupported("equality of function values")),
             (_, Shape::Time(kind)) => self.equal_time(*kind, first, second)?,
@@ -162,6 +164,227 @@ impl<'a, 'p> Gen<'a, 'p> {
                 self.defer_equal(field.ty, first, second, field.offset)?;
             }
         }
+        Ok(())
+    }
+
+    fn equal_array(
+        &mut self,
+        item: TypeId,
+        stride: u32,
+        first: u32,
+        second: u32,
+    ) -> Result<(), EmitError> {
+        let length = self.local(ValType::I32);
+        let other = self.local(ValType::I32);
+        let left = self.local(ValType::I32);
+        let right = self.local(ValType::I32);
+        self.view_length(first);
+        self.ins().local_set(length);
+        self.view_length(second);
+        self.ins()
+            .local_set(other)
+            .local_get(length)
+            .local_get(other)
+            .i32_ne();
+        self.return_when(0);
+        self.view_address(first);
+        self.ins().local_set(left);
+        self.view_address(second);
+        self.ins().local_set(right);
+        if self.emitter.compound(item) {
+            self.ins().local_get(length).if_(BlockType::Empty);
+            self.defer_equal_range(item, left, right, length, stride)?;
+            self.ins().end();
+        } else {
+            let repr = self.emitter.layouts.repr(item);
+            let span = self.span;
+            let function = self.emitter.equal_function(item, span);
+            self.counted_loop(length, &mut |generator, index| {
+                let before = generator.item_address(left, index, stride);
+                let after = generator.item_address(right, index, stride);
+                let a = generator.temps(repr);
+                let b = generator.temps(repr);
+                generator.load(before, 0, repr, a);
+                generator.load(after, 0, repr, b);
+                generator.push(a, repr);
+                generator.push(b, repr);
+                generator.ins().call(function).i32_eqz();
+                generator.return_when(0);
+                Ok(())
+            })?;
+        }
+        self.ins().i32_const(1);
+        Ok(())
+    }
+
+    fn equal_indexed(
+        &mut self,
+        ty: TypeId,
+        first: u32,
+        second: u32,
+        stride: u32,
+        value: Option<(TypeId, u32)>,
+    ) -> Result<(), EmitError> {
+        let length = self.local(ValType::I32);
+        let other = self.local(ValType::I32);
+        self.view_length(first);
+        self.ins().local_set(length);
+        self.view_length(second);
+        self.ins()
+            .local_set(other)
+            .local_get(length)
+            .local_get(other)
+            .i32_ne();
+        self.return_when(0);
+        let span = self.span;
+        let info = self.emitter.collection(ty, None, span)?;
+        let find = self
+            .emitter
+            .module
+            .import_runtime(tero_abi::RuntimeImport::MapFind)?;
+        let left = self.local(ValType::I32);
+        let right = self.local(ValType::I32);
+        self.view_address(first);
+        self.ins().local_set(left);
+        self.view_address(second);
+        self.ins().local_set(right);
+        self.counted_loop(length, &mut |generator, index| {
+            let entry = generator.item_address(left, index, stride);
+            let found = generator.local(ValType::I32);
+            generator
+                .ins()
+                .local_get(second)
+                .global_get(crate::LINK_GLOBAL_STATIC_BASE)
+                .i32_const(info.kind as i32)
+                .i32_add()
+                .local_get(entry);
+            for slot in [
+                info.functions.map(|functions| functions.equal_slot),
+                info.functions.map(|functions| functions.hash_slot),
+            ] {
+                match slot {
+                    Some(slot) => generator
+                        .ins()
+                        .global_get(crate::LINK_GLOBAL_TABLE_BASE)
+                        .i32_const(slot as i32)
+                        .i32_add(),
+                    None => generator.ins().i32_const(0),
+                };
+            }
+            generator
+                .ins()
+                .call(find)
+                .local_tee(found)
+                .i32_const(0)
+                .i32_lt_s();
+            generator.return_when(0);
+            if let Some((ty, at)) = value {
+                let other_entry = generator.item_address(right, found, stride);
+                if generator.emitter.compound(ty) {
+                    generator.defer_equal(ty, entry, other_entry, at)?;
+                } else {
+                    let repr = generator.emitter.layouts.repr(ty);
+                    let span = generator.span;
+                    let function = generator.emitter.equal_function(ty, span);
+                    let a = generator.temps(repr);
+                    let b = generator.temps(repr);
+                    generator.load(entry, at, repr, a);
+                    generator.load(other_entry, at, repr, b);
+                    generator.push(a, repr);
+                    generator.push(b, repr);
+                    generator.ins().call(function).i32_eqz();
+                    generator.return_when(0);
+                }
+            }
+            Ok(())
+        })?;
+        self.ins().i32_const(1);
+        Ok(())
+    }
+
+    fn hash_array(
+        &mut self,
+        item: TypeId,
+        stride: u32,
+        value: u32,
+        hash: u32,
+    ) -> Result<(), EmitError> {
+        let length = self.local(ValType::I32);
+        let address = self.local(ValType::I32);
+        self.view_length(value);
+        self.ins().local_set(length);
+        self.view_address(value);
+        self.ins().local_set(address);
+        self.ins().local_get(length).i64_extend_i32_u();
+        self.mix(hash);
+        if self.emitter.compound(item) {
+            self.ins().local_get(length).if_(BlockType::Empty);
+            self.defer(Kind::Hash, item, address, 0, Some((length, stride)))?;
+            self.ins().end();
+        } else {
+            let repr = self.emitter.layouts.repr(item);
+            let span = self.span;
+            let function = self.emitter.hash_function(item, span);
+            self.counted_loop(length, &mut |generator, index| {
+                let slot = generator.item_address(address, index, stride);
+                let temp = generator.temps(repr);
+                generator.load(slot, 0, repr, temp);
+                generator.push(temp, repr);
+                generator
+                    .ins()
+                    .local_get(hash)
+                    .call(function)
+                    .local_set(hash);
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
+    fn hash_unordered(
+        &mut self,
+        value: u32,
+        hash: u32,
+        stride: u32,
+        parts: &[(TypeId, u32)],
+    ) -> Result<(), EmitError> {
+        let length = self.local(ValType::I32);
+        let address = self.local(ValType::I32);
+        let total = self.local(ValType::I64);
+        self.view_length(value);
+        self.ins().local_set(length);
+        self.view_address(value);
+        self.ins().local_set(address);
+        self.ins().i64_const(0).local_set(total);
+        self.counted_loop(length, &mut |generator, index| {
+            let entry = generator.item_address(address, index, stride);
+            let part = generator.local(ValType::I64);
+            generator.ins().i64_const(0).local_set(part);
+            for &(ty, at) in parts {
+                let repr = generator.emitter.layouts.repr(ty);
+                let span = generator.span;
+                let function = generator.emitter.hash_function(ty, span);
+                let temp = generator.temps(repr);
+                generator.load(entry, at, repr, temp);
+                generator.push(temp, repr);
+                generator
+                    .ins()
+                    .local_get(part)
+                    .call(function)
+                    .local_set(part);
+            }
+            generator
+                .ins()
+                .local_get(total)
+                .local_get(part)
+                .i64_add()
+                .local_set(total);
+            Ok(())
+        })?;
+        self.ins().local_get(length).i64_extend_i32_u();
+        self.mix(hash);
+        self.ins().local_get(total);
+        self.mix(hash);
         Ok(())
     }
 
@@ -496,12 +719,20 @@ impl<'a, 'p> Gen<'a, 'p> {
                     &mut |_| Ok(()),
                 )?;
             }
-            (_, Shape::Array { .. } | Shape::Map { .. } | Shape::Set { .. }) => {
-                self.stop(
-                    tero_abi::HostImport::Undecided,
-                    tero_rules::expressions::comparison::COLLECTIONS,
-                    NO_SITE,
-                )?;
+            (_, Shape::Array { item, stride }) => self.hash_array(*item, *stride, value, hash)?,
+            (_, Shape::Set { item, stride }) => {
+                self.hash_unordered(value, hash, *stride, &[(*item, 0)])?
+            }
+            (
+                _,
+                Shape::Map {
+                    key,
+                    value: item,
+                    entry,
+                },
+            ) => {
+                let at = entry.fields[1].offset;
+                self.hash_unordered(value, hash, entry.size, &[(*key, 0), (*item, at)])?
             }
             (_, Shape::Function) => return Err(self.unsupported("hashing function values")),
             (_, Shape::Time(kind)) => self.hash_time(*kind, value, hash),

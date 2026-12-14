@@ -654,7 +654,7 @@ fn equality_on_unions_sums_and_records_compares_the_members_and_their_fields() {
 }
 
 #[test]
-fn equality_on_arrays_stops_with_the_open_rule() {
+fn equality_on_empty_arrays_is_true_and_on_different_lengths_false() {
     let mut main = Main::new();
     let first = main.bind(
         NAMES,
@@ -670,12 +670,15 @@ fn equality_on_arrays_stops_with_the_open_rule() {
             items: vec![],
         },
     );
-    equality(&mut main, NAMES, first, second);
-    let events = run_events(main, &[], "typefns-collections");
-    assert_eq!(
-        events,
-        [
-            r#"{"event":"undecided","end":{"kind":"undecided","undecided":{"rule":"expressions.comparison.collections","site":null}}}"#
-        ]
+    let third = main.bind(
+        NAMES,
+        Expr::Array {
+            ty: NAMES,
+            items: vec![tero_core::Element::Item(string_literal("a"))],
+        },
     );
+    equality(&mut main, NAMES, first.clone(), second);
+    equality(&mut main, NAMES, first, third);
+    let lines = run(main, &[], "typefns-collections");
+    assert_eq!(lines, ["true", "false"]);
 }

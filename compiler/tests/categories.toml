@@ -736,6 +736,10 @@ target = "tero_web/frame"
 categories = ["ownership-reuse.frames.addresses"]
 
 [[unit]]
+target = "tero_web/collections"
+categories = ["collections-strings.arrays.core", "collections-strings.maps-sets"]
+
+[[unit]]
 target = "tero_web/matrix"
 categories = ["web-host.emitter", "collections-strings.arrays.core"]
 
@@ -1368,6 +1372,13 @@ tags = ["correctness"]
 [[kind]]
 target = "tero_web/times"
 tags = ["correctness"]
+[[kind]]
+target = "tero_web/collections"
+tags = ["correctness"]
+[[kind]]
+target = "tero_web/collections"
+cases = "costs_one_lookup"
+tags = ["performance"]
 [[kind]]
 target = "tero_web/constants"
 tags = ["correctness"]

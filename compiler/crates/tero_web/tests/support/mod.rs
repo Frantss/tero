@@ -176,6 +176,43 @@ pub fn run_everywhere(name: &str, bytes: &[u8]) -> Run {
     first
 }
 
+pub fn count_calls(name: &str, bytes: &[u8], watched: &[&str]) -> Vec<u64> {
+    let javascript = javascript_runtimes()[0];
+    let path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("calls-{name}-{javascript}.wasm"));
+    std::fs::write(&path, bytes).expect("the module is written");
+    let output = Command::new(javascript)
+        .arg(web_dir().join("test/count-calls.ts"))
+        .arg(&path)
+        .arg(runtime_module())
+        .args(watched)
+        .output()
+        .expect("the host runs");
+    let events = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(
+        output.status.success(),
+        "{javascript} failed:\n{events}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let line = events
+        .lines()
+        .find(|line| line.starts_with(r#"{"event":"calls""#))
+        .expect("a calls event");
+    assert!(line.ends_with(r#""end":"exit"}"#), "{line}");
+    watched
+        .iter()
+        .map(|call| {
+            let key = format!("\"{call}\":");
+            let start = line.find(&key).expect("a counted call") + key.len();
+            let digits: String = line[start..]
+                .chars()
+                .take_while(char::is_ascii_digit)
+                .collect();
+            digits.parse().expect("a count")
+        })
+        .collect()
+}
+
 pub fn exit_line(code: i32) -> String {
     format!(r#"{{"event":"exit","code":{code}}}"#)
 }

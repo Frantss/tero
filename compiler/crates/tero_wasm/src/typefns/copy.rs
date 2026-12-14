@@ -594,7 +594,7 @@ impl<'a, 'p> Gen<'a, 'p> {
         })
     }
 
-    fn item_address(&mut self, start: u32, index: u32, stride: u32) -> u32 {
+    pub(super) fn item_address(&mut self, start: u32, index: u32, stride: u32) -> u32 {
         let slot = self.local(ValType::I32);
         self.ins()
             .local_get(start)

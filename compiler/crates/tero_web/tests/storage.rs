@@ -351,14 +351,11 @@ fn records_and_arrays_are_keys_by_structure() {
 }
 
 #[test]
-fn an_array_as_a_key_stops_at_the_open_rule_for_comparing_collections() {
+fn an_array_as_a_key_is_one_item_when_the_arrays_are_equal() {
     let main = "from \"@tero/host\" import { Console, native_console };\n\nfn main() -> ExitCode {\n  with native_console();\n  let lists = Set.insert(Set.insert(Set.empty<Array<String>>(), [\"a\"]), [\"a\"]);\n  let count = Set.size(lists);\n  Console.print(\"{count}\");\n  return ExitCode.Success;\n}\n";
     let run = run_everywhere("array-keys", &compile_valid(&with_main(main)));
-    assert_eq!(run.stdout, "");
-    assert_eq!(
-        run.end,
-        r#"{"event":"undecided","end":{"kind":"undecided","undecided":{"rule":"expressions.comparison.collections","site":null}}}"#
-    );
+    assert_eq!(run.stdout, "1\n");
+    assert_eq!(run.end, exit_line(0));
 }
 
 #[test]

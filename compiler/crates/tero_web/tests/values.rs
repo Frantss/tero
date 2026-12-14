@@ -387,13 +387,10 @@ fn main() -> ExitCode {
 "#;
 
 #[test]
-fn comparing_arrays_stops_with_the_open_rule_at_the_comparison() {
+fn comparing_arrays_compares_their_items_in_order() {
     let run = run_source("collections", COLLECTIONS);
-    assert_eq!(run.stdout, "before\n");
-    assert_eq!(
-        run.end,
-        r#"{"event":"undecided","end":{"kind":"undecided","undecided":{"rule":"expressions.comparison.collections","site":null}}}"#
-    );
+    assert_eq!(run.stdout, "before\ntrue\n");
+    assert_eq!(run.end, exit_line(0));
 }
 
 const CHAIN: &str = r#"from "@tero/host" import { Console, native_console };

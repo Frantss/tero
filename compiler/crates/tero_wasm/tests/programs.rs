@@ -539,7 +539,7 @@ fn an_exit_code_outside_one_to_two_hundred_fifty_five_is_the_defect_at_main() {
 
 fn undecided_program(reached: bool) -> Program {
     let undecided = Expr::Undecided {
-        rule: tero_rules::expressions::comparison::COLLECTIONS,
+        rule: tero_rules::host::clock::NOT_POSITIVE,
         span: span(MAIN_START + 4, MAIN_START + 8),
         operation: Box::new(Expr::Prim {
             op: PrimOp::Equal(INT),
@@ -569,7 +569,7 @@ fn undecided_program(reached: bool) -> Program {
         0,
     );
     built.undecided.push(tero_core::UndecidedUse {
-        rule: tero_rules::expressions::comparison::COLLECTIONS,
+        rule: tero_rules::host::clock::NOT_POSITIVE,
         span: span(MAIN_START + 4, MAIN_START + 8),
     });
     built
@@ -577,7 +577,7 @@ fn undecided_program(reached: bool) -> Program {
 
 #[test]
 fn an_undecided_operation_stops_the_program_only_when_it_is_reached() {
-    let stopped = r#"{"event":"undecided","end":{"kind":"undecided","undecided":{"rule":"expressions.comparison.collections","site":{"path":"app/main.tero","line":2,"column":5}}}}"#;
+    let stopped = r#"{"event":"undecided","end":{"kind":"undecided","undecided":{"rule":"host.clock.not_positive","site":{"path":"app/main.tero","line":2,"column":5}}}}"#;
     let reached = emit_valid(&undecided_program(true));
     let (written, rest) = printed(&run_everywhere("undecided-reached", &reached, &Host::Web));
     assert_eq!(written, "before\n");
