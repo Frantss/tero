@@ -54,13 +54,45 @@ fn not_a_constant(ty: TypeId) -> EmitError {
     ))
 }
 
+fn check_depth(value: &Value, span: tero_base::Span) -> Result<(), EmitError> {
+    let mut stack = vec![(value, 0)];
+    while let Some((parent, index)) = stack.pop() {
+        let child = match parent {
+            Value::Array(items)
+            | Value::Set(items)
+            | Value::Record(items)
+            | Value::Variant { fields: items, .. } => items.get(index),
+            Value::Map(entries) => entries
+                .get(index / 2)
+                .map(|(key, value)| if index % 2 == 0 { key } else { value }),
+            _ => None,
+        };
+        if let Some(child) = child {
+            if stack.len() == 64 {
+                return Err(EmitError::NotImplemented {
+                    feature: "constants nested more than 64 levels deep",
+                    span: Some(span),
+                });
+            }
+            stack.push((parent, index + 1));
+            stack.push((child, 0));
+        }
+    }
+    Ok(())
+}
+
 impl Emitter<'_> {
-    pub(crate) fn constant_immediate(&mut self, id: ConstantId) -> Result<Immediate, EmitError> {
+    pub(crate) fn constant_immediate(
+        &mut self,
+        id: ConstantId,
+        span: tero_base::Span,
+    ) -> Result<Immediate, EmitError> {
         if let Some(&immediate) = self.constants.placed.get(&id.0) {
             return Ok(immediate);
         }
         let program = self.program;
         let constant = &program.constants[id.0 as usize];
+        check_depth(&constant.value, span)?;
         let repr = self.layouts.repr(constant.ty);
         let mut slot = vec![0u8; repr.slot().size as usize];
         let mut relocations = Vec::new();
@@ -108,7 +140,7 @@ impl Emitter<'_> {
         relocs.push(at as u32);
     }
 
-    pub(crate) fn write_value(
+    fn write_value(
         &mut self,
         ty: TypeId,
         value: &Value,

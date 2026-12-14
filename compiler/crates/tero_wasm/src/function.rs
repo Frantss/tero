@@ -538,7 +538,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
     }
 
     fn constant(&mut self, constant: tero_core::ConstantId) -> Result<Repr, EmitError> {
-        let immediate = self.emitter.constant_immediate(constant)?;
+        let immediate = self.emitter.constant_immediate(constant, self.here())?;
         let ty = self.emitter.program.constants[constant.0 as usize].ty;
         let repr = self.emitter.layouts.repr(ty);
         match immediate {
