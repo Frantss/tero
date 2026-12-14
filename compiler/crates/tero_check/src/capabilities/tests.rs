@@ -195,7 +195,7 @@ fn a_tagged_capability_is_listed_and_provided_per_tag() {
     );
     expect_app(
         "needs Db<Primary>\nfails StoreFailure\nfn read() -> Int {\n  return try Db<Replica>.find(1i);\n}",
-        &[(COMPLETE, "Db<Replica>.find(1i)"), (USED, "Db<Primary>")],
+        &[(COMPLETE, "Db<Replica>.find(1i)")],
     );
 }
 

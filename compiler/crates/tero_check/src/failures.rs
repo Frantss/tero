@@ -38,7 +38,7 @@ fn bodies(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Vec<(DefId, BTreeSet<TyId
         match site.item {
             Item::Function(function) => {
                 let Some(body) = &function.body else { continue };
-                let mut walker = Walker::new(ctx, diagnostics, Boundary::Body);
+                let mut walker = Walker::new(ctx, diagnostics, Boundary::Body, def);
                 walker.block(body);
                 let outcome = walker.take_outcome();
                 let fails = lines::compare(
@@ -53,7 +53,7 @@ fn bodies(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Vec<(DefId, BTreeSet<TyId
             }
             Item::Handler(handler) => {
                 let Some(body) = &handler.body else { continue };
-                let mut walker = Walker::new(ctx, diagnostics, Boundary::Body);
+                let mut walker = Walker::new(ctx, diagnostics, Boundary::Body, def);
                 for setup in &body.setup {
                     walker.let_statement(setup);
                 }
@@ -69,7 +69,7 @@ fn bodies(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Vec<(DefId, BTreeSet<TyId
                 facts.push((def, fails));
                 let effect = ctx.resolved_def(handler.capability.id);
                 for operation in &body.operations {
-                    let mut walker = Walker::new(ctx, diagnostics, Boundary::Body);
+                    let mut walker = Walker::new(ctx, diagnostics, Boundary::Body, def);
                     walker.block(&operation.body);
                     let sink = walker.take_outcome().sites;
                     let declared_operation = effect
@@ -79,12 +79,12 @@ fn bodies(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Vec<(DefId, BTreeSet<TyId
                     }
                 }
                 if let Some(cleanup) = &body.cleanup {
-                    let mut walker = Walker::new(ctx, diagnostics, Boundary::Cleanup);
+                    let mut walker = Walker::new(ctx, diagnostics, Boundary::Cleanup, def);
                     walker.block(cleanup);
                 }
             }
             Item::HandlerGroup(group) => {
-                let mut walker = Walker::new(ctx, diagnostics, Boundary::Body);
+                let mut walker = Walker::new(ctx, diagnostics, Boundary::Body, def);
                 for clause in &group.installs {
                     walker.clause_statement(clause);
                 }

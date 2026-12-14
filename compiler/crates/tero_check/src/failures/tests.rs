@@ -212,7 +212,7 @@ fn try_else_fails_with_the_type_of_the_mapped_value() {
 fn a_function_value_can_not_fail() {
     app(
         "needs Mailer\nfails MailFailure\nfn each() -> Unit {\n  apply(() => try Mailer.send(\"x\"));\n}",
-        &[(LAMBDA, "try Mailer.send(\"x\")"), (USED, "MailFailure")],
+        &[(LAMBDA, "try Mailer.send(\"x\")")],
     );
     app(
         "fn each() -> Unit {\n  apply(() => fail MailFailure.Unreachable);\n}",

@@ -286,10 +286,12 @@ pub(super) fn compare(
         }
     }
     report_mixed_tags(ctx, &subject, &first_uses, diagnostics);
+    let mut missing: Vec<CapRef> = Vec::new();
     for used in &first_uses {
         if subject.declared.iter().any(|(cap, _)| *cap == used.cap) {
             continue;
         }
+        missing.push(used.cap);
         let shown = ctx.display(used.cap);
         let (rule, message, label) = match used.origin {
             Origin::Direct => (
@@ -329,7 +331,10 @@ pub(super) fn compare(
             continue;
         }
         listed.push(*cap);
-        if collected.exact && !seen.contains(cap) {
+        let other_tag_missing = missing
+            .iter()
+            .any(|cap_missing| cap_missing.capability == cap.capability);
+        if collected.exact && !seen.contains(cap) && !other_tag_missing {
             diagnostics.push(Diagnostic::rule(
                 tero_rules::capabilities::needs::USED,
                 *span,

@@ -1,6 +1,7 @@
 use tero_ast::{Block, Body, Expr, ExprKind, LetStmt, Stmt, WithClause};
 use tero_base::{Diagnostic, Diagnostics, Span};
-use tero_types::{CallInfo, CallTarget, TyId};
+use tero_resolve::DefId;
+use tero_types::{CallInfo, CallTarget, Ty, TyId};
 
 use crate::capabilities::{Child, Ctx, FailureKind, Position, children, clause_arguments};
 
@@ -38,6 +39,7 @@ pub(super) struct Walker<'c, 'a> {
     sink: Vec<Site>,
     counted: Vec<Span>,
     poisoned: bool,
+    owner: DefId,
 }
 
 pub(super) struct Outcome {
@@ -50,6 +52,7 @@ impl<'c, 'a> Walker<'c, 'a> {
         ctx: &'c Ctx<'a>,
         diagnostics: &'c mut Diagnostics,
         boundary: Boundary,
+        owner: DefId,
     ) -> Walker<'c, 'a> {
         Walker {
             ctx,
@@ -58,6 +61,7 @@ impl<'c, 'a> Walker<'c, 'a> {
             sink: Vec::new(),
             counted: Vec::new(),
             poisoned: false,
+            owner,
         }
     }
 
@@ -155,6 +159,7 @@ impl<'c, 'a> Walker<'c, 'a> {
     fn passes_failure_on(&mut self, span: Span, what: &str) -> bool {
         match self.boundary {
             Boundary::FunctionValue => {
+                self.poisoned = true;
                 self.diagnostics.push(Diagnostic::rule(
                     tero_rules::failures::lambda::NO_FAIL,
                     span,
@@ -163,6 +168,7 @@ impl<'c, 'a> Walker<'c, 'a> {
                 false
             }
             Boundary::Cleanup => {
+                self.poisoned = true;
                 self.diagnostics.push(Diagnostic::rule(
                     tero_rules::capabilities::cleanup::NO_FAIL,
                     span,
@@ -175,6 +181,12 @@ impl<'c, 'a> Walker<'c, 'a> {
     }
 
     fn add(&mut self, ty: TyId, span: Span) {
+        if let Ty::Param { owner, .. } = self.ctx.typed.types.get(ty)
+            && *owner != self.owner
+        {
+            self.poisoned = true;
+            return;
+        }
         self.sink.push(Site { ty, span });
     }
 
