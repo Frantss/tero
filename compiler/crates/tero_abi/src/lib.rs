@@ -168,6 +168,7 @@ pub enum RuntimeImport {
     Parse,
     Sum,
     Time,
+    TimeField,
     Wait,
     WriteTime,
     DurationCompare,
@@ -175,7 +176,7 @@ pub enum RuntimeImport {
 }
 
 impl RuntimeImport {
-    pub const ALL: [RuntimeImport; 61] = [
+    pub const ALL: [RuntimeImport; 62] = [
         RuntimeImport::Init,
         RuntimeImport::Run,
         RuntimeImport::ExitCode,
@@ -233,6 +234,7 @@ impl RuntimeImport {
         RuntimeImport::Parse,
         RuntimeImport::Sum,
         RuntimeImport::Time,
+        RuntimeImport::TimeField,
         RuntimeImport::Wait,
         RuntimeImport::WriteTime,
         RuntimeImport::DurationCompare,
@@ -394,6 +396,12 @@ impl RuntimeImport {
             RuntimeImport::Time => {
                 spec("rt_time", &[I32, I64, I64, I32, I32], &[I32], Milestone::M3)
             }
+            RuntimeImport::TimeField => spec(
+                "rt_time_field",
+                &[I32, I32, I32, I32],
+                &[I64],
+                Milestone::M3,
+            ),
             RuntimeImport::Wait => spec("rt_wait", &[I32, I32], &[I32], Milestone::M3),
             RuntimeImport::WriteTime => spec("rt_write_time", &[I32, I32, I32], &[], Milestone::M2),
             RuntimeImport::DurationCompare => {
@@ -440,6 +448,7 @@ impl RuntimeImport {
                 | RuntimeImport::WriteFloatLiteral
                 | RuntimeImport::WriteDecimal
                 | RuntimeImport::Time
+                | RuntimeImport::TimeField
                 | RuntimeImport::WriteTime
         )
     }
@@ -811,6 +820,62 @@ pub struct DurationRecord {
     pub milliseconds: i64,
     pub microseconds: i64,
     pub nanoseconds: i64,
+}
+
+macro_rules! time_fields {
+    ($($name:ident => $text:literal),+ $(,)?) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        #[repr(i32)]
+        pub enum TimeField { $($name),+ }
+        impl TimeField {
+            pub const ALL: &'static [Self] = &[$(Self::$name),+];
+            pub fn named(name: &str) -> Option<Self> {
+                match name {
+                    $($text => Some(Self::$name),)+
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+time_fields! {
+    Years => "years",
+    Months => "months",
+    Weeks => "weeks",
+    Days => "days",
+    Hours => "hours",
+    Minutes => "minutes",
+    Seconds => "seconds",
+    Milliseconds => "milliseconds",
+    Microseconds => "microseconds",
+    Nanoseconds => "nanoseconds",
+    Sign => "sign",
+    Blank => "blank",
+    Year => "year",
+    Month => "month",
+    Day => "day",
+    DayOfWeek => "day_of_week",
+    DayOfYear => "day_of_year",
+    WeekOfYear => "week_of_year",
+    YearOfWeek => "year_of_week",
+    DaysInWeek => "days_in_week",
+    DaysInMonth => "days_in_month",
+    DaysInYear => "days_in_year",
+    MonthsInYear => "months_in_year",
+    InLeapYear => "in_leap_year",
+    MonthCode => "month_code",
+    Hour => "hour",
+    Minute => "minute",
+    Second => "second",
+    Millisecond => "millisecond",
+    Microsecond => "microsecond",
+    Nanosecond => "nanosecond",
+    TimeZone => "time_zone",
+    Offset => "offset",
+    OffsetNanoseconds => "offset_nanoseconds",
+    HoursInDay => "hours_in_day",
+    EpochMilliseconds => "epoch_milliseconds",
+    Id => "id",
 }
 
 macro_rules! time_operations {
