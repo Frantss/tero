@@ -1,6 +1,9 @@
 use std::collections::{BTreeSet, HashMap};
 
-use tero_ast::{Block, Body, Expr, ExprKind, FieldInit, Item, LetStmt, Name, PatternKind, Stmt};
+use tero_ast::{
+    Block, Body, Expr, ExprKind, FieldInit, FieldPatterns, Item, LetStmt, Name, Pattern,
+    PatternKind, Stmt, TemplatePart,
+};
 use tero_base::{Diagnostic, Diagnostics, Span};
 use tero_resolve::{DefId, LocalId, Res};
 use tero_types::{CallTarget, CapRef, Ty, TyId};
@@ -118,15 +121,54 @@ impl Walker<'_, '_> {
     }
 
     fn remember(&mut self, binding: &LetStmt) {
-        let PatternKind::Bind(name) = &binding.pattern.kind else {
-            return;
-        };
-        let Some(local) = self.ctx.input.resolved.binders.get(&name.id).copied() else {
-            return;
-        };
         let reach = self.reach_body(&binding.value);
-        if !reach.is_empty() {
-            self.locals.insert(local, reach);
+        self.bind_reach(std::slice::from_ref(&binding.pattern), &reach);
+    }
+
+    fn bind_reach(&mut self, patterns: &[Pattern], reach: &Reach) {
+        if reach.is_empty() {
+            return;
+        }
+        for pattern in patterns {
+            let mut names = Vec::new();
+            binder_names(pattern, &mut names);
+            for name in names {
+                if let Some(local) = self.ctx.input.resolved.binders.get(&name.id).copied() {
+                    self.locals.insert(local, reach.clone());
+                }
+            }
+        }
+    }
+
+    fn check_guard(&mut self, guard: &Expr) {
+        let mut found = None;
+        visit_expr(guard, &mut |node| {
+            if found.is_some() {
+                return;
+            }
+            let Node::Expr(expr) = node else { return };
+            let carries = match &expr.kind {
+                ExprKind::Name(_) => !self.reach(expr).is_empty(),
+                ExprKind::Function { .. } => self
+                    .captures(expr)
+                    .iter()
+                    .any(|capture| !self.local_reach(capture.local).is_empty()),
+                ExprKind::Call(_) => match self.ctx.call(expr.id).map(|info| &info.target) {
+                    Some(CallTarget::Value(local)) => !self.local_reach(*local).is_empty(),
+                    _ => false,
+                },
+                _ => false,
+            };
+            if carries {
+                found = Some(expr.span);
+            }
+        });
+        if let Some(span) = found {
+            self.diagnostics.push(Diagnostic::rule(
+                tero_rules::matching::guard::EFFECTS,
+                span,
+                "a guard cannot use a function value that may use capabilities",
+            ));
         }
     }
 
@@ -144,8 +186,18 @@ impl Walker<'_, '_> {
                 for scrutinee in &matched.scrutinees {
                     self.expr(scrutinee, Flow::Discarded);
                 }
+                let scrutinee_reach =
+                    matched
+                        .scrutinees
+                        .iter()
+                        .fold(Reach::default(), |mut all, scrutinee| {
+                            all.merge(self.reach(scrutinee));
+                            all
+                        });
                 for arm in &matched.arms {
+                    self.bind_reach(&arm.patterns, &scrutinee_reach);
                     if let Some(guard) = &arm.guard {
+                        self.check_guard(guard);
                         self.expr(guard, Flow::Discarded);
                     }
                     self.body(&arm.body, flow.clone());
@@ -557,4 +609,51 @@ struct Capture {
     local: LocalId,
     span: Span,
     name: String,
+}
+
+fn binder_names<'p>(pattern: &'p Pattern, into: &mut Vec<&'p Name>) {
+    match &pattern.kind {
+        PatternKind::Wildcard
+        | PatternKind::Literal { .. }
+        | PatternKind::Range { .. }
+        | PatternKind::Type(_) => {}
+        PatternKind::Bind(name) => into.push(name),
+        PatternKind::Variant { fields, .. } => {
+            if let Some(fields) = fields {
+                field_binder_names(fields, into);
+            }
+        }
+        PatternKind::Record { fields, .. } => field_binder_names(fields, into),
+        PatternKind::Array { items, rest } => {
+            for item in items {
+                binder_names(item, into);
+            }
+            into.extend(rest);
+        }
+        PatternKind::Template(template) => {
+            for part in &template.parts {
+                if let TemplatePart::Placeholder(name) = part {
+                    into.push(name);
+                }
+            }
+        }
+        PatternKind::Or(alternatives) => {
+            for alternative in alternatives {
+                binder_names(alternative, into);
+            }
+        }
+        PatternKind::As { pattern, name } => {
+            binder_names(pattern, into);
+            into.push(name);
+        }
+    }
+}
+
+fn field_binder_names<'p>(fields: &'p FieldPatterns, into: &mut Vec<&'p Name>) {
+    for field in &fields.fields {
+        match &field.pattern {
+            Some(pattern) => binder_names(pattern, into),
+            None => into.push(&field.name),
+        }
+    }
 }
