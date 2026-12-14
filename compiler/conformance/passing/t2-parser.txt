@@ -34,7 +34,7 @@
 10-functions#4
 11-capabilities-and-handlers#14
 11-capabilities-and-handlers#22
-11-capabilities-and-handlers#24
+11-capabilities-and-handlers#25
 11-capabilities-and-handlers#3
 11-capabilities-and-handlers#4
 12-failures#20

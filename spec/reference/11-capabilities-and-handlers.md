@@ -362,7 +362,7 @@ HandlerCall   = handler_name "(" [ ArgumentList ] ")" | MachineRun .
 
 [capabilities.with.setup] **Draft.** The handler's setup runs when the `with` is reached, before any code in its region. Forced by: [capabilities.handler.setup].
 
-[capabilities.with.region] **Approved.** The code that a `with` covers is the handler's region. Every call to the capability's operations made while the region runs uses that handler, including calls made by functions that the region calls.
+[capabilities.with.region] **Approved.** The code that a `with` covers is the handler's region. Every call to the capability's operations made while the region runs uses that handler, including calls made by functions that the region calls, except a call made by a function value written outside the region, which uses the handlers in place where it was written ([expressions.function.effects]).
 
 [capabilities.with.provides] **Approved.** A body that puts a handler for a capability in place doesn't need that capability for uses inside the region ([capabilities.needs.transitive]).
 
@@ -444,6 +444,35 @@ fails DbFailure
 fn stored_total(url: String, id: InvoiceId) -> Decimal {
   try with postgres_store(url);
   return try invoice_total(id);
+}
+```
+
+```tero
+// Valid
+// heard() gives "hi..."
+effect Voice {
+  speak(word: String) -> String;
+}
+
+handler quiet() -> Voice {
+  speak(word) {
+    return "{word}...";
+  }
+}
+
+handler loud() -> Voice {
+  speak(word) {
+    return "{word}!";
+  }
+}
+
+fn heard() -> String {
+  with quiet();
+  let say = (word) => Voice.speak(word);
+  let result = with loud() {
+    return say("hi");
+  };
+  return result;
 }
 ```
 

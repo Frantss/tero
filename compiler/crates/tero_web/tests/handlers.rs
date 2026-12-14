@@ -572,3 +572,48 @@ fn operations_and_cleanup_use_the_evidence_the_handler_needs_where_it_was_put_in
         0,
     );
 }
+
+const FUNCTION_VALUE_HANDLERS: &str = r#"from "@tero/host" import { Console, native_console };
+
+effect Voice {
+  speak(word: String) -> String;
+}
+
+handler quiet() -> Voice {
+  speak(word) {
+    return "{word}...";
+  }
+}
+
+handler loud() -> Voice {
+  speak(word) {
+    return "{word}!";
+  }
+}
+
+fn heard() -> String {
+  with quiet();
+  let say = (word) => Voice.speak(word);
+  let result = with loud() {
+    return say("hi");
+  };
+  return result;
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  Console.print(heard());
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn a_function_value_called_inside_another_handlers_region_uses_the_handlers_where_it_was_written() {
+    assert_runs(
+        "function-value-handlers",
+        FUNCTION_VALUE_HANDLERS,
+        &["hi..."],
+        &[],
+        0,
+    );
+}
