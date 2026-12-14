@@ -604,7 +604,7 @@ impl FnLower<'_, '_> {
         cache: &mut PlaceCache,
         b: &mut BlockBuilder,
     ) -> Lowered<(Operand, TypeId)> {
-        let kind = self.l.types[ty.0 as usize].kind.clone();
+        let kind = &self.l.types[ty.0 as usize].kind;
         let span = cx.span;
         match (projection, kind) {
             (Projection::BrandValue, _) => Ok((value, ty)),
@@ -657,6 +657,7 @@ impl FnLower<'_, '_> {
                 Ok((operand, member))
             }
             (Projection::ArrayItem(index), TypeKind::Array(item)) => {
+                let item = *item;
                 let operand = self.bind(
                     b,
                     "_item",
@@ -671,6 +672,7 @@ impl FnLower<'_, '_> {
                 Ok((operand, item))
             }
             (Projection::ArrayItemFromEnd(index), TypeKind::Array(item)) => {
+                let item = *item;
                 let operand = self.bind(
                     b,
                     "_item",

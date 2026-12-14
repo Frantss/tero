@@ -15,6 +15,15 @@ fn flat(kind: &str, n: usize) -> VirtualProject {
         "array" => ("x: Array<Int>", "x", "[1i]", "_"),
         "string" => ("x: String", "x", "\"0\"", "_"),
         "pair" => ("x: Int, y: Int", "x, y", "1i, 1i", "_, _"),
+        "payload" => {
+            decl = format!(
+                "type Tag = {};\n",
+                (0..n)
+                    .map(|i| format!("| V{i} {{ value: Int }} "))
+                    .collect::<String>()
+            );
+            ("x: Tag", "x", "Tag.V0 { value: 1i }", "")
+        }
         "variant" => {
             decl = format!(
                 "type Tag = {};\n",
@@ -32,11 +41,17 @@ fn flat(kind: &str, n: usize) -> VirtualProject {
             "int" => integer(i),
             "range" => format!("{}..={}", integer(2 * i), integer(2 * i + 1)),
             "string" => format!("\"{i}\""),
+            "payload" => format!("Tag.V{i} {{ value }}"),
             "variant" => format!("Tag.V{i}"),
             "pair" => format!("{}, {}", integer(i), integer(i)),
             _ => panic!(),
         };
-        arms.push_str(&format!("{pat} => {},\n", integer(i)));
+        let rhs = if kind == "payload" {
+            "value".to_owned()
+        } else {
+            integer(i)
+        };
+        arms.push_str(&format!("{pat} => {rhs},\n"));
         if matches!(kind, "array" | "or") {
             break;
         }
@@ -56,11 +71,11 @@ fn flat_matches_check_lower_and_drop_on_a_small_stack() {
         .stack_size(256 * 1024)
         .spawn(|| {
             for kind in [
-                "int", "range", "string", "variant", "pair", "or", "array", "guard",
+                "int", "range", "string", "variant", "payload", "pair", "or", "array", "guard",
             ] {
                 let sizes: &[usize] = match kind {
                     "guard" | "array" => &[16, 256],
-                    "or" => &[1_000],
+                    "or" | "payload" => &[1_000],
                     _ => &[17, 100, 1_000, 10_000],
                 };
                 for &n in sizes {
