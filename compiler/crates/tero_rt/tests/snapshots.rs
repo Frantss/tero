@@ -51,7 +51,7 @@ WebAssembly.Memory = class extends WebAssembly.Memory {
 const end = await runProgram({
   program: new WebAssembly.Module(built.module), runtime: load("tero_rt"), fuel: 1000,
   output(_, text) { process.stdout.write(text); },
-  shouldStop: () => false, pause: async () => {},
+  stop: new AbortController().signal, pause: async () => {},
 });
 if (end.kind !== "exit" || end.code !== 0) throw Error(JSON.stringify(end));
 "#])

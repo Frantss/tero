@@ -22,7 +22,7 @@ const end = await runProgram({
   runtime,
   fuel: 100_000,
   output: (stream, text) => console.log(JSON.stringify({ event: "output", stream, text })),
-  shouldStop: () => false,
+  stop: new AbortController().signal,
   pause: () => new Promise((resolve) => setTimeout(resolve, 0)),
 });
 

@@ -34,7 +34,7 @@ let out = "";
 const end = await runProgram({
   program, runtime, fuel: 1000,
   output(_, text) { out += text; },
-  shouldStop: () => false, pause: async () => {},
+  stop: new AbortController().signal, pause: async () => {},
 });
 if (pages === "64") {
   if (end.kind !== "defect" || end.defect.rule !== "memory.defect.memory" ||

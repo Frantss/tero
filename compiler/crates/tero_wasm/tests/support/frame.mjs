@@ -32,7 +32,7 @@ for (;;) {
   const end = await runProgram({
     program, runtime, fuel:stepping ? 1 : 1000,
     output(stream, text) { output += text; },
-    shouldStop: () => false,
+    stop: new AbortController().signal,
     pause: async () => {
       if (++yields === Number(process.argv[2])) cancel();
     },

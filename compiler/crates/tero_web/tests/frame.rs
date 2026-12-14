@@ -69,7 +69,7 @@ WebAssembly.Memory = class extends WebAssembly.Memory {
 };
 const end = await runProgram({program, runtime, fuel: 1000,
   output(stream, text) { process[stream].write(text); },
-  shouldStop: () => false, pause: async () => {}
+  stop: new AbortController().signal, pause: async () => {}
 });
 if(process.argv[3] === "true") {
   if(end.kind !== "defect" || end.defect.rule !== "memory.defect.memory" || end.defect.site?.path !== "app/main.tero") throw Error(JSON.stringify(end));

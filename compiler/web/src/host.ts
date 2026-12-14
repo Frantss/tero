@@ -59,18 +59,18 @@ class Wake {
     if (this.error) throw this.error;
   }
 
-  async idle(clock: Clock, deadline: bigint, stop?: AbortSignal): Promise<void> {
-    if (stop?.aborted) return;
+  async idle(clock: Clock, deadline: bigint, stop: AbortSignal): Promise<void> {
+    if (stop.aborted) return;
     const controller = new AbortController();
     const completion = new Promise<void>((resolve) => { this.notify = resolve; });
     const wake = () => this.signal();
-    stop?.addEventListener("abort", wake);
+    stop.addEventListener("abort", wake);
     try {
       if (deadline === -1n) await completion;
       else await Promise.race([completion, clock.waitUntil(deadline, controller.signal)]);
     } finally {
       this.notify = undefined;
-      stop?.removeEventListener("abort", wake);
+      stop.removeEventListener("abort", wake);
       controller.abort();
     }
   }
@@ -79,12 +79,11 @@ class Wake {
 export interface RunOptions {
   clock?: Clock;
   operations?: HostOperations;
-  stop?: AbortSignal;
+  stop: AbortSignal;
   program: WebAssembly.Module;
   runtime: WebAssembly.Module | null;
   fuel: number;
   output: (stream: OutputStream, text: string) => void;
-  shouldStop: () => boolean;
   pause: () => Promise<void>;
 }
 
@@ -269,7 +268,7 @@ export async function runProgram(options: RunOptions): Promise<RunEnd> {
     }
     for (;;) {
       wake.check();
-      if (options.stop?.aborted || options.shouldStop()) {
+      if (options.stop.aborted) {
         return { kind: "stopped" };
       }
       const status = exports[Export.Run](options.fuel);

@@ -187,7 +187,7 @@ describe("run workers and the shared runtime", () => {
     const program = new WebAssembly.Module(pendingOperation());
     let output = "";
     const end = await runProgram({
-      runtime, program, fuel: 1, shouldStop: () => false,
+      runtime, program, fuel: 1, stop: new AbortController().signal,
       pause: async () => { throw new Error("polled an idle task"); },
       output: (_, text) => { output += text; },
       operations: {
@@ -210,11 +210,12 @@ describe("run workers and the shared runtime", () => {
 
   test("fuel yields do not impose a step limit; soft stop runs between slices", async () => {
     const runtime = await loadWasm(new URL("../dist/tero_rt.wasm", import.meta.url));
+    const stop = new AbortController();
     let slices = 0;
     expect(await runProgram({
       program: new WebAssembly.Module(fixture("yield")), runtime, fuel: 1,
-      output: () => {}, shouldStop: () => slices === 3,
-      pause: async () => { slices++; },
+      output: () => {}, stop: stop.signal,
+      pause: async () => { if (++slices === 3) stop.abort(); },
     })).toEqual({ kind: "stopped" });
     expect(slices).toBe(3);
   });

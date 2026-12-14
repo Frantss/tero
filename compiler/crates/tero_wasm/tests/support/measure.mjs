@@ -15,7 +15,7 @@ async function run() {
       else if (line === "stop") elapsed = performance.now() - start;
       else if (line) result = line;
     },
-    shouldStop: () => false,
+    stop: new AbortController().signal,
     pause: async () => {},
   });
   if (end.kind !== "exit" || end.code !== 0 || !Number.isFinite(elapsed)) {

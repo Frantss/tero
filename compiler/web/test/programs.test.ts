@@ -133,7 +133,7 @@ test("[host.test.fake_clock_form] settle on steady deadlines despite early wakes
   const end = await runProgram({
     program: new WebAssembly.Module(bytes as Uint8Array<ArrayBuffer>), runtime, fuel: 1,
     output: (_, text) => { output += text; },
-    shouldStop: () => false, pause: async () => {},
+    stop: new AbortController().signal, pause: async () => {},
     clock: {
       steadyNow: () => steady,
       wallNow: () => wall,
@@ -148,4 +148,24 @@ test("[host.test.fake_clock_form] settle on steady deadlines despite early wakes
   expect(end).toEqual({ kind: "exit", code: 0 });
   expect(deadlines).toEqual([12n, 12n, 2012n]);
   expect(output).toBe("1970-01-01T00:00:00.0000001Z 1970-01-01 01:30:00 1970-01-01T01:30:00 1970-01-01T01:30:00+01:30[+01:30]\n1969-12-31T23:59:59.999999999Z\n");
+});
+test("[host.clock.wait] abort interrupts an idle host even when the clock never settles", async () => {
+  const runtime = new WebAssembly.Module(await Bun.file(new URL("../dist/tero_rt.wasm", import.meta.url)).arrayBuffer());
+  const stop = new AbortController();
+  let cancelled = false;
+  const end = await runProgram({
+    program: new WebAssembly.Module(clockFixture("fake") as Uint8Array<ArrayBuffer>),
+    runtime, fuel: 100, stop: stop.signal, output: () => {}, pause: async () => {},
+    clock: {
+      steadyNow: () => 0n,
+      wallNow: () => 0n,
+      waitUntil: async (_, signal) => {
+        signal.addEventListener("abort", () => { cancelled = true; });
+        stop.abort();
+        await new Promise<void>(() => {});
+      },
+    },
+  });
+  expect(end).toEqual({ kind: "stopped" });
+  expect(cancelled).toBe(true);
 });

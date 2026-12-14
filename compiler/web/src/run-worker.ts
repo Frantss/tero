@@ -20,7 +20,6 @@ async function run(request: Extract<RunRequest, { type: "run" }>): Promise<RunEn
     return await runProgram({
       program, runtime, fuel: request.fuel,
       output: (stream, text) => scope.postMessage({ type: "output", stream, text }),
-      shouldStop: () => stop.signal.aborted,
       stop: stop.signal,
       pause: () => new Promise((resolve) => setTimeout(resolve, 0)),
     });
