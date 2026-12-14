@@ -10,3 +10,7 @@ tero_rules = { path = "../tero_rules" }
 tero_ast = { path = "../tero_ast" }
 tero_library = { path = "../tero_library" }
 tero_project = { path = "../tero_project" }
+
+[dev-dependencies]
+tero_lexer = { path = "../tero_lexer" }
+tero_parser = { path = "../tero_parser" }
