@@ -1,4 +1,4 @@
-export const ABI_VERSION = 4;
+export const ABI_VERSION = 5;
 export const FIRST_STATIC_ADDRESS = 1024;
 export const RUNTIME_TABLE_RESERVE = 4096;
 export const LINK_SECTION = "tero";
@@ -54,6 +54,10 @@ export const RUNTIME_RULES = {
   ExitCode: "host.entry.exit_code",
   TaskLimit: "tasks.limit.below_one",
   ExactDuration: "host.clock.exact_duration",
+  FirstEmpty: "tasks.first.empty",
+  FirstErrorOrder: "tasks.first.error_order",
+  LateValue: "tasks.within.late_value",
+  ClockNotPositive: "host.clock.not_positive",
 } as const;
 export const HOST_IMPORTS = ["write", "defect", "internal_error", "steady_now", "wall_now", "op_start", "op_cancel"] as const;
 export const OutputKind = {

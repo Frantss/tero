@@ -2,7 +2,7 @@
 
 use core::mem::{offset_of, size_of};
 
-pub const ABI_VERSION: u32 = 4;
+pub const ABI_VERSION: u32 = 5;
 
 pub const ALLOC_ALIGN: u32 = 8;
 pub const SEGMENT_SIZE: u32 = 65_536;
@@ -168,6 +168,10 @@ pub enum RuntimeImport {
     Parse,
     Sum,
     Time,
+    TaskGroup,
+    Within,
+    WithinEnd,
+    TaskPoll,
     TimeField,
     Wait,
     WriteTime,
@@ -176,7 +180,7 @@ pub enum RuntimeImport {
 }
 
 impl RuntimeImport {
-    pub const ALL: [RuntimeImport; 62] = [
+    pub const ALL: [RuntimeImport; 66] = [
         RuntimeImport::Init,
         RuntimeImport::Run,
         RuntimeImport::ExitCode,
@@ -234,6 +238,10 @@ impl RuntimeImport {
         RuntimeImport::Parse,
         RuntimeImport::Sum,
         RuntimeImport::Time,
+        RuntimeImport::TaskGroup,
+        RuntimeImport::Within,
+        RuntimeImport::WithinEnd,
+        RuntimeImport::TaskPoll,
         RuntimeImport::TimeField,
         RuntimeImport::Wait,
         RuntimeImport::WriteTime,
@@ -396,6 +404,20 @@ impl RuntimeImport {
             RuntimeImport::Time => {
                 spec("rt_time", &[I32, I64, I64, I32, I32], &[I32], Milestone::M3)
             }
+            RuntimeImport::TaskGroup => spec(
+                "rt_task_group",
+                &[I64, I64, I32, I32, I32, I32, I32, I32, I32, I32],
+                &[I32],
+                Milestone::M3,
+            ),
+            RuntimeImport::Within => spec(
+                "rt_within",
+                &[I32, I32, I32, I32, I32],
+                &[I32],
+                Milestone::M3,
+            ),
+            RuntimeImport::WithinEnd => spec("rt_within_end", &[I32, I32], &[I32], Milestone::M3),
+            RuntimeImport::TaskPoll => spec("rt_task_poll", &[], &[I32], Milestone::M3),
             RuntimeImport::TimeField => spec(
                 "rt_time_field",
                 &[I32, I32, I32, I32],
@@ -504,16 +526,24 @@ pub enum RuntimeRule {
     ExitCode = 3,
     TaskLimit = 4,
     ExactDuration = 5,
+    FirstEmpty = 6,
+    FirstErrorOrder = 7,
+    LateValue = 8,
+    ClockNotPositive = 9,
 }
 
 impl RuntimeRule {
-    pub const ALL: [RuntimeRule; 6] = [
+    pub const ALL: [RuntimeRule; 10] = [
         RuntimeRule::Memory,
         RuntimeRule::RecursionStack,
         RuntimeRule::Overflow,
         RuntimeRule::ExitCode,
         RuntimeRule::TaskLimit,
         RuntimeRule::ExactDuration,
+        RuntimeRule::FirstEmpty,
+        RuntimeRule::FirstErrorOrder,
+        RuntimeRule::LateValue,
+        RuntimeRule::ClockNotPositive,
     ];
 
     pub const fn id(self) -> &'static str {
@@ -523,6 +553,10 @@ impl RuntimeRule {
             RuntimeRule::Overflow => "memory.defect.overflow",
             RuntimeRule::ExitCode => "host.entry.exit_code",
             RuntimeRule::TaskLimit => "tasks.limit.below_one",
+            RuntimeRule::FirstEmpty => "tasks.first.empty",
+            RuntimeRule::FirstErrorOrder => "tasks.first.error_order",
+            RuntimeRule::LateValue => "tasks.within.late_value",
+            RuntimeRule::ClockNotPositive => "host.clock.not_positive",
             RuntimeRule::ExactDuration => "host.clock.exact_duration",
         }
     }
@@ -631,6 +665,14 @@ pub struct TaskControlBlock {
     pub mapper_sp: u32,
     pub mapper_limit: u32,
     pub mapper_base: u32,
+    pub resume_code: i32,
+    pub timer: u32,
+    pub group: u32,
+    pub within: u32,
+    pub callback: u32,
+    pub argument: u32,
+    pub destination: u32,
+    pub entry: u32,
 }
 
 #[repr(C)]
@@ -1083,7 +1125,7 @@ mod tests {
         assert_eq!(size_of::<Route>(), 8);
         assert_eq!(size_of::<RouteTable>(), 4);
         assert_eq!(size_of::<FrameRoot>(), 8);
-        assert_eq!(size_of::<TaskControlBlock>(), 76);
+        assert_eq!(size_of::<TaskControlBlock>(), 108);
         assert_eq!(
             [
                 task_state::NEW,

@@ -144,6 +144,10 @@ The emitter imports a function only when the program uses it. `ModuleBuilder` re
 | `rt_sum` | `(kind: i32, items: i64) -> i32` | `Int.sum` or `Decimal.sum` of an Array view. Returns a `NumberResult`; `DEFECT` when the sum is out of range. | M2 |
 | `rt_write_time`* | `(kind: i32, value: i32, site: i32)` | Append the Temporal text of the time value whose block is at `value` and advance `$sp` by its exact length. `kind` is a `time_kind`. The caller reserves `TIME_TEXT_MAX_BYTES` (192), plus the length of the zone name for `ZonedDateTime` and `TimeZone`. | M2 |
 | `rt_duration_compare` | `(left: i32, right: i32) -> i32` | The order of two `DurationRecord` blocks by length, a day being 24 hours ([expressions.comparison.duration_order]): -1, 0 or 1. `DURATION_UNORDERED` (2) when a duration has years, months or weeks and the two are not equal unit by unit: the caller raises the defect at its site. | M2 |
+| `rt_task_group`* | `(items: i64, limit: i64, callback, entry, copy, input_stride, output_stride, first, result, site: i32) -> i32` | Start bounded workers for all or first. Entry and copy are absolute table indices. | M3 |
+| `rt_within`* | `(duration, parent, body, slot, site: i32) -> i32` | Install a deadline frame on the calling task and return its address. | M3 |
+| `rt_within_end`* | `(frame, code: i32) -> i32` | Disarm the deadline, detach the frame, translate its cancellation into TimedOut. | M3 |
+| `rt_task_poll` | `() -> i32` | Check active deadlines before an operation. Return READY or CANCELLED. | M3 |
 | `rt_time_field`* | `(kind: i32, value: i32, field: i32, site: i32) -> i64` | `TimeField` getter. Returns an Int, a packed string view or a zero-extended Bool or zone pointer. Strings and zones have independent storage (CONTRACT §6.12). | M3 |
 | `rt_time`* | `(op: i32, a: i64, b: i64, c: i32, site: i32) -> i32` | `TimeOp` with a count, packed view or zero-extended block pointers. Returns the result block, or zero for a text failure or a [prelude.time.defect] at the call. | M3 |
 | `rt_wait` | `(duration: i32, site: i32) -> i32` | Park the current task until the steady deadline. Zero selects the [host.clock.not_positive] undecided stop. | M3 |
@@ -214,7 +218,7 @@ The program module has exactly one custom section named `tero`. It holds UTF-8 J
 
 ```json
 {"abi":3,"static_size":4096,"table_size":12,
- "rules":["memory.defect.memory","functions.recursion.stack","memory.defect.overflow","host.entry.exit_code","tasks.limit.below_one","host.clock.exact_duration","prelude.int.defects"],
+ "rules":["memory.defect.memory","functions.recursion.stack","memory.defect.overflow","host.entry.exit_code","tasks.limit.below_one","host.clock.exact_duration","tasks.first.empty","tasks.first.error_order","tasks.within.late_value","host.clock.not_positive","prelude.int.defects"],
  "sites":[{"path":"app/main.tero","line":4,"column":3}]}
 ```
 
@@ -860,7 +864,7 @@ The runtime has no global allocator in M1. A runtime track that needs a crate th
 
 ## 7. Scheduler, timers, Tasks and machines
 
-B11 schedules task 0. Child tasks and machine turns below are the B12 and B13 designs. The ready FIFO uses the task blocks' links. The timer heap and the indexed ticket table grow in segments from the pool. An idle tick reads the heap root at most once and allocates nothing. The host waits for the next absolute steady deadline or a completion, then calls `tero_run` again. A wake can be early; only wasm decides which tasks become ready.
+B11 schedules task 0. B12 adds child tasks. Machine turns are the B13 design. The ready FIFO uses the task blocks' links. The timer heap and the indexed ticket table grow in segments from the pool. An idle tick reads the heap root at most once and allocates nothing. The host waits for the next absolute steady deadline or a completion, then calls `tero_run` again. A wake can be early; only wasm decides which tasks become ready.
 
 **Tasks.** A `TaskControlBlock` per task. Task 0 runs `$main_task`. `rt_run(fuel)`:
 
@@ -875,8 +879,8 @@ Ready order, timer order and machine order are explicit data in the runtime, so 
 
 - `Tasks.all(items, limit, run)`: a suspendable runtime-backed operation. It allocates the result storage with `len(items)` slots on the parent's stack, starts at most `limit` child tasks (a limit below 1 is [tasks.limit.below_one]), each calling the closure on its item through the suspendable closure signature, copies each result into its slot when the child ends, starts the next item, and resumes the parent when all have ended.
 - `Tasks.first`: the same, but the first `Result.Ok` cancels the other children; the parent resumes only after every child has ended ([tasks.first.form], [tasks.scope.own]).
-- `Tasks.within(limit, run)`: runs `run` in the caller's task under a frame that owns a timer from the `Clock` evidence passed at the call site ([tasks.within.clock]). When the timer fires, the task is cancelled up to that frame, which then fails with `TimedOut`. A value that the function returns before it is stopped is returned ([tasks.within.late_value] is Open; section 9).
-- A Tero handler for `Tasks` is an ordinary handler ([tasks.capability.replace]).
+- `Tasks.within(limit, run)`: runs `run` in the caller's task under a frame that owns a timer from the `Clock` evidence passed at the call site ([tasks.within.clock]). When the timer fires, the task is cancelled up to that frame, which then fails with `TimedOut`. A late value stops under [tasks.within.late_value] (section 9).
+- The front end rejects a Tero handler for `Tasks` under [tasks.capability.handler_form].
 
 **Clock.** `native_clock`'s `wait(duration)` puts the task in the timer heap and returns `PENDING`; no host operation is needed. Durations with calendar units are [host.clock.exact_duration]. [host.test.fake_clock_form] orders timers by due time; creation order is this scheduler's fixed order for equal deadlines [host.test.settle]. Competing transitions of one machine remain Open [machines.after.same_moment].
 
@@ -981,9 +985,9 @@ Run worker (`run-worker.ts`), one per run:
 | [host.clock.exact_duration] | Draft | A duration with calendar units given to `wait`, a timer or `Tasks.within` is that defect. |
 | [host.console.no_fail] | Provisional | Writes to the page cannot fail; the playground never reports this defect. |
 | [types.map.duplicate] | Open | At run time a duplicate key in a map value keeps the first position and the last value; a set keeps the first item. Owner. |
-| [tasks.first.error_order] | Open | Item order (deterministic). Owner. |
-| [tasks.first.empty] | Open | `Result.Err` with an empty array, from [tasks.first.all_fail] with no runs. Owner. |
-| [tasks.within.late_value] | Open | The value is returned: the single-threaded scheduler cannot stop a function that does not reach a capability call (5.8). Owner. |
+| [tasks.first.error_order] | Open | Stop on multiple errors when all fail. |
+| [tasks.first.empty] | Open | Stop on an empty input. |
+| [tasks.within.late_value] | Open | Stop on a late value before the next operation. |
 | [tasks.within.stop_point] | Draft | Followed by construction (5.8). |
 | [tasks.limit.below_one] | Provisional | Defect, raised by the runtime with the call's site. |
 | [machines.after.same_moment] | Open | The front end rejects it; the runtime fires equal timers in creation order if they ever exist. |
