@@ -72,9 +72,12 @@ impl ProjectGraph {
     }
 
     pub fn module_of_file(&self, file: FileId) -> Option<ModuleId> {
+        let at = self
+            .file_modules
+            .partition_point(|(candidate, _)| *candidate < file);
         self.file_modules
-            .iter()
-            .find(|(candidate, _)| *candidate == file)
+            .get(at)
+            .filter(|(candidate, _)| *candidate == file)
             .map(|(_, module)| *module)
     }
 

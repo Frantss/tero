@@ -1,7 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use tero_ast::{FileAst, Import, Program};
-use tero_base::{Diagnostic, Diagnostics, FileKind, Origin, SourceMap, Span};
+use tero_base::{Diagnostic, Diagnostics, FileId, FileKind, Origin, SourceMap, Span};
 use tero_library::StdModule;
 use tero_rules::{RuleId, modules as rules};
 
@@ -95,14 +95,12 @@ enum Target {
 
 fn target(
     sources: &SourceMap,
+    index: &Index,
     graph: &ProjectGraph,
     import: &Import,
     diagnostics: &mut Diagnostics,
 ) -> Option<Target> {
-    if sources
-        .find(&import.path)
-        .is_some_and(|file| matches!(file.kind, FileKind::Source | FileKind::Test))
-    {
+    if index.names_a_source_or_test_file(&import.path) {
         reject(
             diagnostics,
             rules::file::NOT_IN_PATH,
@@ -111,10 +109,7 @@ fn target(
         );
         return None;
     }
-    if sources
-        .find(&import.path)
-        .is_some_and(|file| file.kind == FileKind::Module)
-    {
+    if index.names_a_module_file(&import.path) {
         reject(
             diagnostics,
             rules::build::APART,
@@ -150,16 +145,11 @@ fn target(
             return None;
         }
     }
-    if let Some(module) = graph.modules.iter().find(|module| {
-        module.path == import.path && module.kind != ModuleKind::Standard(StdModule::Prelude)
-    }) {
-        return Some(Target::Module(module.id));
+    if let Some(module) = index.modules.get(import.path.as_str()) {
+        return Some(Target::Module(*module));
     }
     let file_path = format!("{}.tero", import.path);
-    if sources
-        .find(&file_path)
-        .is_some_and(|file| matches!(file.kind, FileKind::Source | FileKind::Test))
-    {
+    if index.names_a_source_or_test_file(&file_path) {
         reject(
             diagnostics,
             rules::file::NOT_IN_PATH,
@@ -184,23 +174,78 @@ fn target(
     None
 }
 
-fn collisions(
-    program: &Program,
-    graph: &ProjectGraph,
-    file: &FileAst,
-    diagnostics: &mut Diagnostics,
-) {
-    let own = graph.module_of_file(file.file);
-    let mut declarations = BTreeMap::new();
-    for candidate in &program.files {
-        if candidate.file == file.file
-            || own.is_some() && graph.module_of_file(candidate.file) == own
-        {
-            for name in candidate.items.iter().filter_map(item_name) {
-                declarations.insert(name.text.as_str(), name.span);
+struct Index<'a> {
+    files: HashMap<FileId, &'a FileAst>,
+    paths: HashMap<&'a str, FileKind>,
+    modules: HashMap<String, ModuleId>,
+    declarations: HashMap<ModuleId, BTreeMap<&'a str, Span>>,
+    imported_names: HashMap<ModuleId, HashSet<&'a str>>,
+}
+
+impl<'a> Index<'a> {
+    fn new(sources: &'a SourceMap, program: &'a Program, graph: &ProjectGraph) -> Index<'a> {
+        let mut index = Index {
+            files: HashMap::new(),
+            paths: HashMap::new(),
+            modules: HashMap::new(),
+            declarations: HashMap::new(),
+            imported_names: HashMap::new(),
+        };
+        for file in sources.files() {
+            index.paths.entry(file.path.as_str()).or_insert(file.kind);
+        }
+        for module in &graph.modules {
+            if module.kind != ModuleKind::Standard(StdModule::Prelude) {
+                index
+                    .modules
+                    .entry(module.path.clone())
+                    .or_insert(module.id);
             }
         }
+        for file in &program.files {
+            index.files.insert(file.file, file);
+            let Some(module) = graph.module_of_file(file.file) else {
+                continue;
+            };
+            let declarations = index.declarations.entry(module).or_default();
+            for name in file.items.iter().filter_map(item_name) {
+                declarations.insert(name.text.as_str(), name.span);
+            }
+            let imported = index.imported_names.entry(module).or_default();
+            for item in file.imports.iter().flat_map(|import| &import.items) {
+                imported.insert(item.alias.as_ref().unwrap_or(&item.name).text.as_str());
+            }
+        }
+        index
     }
+
+    fn names_a_source_or_test_file(&self, path: &str) -> bool {
+        matches!(
+            self.paths.get(path),
+            Some(FileKind::Source | FileKind::Test)
+        )
+    }
+
+    fn names_a_module_file(&self, path: &str) -> bool {
+        self.paths.get(path) == Some(&FileKind::Module)
+    }
+}
+
+fn collisions(index: &Index, graph: &ProjectGraph, file: &FileAst, diagnostics: &mut Diagnostics) {
+    let own = graph.module_of_file(file.file);
+    let own_declarations;
+    let declarations = match own.and_then(|module| index.declarations.get(&module)) {
+        Some(shared) => shared,
+        None => {
+            own_declarations = file
+                .items
+                .iter()
+                .filter_map(item_name)
+                .map(|name| (name.text.as_str(), name.span))
+                .collect::<BTreeMap<_, _>>();
+            &own_declarations
+        }
+    };
     let mut imported = BTreeMap::new();
     let mut paths = BTreeSet::new();
     let mut originals = BTreeSet::new();
@@ -277,31 +322,28 @@ fn available(graph: &ProjectGraph, from: ModuleId, target: ModuleId) -> bool {
         })
 }
 
-fn exported_name(program: &Program, graph: &ProjectGraph, target: ModuleId, name: &str) -> bool {
-    program
-        .files
-        .iter()
-        .filter(|file| graph.module_of_file(file.file) == Some(target))
-        .flat_map(|file| &file.items)
-        .filter_map(item_name)
-        .any(|item| item.text == name)
+fn exported_name(index: &Index, target: ModuleId, name: &str) -> bool {
+    index
+        .declarations
+        .get(&target)
+        .is_some_and(|declarations| declarations.contains_key(name))
 }
 
 fn no_reexports(
-    program: &Program,
+    index: &Index,
     graph: &ProjectGraph,
     import: &Import,
     target: ModuleId,
     diagnostics: &mut Diagnostics,
 ) {
     for item in &import.items {
-        if exported_name(program, graph, target, &item.name.text) {
+        if exported_name(index, target, &item.name.text) {
             continue;
         }
         let info = graph.module(target);
         let from_build = info
             .module_file
-            .and_then(|id| program.files.iter().find(|file| file.file == id))
+            .and_then(|id| index.files.get(&id))
             .is_some_and(|file| {
                 file.items
                     .iter()
@@ -320,14 +362,11 @@ fn no_reexports(
         let from_child = info
             .children
             .iter()
-            .any(|child| exported_name(program, graph, *child, &item.name.text));
-        let from_import = program
-            .files
-            .iter()
-            .filter(|file| graph.module_of_file(file.file) == Some(target))
-            .flat_map(|file| &file.imports)
-            .flat_map(|import| &import.items)
-            .any(|other| other.alias.as_ref().unwrap_or(&other.name).text == item.name.text);
+            .any(|child| exported_name(index, *child, &item.name.text));
+        let from_import = index
+            .imported_names
+            .get(&target)
+            .is_some_and(|names| names.contains(item.name.text.as_str()));
         if from_child || from_import {
             reject(
                 diagnostics,
@@ -345,12 +384,13 @@ pub(crate) fn resolve(
     graph: &mut ProjectGraph,
     diagnostics: &mut Diagnostics,
 ) {
+    let lookup = Index::new(sources, program, graph);
     for file in &program.files {
         let source = sources.get(file.file);
         if matches!(source.origin, Origin::Excluded | Origin::Missing) {
             continue;
         }
-        collisions(program, graph, file, diagnostics);
+        collisions(&lookup, graph, file, diagnostics);
         for (index, import) in file.imports.iter().enumerate() {
             if import.path == "project" {
                 if source.kind != FileKind::Module {
@@ -367,7 +407,7 @@ pub(crate) fn resolve(
                 plain(sources, import, diagnostics);
                 continue;
             }
-            let Some(target) = target(sources, graph, import, diagnostics) else {
+            let Some(target) = target(sources, &lookup, graph, import, diagnostics) else {
                 continue;
             };
             let Some(from) = graph.module_of_file(file.file) else {
@@ -448,7 +488,7 @@ pub(crate) fn resolve(
                 );
                 continue;
             }
-            no_reexports(program, graph, import, target, diagnostics);
+            no_reexports(&lookup, graph, import, target, diagnostics);
             graph.imports.push(ResolvedImport {
                 file: file.file,
                 import_index: index as u32,
@@ -456,7 +496,7 @@ pub(crate) fn resolve(
             });
         }
     }
-    cycles(graph, program, diagnostics);
+    cycles(graph, &lookup, diagnostics);
 }
 
 fn strongly_connected(edges: &[Vec<ModuleId>]) -> Vec<usize> {
@@ -514,7 +554,7 @@ fn strongly_connected(edges: &[Vec<ModuleId>]) -> Vec<usize> {
     component
 }
 
-fn cycles(graph: &ProjectGraph, program: &Program, diagnostics: &mut Diagnostics) {
+fn cycles(graph: &ProjectGraph, index: &Index, diagnostics: &mut Diagnostics) {
     let mut edges = vec![Vec::new(); graph.modules.len()];
     for import in &graph.imports {
         if let Some(from) = graph.module_of_file(import.file) {
@@ -531,7 +571,7 @@ fn cycles(graph: &ProjectGraph, program: &Program, diagnostics: &mut Diagnostics
         if group != component[import.module.0 as usize] {
             continue;
         }
-        let Some(file) = program.files.iter().find(|file| file.file == import.file) else {
+        let Some(file) = index.files.get(&import.file) else {
             continue;
         };
         let span = file.imports[import.import_index as usize].path_span;

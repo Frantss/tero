@@ -5,11 +5,12 @@ use tero_base::{Diagnostic, Diagnostics, FileKind, SourceMap};
 use tero_library::StdModule;
 use tero_rules::modules as rules;
 
-use crate::ProjectGraph;
 use crate::build::item_name;
+use crate::{ModuleId, ProjectGraph};
 
 struct References<'a> {
     scopes: Vec<BTreeSet<String>>,
+    shared: [&'a BTreeSet<String>; 2],
     external: &'a BTreeMap<String, bool>,
     build_only: &'a BTreeSet<String>,
     diagnostics: &'a mut Diagnostics,
@@ -22,6 +23,7 @@ impl References<'_> {
             .iter()
             .rev()
             .any(|scope| scope.contains(&name.text))
+            || self.shared.iter().any(|scope| scope.contains(&name.text))
         {
             return;
         }
@@ -525,6 +527,46 @@ pub(crate) fn check(
     graph: &ProjectGraph,
     diagnostics: &mut Diagnostics,
 ) {
+    let mut build_only = BTreeSet::new();
+    let mut external = BTreeMap::new();
+    let mut prelude_names = BTreeSet::new();
+    let mut module_names: BTreeMap<ModuleId, BTreeSet<String>> = BTreeMap::new();
+    for candidate in &program.files {
+        if matches!(
+            sources.get(candidate.file).kind,
+            FileKind::Project | FileKind::Module
+        ) {
+            build_only.extend(
+                candidate
+                    .items
+                    .iter()
+                    .filter_map(item_name)
+                    .map(|name| name.text.clone()),
+            );
+            continue;
+        }
+        let own = graph.module_of_file(candidate.file);
+        let prelude = own.is_some_and(|id| {
+            graph.module(id).kind == crate::ModuleKind::Standard(StdModule::Prelude)
+        });
+        for item in &candidate.items {
+            let Some(name) = item_name(item) else {
+                continue;
+            };
+            if prelude {
+                prelude_names.insert(name.text.clone());
+                continue;
+            }
+            external.insert(name.text.clone(), matches!(item, Item::Type(_)));
+            if let Some(module) = own {
+                module_names
+                    .entry(module)
+                    .or_default()
+                    .insert(name.text.clone());
+            }
+        }
+    }
+    let no_names = BTreeSet::new();
     for file in &program.files {
         if !matches!(
             sources.get(file.file).kind,
@@ -535,39 +577,9 @@ pub(crate) fn check(
         let Some(module) = graph.module_of_file(file.file) else {
             continue;
         };
-        let mut available = BTreeSet::new();
-        let mut external = BTreeMap::new();
-        let mut build_only = BTreeSet::new();
-        for candidate in &program.files {
-            if matches!(
-                sources.get(candidate.file).kind,
-                FileKind::Project | FileKind::Module
-            ) {
-                build_only.extend(
-                    candidate
-                        .items
-                        .iter()
-                        .filter_map(item_name)
-                        .map(|name| name.text.clone()),
-                );
-                continue;
-            }
-            let own = graph.module_of_file(candidate.file);
-            let prelude = own.is_some_and(|id| {
-                graph.module(id).kind == crate::ModuleKind::Standard(StdModule::Prelude)
-            });
-            for item in &candidate.items {
-                if let Some(name) = item_name(item) {
-                    if own == Some(module) || prelude {
-                        available.insert(name.text.clone());
-                    } else {
-                        external.insert(name.text.clone(), matches!(item, Item::Type(_)));
-                    }
-                }
-            }
-        }
+        let mut imported = BTreeSet::new();
         for import in &file.imports {
-            available.extend(
+            imported.extend(
                 import
                     .items
                     .iter()
@@ -575,7 +587,11 @@ pub(crate) fn check(
             );
         }
         let mut references = References {
-            scopes: vec![available],
+            scopes: vec![imported],
+            shared: [
+                module_names.get(&module).unwrap_or(&no_names),
+                &prelude_names,
+            ],
             external: &external,
             build_only: &build_only,
             diagnostics,

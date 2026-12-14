@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use tero_base::{Diagnostic, Diagnostics, FileId, FileKind, Origin, SourceMap, Span};
 use tero_library::StdModule;
@@ -240,10 +240,14 @@ pub(crate) fn configure(
         if let Some(file) = module.module_file {
             if let Some(build) = builds.get(&file) {
                 graph.modules[index].layer = build.layer;
+                let child_names: HashSet<&str> = graph.modules[index]
+                    .children
+                    .iter()
+                    .filter_map(|child| graph.module(*child).path.rsplit('/').next())
+                    .collect();
+                let mut exported = Vec::new();
                 for entry in &build.exports {
-                    let child = graph.modules[index].children.iter().any(|child| {
-                        graph.module(*child).path.rsplit('/').next() == Some(entry.text.as_str())
-                    });
+                    let child = child_names.contains(entry.text.as_str());
                     if !child || !snake(&entry.text) {
                         diagnostics.push(Diagnostic::rule(
                             rules::export::CHILDREN,
@@ -251,9 +255,10 @@ pub(crate) fn configure(
                             "An export must be the folder name of a direct child module",
                         ));
                     } else {
-                        graph.modules[index].exports.push(entry.text.clone());
+                        exported.push(entry.text.clone());
                     }
                 }
+                graph.modules[index].exports.extend(exported);
             }
         } else if let Some(parent) = module.parent {
             graph.modules[index].layer = graph.module(parent).layer;
@@ -262,6 +267,12 @@ pub(crate) fn configure(
     if !diagnostics.is_empty() {
         return;
     }
+    let project_modules: HashMap<String, ModuleId> = graph
+        .modules
+        .iter()
+        .filter(|info| info.kind == ModuleKind::Project)
+        .map(|info| (info.path.clone(), info.id))
+        .collect();
     for index in 0..graph.modules.len() {
         let module = ModuleId(index as u32);
         let Some(file) = owner(graph, module) else {
@@ -288,15 +299,10 @@ pub(crate) fn configure(
                     .any(|item| item.name == package)
                     .then(|| UseTarget::Package(package.to_owned()))
             } else {
-                graph
-                    .modules
-                    .iter()
-                    .find(|info| {
-                        info.path == entry.text
-                            && info.kind == ModuleKind::Project
-                            && visible(graph, module, info.id)
-                    })
-                    .map(|info| UseTarget::Module(info.id))
+                project_modules
+                    .get(entry.text.as_str())
+                    .filter(|target| visible(graph, module, **target))
+                    .map(|target| UseTarget::Module(*target))
             };
             let Some(target) = target else {
                 diagnostics.push(Diagnostic::rule(
