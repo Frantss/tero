@@ -89,6 +89,7 @@ fn typed_program(main: &str, case: &str) -> (tero_types::TypedProgram, tero_reso
         graph: &graph,
         resolved: &resolved,
         mode,
+        roots: tero_base::Roots::Entry,
     };
     let typed = tero_check::check(&input, &mut diagnostics);
     let rules: Vec<_> = diagnostics

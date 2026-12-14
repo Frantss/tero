@@ -12,7 +12,7 @@ mod whole_program;
 
 use tero_ast::visit::{Visit, walk_file};
 use tero_ast::{Expr, ExprKind, Item, PatternKind, Program, Stmt};
-use tero_base::{BuildMode, Diagnostic, Diagnostics, FileId, Origin, Pass, SourceMap, Span};
+use tero_base::{BuildMode, Diagnostic, Diagnostics, FileId, Origin, Pass, Roots, SourceMap, Span};
 use tero_project::ProjectGraph;
 use tero_resolve::Resolved;
 use tero_types::TypedProgram;
@@ -25,6 +25,7 @@ pub struct CheckInput<'a> {
     pub graph: &'a ProjectGraph,
     pub resolved: &'a Resolved,
     pub mode: BuildMode,
+    pub roots: Roots,
 }
 
 impl CheckInput<'_> {

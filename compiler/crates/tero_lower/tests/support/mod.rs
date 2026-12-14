@@ -84,6 +84,7 @@ pub fn from_project(project: &VirtualProject) -> Fixture {
         graph: &graph,
         resolved: &resolved,
         mode: BuildMode::Program,
+        roots: tero_base::Roots::Entry,
     };
     let typed = tero_check::check(&input, &mut check_diagnostics);
     for diagnostic in check_diagnostics.into_vec() {
@@ -123,6 +124,7 @@ impl Fixture {
             resolved: &self.resolved,
             typed: &self.typed,
             mode: BuildMode::Program,
+            roots: tero_base::Roots::Entry,
         })
     }
 

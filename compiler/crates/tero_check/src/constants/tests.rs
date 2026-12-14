@@ -45,6 +45,7 @@ fn a_constant_that_cannot_be_evaluated_without_an_earlier_diagnostic_is_reported
         graph: &graph,
         resolved: &resolved,
         mode,
+        roots: tero_base::Roots::Entry,
     };
     let mut typed = crate::check(&input, &mut diagnostics);
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");

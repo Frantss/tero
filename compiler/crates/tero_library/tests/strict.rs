@@ -48,6 +48,7 @@ fn every_library_body_passes_the_checker_as_if_it_were_a_user_file() {
         graph: &graph,
         resolved: &resolved,
         mode: BuildMode::Program,
+        roots: tero_base::Roots::Entry,
     };
     tero_check::check(&input, &mut diagnostics);
     assert!(diagnostics.is_empty(), "{}", render(&diagnostics, &strict));

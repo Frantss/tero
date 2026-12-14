@@ -1,5 +1,7 @@
 use tero_ast::{NodeIdGen, Program};
-use tero_base::{BuildMode, Diagnostic, Diagnostics, FileKind, Origin, SourceMap, VirtualProject};
+use tero_base::{
+    BuildMode, Diagnostic, Diagnostics, FileKind, Origin, Roots, SourceMap, VirtualProject,
+};
 use tero_check::CheckInput;
 use tero_lower::LowerInput;
 
@@ -38,10 +40,26 @@ pub fn sources_for(project: &VirtualProject, mode: BuildMode) -> SourceMap {
 }
 
 pub fn compile(project: &VirtualProject, mode: BuildMode, stop: Stop) -> Compilation {
+    compile_rooted(project, mode, stop, Roots::Entry)
+}
+
+pub fn compile_rooted(
+    project: &VirtualProject,
+    mode: BuildMode,
+    stop: Stop,
+    roots: Roots,
+) -> Compilation {
     let sources = sources_for(project, mode);
     let mut diagnostics = Diagnostics::new();
     let mut completed = Phase::Sources;
-    let core = run(&sources, mode, stop, &mut diagnostics, &mut completed);
+    let core = run(
+        &sources,
+        mode,
+        stop,
+        roots,
+        &mut diagnostics,
+        &mut completed,
+    );
     Compilation {
         sources,
         diagnostics: diagnostics.into_vec(),
@@ -54,6 +72,7 @@ fn run(
     sources: &SourceMap,
     mode: BuildMode,
     stop: Stop,
+    roots: Roots,
     diagnostics: &mut Diagnostics,
     completed: &mut Phase,
 ) -> Option<tero_core::Program> {
@@ -97,6 +116,7 @@ fn run(
         graph: &graph,
         resolved: &resolved,
         mode,
+        roots,
     };
     let typed = tero_check::check(&check_input, diagnostics);
     if !diagnostics.is_empty() {
@@ -113,6 +133,7 @@ fn run(
         resolved: &resolved,
         typed: &typed,
         mode,
+        roots,
     };
     let core = tero_lower::lower(&lower_input, diagnostics);
     if diagnostics.is_empty() && core.is_some() {

@@ -28,6 +28,13 @@ pub enum BuildMode {
     Tests { integration: bool },
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Roots {
+    #[default]
+    Entry,
+    Every,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FileKind {
     Project,

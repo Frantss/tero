@@ -17,7 +17,7 @@ pub use builder::{BlockBuilder, FunctionBuilder, TypeMap};
 pub use state::LowerError;
 
 use tero_ast::Program;
-use tero_base::{BuildMode, Diagnostic, Diagnostics, Pass, SourceMap, Span};
+use tero_base::{BuildMode, Diagnostic, Diagnostics, Pass, Roots, SourceMap, Span};
 use tero_project::ProjectGraph;
 use tero_resolve::Resolved;
 use tero_types::TypedProgram;
@@ -29,6 +29,7 @@ pub struct LowerInput<'a> {
     pub resolved: &'a Resolved,
     pub typed: &'a TypedProgram,
     pub mode: BuildMode,
+    pub roots: Roots,
 }
 
 pub fn lower(input: &LowerInput, diagnostics: &mut Diagnostics) -> Option<tero_core::Program> {

@@ -102,6 +102,7 @@ impl Fixture {
             graph: &self.graph,
             resolved: &self.resolved,
             mode: self.mode,
+            roots: tero_base::Roots::Entry,
         }
     }
 

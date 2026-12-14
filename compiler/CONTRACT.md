@@ -61,6 +61,12 @@ No shared type that T3, T4, T9 or T11 consume changed.
 - Passing lists are per track: `conformance/passing/<track>.txt`.
 - `tero_driver/tests/walking_skeleton.rs` checks that `hello` breaks no rule; it doesn't expect any pass to be missing.
 
+### Roots
+
+- `tero_base::Roots` is `Entry` (the default) or `Every`. `CheckInput.roots` and `LowerInput.roots` carry it; `tero_driver::compile_rooted` takes it, and `compile` is `compile_rooted` with `Roots::Entry`.
+- `Roots::Entry` is a normal build: `main` (and every test in a test build) is the only root, and what it doesn't reach is dropped ([modules.program.drop_unused]).
+- `Roots::Every` is for the conformance harness and tests. It makes every user function, handler, handler group and constant a root; section 7.1 says how generic functions are instantiated. A normal build never uses it.
+
 ## 0. Rules for every track
 
 1. The Reference in `spec/` decides. When the code and the Reference disagree, the code is wrong. Do not edit `spec/` or `examples/`. Report a Reference error in your track report.
@@ -2639,6 +2645,7 @@ The harvester reads each chapter `spec/reference/NN-*.md` and takes each ```tero
 - **Pass**: Valid compiles through `Stop::AfterCheck` with no diagnostic. The compiler must also have completed the check phase and have seen the example's text. Invalid has at least one diagnostic, every diagnostic is the expected rule or an equivalent (`conformance/equivalent.txt`), and at least one starts inside the example's own text or at the start of `project.tero`.
 - **Outcomes**: Pass, Fail (with reason; unplaced and harness errors are failures), Excluded (reviewed metadata), Unmarked. Nothing is skipped silently.
 - **Ratchet**: `conformance/passing/<track>.txt` lists the keys a track made pass; `passing_examples_keep_passing` fails when one fails or disappears. The ignored test `chapters_three_to_twelve_have_no_failure` is the M2 gate.
+- **Depth**: `Roots::Every` measures what `Pass` doesn't. For each Valid example the harness compiles again with every declaration a root and records three levels: `checks` (no diagnostic after the check phase), `lowers` (a Core program and no diagnostic; a test-build example has no `main` to lower and doesn't count) and `validates` (the emitted module passes the wasm validator). `Pass` keeps its meaning. A generic function that nothing instantiates is instantiated once, with `Ordering` for a type parameter that [failures.generic.fill] requires to be a sum type and `Int` for any other. `conformance/floors.txt` holds the floor of each level; the gate and `depth_floors_hold` fail below it.
 - `cargo run -p tero_conformance -- --failures` prints the table per chapter, the table per owning track and every failure and exclusion. `-- --show <key>` prints the placed project of one example and `-- --diagnose <key>` its diagnostics.
 
 Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excluded. Every marked example has a placement or a reviewed exclusion, so none fails with "needs placement". The exclusions are 7 for M3 (machines, `Tasks`), 5 for later (four imports from a package path, one test), and 5 Reference errors (05#11, 08#10, 10#17, 10#21, 12#10). The failures wait for the checking passes.

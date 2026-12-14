@@ -124,6 +124,7 @@ pub fn run_with_library(
         graph: &graph,
         resolved: &resolved,
         mode,
+        roots: tero_base::Roots::Entry,
     };
     let typed = check(&input, &mut diagnostics);
     Outcome {

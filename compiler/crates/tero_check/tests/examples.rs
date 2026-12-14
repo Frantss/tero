@@ -39,6 +39,7 @@ fn compile_to_check(project: &VirtualProject, mode: BuildMode) -> Compilation {
                     graph: &graph,
                     resolved: &resolved,
                     mode,
+                    roots: tero_base::Roots::Entry,
                 };
                 check(&input, &mut diagnostics);
                 completed = Phase::Checked;

@@ -73,6 +73,7 @@ fn inspect(source: &str, test: impl FnOnce(Context, Vec<&DecisionPlan>)) {
         graph: &graph,
         resolved: &resolved,
         mode,
+        roots: tero_base::Roots::Entry,
     };
     let typed = crate::check(&input, &mut diagnostics);
     assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
