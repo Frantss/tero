@@ -10,17 +10,19 @@ const SAVED_TOP: u32 = 8;
 
 impl<P: Platform> Runtime<P> {
     fn mapper_top(&self) -> StackTop {
+        let task = self.register(offset::REGISTERS_TASK);
         StackTop {
-            sp: self.task_field(SP),
-            limit: self.task_field(LIMIT),
-            base: self.task_field(BASE),
+            sp: self.platform.load(task + SP),
+            limit: self.platform.load(task + LIMIT),
+            base: self.platform.load(task + BASE),
         }
     }
 
     fn set_mapper_top(&self, top: StackTop) {
-        self.set_task_field(SP, top.sp);
-        self.set_task_field(LIMIT, top.limit);
-        self.set_task_field(BASE, top.base);
+        let task = self.register(offset::REGISTERS_TASK);
+        self.platform.store(task + SP, top.sp);
+        self.platform.store(task + LIMIT, top.limit);
+        self.platform.store(task + BASE, top.base);
     }
 
     pub fn swap_stacks(&self) {

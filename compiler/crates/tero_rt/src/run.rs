@@ -24,21 +24,32 @@ impl<P: Platform> Runtime<P> {
         Ok(())
     }
 
-    pub(crate) fn resume_main_task(&self) -> Result<(), Stop> {
+    pub(crate) fn resume_task(&self, current: u32) -> Result<(), Stop> {
         let fuel = self.fuel();
-        let saved = self.main_task_block() + task::REGISTERS;
+        let saved = current + task::REGISTERS;
         self.copy_registers(saved, self.registers_address());
         self.set_register(offset::REGISTERS_FUEL, fuel.saturating_sub(1) as u32);
-        self.set_task_field(task::STATE, task::state::RUNNING);
-        let returned = self.platform.call_task(self.main_task.get());
+        let p = &self.platform;
+        p.store(current + task::STATE, task::state::RUNNING);
+        let main = current == self.main_task_block();
+        let returned = if main {
+            p.call_task(self.main_task.get())
+        } else if p.load(current + crate::tasks::RESUME) == status::CANCELLED as u32
+            && p.load(current + crate::tasks::TOP) == 0
+        {
+            status::CANCELLED
+        } else {
+            p.call_task(p.load(current + crate::tasks::ENTRY))
+        };
         self.copy_registers(self.registers_address(), saved);
         match returned {
-            status::READY => self.finish_main_task(),
+            status::READY if main => self.finish_main_task(),
+            status::READY | status::CANCELLED if !main => self.finish_child(current, returned),
             status::PENDING => {
-                if self.task_field(task::STATE) == task::state::READY {
-                    self.enqueue(self.main_task_block());
-                } else if self.task_field(task::STATE) == task::state::RUNNING {
-                    self.set_task_field(task::STATE, task::state::WAITING);
+                match p.load(current + task::STATE) {
+                    task::state::READY => self.enqueue(current),
+                    task::state::RUNNING => p.store(current + task::STATE, task::state::WAITING),
+                    _ => {}
                 }
                 Ok(())
             }

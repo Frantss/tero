@@ -8,6 +8,7 @@ struct Timer {
     deadline: i128,
     sequence: u64,
     task: u32,
+    handle: u32,
 }
 
 pub(crate) struct Timers {
@@ -40,6 +41,7 @@ impl Timers {
             deadline: i128::from(p.load_wide(a)) | (i128::from(p.load_wide(a + 8)) << 64),
             sequence: p.load_wide(a + 16),
             task: p.load(a + 24),
+            handle: p.load(a + 28),
         }
     }
     fn store(&self, p: &impl Platform, i: u32, value: Timer) {
@@ -48,15 +50,20 @@ impl Timers {
         p.store_wide(a + 8, (value.deadline >> 64) as u64);
         p.store_wide(a + 16, value.sequence);
         p.store(a + 24, value.task);
+        p.store(a + 28, value.handle);
+        p.store(value.handle, i + 1);
     }
-    fn pop(&self, p: &impl Platform) {
+    fn remove(&self, p: &impl Platform, mut i: u32) {
         let n = self.len.get() - 1;
         self.len.set(n);
-        if n == 0 {
+        if i == n {
             return;
         }
         let last = self.load(p, n);
-        let mut i = 0;
+        if i != 0 && last < self.load(p, (i - 1) / 2) {
+            self.insert(p, i, last);
+            return;
+        }
         while 2 * i + 1 < n {
             let mut child = 2 * i + 1;
             let mut smaller = self.load(p, child);
@@ -75,6 +82,18 @@ impl Timers {
         }
         self.store(p, i, last);
     }
+    fn insert(&self, p: &impl Platform, mut i: u32, value: Timer) {
+        while i != 0 {
+            let parent = (i - 1) / 2;
+            let before = self.load(p, parent);
+            if before <= value {
+                break;
+            }
+            self.store(p, i, before);
+            i = parent;
+        }
+        self.store(p, i, value);
+    }
 }
 
 impl<P: Platform> Runtime<P> {
@@ -88,7 +107,7 @@ impl<P: Platform> Runtime<P> {
             .min(i128::from(i64::MAX)) as i64
     }
 
-    pub fn wait_duration(&self, at: u32, site: i32) -> Result<bool, Stop> {
+    pub(crate) fn deadline(&self, at: u32, site: i32) -> Result<Option<i128>, Stop> {
         let fields = self.duration_at(at);
         if fields[..4] != [0; 4] {
             return Err(Stop::Defect {
@@ -97,20 +116,22 @@ impl<P: Platform> Runtime<P> {
             });
         }
         let ns = crate::time::compute::total(fields);
-        if ns <= 0 {
+        Ok((ns > 0).then(|| i128::from(self.platform.steady_now()) + ns))
+    }
+
+    pub fn wait_duration(&self, at: u32, site: i32) -> Result<bool, Stop> {
+        let Some(deadline) = self.deadline(at, site)? else {
             return Ok(false);
-        }
-        self.wait(ns, site)?;
+        };
+        self.park(deadline, site)?;
         Ok(true)
     }
-    fn wait(&self, nanos: i128, site: i32) -> Result<(), Stop> {
+
+    pub(crate) fn park(&self, deadline: i128, site: i32) -> Result<(), Stop> {
         let current = self.register(offset::REGISTERS_TASK);
-        if current == 0 || nanos <= 0 {
+        if current == 0 {
             return Err(Stop::corrupt());
         }
-        let deadline = i128::from(self.platform.steady_now())
-            .checked_add(nanos)
-            .ok_or_else(Stop::corrupt)?;
         self.schedule(current, deadline, site)?;
         self.platform
             .store(current + task::STATE, task::state::WAITING);
@@ -118,29 +139,46 @@ impl<P: Platform> Runtime<P> {
     }
 
     fn schedule(&self, task: u32, deadline: i128, site: i32) -> Result<(), Stop> {
+        self.schedule_alarm(task, deadline, task + crate::tasks::TIMER, site)
+    }
+
+    pub(crate) fn schedule_alarm(
+        &self,
+        task: u32,
+        deadline: i128,
+        handle: u32,
+        site: i32,
+    ) -> Result<(), Stop> {
         let t = &self.timers;
-        let mut i = t.len.get();
+        let i = t.len.get();
         t.heap.reserve(self, i, site)?;
         let sequence = t.sequence.get();
         t.sequence
             .set(sequence.checked_add(1).ok_or_else(Stop::corrupt)?);
         t.len.set(i + 1);
-        let value = Timer {
-            task,
-            deadline,
-            sequence,
-        };
-        while i != 0 {
-            let parent = (i - 1) / 2;
-            let before = t.load(&self.platform, parent);
-            if before <= value {
-                break;
-            }
-            t.store(&self.platform, i, before);
-            i = parent;
-        }
-        t.store(&self.platform, i, value);
+        t.insert(
+            &self.platform,
+            i,
+            Timer {
+                task,
+                deadline,
+                sequence,
+                handle,
+            },
+        );
         Ok(())
+    }
+
+    pub(crate) fn remove_timer(&self, handle: u32) {
+        if let Some(index) = self.platform.load(handle).checked_sub(1) {
+            self.timers.remove(&self.platform, index);
+            self.platform.store(handle, 0);
+        }
+    }
+    pub(crate) fn is_due(&self, handle: u32) -> bool {
+        self.platform.load(handle).checked_sub(1).is_some_and(|i| {
+            self.timers.load(&self.platform, i).deadline <= i128::from(self.platform.steady_now())
+        })
     }
 
     pub(crate) fn fire_due(&self, now: i64) {
@@ -149,8 +187,12 @@ impl<P: Platform> Runtime<P> {
             if timer.deadline > i128::from(now) {
                 break;
             }
-            self.timers.pop(&self.platform);
-            self.enqueue(timer.task);
+            self.remove_timer(timer.handle);
+            if timer.handle == timer.task + crate::tasks::TIMER {
+                self.enqueue(timer.task);
+            } else {
+                self.timeout(timer.task, timer.handle);
+            }
         }
     }
 }

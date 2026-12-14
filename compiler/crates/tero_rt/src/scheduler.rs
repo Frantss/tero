@@ -137,10 +137,7 @@ impl<P: Platform> Runtime<P> {
                 return Ok(RunStatus::Yield);
             }
             let next = self.dequeue().ok_or_else(Stop::corrupt)?;
-            if next != self.main_task_block() {
-                return Err(Stop::corrupt());
-            }
-            self.resume_main_task()?;
+            self.resume_task(next)?;
             resumed = true;
         }
     }

@@ -116,6 +116,14 @@ impl<P: Platform> Runtime<P> {
         Ok(address)
     }
 
+    pub(crate) fn cancel_operation(&self, ticket: u32) {
+        let Some((slot, owner)) = self.operation(ticket) else {
+            return;
+        };
+        self.platform.cancel_operation(ticket);
+        self.retire(slot, owner, ticket);
+    }
+
     pub fn op_complete(&self, ticket: u32, status: i32) {
         let Some((slot, owner)) = self.operation(ticket) else {
             return;
@@ -125,6 +133,10 @@ impl<P: Platform> Runtime<P> {
             self.platform.store_wide(response, 0);
         }
         self.platform.store(response + 8, status as u32);
+        self.retire(slot, owner, ticket);
+        self.enqueue(owner);
+    }
+    fn retire(&self, slot: u32, owner: u32, ticket: u32) {
         self.platform.store(owner + task::WAITING_ON, 0);
         self.platform.store(slot + TASK, 0);
         self.platform.store(slot, self.ops.free.get());
@@ -132,7 +144,6 @@ impl<P: Platform> Runtime<P> {
             self.ops.free.set(next);
         }
         self.ops.pending.set(self.ops.pending.get() - 1);
-        self.enqueue(owner);
     }
 }
 #[cfg(test)]

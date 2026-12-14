@@ -10,6 +10,7 @@ use crate::runtime::{Runtime, Stop};
 mod imports {
     #[link(wasm_import_module = "tero_host")]
     unsafe extern "C" {
+        pub fn op_cancel(ticket: u32);
         pub fn steady_now() -> i64;
         pub fn defect(rule: i32, site: i32);
         pub fn internal_error(code: i32);
@@ -28,6 +29,11 @@ static RUNTIME: Shared<Runtime<Linear>> = Shared(UnsafeCell::new(Runtime::new(Li
 pub(crate) struct Linear;
 
 impl Platform for Linear {
+    fn cancel_operation(&self, ticket: u32) {
+        unsafe {
+            imports::op_cancel(ticket);
+        }
+    }
     fn steady_now(&self) -> i64 {
         unsafe { imports::steady_now() }
     }

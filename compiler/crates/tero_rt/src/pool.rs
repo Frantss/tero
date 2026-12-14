@@ -31,7 +31,7 @@ pub fn segment_size<P: Platform>(platform: &P, segment: u32) -> u32 {
     platform.load(segment + SIZE_OFFSET)
 }
 
-fn write_header<P: Platform>(platform: &P, segment: u32, previous: u32, size: u32) {
+pub(crate) fn write_header<P: Platform>(platform: &P, segment: u32, previous: u32, size: u32) {
     set_segment_previous(platform, segment, previous);
     platform.store(segment + SIZE_OFFSET, size);
 }
