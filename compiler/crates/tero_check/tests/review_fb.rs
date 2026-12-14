@@ -201,3 +201,21 @@ fn a_nested_pipe_keeps_the_outer_input_for_the_outer_placeholder() {
         "fn fine() -> Int {\n  return 3i |> Int.max(1i |> Int.abs(%) |> Int.abs(%), %) |> Int.abs(%);\n}\n",
     );
 }
+#[test]
+fn a_nonzero_of_a_non_number_through_a_call_is_undecided() {
+    rejects(
+        "let invalid = NonZero.from(\"hello\");\n",
+        &["[types.nonzero.args] undecided app/case.tero:1"],
+    );
+    rejects(
+        "fn broken() -> Int {\n  let _ = NonZero.from(\"hello\");\n  return 0i;\n}\n",
+        &["[types.nonzero.args] undecided app/case.tero:2"],
+    );
+    rejects(
+        "type Divisor<T> = { value: NonZero<T> };\nfn divisor<T>(item: T) -> Option<Divisor<T>> {\n  let _ = item;\n  return Option.None;\n}\nfn broken() -> Int {\n  let _ = divisor(\"hello\");\n  return 0i;\n}\n",
+        &["[types.nonzero.args] undecided app/case.tero:7"],
+    );
+    accepts(
+        "let valid = NonZero.from(3i);\nfn fine() -> Int {\n  let _ = NonZero.from(2.5f);\n  return 0i;\n}\n",
+    );
+}

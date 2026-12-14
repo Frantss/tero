@@ -18,6 +18,7 @@ pub(crate) enum Number {
 struct Summary {
     definite: bool,
     params: BTreeSet<u32>,
+    nonzero: BTreeSet<u32>,
 }
 
 #[derive(Debug, Default)]
@@ -359,6 +360,9 @@ impl Checker<'_> {
                 }
             }
             Ty::Named { def, args } => {
+                if def == self.b.non_zero {
+                    self.note_nonzero_params(&args, owner, &mut summary.nonzero);
+                }
                 match self.typed.type_defs.get(&def).map(|info| &info.kind) {
                     None => {}
                     Some(TypeDefKind::Intrinsic) => {
@@ -369,6 +373,12 @@ impl Checker<'_> {
                     Some(_) => {
                         let inner = self.summary_of(def, approximations);
                         summary.definite |= inner.definite;
+                        let demanded: Vec<TyId> = inner
+                            .nonzero
+                            .iter()
+                            .filter_map(|index| args.get(*index as usize).copied())
+                            .collect();
+                        self.note_nonzero_params(&demanded, owner, &mut summary.nonzero);
                         for index in inner.params {
                             if let Some(arg) = args.get(index as usize) {
                                 self.summarise_ty(*arg, owner, summary, approximations);
@@ -378,6 +388,55 @@ impl Checker<'_> {
                 }
             }
             Ty::FinalSnapshot { .. } | Ty::Error => {}
+        }
+    }
+
+    fn note_nonzero_params(&self, args: &[TyId], owner: DefId, found: &mut BTreeSet<u32>) {
+        for arg in args {
+            if let Ty::Param {
+                owner: param_owner,
+                index,
+            } = self.typed.types.get(*arg)
+                && *param_owner == owner
+            {
+                found.insert(*index);
+            }
+        }
+    }
+
+    pub(crate) fn nonzero_params_in(&self, ty: TyId, owner: DefId, found: &mut BTreeSet<u32>) {
+        match self.typed.types.get(ty).clone() {
+            Ty::Function { params, result } => {
+                for param in params {
+                    self.nonzero_params_in(param, owner, found);
+                }
+                self.nonzero_params_in(result, owner, found);
+            }
+            Ty::Union(members) => {
+                for member in members {
+                    self.nonzero_params_in(member, owner, found);
+                }
+            }
+            Ty::Named { def, args } => {
+                if def == self.b.non_zero {
+                    self.note_nonzero_params(&args, owner, found);
+                } else if !matches!(
+                    self.typed.type_defs.get(&def).map(|info| &info.kind),
+                    Some(TypeDefKind::Intrinsic) | None
+                ) {
+                    let demanded: Vec<TyId> = self
+                        .summary_of(def, &mut HashMap::new())
+                        .nonzero
+                        .iter()
+                        .filter_map(|index| args.get(*index as usize).copied())
+                        .collect();
+                    self.note_nonzero_params(&demanded, owner, found);
+                }
+                for arg in args {
+                    self.nonzero_params_in(arg, owner, found);
+                }
+            }
+            Ty::Param { .. } | Ty::FinalSnapshot { .. } | Ty::Error => {}
         }
     }
 }

@@ -81,8 +81,38 @@ impl Checker<'_> {
         }
     }
 
+    fn check_nonzero_arguments(&mut self) {
+        let uses = self.body.uses.clone();
+        for used in uses {
+            let Some(sig) = self.sig(used.def) else {
+                continue;
+            };
+            let mut demanded = std::collections::BTreeSet::new();
+            for ty in sig.params.iter().chain(std::iter::once(&sig.result)) {
+                self.nonzero_params_in(*ty, used.def, &mut demanded);
+            }
+            for index in demanded {
+                let Some(argument) = used.type_args.get(index as usize) else {
+                    continue;
+                };
+                let shown = self.vars.deep(argument);
+                let accepted = matches!(shown, T::Var(_) | T::Param(..) | T::Error)
+                    || self.number_of(&shown).is_some();
+                if !accepted {
+                    self.report_undecided(
+                        tero_rules::types::nonzero::ARGS,
+                        used.span,
+                        "a NonZero of a type other than Int, Float or Decimal",
+                    );
+                    break;
+                }
+            }
+        }
+    }
+
     pub(crate) fn finish_body(&mut self) {
         self.run_deferred();
+        self.check_nonzero_arguments();
         let mut found: Vec<u32> = Vec::new();
         let exprs = self.body.exprs.clone();
         let patterns = self.body.patterns.clone();
