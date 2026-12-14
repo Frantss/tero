@@ -59,7 +59,7 @@ impl Checker<'_> {
                 Stmt::Expr(expr) => {
                     last_span = expr.span;
                     let ty = self.expr_statement(expr, last);
-                    if last {
+                    if last && !self.is_unit(&ty) {
                         result = Some(ty);
                     }
                 }
@@ -67,11 +67,11 @@ impl Checker<'_> {
         }
         match result {
             Some(ty) => ty,
-            None => self.valueless_block(expected, last_span),
+            None => self.valueless_block(expected, last_span, ctx),
         }
     }
 
-    fn valueless_block(&mut self, expected: Option<&T>, span: tero_base::Span) -> T {
+    fn valueless_block(&mut self, expected: Option<&T>, span: tero_base::Span, ctx: Ctx) -> T {
         let unit = self.unit_t();
         let Some(expected) = expected else {
             return unit;
