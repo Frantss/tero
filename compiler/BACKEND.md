@@ -144,7 +144,7 @@ The emitter imports a function only when the program uses it. `ModuleBuilder` re
 | `rt_op_buffer` | `(ticket: i32, len: i32) -> i32` | Space for the answer of a host operation, on the waiting task's stack. | M3 |
 | `rt_op_complete` | `(ticket: i32, status: i32)` | The host operation ended; make its task ready. | M3 |
 
-Frame rows (B9, M2, ABI 2). All arguments and results are i32. The mapper calls of 4.6 sync the registers.
+Frame rows (B9, M2, ABI 3). All arguments and results are i32. The mapper calls of 4.6 sync the registers.
 
 | Name | Signature | Meaning |
 |---|---|---|
@@ -153,7 +153,7 @@ Frame rows (B9, M2, ABI 2). All arguments and results are i32. The mapper calls 
 | `rt_copy_end` | () | Return the forwarding table to the pool. |
 | `rt_frame_room`* | (mark) → bytes | Payload remaining in the segment containing the mark. |
 | `rt_frame_slide`* | (mark, roots, count, first) | Slide each segment's live `FrameRoot { address, size }` blocks in address order, writing back addresses; release dead segments. If first is nonzero, keep the new chain beginning at that payload above them. |
-| `rt_frame_peak`* | (mark, reset) → bytes | Test probe: sample stack usage and return the peak since reset. |
+| `rt_frame_peak`* | (mark, reset) → bytes | Test probe: 1 sets the floor to mark and resets; 0 samples and returns the peak; 2 samples and returns live bytes. Segment headers and unused ends do not count. |
 
 Tracks add rows with a `feat(abi)` commit. A runtime function that can stop the program with a defect takes a trailing `site: i32`.
 
@@ -201,7 +201,7 @@ The program module exports nothing else. A future single-module build (section 6
 The program module has exactly one custom section named `tero`. It holds UTF-8 JSON:
 
 ```json
-{"abi":2,"static_size":4096,"table_size":12,
+{"abi":3,"static_size":4096,"table_size":12,
  "rules":["memory.defect.memory","functions.recursion.stack","memory.defect.overflow","host.entry.exit_code","tasks.limit.below_one","host.clock.exact_duration","prelude.int.defects"],
  "sites":[{"path":"app/main.tero","line":4,"column":3}]}
 ```
@@ -407,7 +407,7 @@ pool_base .... memory end   the segment pool; grows with memory.grow, never shri
 ### 4.2 Segments and data stacks
 
 - The **segment pool** hands out whole segments of `SEGMENT_SIZE` (64 KiB) to data stacks and regions, never to single values. A request larger than one segment's payload gets a **span** of adjacent segments. Released segments go to a free list; its head is reused first, so a stack that crosses a segment boundary back and forth takes the same segment again. A released span is split for smaller requests. Free segments never merge: acceptable for M2, which has one task; B11 owns merging adjacent free segments before many task stacks and machine regions exist (M3). Section 11, question 1, asks the owner to confirm that this is not a heap allocator in the sense of [memory.alloc.model].
-- A segment starts with `SegmentHeader { previous, size }`. The payload follows.
+- A segment starts with `SegmentHeader { previous, size, previous_sp }` aligned to 8 (16 bytes, ABI 3). On a stack, `previous_sp` is the live end of the preceding segment when the link was made or compacted. The payload follows.
 - A **data stack** is a chain of segments with a bump pointer. Each task has one (section 4.7).
 - Every allocation is 8-aligned and its size is rounded up to 8. The emitted fast path:
 
@@ -667,7 +667,9 @@ They run under Node with the real runtime (`tero_web/tests` or `tero_wasm/tests`
    - **O4**: a call that returns its argument, a projection of it, and a closure that captures it, made after a tail compaction in the callee: each result stays valid and the argument is untouched.
    - **O5**: `RecordUpdate` with `consumes: false` gives a block at a new address and leaves the base's bytes unchanged. This closes the record row of O5.
    - **O6**: every constructor (record, variant, array, map, set, interpolation, closure) gives a root that no other live value's root shares.
-   - **O7**: one tail loop that uses all five argument modes and has a pending `else` mapper whose captures are `$copy` results. Its values are checked after 10^4 steps, the peak stays flat, and every kept root is at or above `base`.### 4.12 The front end's evaluator and this design
+   - **O7**: one tail loop that uses all five argument modes and has a pending `else` mapper whose captures are `$copy` results. Its values are checked after 10^4 steps, the peak stays flat, and every kept root is at or above `base`.
+
+### 4.12 The front end's evaluator and this design
 
 `crates/tero_lower/tests/ownership/eval/stack.rs` is the front end's executable reading of 4.4 to 4.6. Where it and this design differ:
 

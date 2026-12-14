@@ -2,7 +2,7 @@
 
 use core::mem::{offset_of, size_of};
 
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 3;
 
 pub const ALLOC_ALIGN: u32 = 8;
 pub const SEGMENT_SIZE: u32 = 65_536;
@@ -546,11 +546,12 @@ pub struct InitArgs {
     pub main_task: u32,
 }
 
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SegmentHeader {
     pub previous: u32,
     pub size: u32,
+    pub previous_sp: u32,
 }
 
 #[repr(C)]
@@ -876,7 +877,7 @@ mod tests {
         assert_eq!(size_of::<TaskControlBlock>(), 76);
         assert_eq!(size_of::<HandlerRecord>(), 8);
         assert_eq!(size_of::<ClosureHeader>(), 8);
-        assert_eq!(SEGMENT_HEADER_SIZE, 8);
+        assert_eq!(SEGMENT_HEADER_SIZE, 16);
         assert_eq!(STORAGE_HEADER_SIZE, 8);
         assert_eq!(MAP_HEADER_SIZE, 16);
         assert_eq!(size_of::<NumberResult>(), 24);

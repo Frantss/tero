@@ -1,4 +1,4 @@
-export const ABI_VERSION = 2;
+export const ABI_VERSION = 3;
 export const FIRST_STATIC_ADDRESS = 1024;
 export const RUNTIME_TABLE_RESERVE = 4096;
 export const LINK_SECTION = "tero";
