@@ -1,3 +1,17 @@
+mod analysis;
+mod validate;
+
+#[cfg(test)]
+mod analysis_tests;
+#[cfg(test)]
+pub(crate) mod tests;
+
+pub use analysis::{
+    assign_tail_groups, derive_consumes, derive_ownership, finalize_ownership, is_scalar_type,
+    recompute_last_use, rederive,
+};
+pub use validate::validate;
+
 use tero_base::{Decimal, Span, TimeValue, Value};
 use tero_library::{HostCapability, IntrinsicFunction};
 use tero_rules::RuleId;
@@ -662,28 +676,6 @@ pub const UNIVERSAL_DEFECTS: [RuleId; 2] = [
     tero_rules::functions::recursion::STACK,
 ];
 
-pub fn validate(program: &Program) -> Result<(), String> {
-    let in_range = |id: u32, len: usize, what: &str| {
-        if (id as usize) < len {
-            Ok(())
-        } else {
-            Err(format!("{what} {id} is out of range"))
-        }
-    };
-    in_range(program.entry.0, program.functions.len(), "entry function")?;
-    for handler in &program.handlers {
-        in_range(
-            handler.capability.0,
-            program.capabilities.len(),
-            "capability",
-        )?;
-    }
-    for test in &program.tests {
-        in_range(test.function.0, program.functions.len(), "test function")?;
-    }
-    Ok(())
-}
-
 pub fn host_operation_waits(capability: HostCapability, operation: &str) -> bool {
     match capability {
         HostCapability::Console => operation == "read_line",
@@ -696,7 +688,7 @@ pub fn host_operation_waits(capability: HostCapability, operation: &str) -> bool
 }
 
 #[cfg(test)]
-mod tests {
+mod host_table_tests {
     use super::*;
 
     #[test]
