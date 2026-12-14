@@ -82,7 +82,39 @@ pub(super) fn check(program: &Program, function: &Function) -> Checked {
     Ok(())
 }
 
+fn holds_effects(program: &Program, ty: TypeId, seen: &mut HashSet<TypeId>) -> bool {
+    if !seen.insert(ty) {
+        return false;
+    }
+    let again = |inner: &TypeId, seen: &mut HashSet<TypeId>| holds_effects(program, *inner, seen);
+    match &program.types[ty.0 as usize].kind {
+        TypeKind::Function { .. } | TypeKind::Address(_) => true,
+        TypeKind::Record { fields } => fields.iter().any(|f| again(&f.ty, seen)),
+        TypeKind::Sum { variants } => variants
+            .iter()
+            .any(|v| v.fields.iter().any(|f| again(&f.ty, seen))),
+        TypeKind::Union { members } => members.iter().any(|m| again(m, seen)),
+        TypeKind::Array(item) | TypeKind::Set(item) => again(item, seen),
+        TypeKind::Map(key, value) => again(key, seen) || again(value, seen),
+        _ => false,
+    }
+}
+
 impl Proof<'_> {
+    fn keeps_nothing(&self, call: &Call) -> bool {
+        matches!(call.callee, Callee::Function(_) | Callee::Intrinsic(_))
+            && call.evidence.is_empty()
+            && call.on_failure.is_empty()
+            && super::scalar(self.program, call.result)
+            && call.args.iter().all(|arg| match arg {
+                Operand::Local { local, .. } => {
+                    let ty = self.function.locals[local.0 as usize].ty;
+                    !holds_effects(self.program, ty, &mut HashSet::new())
+                }
+                _ => true,
+            })
+    }
+
     fn read(&mut self, operand: &Operand, retain: bool) -> Checked<Storage> {
         let Operand::Local { local, last_use } = operand else {
             return Ok(Storage::Outside);
@@ -391,8 +423,9 @@ impl Proof<'_> {
                     self.read(value, true)?;
                 }
                 let copy = matches!(call.callee, Callee::Function(id) if self.program.function(id).instance.source == "$copy");
+                let keeps_nothing = self.keeps_nothing(call);
                 for arg in &call.args {
-                    self.read(arg, !copy)?;
+                    self.read(arg, !copy && !keeps_nothing)?;
                 }
                 self.routes(&call.on_failure)?;
                 copy
