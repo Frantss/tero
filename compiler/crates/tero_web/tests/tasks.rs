@@ -147,3 +147,54 @@ fn first_of_no_items_fails_at_once_with_no_errors_and_starts_no_run() {
     );
     assert_eq!(counts, [1, 0, 0], "[tasks.first.empty] no timer, no wait");
 }
+
+fn zero_waits(count: &str) -> String {
+    format!(
+        r#"from "@tero/host" import {{ Clock, Console, native_clock, native_console }};
+
+needs Clock
+fn spin(remaining: Int) -> Int {{
+  return match remaining == 0i {{
+    true => 0i,
+    false => {{
+      Clock.wait(Duration.seconds(0i));
+      return spin(remaining - 1i);
+    }},
+  }};
+}}
+
+fn main() -> ExitCode {{
+  with native_console();
+  with native_clock();
+  let done = spin({count}i);
+  Console.print("spun {{done}}");
+  return ExitCode.Success;
+}}
+"#
+    )
+}
+
+#[test]
+fn zero_waits_in_a_tail_loop_allocate_no_timer_and_read_no_clock() {
+    let mut waits = Vec::new();
+    for (literal, count) in [("1_000", 1_000u64), ("100_000", 100_000)] {
+        let mut project = program("hello");
+        project.insert("app/main.tero", &zero_waits(literal));
+        let bytes = compile_valid(&project);
+        let name = format!("zero-waits-{count}");
+        let run = run_everywhere(&name, &bytes);
+        assert_eq!(run.stdout, "spun 0\n", "{count}");
+        assert_eq!(run.end, exit_line(0));
+        let counts = count_calls(&name, &bytes, &["rt_wait", "steady_now"]);
+        assert_eq!(
+            counts[1], 0,
+            "[host.clock.not_positive] no clock read for {count}"
+        );
+        waits.push((count, counts[0]));
+    }
+    assert_eq!(
+        waits,
+        [(1_000, 1_000), (100_000, 100_000)],
+        "[host.clock.not_positive]"
+    );
+}

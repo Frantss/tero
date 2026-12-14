@@ -119,9 +119,18 @@ impl<P: Platform> Runtime<P> {
         Ok((ns > 0).then(|| i128::from(self.platform.steady_now()) + ns))
     }
 
+    /// `Clock.wait`. A positive duration parks the task until its steady deadline. A zero or
+    /// negative one reads no clock and sets no timer: the task yields, going to the back of
+    /// the ready queue ([host.clock.not_positive]).
     pub fn wait_duration(&self, at: u32, site: i32) -> Result<bool, Stop> {
         let Some(deadline) = self.deadline(at, site)? else {
-            return Ok(false);
+            let current = self.register(offset::REGISTERS_TASK);
+            if current == 0 {
+                return Err(Stop::corrupt());
+            }
+            self.platform
+                .store(current + task::STATE, task::state::READY);
+            return Ok(true);
         };
         self.park(deadline, site)?;
         Ok(true)

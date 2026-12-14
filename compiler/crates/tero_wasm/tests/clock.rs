@@ -40,16 +40,8 @@ fn resumes_after_each_deadline() {
 }
 
 #[test]
-fn calendar_and_unresolved_waits_stop_at_the_operation() {
-    for (i, (duration, rule)) in [
-        ("days(1i)", "host.clock.exact_duration"),
-        ("weeks(1i)", "host.clock.exact_duration"),
-        ("seconds(0i)", "host.clock.not_positive"),
-        ("minutes(-1i)", "host.clock.not_positive"),
-    ]
-    .iter()
-    .enumerate()
-    {
+fn calendar_waits_stop_at_the_operation() {
+    for (i, duration) in ["days(1i)", "weeks(1i)"].iter().enumerate() {
         let run = clock(
             &format!("clock-stop-{i}"),
             &format!(
@@ -58,22 +50,83 @@ fn calendar_and_unresolved_waits_stop_at_the_operation() {
             ),
         );
         assert!(
-            run.1[0].contains(rule) && run.1[0].contains(r#""line":6,"column":5"#),
+            run.1[0].contains("host.clock.exact_duration")
+                && run.1[0].contains(r#""line":6,"column":5"#),
             "{}",
             run.1[0]
         );
-        let kind = if *rule == "host.clock.not_positive" {
-            "undecided"
-        } else {
-            "defect"
-        };
         assert!(
-            run.1[0].contains(&format!(r#""kind":"{kind}","{kind}":"#)),
-            "[{rule}] {:?}",
+            run.1[0].contains(r#""kind":"defect","defect":"#),
+            "[host.clock.exact_duration] {:?}",
             run.1
         );
-        assert!(run.0.is_empty(), "[{rule}]");
+        assert!(run.0.is_empty(), "[host.clock.exact_duration]");
     }
+}
+
+#[test]
+fn a_wait_of_zero_or_less_returns_and_reads_no_clock() {
+    for (i, duration) in ["seconds(0i)", "minutes(-1i)", "nanoseconds(-1i)"]
+        .iter()
+        .enumerate()
+    {
+        let source = format!(
+            r#"from "@tero/host" import {{ Clock, Console, native_clock, native_console }};
+
+fn main() -> ExitCode {{
+    with native_console();
+    with native_clock();
+    Console.print("before");
+    Clock.wait(Duration.{duration});
+    Console.print("after");
+    return ExitCode.Success;
+}}
+"#
+        );
+        let bytes = sample::fixture(&source);
+        let (out, events) = printed(&run_everywhere(
+            &format!("clock-not-positive-{i}"),
+            &bytes,
+            &Host::FakeClock,
+        ));
+        assert_eq!(out, "before\nafter\n", "[host.clock.not_positive]");
+        assert_eq!(events, [exit_line(0)], "the fake clock does not advance");
+    }
+}
+
+#[test]
+fn a_wait_of_zero_or_less_goes_to_the_back_of_the_ready_queue() {
+    let source = r#"from "@tero/host" import { Clock, Console, native_clock, native_console, native_tasks };
+
+needs Clock, Console
+fn worker(name: String) -> Int {
+    Console.print("{name} 1");
+    Clock.wait(Duration.seconds(0i));
+    Console.print("{name} 2");
+    Clock.wait(Duration.seconds(-5i));
+    Console.print("{name} 3");
+    return 0i;
+}
+
+fn main() -> ExitCode {
+    with native_console();
+    with native_clock();
+    with native_tasks();
+    let _ = Tasks.all(["a", "b"], 2i, (name) => worker(name));
+    return ExitCode.Success;
+}
+"#;
+    let bytes = sample::fixture(source);
+    let (out, events) = printed(&run_everywhere(
+        "clock-yield-order",
+        &bytes,
+        &Host::FakeClock,
+    ));
+    assert_eq!(
+        out, "a 1\nb 1\na 2\nb 2\na 3\nb 3\n",
+        "[host.clock.not_positive]"
+    );
+    assert_eq!(events, [exit_line(0)]);
 }
 
 #[test]

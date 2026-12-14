@@ -165,18 +165,10 @@ impl Emitter<'_> {
             let mut params = self.operation_params(signature);
             params.extend([ValType::I32; 2]);
             let start = self.module.import_runtime(RuntimeImport::Wait)?;
-            let stop = self.module.import_host(HostImport::Undecided)?;
-            let rule = self.module.link.rule(tero_rules::host::clock::NOT_POSITIVE);
             sink.local_get(1)
                 .global_get(site)
                 .call(start)
-                .i32_eqz()
-                .if_(wasm_encoder::BlockType::Empty)
-                .i32_const(rule)
-                .global_get(site)
-                .call(stop)
-                .unreachable()
-                .end()
+                .drop()
                 .i32_const(status::PENDING)
                 .end();
             self.module.signature(&params, &[ValType::I32])
