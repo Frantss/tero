@@ -34,7 +34,7 @@ fn f1 start(l0: Int) -> Int
         let l4 = call f3(l3!) -> Array<Int>
         tailcall call f2(l4!, l2!) -> Int modes [fresh, scalar]
       }
-      case length 0 source {
+      default source {
         yield 0i
       }
     }
@@ -58,7 +58,7 @@ fn f2 drain(l0: Array<Int>, l1: Int) -> Int
         let l5 = call f3(l3!) -> Array<Int>
         tailcall call f2(l5!, l4!) -> Int modes [fresh, scalar]
       }
-      case length 0 source {
+      default source {
         yield l1!
       }
     }

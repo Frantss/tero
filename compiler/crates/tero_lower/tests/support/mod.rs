@@ -3,14 +3,11 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use tero_ast::visit::{Visit, walk_file};
-use tero_ast::{Expr, ExprKind, NodeIdGen, PatternKind, Stmt};
+use tero_ast::NodeIdGen;
 use tero_base::{BuildMode, Code, Diagnostics, Origin, SourceMap, VirtualProject};
 use tero_lower::{LowerError, LowerInput};
 use tero_project::ProjectGraph;
 use tero_resolve::{DefId, LocalId, Resolved};
-#[allow(unused_imports)]
-pub use tero_types::{Binding, Constructor, Decision, DecisionPlan, Place, Projection, Test};
 use tero_types::{Ty, TyId, TypedProgram};
 
 pub const HOST: &str = "from \"@tero/host\" import { Console, native_console };\n";
@@ -22,31 +19,6 @@ pub struct Fixture {
     pub resolved: Resolved,
     pub typed: TypedProgram,
     pub diagnostics: Vec<tero_base::Diagnostic>,
-    pub plan_sites: Vec<tero_ast::NodeId>,
-}
-
-struct Sites<'a> {
-    sources: &'a SourceMap,
-    found: Vec<tero_ast::NodeId>,
-}
-
-impl Visit for Sites<'_> {
-    fn stmt(&mut self, stmt: &Stmt) {
-        if let Stmt::Let(binding) = stmt
-            && !matches!(
-                binding.pattern.kind,
-                PatternKind::Bind(_) | PatternKind::Wildcard
-            )
-        {
-            self.found.push(binding.pattern.id);
-        }
-    }
-
-    fn expr(&mut self, expr: &Expr) {
-        if matches!(expr.kind, ExprKind::Match(_)) {
-            self.found.push(expr.id);
-        }
-    }
 }
 
 pub fn programs_root() -> std::path::PathBuf {
@@ -100,7 +72,12 @@ pub fn from_project(project: &VirtualProject) -> Fixture {
     }
     let program = tero_ast::Program { files };
     let graph = tero_project::build_graph(&sources, &program, &mut diagnostics);
-    let resolved = tero_resolve::resolve(&sources, &program, &graph, &mut diagnostics);
+    let mut resolve_diagnostics = Diagnostics::new();
+    let resolved = tero_resolve::resolve(&sources, &program, &graph, &mut resolve_diagnostics);
+    for diagnostic in resolve_diagnostics.into_vec() {
+        diagnostics.push(diagnostic);
+    }
+    let mut check_diagnostics = Diagnostics::new();
     let input = tero_check::CheckInput {
         sources: &sources,
         program: &program,
@@ -108,14 +85,15 @@ pub fn from_project(project: &VirtualProject) -> Fixture {
         resolved: &resolved,
         mode: BuildMode::Program,
     };
-    let typed = tero_check::check(&input, &mut diagnostics);
+    let typed = tero_check::check(&input, &mut check_diagnostics);
+    for diagnostic in check_diagnostics.into_vec() {
+        diagnostics.push(diagnostic);
+    }
     let diagnostics: Vec<_> = diagnostics.into_vec();
     let real: Vec<String> = diagnostics
         .iter()
         .filter(|d| match d.code {
-            Code::NotImplemented(pass) => {
-                !matches!(pass, tero_base::Pass::Matching | tero_base::Pass::Constants)
-            }
+            Code::NotImplemented(pass) => !matches!(pass, tero_base::Pass::Constants),
             Code::Rule(rule) => !rule.as_str().starts_with("names.unused."),
             _ => true,
         })
@@ -126,17 +104,6 @@ pub fn from_project(project: &VirtualProject) -> Fixture {
         "the real front end reports:\n{}",
         real.join("\n")
     );
-    let mut sites = Sites {
-        sources: &sources,
-        found: Vec::new(),
-    };
-    for file in &program.files {
-        if sources.get(file.file).origin == Origin::User {
-            walk_file(&mut sites, file);
-        }
-    }
-    let plan_sites = sites.found;
-    let _ = sites.sources;
     Fixture {
         sources,
         program,
@@ -144,7 +111,6 @@ pub fn from_project(project: &VirtualProject) -> Fixture {
         resolved,
         typed,
         diagnostics,
-        plan_sites,
     }
 }
 
@@ -158,10 +124,6 @@ impl Fixture {
             typed: &self.typed,
             mode: BuildMode::Program,
         })
-    }
-
-    pub fn set_plan(&mut self, site: usize, plan: DecisionPlan) {
-        self.typed.matches.insert(self.plan_sites[site], plan);
     }
 
     pub fn def_named(&self, name: &str) -> DefId {
@@ -244,77 +206,6 @@ pub fn snapshot_at(path: &str, program: &tero_core::Program) {
         actual, expected,
         "\nsnapshot {path} differs; actual:\n{actual}"
     );
-}
-
-pub fn place(scrutinee: u32, path: Vec<Projection>) -> Place {
-    Place { scrutinee, path }
-}
-
-pub fn arm(index: u32) -> Decision {
-    Decision::Arm {
-        arm: index,
-        bindings: vec![],
-        guarded: false,
-        otherwise: None,
-    }
-}
-
-pub fn arm_with(index: u32, bindings: Vec<Binding>) -> Decision {
-    Decision::Arm {
-        arm: index,
-        bindings,
-        guarded: false,
-        otherwise: None,
-    }
-}
-
-pub fn bind(fixture: &Fixture, name: &str, place: Place) -> Binding {
-    Binding {
-        local: fixture.local_named(name),
-        place,
-    }
-}
-
-pub fn plan(
-    fixture: &mut Fixture,
-    site: usize,
-    scrutinees: &[(&str, &[&str])],
-    arms: u32,
-    tree: Decision,
-) {
-    let mut types = Vec::new();
-    for (name, args) in scrutinees {
-        let mut lowered_args = Vec::new();
-        for arg in *args {
-            lowered_args.push(fixture.ty_of(arg, &[]));
-        }
-        types.push(fixture.ty_of(name, &lowered_args));
-    }
-    fixture.set_plan(
-        site,
-        DecisionPlan {
-            scrutinees: types,
-            arms,
-            templates: vec![],
-            tree,
-        },
-    );
-}
-
-pub fn single_plan(fixture: &mut Fixture, site: usize, scrutinee: &str, arms: u32, tree: Decision) {
-    plan(fixture, site, &[(scrutinee, &[])], arms, tree);
-}
-
-pub fn switch(
-    place: Place,
-    cases: Vec<(Constructor, Decision)>,
-    default: Option<Decision>,
-) -> Decision {
-    Decision::Switch {
-        place,
-        cases,
-        default: default.map(Box::new),
-    }
 }
 
 pub fn assert_core(program: &tero_core::Program, expected: &str) {

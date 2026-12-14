@@ -35,13 +35,13 @@ fn f1 describe(l0: Result) -> Int
         let l1 = variant_field l0!#0.0 of Result
         yield l1!
       }
-      case variant 1 source {
+      default source {
         let l2 = variant_field l0#1.0 of Result
         yield switch l2!: PayFailure | WrapFailure -> Int {
           case member 0 source {
             yield 1i
           }
-          case member 1 source {
+          default source {
             yield 2i
           }
         }

@@ -41,7 +41,7 @@ fn f1 pick(l0: Array<Int>, l1: Array<Int>, l2: Bool, l3: Int, l4: Int) -> Array<
         let l5 = grow append Array<Int> base l0! args [l3] consumes true
         yield l5!
       }
-      case false source {
+      default source {
         yield l1
       }
     }
@@ -50,7 +50,7 @@ fn f1 pick(l0: Array<Int>, l1: Array<Int>, l2: Bool, l3: Int, l4: Int) -> Array<
       case true source {
         yield l6!
       }
-      case false source {
+      default source {
         let l8 = intadd l3!, 1i defect memory.defect.overflow
         let l9 = call f2(l6!) -> Array<Int>
         tailcall call f1(l9!, l1!, l2!, l8!, l4!) -> Array<Int> modes [fresh, borrowed, scalar, scalar, scalar]

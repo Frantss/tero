@@ -79,7 +79,7 @@ fn f4 reduce<Int, Array<Int>>(l0: Array<Int>, l1: Array<Int>, l2: (Array<Int>, I
         let l5 = call closure l2(l1!, l3!) -> Array<Int>
         tailcall call f4(l4!, l5!, l2!) -> Array<Int> modes [borrowed, fresh, owned_pass_through]
       }
-      case length 0 source {
+      default source {
         yield l1!
       }
     }

@@ -1,0 +1,51 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 sum Failure = TooLarge { limit: Int } | Negative
+  t3 sum Result = Ok { value: Int } | Err { error: Failure }
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _variant: Failure owned
+  local l1 _variant: Result owned
+  local l2 value: Int scalar
+  local l3 _variant: ExitCode owned
+  body source {
+    let l0 = variant Failure#0 (4i)
+    let l1 = variant Result#1 (l0!)
+    let l2 = call f1(l1!) -> Int
+    let l3 = variant ExitCode#1 (l2!)
+    yield l3!
+  }
+fn f1 describe(l0: Result) -> Int
+  kind Declared; suspends false; tail_group -
+  instance describe <> []
+  evidence []; captures []; fails []
+  local l0 result: Result borrowed
+  local l1 value: Int scalar
+  local l2 error: Failure borrowed
+  local l3 limit: Int scalar
+  body source {
+    yield switch l0: Result -> Int {
+      case variant 0 source {
+        let l1 = variant_field l0!#0.0 of Result
+        yield l1!
+      }
+      default synthetic {
+        let l2 = variant_field l0#1.0 of Result
+        yield switch l2: Failure -> Int {
+          case variant 1 source {
+            yield 0i
+          }
+          default source {
+            let l3 = variant_field l2!#0.0 of Failure
+            yield l3!
+          }
+        }
+      }
+    }
+  }

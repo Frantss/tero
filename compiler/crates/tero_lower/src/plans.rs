@@ -25,6 +25,7 @@ pub struct MatchCx<'p> {
     tail: bool,
     result: TypeId,
     span: Span,
+    yield_local: Option<tero_resolve::LocalId>,
 }
 
 impl FnLower<'_, '_> {
@@ -51,6 +52,7 @@ impl FnLower<'_, '_> {
             tail,
             result,
             span: e.span,
+            yield_local: None,
         };
         let block = self.decision_block(
             &plan.tree,
@@ -282,6 +284,15 @@ impl FnLower<'_, '_> {
         cx: &MatchCx,
         cache: &PlaceCache,
     ) -> Lowered<Block> {
+        if let Some(local) = cx.yield_local {
+            let mut b = BlockBuilder::new(ScopeKind::Source, cx.span);
+            let mut cache = cache.clone();
+            self.bind_bindings(bindings, cx, &mut cache, &mut b)?;
+            let Some(operand) = self.env.get(&local).cloned() else {
+                return internal("an alternative of a pattern does not bind every name");
+            };
+            return Ok(b.finish(BlockEnd::Yield(Box::new(CoreExpr::Operand(operand)))));
+        }
         let Some(arm) = cx.arms.get(arm_index as usize) else {
             return internal("a decision plan names an arm that does not exist");
         };
@@ -349,31 +360,82 @@ impl FnLower<'_, '_> {
         plan: &DecisionPlan,
         operand: Operand,
     ) -> Lowered<()> {
-        fn leaf(decision: &Decision) -> Option<&[Binding]> {
+        fn leaves<'p>(decision: &'p Decision, found: &mut Vec<&'p [Binding]>) {
             match decision {
-                Decision::Arm { bindings, .. } => Some(bindings),
-                Decision::Switch { cases, default, .. } => cases
-                    .first()
-                    .map(|(_, sub)| sub)
-                    .or(default.as_deref())
-                    .and_then(leaf),
-                Decision::Test { then, .. } => leaf(then),
-                Decision::Unreachable => None,
+                Decision::Arm { bindings, .. } => found.push(bindings),
+                Decision::Switch { cases, default, .. } => {
+                    for (_, sub) in cases {
+                        leaves(sub, found);
+                    }
+                    if let Some(default) = default {
+                        leaves(default, found);
+                    }
+                }
+                Decision::Test {
+                    then, otherwise, ..
+                } => {
+                    leaves(then, found);
+                    leaves(otherwise, found);
+                }
+                Decision::Unreachable => {}
             }
         }
-        let Some(bindings) = leaf(&plan.tree) else {
-            return Ok(());
-        };
-        let cx = MatchCx {
+        let mut found = Vec::new();
+        leaves(&plan.tree, &mut found);
+        let mut locals: Vec<tero_resolve::LocalId> = Vec::new();
+        for bindings in &found {
+            for binding in *bindings {
+                if !locals.contains(&binding.local) {
+                    locals.push(binding.local);
+                }
+            }
+        }
+        let unit = self.l.unit_type();
+        let mut cx = MatchCx {
             plan,
             scrutinees: vec![operand],
             arms: &[],
             tail: false,
-            result: self.l.unit_type(),
+            result: unit,
             span: tero_base::Span::start_of(tero_base::FileId(0)),
+            yield_local: None,
         };
-        let mut cache = PlaceCache::default();
-        self.bind_bindings(bindings, &cx, &mut cache, b)
+        for local in locals {
+            let places: Vec<Option<&Place>> = found
+                .iter()
+                .map(|bindings| {
+                    bindings
+                        .iter()
+                        .find(|binding| binding.local == local)
+                        .map(|binding| &binding.place)
+                })
+                .collect();
+            let same = places
+                .iter()
+                .all(|place| place.is_some() && *place == places[0]);
+            if same {
+                let binding = Binding {
+                    local,
+                    place: places[0].expect("a place").clone(),
+                };
+                let mut cache = PlaceCache::default();
+                self.bind_bindings(&[binding], &cx, &mut cache, b)?;
+                continue;
+            }
+            cx.yield_local = Some(local);
+            cx.result = self.local_type(local)?;
+            let block = self.decision_block(
+                &plan.tree,
+                &cx,
+                &PlaceCache::default(),
+                ScopeKind::Synthetic,
+            )?;
+            let name = self.l.input.resolved.local(local).name.clone();
+            let ty = cx.result;
+            let operand = self.bind(b, &name, ty, CoreExpr::Block(block), cx.span);
+            self.env.insert(local, operand);
+        }
+        Ok(())
     }
 
     fn place_operand(

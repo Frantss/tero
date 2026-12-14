@@ -56,16 +56,16 @@ fn f1 describe(l0: Int) -> String
         let l3 = interpolate "refunded " {l2!: Int}
         yield l3!
       }
-      case variant 1 synthetic {
+      default synthetic {
         let l4 = variant_field l1#1.0 of Result
         yield switch l4: RefundFailure -> String {
-          case variant 0 source {
+          case variant 1 source {
+            yield "negative amount"
+          }
+          default source {
             let l5 = variant_field l4!#0.0 of RefundFailure
             let l6 = interpolate "above " {l5!: Int}
             yield l6!
-          }
-          case variant 1 source {
-            yield "negative amount"
           }
         }
       }

@@ -1,5 +1,4 @@
 use tero_core::{ArgMode, BlockEnd, Expr, FunctionKind, Ownership};
-use tero_types::{Constructor, Projection};
 
 mod support;
 
@@ -43,20 +42,9 @@ fn tail_modes(function: &tero_core::Function) -> Vec<Vec<ArgMode>> {
     found
 }
 
-fn bool_switch(on_true: u32, on_false: u32) -> Decision {
-    switch(
-        place(0, vec![]),
-        vec![
-            (Constructor::Bool(true), arm(on_true)),
-            (Constructor::Bool(false), arm(on_false)),
-        ],
-        None,
-    )
-}
-
 #[test]
 fn an_accumulator_loop_that_appends_to_an_array_reuses_the_accumulator() {
-    let mut f = fixture(
+    let f = fixture(
         "fn build(acc: Array<Int>, i: Int, n: Int) -> Array<Int> {
   return match i >= n {
     true => acc,
@@ -70,7 +58,6 @@ fn main() -> ExitCode {
 }
 ",
     );
-    plan(&mut f, 0, &[("Bool", &[])], 2, bool_switch(0, 1));
     let program = lower_fixture(&f);
     snapshot("tail_array_append_loop", &program);
     let build = &program.functions[1];
@@ -88,7 +75,7 @@ fn main() -> ExitCode {
 
 #[test]
 fn a_record_fold_over_a_borrowed_array_borrows_the_slice_and_reuses_the_record() {
-    let mut f = fixture(
+    let f = fixture(
         r#"type Total = {
   sum: Int,
   seen: Int,
@@ -107,44 +94,6 @@ fn main() -> ExitCode {
 }
 "#,
     );
-    let first = bind(&f, "first", place(0, vec![Projection::ArrayItem(0)]));
-    let rest = bind(
-        &f,
-        "rest",
-        place(
-            0,
-            vec![Projection::ArrayRest {
-                skip_front: 1,
-                skip_back: 0,
-            }],
-        ),
-    );
-    plan(
-        &mut f,
-        0,
-        &[("Array", &["Int"])],
-        2,
-        switch(
-            place(0, vec![]),
-            vec![
-                (
-                    Constructor::ArrayLength {
-                        length: 1,
-                        or_more: true,
-                    },
-                    arm_with(0, vec![first, rest]),
-                ),
-                (
-                    Constructor::ArrayLength {
-                        length: 0,
-                        or_more: false,
-                    },
-                    arm(1),
-                ),
-            ],
-            None,
-        ),
-    );
     let program = lower_fixture(&f);
     snapshot("tail_record_fold", &program);
     let fold = &program.functions[1];
@@ -161,7 +110,7 @@ fn main() -> ExitCode {
 
 #[test]
 fn a_string_build_passes_the_interpolated_string_as_fresh() {
-    let mut f = fixture(
+    let f = fixture(
         r#"fn build(acc: String, i: Int, n: Int) -> String {
   return match i >= n {
     true => acc,
@@ -175,7 +124,6 @@ fn main() -> ExitCode {
 }
 "#,
     );
-    plan(&mut f, 0, &[("Bool", &[])], 2, bool_switch(0, 1));
     let program = lower_fixture(&f);
     snapshot("tail_string_build", &program);
     let build = &program.functions[1];
@@ -188,7 +136,7 @@ fn main() -> ExitCode {
 
 #[test]
 fn mutual_tail_recursion_shares_one_group_and_owns_the_accumulator() {
-    let mut f = fixture(
+    let f = fixture(
         r#"type Total = {
   sum: Int,
   seen: Int,
@@ -214,8 +162,6 @@ fn main() -> ExitCode {
 }
 "#,
     );
-    plan(&mut f, 0, &[("Bool", &[])], 2, bool_switch(0, 1));
-    plan(&mut f, 1, &[("Bool", &[])], 2, bool_switch(0, 1));
     let program = lower_fixture(&f);
     snapshot("tail_mutual_recursion", &program);
     let (ping, pong) = (&program.functions[1], &program.functions[2]);
@@ -241,7 +187,7 @@ fn main() -> ExitCode {
 
 #[test]
 fn a_dead_temporary_between_the_accumulator_and_the_piece_keeps_the_reuse() {
-    let mut f = fixture(
+    let f = fixture(
         "fn build(acc: Array<Int>, i: Int, n: Int) -> Array<Int> {
   let scratch = [i, i, i];
   return match i >= n {
@@ -256,7 +202,6 @@ fn main() -> ExitCode {
 }
 ",
     );
-    plan(&mut f, 0, &[("Bool", &[])], 2, bool_switch(0, 1));
     let program = lower_fixture(&f);
     snapshot("tail_dead_temporary", &program);
     let build = &program.functions[1];

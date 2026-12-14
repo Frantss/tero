@@ -44,7 +44,7 @@ fn f1 fold(l0: Array<Int>, l1: Total) -> Total
         let l6 = record_update Total base l1! set [0: l5!] consumes true
         tailcall call f1(l3!, l6!) -> Total modes [borrowed, reuses l1]
       }
-      case length 0 source {
+      default source {
         yield l1!
       }
     }

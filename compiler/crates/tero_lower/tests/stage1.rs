@@ -218,7 +218,7 @@ fn f1 double(l0: Int) -> Int
 
 #[test]
 fn a_self_tail_call_ends_its_block_with_scalar_modes() {
-    let mut f = fixture(&format!(
+    let f = fixture(&format!(
         "{HOST}
 fn sum_to(remaining: Int, total: Int) -> Int {{
   return match remaining {{
@@ -235,21 +235,6 @@ fn main() -> ExitCode {{
 }}
 "
     ));
-    single_plan(
-        &mut f,
-        0,
-        "Int",
-        2,
-        Decision::Test {
-            place: place(0, vec![]),
-            test: Test::IntRange {
-                low: i64::MIN,
-                high: 0,
-            },
-            then: Box::new(arm(0)),
-            otherwise: Box::new(arm(1)),
-        },
-    );
     let program = lower_fixture(&f);
     let sum_to = &program.functions[1];
     assert_eq!(sum_to.tail_group, Some(0));

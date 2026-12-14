@@ -40,7 +40,7 @@ fn f1 mixed(l0: Array<Int>, l1: Array<Int>, l2: Int) -> Array<Int>
       case true source {
         yield l0!
       }
-      case false source {
+      default source {
         let l4 = ge<Int> l2, 1i
         yield switch l4!: Bool -> Array<Int> {
           case true source {
@@ -48,7 +48,7 @@ fn f1 mixed(l0: Array<Int>, l1: Array<Int>, l2: Int) -> Array<Int>
             let l8 = call f2(l1) -> Array<Int>
             tailcall call f1(l8!, l1!, l5!) -> Array<Int> modes [fresh, borrowed, scalar]
           }
-          case false source {
+          default source {
             let l6 = grow append Array<Int> base l0! args [l2] consumes true
             let l7 = intadd l2!, 1i defect memory.defect.overflow
             tailcall call f1(l6!, l1!, l7!) -> Array<Int> modes [reuses l0, borrowed, scalar]

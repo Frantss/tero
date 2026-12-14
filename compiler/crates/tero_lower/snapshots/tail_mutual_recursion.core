@@ -38,7 +38,7 @@ fn f1 ping(l0: Total, l1: Int) -> Total
       case true source {
         yield l0!
       }
-      case false source {
+      default source {
         let l3 = field l0.0 of Total
         let l4 = intadd l3!, l1 defect memory.defect.overflow
         let l5 = record_update Total base l0! set [0: l4!] consumes true
@@ -64,7 +64,7 @@ fn f2 pong(l0: Total, l1: Int) -> Total
       case true source {
         yield l0!
       }
-      case false source {
+      default source {
         let l3 = field l0.1 of Total
         let l4 = intadd l3!, 1i defect memory.defect.overflow
         let l5 = record_update Total base l0! set [1: l4!] consumes true

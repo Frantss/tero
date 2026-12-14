@@ -31,7 +31,7 @@ fn f1 value_or(l0: Option, l1: Int) -> Int
         let l2 = variant_field l0!#0.0 of Option
         yield l2!
       }
-      case variant 1 source {
+      default source {
         yield l1!
       }
     }

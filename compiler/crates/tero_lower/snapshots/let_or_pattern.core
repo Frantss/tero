@@ -1,0 +1,44 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 sum Shape = Circle { radius: Int } | Square { side: Int }
+  t3 Unit
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _variant: Shape owned
+  local l1 value: Int scalar
+  local l2 _variant: ExitCode owned
+  body source {
+    let l0 = variant Shape#0 (5i)
+    let l1 = call f1(l0!) -> Int
+    let l2 = variant ExitCode#1 (l1!)
+    yield l2!
+  }
+fn f1 size(l0: Shape) -> Int
+  kind Declared; suspends false; tail_group -
+  instance size <> []
+  evidence []; captures []; fails []
+  local l0 shape: Shape borrowed
+  local l1 radius: Int scalar
+  local l2 side: Int scalar
+  local l3 extent: Int scalar
+  body source {
+    let l3 = block synthetic {
+      yield switch l0: Shape -> Int {
+        case variant 0 source {
+          let l1 = variant_field l0!#0.0 of Shape
+          yield l1!
+        }
+        default source {
+          let l2 = variant_field l0!#1.0 of Shape
+          yield l2!
+        }
+      }
+    }
+    yield l3!
+  }

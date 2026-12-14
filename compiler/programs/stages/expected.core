@@ -1,0 +1,170 @@
+types
+  t0 Int
+  t1 String
+  t2 Array<String>
+  t3 sum ExitCode = Success | Failure { code: Int }
+  t4 Array<Int>
+  t5 (Int) => String
+  t6 sum Stage = NotDue | Gentle | Firm | Final { days: Int }
+  t7 Unit
+  t8 (Array<String>, Int) => Array<String>
+capabilities
+  c0 Console host Console
+    slot 0 print<>(String) -> Unit
+handlers
+  h0 native_console -> c0 host Console
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _array: Array<Int> owned
+  local l1 _closure: (Int) => String owned
+  local l2 labels: Array<String> owned
+  local l3 _call: String owned
+  local l4 _variant: ExitCode owned
+  body source {
+    yield with r0 h0() evidence [] suspends false -> ExitCode {
+      body source {
+        let l0 = array Array<Int> [0i, 5i, 20i, 45i]
+        let l1 = closure f1 captures [] evidence []
+        let l2 = call f4(l0!, l1!) -> Array<String>
+        let l3 = call intrinsic StringJoin(l2!, ", ") -> String
+        do call operation c0.0 via region 0(l3!) -> Unit defects [host.console.no_fail]
+        let l4 = variant ExitCode#0 ()
+        yield l4!
+      }
+    }
+  }
+fn f1 main.closure0(l0: Int) -> String
+  kind FunctionValue; suspends false; tail_group -
+  instance main#0.closure0 <> []
+  evidence []; captures []; fails []
+  local l0 days: Int scalar
+  local l1 _call: Stage owned
+  local l2 _call: String owned
+  body source {
+    let l1 = call f2(l0!) -> Stage
+    let l2 = call f3(l1!) -> String
+    yield l2!
+  }
+fn f2 Stage.for_days(l0: Int) -> Stage
+  kind Declared; suspends false; tail_group -
+  instance Stage.for_days <> []
+  evidence []; captures []; fails []
+  local l0 days: Int scalar
+  local l1 _variant: Stage owned
+  local l2 _variant: Stage owned
+  local l3 _variant: Stage owned
+  local l4 _variant: Stage owned
+  body source {
+    yield switch l0: Int -> Stage {
+      case -9223372036854775808..=0 source {
+        let l1 = variant Stage#0 ()
+        yield l1!
+      }
+      default synthetic {
+        yield switch l0: Int -> Stage {
+          case 1..=13 source {
+            let l2 = variant Stage#1 ()
+            yield l2!
+          }
+          default synthetic {
+            yield switch l0: Int -> Stage {
+              case 14..=29 source {
+                let l3 = variant Stage#2 ()
+                yield l3!
+              }
+              default source {
+                let l4 = variant Stage#3 (l0!)
+                yield l4!
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+fn f3 Stage.label(l0: Stage) -> String
+  kind Declared; suspends false; tail_group -
+  instance Stage.label <> []
+  evidence []; captures []; fails []
+  local l0 stage: Stage borrowed
+  local l1 days: Int scalar
+  local l2 _text: String owned
+  body source {
+    yield switch l0: Stage -> String {
+      case variant 0 source {
+        yield "not due"
+      }
+      default synthetic {
+        yield switch l0: Stage -> String {
+          case variant 1 source {
+            yield "reminded"
+          }
+          default synthetic {
+            yield switch l0: Stage -> String {
+              case variant 2 source {
+                yield "reminded"
+              }
+              default source {
+                let l1 = variant_field l0!#3.0 of Stage
+                let l2 = interpolate "final after " {l1!: Int} " days"
+                yield l2!
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+fn f4 Array.map<Int, String>(l0: Array<Int>, l1: (Int) => String) -> Array<String>
+  kind Declared; suspends false; tail_group 0
+  instance Array.map <Int, String> [direct]
+  evidence []; captures []; fails []
+  local l0 items: Array<Int> borrowed
+  local l1 change: (Int) => String borrowed
+  local l2 _call: Array<String> owned
+  local l3 _closure: (Array<String>, Int) => Array<String> owned
+  body source {
+    let l2 = array Array<String> []
+    let l3 = closure f5 captures [l1] evidence []
+    tailcall call f6(l0!, l2!, l3!) -> Array<String> modes [borrowed, fresh, fresh]
+  }
+fn f5 Array.map.closure0(l0: Array<String>, l1: Int) -> Array<String>
+  kind FunctionValue; suspends false; tail_group -
+  instance Array.map#4.closure0 <> []
+  evidence []; captures [l2]; fails []
+  local l0 mapped: Array<String> borrowed
+  local l1 item: Int scalar
+  local l2 change: (Int) => String borrowed
+  local l3 _call: String owned
+  local l4 _call: Array<String> owned
+  body source {
+    let l3 = call closure l2!(l1!) -> String
+    let l4 = grow append Array<String> base l0! args [l3!] consumes false
+    yield l4!
+  }
+fn f6 Array.reduce<Int, Array<String>>(l0: Array<Int>, l1: Array<String>, l2: (Array<String>, Int) => Array<String>) -> Array<String>
+  kind Declared; suspends false; tail_group 0
+  instance Array.reduce <Int, Array<String>> [direct]
+  evidence []; captures []; fails []
+  local l0 items: Array<Int> borrowed
+  local l1 initial: Array<String> owned
+  local l2 combine: (Array<String>, Int) => Array<String> owned
+  local l3 first: Int scalar
+  local l4 rest: Array<Int> borrowed
+  local l5 _call: Array<String> owned
+  body source {
+    yield switch l0: Array<Int> -> Array<String> {
+      case length 1+ source {
+        let l3 = array_item l0 front 0 of Array<Int>
+        let l4 = array_slice l0 skip 1..0 of Array<Int>
+        let l5 = call closure l2(l1!, l3!) -> Array<String>
+        tailcall call f6(l4!, l5!, l2!) -> Array<String> modes [borrowed, fresh, owned_pass_through]
+      }
+      default source {
+        yield l1!
+      }
+    }
+  }

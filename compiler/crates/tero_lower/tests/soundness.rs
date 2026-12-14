@@ -1,8 +1,7 @@
 mod support;
 
 use support::*;
-use tero_core::{ArgMode, BlockEnd, Callee, Expr, Function, Stmt};
-use tero_types::Projection;
+use tero_core::{ArgMode, BlockEnd, Expr, Function, Stmt};
 
 fn copies(program: &tero_core::Program) -> Vec<&Function> {
     program
@@ -12,21 +11,19 @@ fn copies(program: &tero_core::Program) -> Vec<&Function> {
         .collect()
 }
 
-fn tail_calls(function: &Function) -> Vec<(Vec<ArgMode>, Vec<tero_core::Operand>)> {
-    fn walk(block: &tero_core::Block, found: &mut Vec<(Vec<ArgMode>, Vec<tero_core::Operand>)>) {
+fn tail_modes(function: &Function) -> Vec<Vec<ArgMode>> {
+    fn walk(block: &tero_core::Block, found: &mut Vec<Vec<ArgMode>>) {
         for statement in &block.statements {
             let (Stmt::Let { value, .. } | Stmt::Do { value, .. }) = statement;
             nested(value, found);
         }
         match &block.end {
-            BlockEnd::TailCall(tail) => {
-                found.push((tail.arg_modes.clone(), tail.call.args.clone()))
-            }
+            BlockEnd::TailCall(tail) => found.push(tail.arg_modes.clone()),
             BlockEnd::Yield(expr) => nested(expr, found),
             _ => {}
         }
     }
-    fn nested(expr: &Expr, found: &mut Vec<(Vec<ArgMode>, Vec<tero_core::Operand>)>) {
+    fn nested(expr: &Expr, found: &mut Vec<Vec<ArgMode>>) {
         match expr {
             Expr::Switch(switch) => {
                 for case in &switch.cases {
@@ -51,31 +48,13 @@ fn tail_calls(function: &Function) -> Vec<(Vec<ArgMode>, Vec<tero_core::Operand>
     found
 }
 
-fn bool_switch() -> Decision {
-    switch(
-        place(0, vec![]),
-        vec![
-            (Constructor::Bool(true), arm(0)),
-            (Constructor::Bool(false), arm(1)),
-        ],
-        None,
-    )
-}
-
-fn copy_called_before_tail_call(program: &tero_core::Program, function: &Function) -> bool {
-    let text = tero_core::print_program(program);
-    let copy_id = program
-        .functions
-        .iter()
-        .position(|f| f.instance.source == "$copy")
-        .expect("a copy function");
-    let _ = function;
-    text.contains(&format!("= call f{copy_id}("))
+fn find<'p>(program: &'p tero_core::Program, name: &str) -> &'p Function {
+    program.functions.iter().find(|f| f.name == name).unwrap()
 }
 
 #[test]
 fn a_join_of_a_fresh_and_a_borrowed_value_is_copied_before_the_tail_call() {
-    let mut f = fixture(
+    let program = lowered(
         r#"fn pick(acc: Array<Int>, other: Array<Int>, flag: Bool, i: Int, n: Int) -> Array<Int> {
   let next = match flag {
     true => Array.append(acc, i),
@@ -93,22 +72,23 @@ fn main() -> ExitCode {
 }
 "#,
     );
-    plan(&mut f, 0, &[("Bool", &[])], 2, bool_switch());
-    plan(&mut f, 1, &[("Bool", &[])], 2, bool_switch());
-    let program = lower_fixture(&f);
     snapshot("soundness_join", &program);
-    let pick = program.functions.iter().find(|f| f.name == "pick").unwrap();
     assert_eq!(copies(&program).len(), 1);
-    assert!(copy_called_before_tail_call(&program, pick));
-    let calls = tail_calls(pick);
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].0[0], ArgMode::Fresh);
-    assert_eq!(calls[0].0[1], ArgMode::Borrowed);
+    assert_eq!(
+        tail_modes(find(&program, "pick")),
+        vec![vec![
+            ArgMode::Fresh,
+            ArgMode::Borrowed,
+            ArgMode::Scalar,
+            ArgMode::Scalar,
+            ArgMode::Scalar
+        ]]
+    );
 }
 
 #[test]
 fn an_owned_local_passed_twice_is_copied_for_one_argument() {
-    let mut f = fixture(
+    let program = lowered(
         r#"fn twice(first: Array<Int>, second: Array<Int>, i: Int) -> Array<Int> {
   return match i >= 3i {
     true => first,
@@ -125,23 +105,16 @@ fn main() -> ExitCode {
 }
 "#,
     );
-    plan(&mut f, 0, &[("Bool", &[])], 2, bool_switch());
-    let program = lower_fixture(&f);
     snapshot("soundness_owned_twice", &program);
-    let twice = program
-        .functions
-        .iter()
-        .find(|f| f.name == "twice")
-        .unwrap();
     assert_eq!(copies(&program).len(), 1);
-    let calls = tail_calls(twice);
-    assert_eq!(calls[0].0[0], ArgMode::Fresh);
-    assert_eq!(calls[0].0[1], ArgMode::Reuses(tero_core::LocalId(0)));
+    let modes = tail_modes(find(&program, "twice"));
+    assert_eq!(modes[0][0], ArgMode::Fresh);
+    assert_eq!(modes[0][1], ArgMode::Reuses(tero_core::LocalId(0)));
 }
 
 #[test]
 fn a_view_of_a_value_built_here_is_copied_before_the_tail_call() {
-    let mut f = fixture(
+    let program = lowered(
         r#"fn drain(items: Array<Int>, total: Int) -> Int {
   return match items {
     [first, ...rest] => drain(rest, total + first),
@@ -163,144 +136,14 @@ fn main() -> ExitCode {
 }
 "#,
     );
-    for site in 0..2 {
-        let first = bind(&f, "first", place(0, vec![Projection::ArrayItem(0)]));
-        let rest = bind(
-            &f,
-            "rest",
-            place(
-                0,
-                vec![Projection::ArrayRest {
-                    skip_front: 1,
-                    skip_back: 0,
-                }],
-            ),
-        );
-        let _ = (first, rest);
-        let _ = site;
-    }
-    let build_plan = |f: &Fixture, first_name: &str| {
-        let first = Binding {
-            local: f
-                .resolved
-                .locals
-                .iter()
-                .filter(|l| l.name == first_name)
-                .nth(0)
-                .unwrap()
-                .id,
-            place: place(0, vec![Projection::ArrayItem(0)]),
-        };
-        let rest = Binding {
-            local: f
-                .resolved
-                .locals
-                .iter()
-                .filter(|l| l.name == "rest")
-                .nth(0)
-                .unwrap()
-                .id,
-            place: place(
-                0,
-                vec![Projection::ArrayRest {
-                    skip_front: 1,
-                    skip_back: 0,
-                }],
-            ),
-        };
-        (first, rest)
-    };
-    let (first, rest) = build_plan(&f, "first");
-    let array_int = {
-        let int = f.ty_of("Int", &[]);
-        f.ty_of("Array", &[int])
-    };
-    let tree = |bindings: Vec<Binding>| {
-        switch(
-            place(0, vec![]),
-            vec![
-                (
-                    Constructor::ArrayLength {
-                        length: 1,
-                        or_more: true,
-                    },
-                    arm_with(0, bindings),
-                ),
-                (
-                    Constructor::ArrayLength {
-                        length: 0,
-                        or_more: false,
-                    },
-                    arm(1),
-                ),
-            ],
-            None,
-        )
-    };
-    f.set_plan(
-        0,
-        DecisionPlan {
-            scrutinees: vec![array_int],
-            arms: 2,
-            templates: vec![],
-            tree: tree(vec![first, rest]),
-        },
-    );
-    let locals: Vec<_> = f
-        .resolved
-        .locals
-        .iter()
-        .filter(|l| l.name == "first" || l.name == "rest")
-        .map(|l| (l.name.clone(), l.id))
-        .collect();
-    let first2 = locals
-        .iter()
-        .filter(|(n, _)| n == "first")
-        .nth(1)
-        .unwrap()
-        .1;
-    let rest2 = locals.iter().filter(|(n, _)| n == "rest").nth(1).unwrap().1;
-    f.set_plan(
-        1,
-        DecisionPlan {
-            scrutinees: vec![array_int],
-            arms: 2,
-            templates: vec![],
-            tree: tree(vec![
-                Binding {
-                    local: first2,
-                    place: place(0, vec![Projection::ArrayItem(0)]),
-                },
-                Binding {
-                    local: rest2,
-                    place: place(
-                        0,
-                        vec![Projection::ArrayRest {
-                            skip_front: 1,
-                            skip_back: 0,
-                        }],
-                    ),
-                },
-            ]),
-        },
-    );
-    let program = lower_fixture(&f);
     snapshot("soundness_live_view", &program);
-    let start = program
-        .functions
-        .iter()
-        .find(|f| f.name == "start")
-        .unwrap();
     assert_eq!(copies(&program).len(), 1);
-    let calls = tail_calls(start);
-    assert_eq!(calls[0].0[0], ArgMode::Fresh);
-    assert!(matches!(&calls[0].1[0], tero_core::Operand::Local { .. }));
-    let _ = Callee::Function(tero_core::FunctionId(0));
+    assert_eq!(tail_modes(find(&program, "start"))[0][0], ArgMode::Fresh);
 }
 
 #[test]
 fn a_borrowed_argument_for_a_parameter_that_other_calls_own_is_copied() {
-    let mut f = fixture(
+    let program = lowered(
         r#"fn mixed(acc: Array<Int>, fixed: Array<Int>, i: Int) -> Array<Int> {
   return match i >= 3i {
     true => acc,
@@ -317,23 +160,15 @@ fn main() -> ExitCode {
 }
 "#,
     );
-    plan(&mut f, 0, &[("Bool", &[])], 2, bool_switch());
-    plan(&mut f, 1, &[("Bool", &[])], 2, bool_switch());
-    let program = lower_fixture(&f);
     snapshot("soundness_mixed_flow", &program);
-    let mixed = program
-        .functions
-        .iter()
-        .find(|f| f.name == "mixed")
-        .unwrap();
     assert_eq!(copies(&program).len(), 1);
-    let modes: Vec<Vec<ArgMode>> = tail_calls(mixed).into_iter().map(|(m, _)| m).collect();
+    let modes = tail_modes(find(&program, "mixed"));
     assert!(modes.contains(&vec![ArgMode::Fresh, ArgMode::Borrowed, ArgMode::Scalar]));
 }
 
 #[test]
 fn a_function_value_that_captures_a_local_keeps_it_from_being_consumed() {
-    let mut f = fixture(
+    let program = lowered(
         r#"fn build(acc: Array<Int>, i: Int) -> Array<Int> {
   let measure = (x) => Array.length(acc) + x;
   let next = Array.append(acc, i);
@@ -350,8 +185,6 @@ fn main() -> ExitCode {
 }
 "#,
     );
-    plan(&mut f, 0, &[("Bool", &[])], 2, bool_switch());
-    let program = lower_fixture(&f);
     snapshot("soundness_closure_capture", &program);
     let text = tero_core::print_program(&program);
     assert!(

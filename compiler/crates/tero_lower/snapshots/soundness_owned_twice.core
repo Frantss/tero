@@ -38,7 +38,7 @@ fn f1 twice(l0: Array<Int>, l1: Array<Int>, l2: Int) -> Array<Int>
       case true source {
         yield l0!
       }
-      case false source {
+      default source {
         let l4 = grow append Array<Int> base l0! args [l2] consumes true
         let l5 = intadd l2!, 1i defect memory.defect.overflow
         let l6 = call f2(l4) -> Array<Int>

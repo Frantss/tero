@@ -33,7 +33,7 @@ fn f1 build(l0: String, l1: Int, l2: Int) -> String
       case true source {
         yield l0!
       }
-      case false source {
+      default source {
         let l4 = interpolate {l0!: String} {l1: Int}
         let l5 = intadd l1!, 1i defect memory.defect.overflow
         tailcall call f1(l4!, l5!, l2!) -> String modes [fresh, scalar, scalar]
