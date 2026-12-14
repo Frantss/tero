@@ -1,0 +1,616 @@
+use tero_abi::{NO_SITE, RuntimeImport, STORAGE_HEADER_SIZE, offset};
+use tero_core::{TypeId, TypeKind};
+use wasm_encoder::{BlockType, ValType};
+
+use super::Gen;
+use crate::EmitError;
+use crate::function::Size;
+use crate::layout::{BlockLayout, Repr, Shape};
+use crate::program::memory_argument;
+
+const LARGEST_ALLOCATION: i64 = i32::MAX as i64;
+const INT_BOUND: i64 = 21;
+const BOOL_BOUND: i64 = 5;
+
+enum Part {
+    Text(String),
+    Field { offset: u32, ty: TypeId, repr: Repr },
+}
+
+fn plan(head: String, layout: &BlockLayout, names: &[String], bare: bool) -> Vec<Part> {
+    if layout.fields.is_empty() {
+        let text = if bare { head } else { format!("{head} {{}}") };
+        return vec![Part::Text(text)];
+    }
+    let mut parts = Vec::new();
+    for (index, (field, name)) in layout.fields.iter().zip(names).enumerate() {
+        let lead = if index == 0 {
+            format!("{head} {{ {name}: ")
+        } else {
+            format!(", {name}: ")
+        };
+        parts.push(Part::Text(lead));
+        parts.push(Part::Field {
+            offset: field.offset,
+            ty: field.ty,
+            repr: field.repr,
+        });
+    }
+    parts.push(Part::Text(" }".to_string()));
+    parts
+}
+
+impl<'a, 'p> Gen<'a, 'p> {
+    fn type_name(&self, ty: TypeId) -> String {
+        self.emitter.program.type_def(ty).name.clone()
+    }
+
+    fn record_plan(&self, ty: TypeId, layout: &BlockLayout) -> Vec<Part> {
+        let names = match &self.emitter.program.type_def(ty).kind {
+            TypeKind::Record { fields } => fields.iter().map(|field| field.name.clone()).collect(),
+            _ => Vec::new(),
+        };
+        plan(self.type_name(ty), layout, &names, false)
+    }
+
+    fn variant_plans(&self, ty: TypeId, variants: &[BlockLayout]) -> Vec<Vec<Part>> {
+        let TypeKind::Sum {
+            variants: definitions,
+        } = &self.emitter.program.type_def(ty).kind
+        else {
+            return Vec::new();
+        };
+        let owner = self.type_name(ty);
+        definitions
+            .iter()
+            .zip(variants)
+            .map(|(definition, layout)| {
+                let names: Vec<String> = definition
+                    .fields
+                    .iter()
+                    .map(|field| field.name.clone())
+                    .collect();
+                plan(format!("{owner}.{}", definition.name), layout, &names, true)
+            })
+            .collect()
+    }
+
+    fn put_text(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        let address = self.emitter.literal(text);
+        let sp = self.emitter.globals.sp;
+        self.ins()
+            .global_get(sp)
+            .global_get(crate::LINK_GLOBAL_STATIC_BASE)
+            .i32_const(address as i32)
+            .i32_add()
+            .i32_const(text.len() as i32)
+            .memory_copy(0, 0)
+            .global_get(sp)
+            .i32_const(text.len() as i32)
+            .i32_add()
+            .global_set(sp);
+    }
+
+    fn put_byte(&mut self, byte: u8) {
+        let sp = self.emitter.globals.sp;
+        self.ins()
+            .global_get(sp)
+            .i32_const(i32::from(byte))
+            .i32_store8(memory_argument(0, 0))
+            .global_get(sp)
+            .i32_const(1)
+            .i32_add()
+            .global_set(sp);
+    }
+
+    fn put_local_byte(&mut self, byte: u32) {
+        let sp = self.emitter.globals.sp;
+        self.ins()
+            .global_get(sp)
+            .local_get(byte)
+            .i32_store8(memory_argument(0, 0))
+            .global_get(sp)
+            .i32_const(1)
+            .i32_add()
+            .global_set(sp);
+    }
+
+    fn put_int(&mut self, value: u32) -> Result<(), EmitError> {
+        let write_int = self
+            .emitter
+            .module
+            .import_runtime(RuntimeImport::WriteInt)?;
+        self.sync_out();
+        self.ins()
+            .local_get(value)
+            .i32_const(NO_SITE)
+            .call(write_int);
+        self.sync_in();
+        self.put_byte(b'i');
+        Ok(())
+    }
+
+    fn put_escaped(&mut self, value: u32) {
+        let length = self.local(ValType::I32);
+        let address = self.local(ValType::I32);
+        self.view_length(value);
+        self.ins().local_set(length);
+        self.view_address(value);
+        self.ins().local_set(address);
+        self.put_byte(b'"');
+        let _ = self.counted_loop(length, &mut |generator, index| {
+            let byte = generator.local(ValType::I32);
+            generator
+                .ins()
+                .local_get(address)
+                .local_get(index)
+                .i32_add()
+                .i32_load8_u(memory_argument(0, 0))
+                .local_set(byte);
+            for special in *b"\"\\{" {
+                generator
+                    .ins()
+                    .local_get(byte)
+                    .i32_const(i32::from(special))
+                    .i32_eq()
+                    .if_(BlockType::Empty);
+                generator.put_byte(b'\\');
+                generator.put_local_byte(byte);
+                generator.ins().else_();
+            }
+            for (special, text) in [(b'\n', "\\n"), (b'\t', "\\t")] {
+                generator
+                    .ins()
+                    .local_get(byte)
+                    .i32_const(i32::from(special))
+                    .i32_eq()
+                    .if_(BlockType::Empty);
+                generator.put_text(text);
+                generator.ins().else_();
+            }
+            generator.put_local_byte(byte);
+            for _ in 0..5 {
+                generator.ins().end();
+            }
+            Ok(())
+        });
+        self.put_byte(b'"');
+    }
+
+    fn write_parts(&mut self, parts: &[Part], block: u32) -> Result<(), EmitError> {
+        for part in parts {
+            match part {
+                Part::Text(text) => self.put_text(text),
+                Part::Field { offset, ty, repr } => {
+                    if *repr == Repr::Empty {
+                        self.put_text("()");
+                        continue;
+                    }
+                    let temp = self.temps(*repr);
+                    self.load(block, *offset, *repr, temp);
+                    let span = self.span;
+                    let function = self.emitter.literal_function(*ty, span);
+                    self.push(temp, *repr);
+                    self.ins().call(function);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn bound_parts(&mut self, parts: &[Part], block: u32, total: u32) -> Result<(), EmitError> {
+        let mut fixed = 0i64;
+        for part in parts {
+            match part {
+                Part::Text(text) => fixed += text.len() as i64,
+                Part::Field { offset, ty, repr } => {
+                    if *repr == Repr::Empty {
+                        fixed += 2;
+                        continue;
+                    }
+                    let temp = self.temps(*repr);
+                    self.load(block, *offset, *repr, temp);
+                    let span = self.span;
+                    let function = self.emitter.literal_bound_function(*ty, span);
+                    self.push(temp, *repr);
+                    self.ins()
+                        .call(function)
+                        .local_get(total)
+                        .i64_add()
+                        .local_set(total);
+                }
+            }
+        }
+        self.add_to(total, fixed);
+        Ok(())
+    }
+
+    fn add_to(&mut self, total: u32, amount: i64) {
+        self.ins()
+            .local_get(total)
+            .i64_const(amount)
+            .i64_add()
+            .local_set(total);
+    }
+
+    pub(super) fn literal(&mut self, ty: TypeId) -> Result<(), EmitError> {
+        let layout = self.emitter.layouts.get(ty).clone();
+        let value = 0;
+        match (layout.repr, &layout.shape) {
+            (Repr::Empty, _) => self.put_text("()"),
+            (Repr::Bool, _) => {
+                self.ins().local_get(value).if_(BlockType::Empty);
+                self.put_text("true");
+                self.ins().else_();
+                self.put_text("false");
+                self.ins().end();
+            }
+            (Repr::Int, _) => self.put_int(value)?,
+            (Repr::Float | Repr::Decimal, _) => {
+                return Err(self.unsupported("the literal text of Float and Decimal (track B7)"));
+            }
+            (Repr::Tag, Shape::Sum { variants }) => {
+                let plans = self.variant_plans(ty, variants);
+                let indices: Vec<usize> = (0..plans.len()).collect();
+                self.branch_on(
+                    value,
+                    &indices,
+                    BlockType::Empty,
+                    &mut |generator, index| generator.write_parts(&plans[index], value),
+                    &mut |_| Ok(()),
+                )?;
+            }
+            (_, Shape::String) => self.put_escaped(value),
+            (_, Shape::Record(record)) => {
+                let parts = self.record_plan(ty, record);
+                self.write_parts(&parts, value)?;
+            }
+            (_, Shape::Sum { variants }) => {
+                let plans = self.variant_plans(ty, variants);
+                let tag = self.tag_of(value);
+                let indices: Vec<usize> = (0..plans.len()).collect();
+                self.branch_on(
+                    tag,
+                    &indices,
+                    BlockType::Empty,
+                    &mut |generator, index| generator.write_parts(&plans[index], value),
+                    &mut |_| Ok(()),
+                )?;
+            }
+            (_, Shape::Union { .. }) => {
+                let members = self.unions(ty)?;
+                let member = self.union_member(value);
+                let payload = self.union_payload(value);
+                let indices: Vec<usize> = (0..members.len()).collect();
+                self.branch_on(
+                    member,
+                    &indices,
+                    BlockType::Empty,
+                    &mut |generator, index| {
+                        let span = generator.span;
+                        let function = generator.emitter.literal_function(members[index], span);
+                        generator.ins().local_get(payload).call(function);
+                        Ok(())
+                    },
+                    &mut |_| Ok(()),
+                )?;
+            }
+            (_, Shape::Array { item, stride }) => {
+                self.write_sequence(value, "[", "]", false, &[(*item, 0)], *stride)?
+            }
+            (_, Shape::Set { item, stride }) => {
+                self.write_sequence(value, "#[", "]", false, &[(*item, 0)], *stride)?
+            }
+            (_, Shape::Map { entry, .. }) => {
+                let fields: Vec<(TypeId, u32)> = entry
+                    .fields
+                    .iter()
+                    .map(|field| (field.ty, field.offset))
+                    .collect();
+                self.write_sequence(value, "#{", "}", true, &fields, entry.size)?
+            }
+            (_, Shape::Function) => {
+                return Err(self.unsupported("the literal text of function values"));
+            }
+            (_, Shape::Time(_) | Shape::Address) => {
+                return Err(
+                    self.unsupported("the literal text of time values and addresses (track B8)")
+                );
+            }
+            (_, Shape::Scalar) => {
+                return Err(EmitError::Internal(format!("no literal for type {}", ty.0)));
+            }
+        }
+        Ok(())
+    }
+
+    fn write_sequence(
+        &mut self,
+        view: u32,
+        open: &str,
+        close: &str,
+        pairs: bool,
+        parts: &[(TypeId, u32)],
+        stride: u32,
+    ) -> Result<(), EmitError> {
+        let length = self.local(ValType::I32);
+        let address = self.local(ValType::I32);
+        self.view_length(view);
+        self.ins().local_set(length);
+        self.view_address(view);
+        self.ins().local_set(address);
+        self.put_text(open);
+        if pairs {
+            self.ins().local_get(length).if_(BlockType::Empty);
+            self.put_text(" ");
+            self.ins().end();
+        }
+        self.counted_loop(length, &mut |generator, index| {
+            generator.ins().local_get(index).if_(BlockType::Empty);
+            generator.put_text(", ");
+            generator.ins().end();
+            let slot = generator.local(ValType::I32);
+            generator
+                .ins()
+                .local_get(address)
+                .local_get(index)
+                .i32_const(stride as i32)
+                .i32_mul()
+                .i32_add()
+                .local_set(slot);
+            for (position, (ty, field_offset)) in parts.iter().enumerate() {
+                if position == 1 {
+                    generator.put_text(": ");
+                }
+                let repr = generator.emitter.layouts.repr(*ty);
+                generator.write_parts(
+                    &[Part::Field {
+                        offset: *field_offset,
+                        ty: *ty,
+                        repr,
+                    }],
+                    slot,
+                )?;
+            }
+            Ok(())
+        })?;
+        if pairs {
+            self.ins().local_get(length).if_(BlockType::Empty);
+            self.put_text(" ");
+            self.ins().end();
+        }
+        self.put_text(close);
+        Ok(())
+    }
+
+    pub(super) fn literal_bound(&mut self, ty: TypeId) -> Result<(), EmitError> {
+        let layout = self.emitter.layouts.get(ty).clone();
+        let value = 0;
+        let total = self.local(ValType::I64);
+        match (layout.repr, &layout.shape) {
+            (Repr::Empty, _) => self.add_to(total, 2),
+            (Repr::Bool, _) => self.add_to(total, BOOL_BOUND),
+            (Repr::Int, _) => self.add_to(total, INT_BOUND),
+            (Repr::Float | Repr::Decimal, _) => {
+                return Err(self.unsupported("the literal text of Float and Decimal (track B7)"));
+            }
+            (Repr::Tag, Shape::Sum { variants }) => {
+                let longest = self
+                    .variant_plans(ty, variants)
+                    .iter()
+                    .map(|parts| fixed_length(parts))
+                    .max()
+                    .unwrap_or(0);
+                self.add_to(total, longest);
+            }
+            (_, Shape::String) => {
+                let length = self.local(ValType::I32);
+                self.view_length(value);
+                self.ins()
+                    .local_set(length)
+                    .local_get(length)
+                    .i64_extend_i32_u()
+                    .i64_const(2)
+                    .i64_mul()
+                    .local_get(total)
+                    .i64_add()
+                    .local_set(total);
+                self.add_to(total, 2);
+            }
+            (_, Shape::Record(record)) => {
+                let parts = self.record_plan(ty, record);
+                self.bound_parts(&parts, value, total)?;
+            }
+            (_, Shape::Sum { variants }) => {
+                let plans = self.variant_plans(ty, variants);
+                let tag = self.tag_of(value);
+                let indices: Vec<usize> = (0..plans.len()).collect();
+                self.branch_on(
+                    tag,
+                    &indices,
+                    BlockType::Empty,
+                    &mut |generator, index| generator.bound_parts(&plans[index], value, total),
+                    &mut |_| Ok(()),
+                )?;
+            }
+            (_, Shape::Union { .. }) => {
+                let members = self.unions(ty)?;
+                let member = self.union_member(value);
+                let payload = self.union_payload(value);
+                let indices: Vec<usize> = (0..members.len()).collect();
+                self.branch_on(
+                    member,
+                    &indices,
+                    BlockType::Empty,
+                    &mut |generator, index| {
+                        let span = generator.span;
+                        let function = generator
+                            .emitter
+                            .literal_bound_function(members[index], span);
+                        generator
+                            .ins()
+                            .local_get(payload)
+                            .call(function)
+                            .local_get(total)
+                            .i64_add()
+                            .local_set(total);
+                        Ok(())
+                    },
+                    &mut |_| Ok(()),
+                )?;
+            }
+            (_, Shape::Array { item, stride }) => {
+                self.bound_sequence(value, total, 3, 2, &[(*item, 0)], *stride)?
+            }
+            (_, Shape::Set { item, stride }) => {
+                self.bound_sequence(value, total, 3, 2, &[(*item, 0)], *stride)?
+            }
+            (_, Shape::Map { entry, .. }) => {
+                let fields: Vec<(TypeId, u32)> = entry
+                    .fields
+                    .iter()
+                    .map(|field| (field.ty, field.offset))
+                    .collect();
+                self.bound_sequence(value, total, 5, 4, &fields, entry.size)?
+            }
+            (_, Shape::Function) => {
+                return Err(self.unsupported("the literal text of function values"));
+            }
+            (_, Shape::Time(_) | Shape::Address) => {
+                return Err(
+                    self.unsupported("the literal text of time values and addresses (track B8)")
+                );
+            }
+            (_, Shape::Scalar) => {
+                return Err(EmitError::Internal(format!("no literal for type {}", ty.0)));
+            }
+        }
+        self.ins().local_get(total);
+        Ok(())
+    }
+
+    fn bound_sequence(
+        &mut self,
+        view: u32,
+        total: u32,
+        fixed: i64,
+        per_entry: i64,
+        parts: &[(TypeId, u32)],
+        stride: u32,
+    ) -> Result<(), EmitError> {
+        let length = self.local(ValType::I32);
+        let address = self.local(ValType::I32);
+        self.view_length(view);
+        self.ins().local_set(length);
+        self.view_address(view);
+        self.ins().local_set(address);
+        self.add_to(total, fixed);
+        self.ins()
+            .local_get(length)
+            .i64_extend_i32_u()
+            .i64_const(per_entry)
+            .i64_mul()
+            .local_get(total)
+            .i64_add()
+            .local_set(total);
+        self.counted_loop(length, &mut |generator, index| {
+            let slot = generator.local(ValType::I32);
+            generator
+                .ins()
+                .local_get(address)
+                .local_get(index)
+                .i32_const(stride as i32)
+                .i32_mul()
+                .i32_add()
+                .local_set(slot);
+            for (ty, field_offset) in parts {
+                let repr = generator.emitter.layouts.repr(*ty);
+                generator.bound_parts(
+                    &[Part::Field {
+                        offset: *field_offset,
+                        ty: *ty,
+                        repr,
+                    }],
+                    slot,
+                    total,
+                )?;
+            }
+            Ok(())
+        })
+    }
+
+    pub(super) fn literal_text(&mut self, ty: TypeId) -> Result<(), EmitError> {
+        let layout = self.emitter.layouts.get(ty).clone();
+        let value = 0;
+        let span = self.span;
+        let bound = self.emitter.literal_bound_function(ty, span);
+        let write = self.emitter.literal_function(ty, span);
+        let total = self.local(ValType::I64);
+        let size = self.local(ValType::I32);
+        self.push(value, layout.repr);
+        self.ins()
+            .call(bound)
+            .i64_const(i64::from(STORAGE_HEADER_SIZE) + 7)
+            .i64_add()
+            .i64_const(-8)
+            .i64_and()
+            .local_tee(total)
+            .i64_const(LARGEST_ALLOCATION)
+            .i64_gt_u()
+            .if_(BlockType::Empty);
+        self.defect(tero_rules::memory::defect::MEMORY, NO_SITE)?;
+        self.ins()
+            .end()
+            .local_get(total)
+            .i32_wrap_i64()
+            .local_set(size);
+        let block = self.allocate(Size::Local(size), NO_SITE)?;
+        let start = self.local(ValType::I32);
+        let end = self.local(ValType::I32);
+        let length = self.local(ValType::I32);
+        let sp = self.emitter.globals.sp;
+        self.ins()
+            .local_get(block)
+            .i32_const(STORAGE_HEADER_SIZE as i32)
+            .i32_add()
+            .local_tee(start)
+            .global_set(sp);
+        self.push(value, layout.repr);
+        self.ins()
+            .call(write)
+            .global_get(sp)
+            .local_tee(end)
+            .local_get(start)
+            .i32_sub()
+            .local_set(length)
+            .local_get(end)
+            .i32_const(7)
+            .i32_add()
+            .i32_const(-8)
+            .i32_and()
+            .global_set(sp)
+            .local_get(block)
+            .global_get(sp)
+            .local_get(start)
+            .i32_sub()
+            .i32_store(memory_argument(offset::STORAGE_CAPACITY, 2))
+            .local_get(block)
+            .local_get(length)
+            .i32_store(memory_argument(offset::STORAGE_USED, 2));
+        self.view_of(start, length);
+        Ok(())
+    }
+}
+
+fn fixed_length(parts: &[Part]) -> i64 {
+    parts
+        .iter()
+        .map(|part| match part {
+            Part::Text(text) => text.len() as i64,
+            Part::Field { .. } => 0,
+        })
+        .sum()
+}

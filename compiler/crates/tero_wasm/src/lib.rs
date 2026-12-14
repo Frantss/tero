@@ -6,6 +6,7 @@ mod link;
 mod module;
 mod program;
 mod text;
+mod typefns;
 
 pub use error::EmitError;
 pub use layout::{BlockLayout, FieldLayout, Layouts, Repr, Shape, Slot, TypeLayout};

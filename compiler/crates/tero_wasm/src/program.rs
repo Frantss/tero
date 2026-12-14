@@ -14,6 +14,7 @@ use crate::handlers::HostState;
 use crate::layout::{Layouts, Repr, Shape};
 use crate::link::Site;
 use crate::module::{LINK_GLOBAL_STATIC_BASE, LINK_GLOBAL_TABLE_BASE, ModuleBuilder};
+use crate::typefns::TypeFns;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Globals {
@@ -37,6 +38,7 @@ pub(crate) struct Emitter<'p> {
     pub globals: Globals,
     pub functions: Vec<FunctionEntry>,
     pub host: HostState,
+    pub typefns: TypeFns,
     literals: HashMap<String, u32>,
     variant_blocks: HashMap<(TypeId, Vec<u8>), u32>,
     sites: HashMap<Span, i32>,
@@ -86,6 +88,7 @@ impl<'p> Emitter<'p> {
             globals,
             functions: Vec::new(),
             host: HostState::default(),
+            typefns: TypeFns::default(),
             literals: HashMap::new(),
             variant_blocks: HashMap::new(),
             sites: HashMap::new(),
@@ -97,6 +100,7 @@ impl<'p> Emitter<'p> {
         for index in 0..program.functions.len() {
             function::emit_function(&mut emitter, FunctionId(index as u32))?;
         }
+        emitter.emit_pending_typefns()?;
         emitter.emit_shell(init_args)?;
         Ok(emitter)
     }
@@ -249,6 +253,7 @@ impl<'p> Emitter<'p> {
 
     fn emit_shell(&mut self, init_args: u32) -> Result<(), EmitError> {
         let main_task = self.emit_main_task()?;
+        self.emit_pending_typefns()?;
         let main_slot = self.module.add_table_entry(main_task);
 
         let run_type = self.module.signature(&[ValType::I32], &[ValType::I32]);

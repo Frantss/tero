@@ -1,0 +1,470 @@
+use tero_abi::NO_SITE;
+use tero_core::TypeId;
+use wasm_encoder::{BlockType, ValType};
+
+use super::Gen;
+use crate::EmitError;
+use crate::layout::{BlockLayout, Repr, Shape};
+use crate::program::memory_argument;
+
+const HASH_PRIME: i64 = 0x0100_0000_01b3;
+
+impl<'a, 'p> Gen<'a, 'p> {
+    pub(super) fn equal(&mut self, ty: TypeId) -> Result<(), EmitError> {
+        let layout = self.emitter.layouts.get(ty).clone();
+        let first = 0;
+        let second = layout.repr.wasm().len() as u32;
+        match (layout.repr, &layout.shape) {
+            (Repr::Empty, _) => {
+                self.ins().i32_const(1);
+            }
+            (Repr::Bool | Repr::Tag, _) => {
+                self.ins().local_get(first).local_get(second).i32_eq();
+            }
+            (Repr::Int | Repr::Address, _) => {
+                self.ins().local_get(first).local_get(second).i64_eq();
+            }
+            (Repr::Float, _) => {
+                self.ins().local_get(first).local_get(second).f64_eq();
+            }
+            (Repr::Decimal, _) => return Err(self.unsupported("Decimal equality (track B7)")),
+            (_, Shape::String) => self.equal_text(first, second),
+            (_, Shape::Record(record)) => self.equal_record(record, first, second)?,
+            (_, Shape::Sum { variants }) => self.equal_sum(variants, first, second)?,
+            (_, Shape::Union { .. }) => self.equal_union(ty, first, second)?,
+            (_, Shape::Array { .. } | Shape::Map { .. } | Shape::Set { .. }) => {
+                self.defect(tero_rules::expressions::comparison::COLLECTIONS, NO_SITE)?;
+            }
+            (_, Shape::Function) => return Err(self.unsupported("equality of function values")),
+            (_, Shape::Time(_)) => {
+                return Err(self.unsupported("equality of time values (track B8)"));
+            }
+            (_, Shape::Scalar | Shape::Address) => {
+                return Err(EmitError::Internal(format!(
+                    "no equality for type {}",
+                    ty.0
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    fn return_when(&mut self, result: i32) {
+        self.ins()
+            .if_(BlockType::Empty)
+            .i32_const(result)
+            .return_()
+            .end();
+    }
+
+    fn equal_text(&mut self, first: u32, second: u32) {
+        let first_length = self.local(ValType::I32);
+        let second_length = self.local(ValType::I32);
+        self.view_length(first);
+        self.ins().local_set(first_length);
+        self.view_length(second);
+        self.ins().local_set(second_length);
+        self.ins()
+            .local_get(first_length)
+            .local_get(second_length)
+            .i32_ne();
+        self.return_when(0);
+        let first_address = self.local(ValType::I32);
+        let second_address = self.local(ValType::I32);
+        self.view_address(first);
+        self.ins().local_set(first_address);
+        self.view_address(second);
+        self.ins().local_set(second_address);
+        self.ins()
+            .local_get(first_address)
+            .local_get(second_address)
+            .i32_eq();
+        self.return_when(1);
+        self.counted_loop_ok(first_length, &mut |generator, index| {
+            generator
+                .ins()
+                .local_get(first_address)
+                .local_get(index)
+                .i32_add()
+                .i32_load8_u(memory_argument(0, 0))
+                .local_get(second_address)
+                .local_get(index)
+                .i32_add()
+                .i32_load8_u(memory_argument(0, 0))
+                .i32_ne();
+            generator.return_when(0);
+        });
+        self.ins().i32_const(1);
+    }
+
+    fn counted_loop_ok(&mut self, length: u32, body: &mut dyn FnMut(&mut Gen<'a, 'p>, u32)) {
+        let _ = self.counted_loop(length, &mut |generator, index| {
+            body(generator, index);
+            Ok(())
+        });
+    }
+
+    fn equal_fields(
+        &mut self,
+        layout: &BlockLayout,
+        first: u32,
+        second: u32,
+    ) -> Result<(), EmitError> {
+        for field in &layout.fields {
+            if field.repr == Repr::Empty {
+                continue;
+            }
+            let left = self.temps(field.repr);
+            let right = self.temps(field.repr);
+            self.load(first, field.offset, field.repr, left);
+            self.load(second, field.offset, field.repr, right);
+            let span = self.span;
+            let function = self.emitter.equal_function(field.ty, span);
+            self.push(left, field.repr);
+            self.push(right, field.repr);
+            self.ins().call(function).i32_eqz();
+            self.return_when(0);
+        }
+        Ok(())
+    }
+
+    fn equal_record(
+        &mut self,
+        record: &BlockLayout,
+        first: u32,
+        second: u32,
+    ) -> Result<(), EmitError> {
+        self.equal_fields(record, first, second)?;
+        self.ins().i32_const(1);
+        Ok(())
+    }
+
+    pub(super) fn tag_of(&mut self, block: u32) -> u32 {
+        let tag = self.local(ValType::I32);
+        self.ins()
+            .local_get(block)
+            .i32_load(memory_argument(tero_abi::SUM_TAG_OFFSET, 2))
+            .local_set(tag);
+        tag
+    }
+
+    fn equal_sum(
+        &mut self,
+        variants: &[BlockLayout],
+        first: u32,
+        second: u32,
+    ) -> Result<(), EmitError> {
+        let first_tag = self.tag_of(first);
+        let second_tag = self.tag_of(second);
+        self.ins()
+            .local_get(first_tag)
+            .local_get(second_tag)
+            .i32_ne();
+        self.return_when(0);
+        let indices: Vec<usize> = (0..variants.len())
+            .filter(|&index| !variants[index].fields.is_empty())
+            .collect();
+        self.branch_on(
+            first_tag,
+            &indices,
+            BlockType::Empty,
+            &mut |generator, index| generator.equal_fields(&variants[index], first, second),
+            &mut |_| Ok(()),
+        )?;
+        self.ins().i32_const(1);
+        Ok(())
+    }
+
+    fn equal_union(&mut self, ty: TypeId, first: u32, second: u32) -> Result<(), EmitError> {
+        let members = self.unions(ty)?;
+        let first_member = self.union_member(first);
+        let second_member = self.union_member(second);
+        self.ins()
+            .local_get(first_member)
+            .local_get(second_member)
+            .i32_ne();
+        self.return_when(0);
+        let first_payload = self.union_payload(first);
+        let second_payload = self.union_payload(second);
+        let indices: Vec<usize> = (0..members.len()).collect();
+        self.branch_on(
+            first_member,
+            &indices,
+            BlockType::Result(ValType::I32),
+            &mut |generator, index| {
+                let span = generator.span;
+                let function = generator.emitter.equal_function(members[index], span);
+                generator
+                    .ins()
+                    .local_get(first_payload)
+                    .local_get(second_payload)
+                    .call(function);
+                Ok(())
+            },
+            &mut |generator| {
+                generator.ins().i32_const(0);
+                Ok(())
+            },
+        )
+    }
+
+    pub(super) fn compare(&mut self, ty: TypeId) -> Result<(), EmitError> {
+        let layout = self.emitter.layouts.get(ty).clone();
+        let first = 0;
+        let second = layout.repr.wasm().len() as u32;
+        match (layout.repr, &layout.shape) {
+            (Repr::Int, _) => {
+                self.ins()
+                    .local_get(first)
+                    .local_get(second)
+                    .i64_gt_s()
+                    .local_get(first)
+                    .local_get(second)
+                    .i64_lt_s()
+                    .i32_sub();
+            }
+            (Repr::Bool | Repr::Tag, _) => {
+                self.ins()
+                    .local_get(first)
+                    .local_get(second)
+                    .i32_gt_u()
+                    .local_get(first)
+                    .local_get(second)
+                    .i32_lt_u()
+                    .i32_sub();
+            }
+            (Repr::Float, _) => {
+                let first_key = self.float_key(first);
+                let second_key = self.float_key(second);
+                self.ins()
+                    .local_get(first_key)
+                    .local_get(second_key)
+                    .i64_gt_s()
+                    .local_get(first_key)
+                    .local_get(second_key)
+                    .i64_lt_s()
+                    .i32_sub();
+            }
+            (Repr::Decimal, _) => return Err(self.unsupported("Decimal ordering (track B7)")),
+            (_, Shape::String) => self.compare_text(first, second),
+            (_, Shape::Time(_)) => {
+                return Err(self.unsupported("ordering of time values (track B8)"));
+            }
+            _ => {
+                return Err(EmitError::Internal(format!(
+                    "type {} has no built-in ordering",
+                    ty.0
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    fn float_key(&mut self, value: u32) -> u32 {
+        let bits = self.local(ValType::I64);
+        let key = self.local(ValType::I64);
+        self.ins()
+            .local_get(value)
+            .i64_reinterpret_f64()
+            .local_tee(bits)
+            .local_get(bits)
+            .i64_const(63)
+            .i64_shr_s()
+            .i64_const(i64::MAX)
+            .i64_and()
+            .i64_xor()
+            .local_set(key);
+        key
+    }
+
+    fn compare_text(&mut self, first: u32, second: u32) {
+        let first_length = self.local(ValType::I32);
+        let second_length = self.local(ValType::I32);
+        let shared = self.local(ValType::I32);
+        let first_address = self.local(ValType::I32);
+        let second_address = self.local(ValType::I32);
+        self.view_length(first);
+        self.ins().local_set(first_length);
+        self.view_length(second);
+        self.ins().local_set(second_length);
+        self.view_address(first);
+        self.ins().local_set(first_address);
+        self.view_address(second);
+        self.ins().local_set(second_address);
+        self.ins()
+            .local_get(first_length)
+            .local_get(second_length)
+            .local_get(first_length)
+            .local_get(second_length)
+            .i32_lt_u()
+            .select()
+            .local_set(shared);
+        self.counted_loop_ok(shared, &mut |generator, index| {
+            let left = generator.local(ValType::I32);
+            let right = generator.local(ValType::I32);
+            generator
+                .ins()
+                .local_get(first_address)
+                .local_get(index)
+                .i32_add()
+                .i32_load8_u(memory_argument(0, 0))
+                .local_set(left)
+                .local_get(second_address)
+                .local_get(index)
+                .i32_add()
+                .i32_load8_u(memory_argument(0, 0))
+                .local_set(right)
+                .local_get(left)
+                .local_get(right)
+                .i32_ne()
+                .if_(BlockType::Empty)
+                .i32_const(1)
+                .i32_const(-1)
+                .local_get(left)
+                .local_get(right)
+                .i32_gt_u()
+                .select()
+                .return_()
+                .end();
+        });
+        self.ins()
+            .local_get(first_length)
+            .local_get(second_length)
+            .i32_gt_u()
+            .local_get(first_length)
+            .local_get(second_length)
+            .i32_lt_u()
+            .i32_sub();
+    }
+
+    fn mix(&mut self, hash: u32) {
+        self.ins()
+            .local_get(hash)
+            .i64_xor()
+            .i64_const(HASH_PRIME)
+            .i64_mul()
+            .local_set(hash);
+    }
+
+    pub(super) fn hash(&mut self, ty: TypeId) -> Result<(), EmitError> {
+        let layout = self.emitter.layouts.get(ty).clone();
+        let value = 0;
+        let seed = layout.repr.wasm().len() as u32;
+        let hash = self.local(ValType::I64);
+        self.ins().local_get(seed).local_set(hash);
+        match (layout.repr, &layout.shape) {
+            (Repr::Empty, _) => {}
+            (Repr::Bool | Repr::Tag, _) => {
+                self.ins().local_get(value).i64_extend_i32_u();
+                self.mix(hash);
+            }
+            (Repr::Int | Repr::Address, _) => {
+                self.ins().local_get(value);
+                self.mix(hash);
+            }
+            (Repr::Float, _) => {
+                self.ins()
+                    .local_get(value)
+                    .f64_const(0.0.into())
+                    .f64_eq()
+                    .if_(BlockType::Result(ValType::I64))
+                    .i64_const(0)
+                    .else_()
+                    .local_get(value)
+                    .i64_reinterpret_f64()
+                    .end();
+                self.mix(hash);
+            }
+            (Repr::Decimal, _) => return Err(self.unsupported("Decimal hashing (track B7)")),
+            (_, Shape::String) => {
+                let length = self.local(ValType::I32);
+                let address = self.local(ValType::I32);
+                self.view_length(value);
+                self.ins().local_set(length);
+                self.view_address(value);
+                self.ins().local_set(address);
+                self.counted_loop_ok(length, &mut |generator, index| {
+                    generator
+                        .ins()
+                        .local_get(address)
+                        .local_get(index)
+                        .i32_add()
+                        .i32_load8_u(memory_argument(0, 0))
+                        .i64_extend_i32_u();
+                    generator.mix(hash);
+                });
+            }
+            (_, Shape::Record(record)) => self.hash_fields(record, value, hash)?,
+            (_, Shape::Sum { variants }) => {
+                let tag = self.tag_of(value);
+                self.ins().local_get(tag).i64_extend_i32_u();
+                self.mix(hash);
+                let indices: Vec<usize> = (0..variants.len())
+                    .filter(|&index| !variants[index].fields.is_empty())
+                    .collect();
+                self.branch_on(
+                    tag,
+                    &indices,
+                    BlockType::Empty,
+                    &mut |generator, index| generator.hash_fields(&variants[index], value, hash),
+                    &mut |_| Ok(()),
+                )?;
+            }
+            (_, Shape::Union { .. }) => {
+                let members = self.unions(ty)?;
+                let member = self.union_member(value);
+                let payload = self.union_payload(value);
+                self.ins().local_get(member).i64_extend_i32_u();
+                self.mix(hash);
+                let indices: Vec<usize> = (0..members.len()).collect();
+                self.branch_on(
+                    member,
+                    &indices,
+                    BlockType::Empty,
+                    &mut |generator, index| {
+                        let span = generator.span;
+                        let function = generator.emitter.hash_function(members[index], span);
+                        generator
+                            .ins()
+                            .local_get(payload)
+                            .local_get(hash)
+                            .call(function)
+                            .local_set(hash);
+                        Ok(())
+                    },
+                    &mut |_| Ok(()),
+                )?;
+            }
+            (_, Shape::Array { .. } | Shape::Map { .. } | Shape::Set { .. }) => {
+                self.defect(tero_rules::expressions::comparison::COLLECTIONS, NO_SITE)?;
+            }
+            (_, Shape::Function) => return Err(self.unsupported("hashing function values")),
+            (_, Shape::Time(_)) => return Err(self.unsupported("hashing time values (track B8)")),
+            (_, Shape::Scalar | Shape::Address) => {
+                return Err(EmitError::Internal(format!("no hash for type {}", ty.0)));
+            }
+        }
+        self.ins().local_get(hash);
+        Ok(())
+    }
+
+    fn hash_fields(
+        &mut self,
+        layout: &BlockLayout,
+        block: u32,
+        hash: u32,
+    ) -> Result<(), EmitError> {
+        for field in &layout.fields {
+            if field.repr == Repr::Empty {
+                continue;
+            }
+            let temp = self.temps(field.repr);
+            self.load(block, field.offset, field.repr, temp);
+            let span = self.span;
+            let function = self.emitter.hash_function(field.ty, span);
+            self.push(temp, field.repr);
+            self.ins().local_get(hash).call(function).local_set(hash);
+        }
+        Ok(())
+    }
+}
