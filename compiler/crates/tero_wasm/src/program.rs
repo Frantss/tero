@@ -11,6 +11,7 @@ use wasm_encoder::{BlockType, ConstExpr, MemArg, MemArgTarget, ValType};
 use crate::EmitError;
 use crate::function::{self, Code};
 use crate::handlers::HostState;
+use crate::intrinsics::StorageState;
 use crate::layout::{Layouts, Repr, Shape};
 use crate::link::Site;
 use crate::module::{LINK_GLOBAL_STATIC_BASE, LINK_GLOBAL_TABLE_BASE, ModuleBuilder};
@@ -39,6 +40,7 @@ pub(crate) struct Emitter<'p> {
     pub functions: Vec<FunctionEntry>,
     pub host: HostState,
     pub typefns: TypeFns,
+    pub storage: StorageState,
     literals: HashMap<String, u32>,
     variant_blocks: HashMap<(TypeId, Vec<u8>), u32>,
     sites: HashMap<Span, i32>,
@@ -89,6 +91,7 @@ impl<'p> Emitter<'p> {
             functions: Vec::new(),
             host: HostState::default(),
             typefns: TypeFns::default(),
+            storage: StorageState::default(),
             literals: HashMap::new(),
             variant_blocks: HashMap::new(),
             sites: HashMap::new(),

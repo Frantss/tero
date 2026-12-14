@@ -1,6 +1,7 @@
 mod error;
 mod function;
 mod handlers;
+mod intrinsics;
 mod layout;
 mod link;
 mod module;

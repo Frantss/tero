@@ -212,7 +212,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         Ok(prologue.finish(self.extra_locals))
     }
 
-    fn mark_local(&mut self) -> u32 {
+    pub(crate) fn mark_local(&mut self) -> u32 {
         match self.mark {
             Some(mark) => mark,
             None => {
@@ -332,6 +332,13 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             } => self
                 .array_slice(value, *ty, *skip_front, *skip_back)
                 .map(Some),
+            Expr::Array { ty, items }
+                if items
+                    .iter()
+                    .any(|element| matches!(element, tero_core::Element::Spread(_))) =>
+            {
+                self.spread_array_literal(*ty, items).map(Some)
+            }
             Expr::Array { ty, items } => self.array_literal(*ty, items).map(Some),
             Expr::RecordUpdate {
                 ty, base, fields, ..
@@ -347,6 +354,20 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             } => self.if_expr(condition, then, otherwise, *result).map(Some),
             Expr::Block(block) => self.block(block),
             Expr::With(with) => self.with(with),
+            Expr::Grow {
+                op,
+                ty,
+                base,
+                args,
+                consumes,
+            } => self.grow(*op, *ty, base, args, *consumes).map(Some),
+            Expr::Map { ty, entries } => self.map_literal(*ty, entries).map(Some),
+            Expr::Set { ty, items } => self.set_literal(*ty, items).map(Some),
+            Expr::MatchTemplate {
+                value,
+                pieces,
+                result,
+            } => self.match_template(value, pieces, *result).map(Some),
             Expr::Undecided { rule, span, .. } => {
                 self.defect(*rule, *span)?;
                 Ok(None)
@@ -462,7 +483,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
                 operation,
                 handler,
             } => self.operation_call(call, *capability, *operation, *handler),
-            Callee::Intrinsic(_) => Err(self.unsupported("intrinsic calls")),
+            Callee::Intrinsic(function) => self.intrinsic_call(call, *function),
             Callee::Closure(_) => Err(self.unsupported("calls of function values")),
             Callee::Machine { .. } => Err(self.unsupported("machine operations")),
         }
