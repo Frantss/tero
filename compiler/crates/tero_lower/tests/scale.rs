@@ -108,6 +108,26 @@ fn shape(name: &str, n: usize) -> String {
                 )
             }
         }
+        "function_arguments" => {
+            let calls: String = (0..n).map(|_| "ignore(() => 1i);\n".to_string()).collect();
+            format!(
+                "fn ignore<T>(x: T) -> Unit {{ let _ = x; }}\nfn main() -> ExitCode {{\n{calls}return ExitCode.Failure {{ code: 1i }};\n}}"
+            )
+        }
+        "function_type_parameters" => {
+            let params = (0..n)
+                .map(|i| format!("T{i}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let defs = (0..n)
+                .map(|i| format!("x{i}: T{i}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let values = vec!["() => 1i"; n].join(", ");
+            format!(
+                "fn pick<{params}>({defs}) -> Int {{ return 1i; }}\nfn main() -> ExitCode {{ return ExitCode.Failure {{ code: pick({values}) }}; }}"
+            )
+        }
         "captures" => {
             let defs: String = (0..n)
                 .map(|i| format!("let x{i} = add(1i, 2i);\n"))
@@ -184,6 +204,8 @@ fn ownership_work_scales_with_the_program() {
                 "parts",
                 "fields",
                 "arguments",
+                "function_arguments",
+                "function_type_parameters",
                 "captures",
                 "scopes",
                 "pattern",

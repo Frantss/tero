@@ -94,12 +94,21 @@ pub fn lower_handler_setup(l: &mut Lowering, handler: HandlerId) -> Lowered<()> 
         None => Vec::new(),
     };
     let locals = std::mem::take(&mut inner.builder.locals);
+    let function_typed = params
+        .iter()
+        .filter(|param| {
+            matches!(
+                inner.l.types[locals[param.0 as usize].ty.0 as usize].kind,
+                tero_core::TypeKind::Function { .. }
+            )
+        })
+        .count();
     let function = Function {
         name: source.clone(),
         instance: InstanceKey {
             source,
             type_args: Vec::new(),
-            callback_suspends: Vec::new(),
+            callback_suspends: vec![true; function_typed],
         },
         kind: FunctionKind::HandlerSetup(handler),
         span: decl.span,

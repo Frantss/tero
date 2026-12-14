@@ -5,7 +5,7 @@ use tero_core::{
 };
 use tero_library::{Intrinsic, IntrinsicFunction, host_defects};
 use tero_resolve::DefId;
-use tero_types::{CallTarget, Ty};
+use tero_types::CallTarget;
 
 use crate::builder::BlockBuilder;
 use crate::function::FnLower;
@@ -122,8 +122,10 @@ impl FnLower<'_, '_> {
                     }
                 };
                 let mut bits = Vec::new();
+                let callee_subst = Subst::of(def, type_args.clone());
                 for (position, param) in signature.params.iter().enumerate() {
-                    if matches!(typed.types.get(*param), Ty::Function { .. }) {
+                    let ty = self.l.ty(*param, &callee_subst)?;
+                    if matches!(self.l.types[ty.0 as usize].kind, TypeKind::Function { .. }) {
                         let operand = args[position].clone();
                         bits.push(self.suspends_bit(&operand));
                     }

@@ -4,10 +4,9 @@ use tero_ast::Binder;
 use tero_base::Roots;
 use tero_core::{
     CapabilityId, Function, FunctionId, FunctionKind, Handler, HandlerKind, InstanceKey, Program,
-    ScopeKind, TypeId,
+    ScopeKind, TypeId, TypeKind,
 };
 use tero_library::Intrinsic;
-use tero_types::Ty;
 
 use crate::LowerInput;
 use crate::finish::remap_slots;
@@ -118,10 +117,7 @@ fn lower_declared(
                 },
             );
         }
-        if matches!(
-            typed.types.get(signature.params[position]),
-            Ty::Function { .. }
-        ) {
+        if matches!(f.l.types[ty.0 as usize].kind, TypeKind::Function { .. }) {
             f.callback_params.insert(local, callback_position);
             callback_position += 1;
         }

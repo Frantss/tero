@@ -626,7 +626,6 @@ enum Expect {
     Rejected(&'static str),
     Defect(&'static str),
     NotImplemented(&'static str),
-    FrontEndGap,
 }
 
 fn matches(expect: &Expect, outcome: &Outcome) -> bool {
@@ -638,7 +637,6 @@ fn matches(expect: &Expect, outcome: &Outcome) -> bool {
             found.starts_with(&format!("defect {want}"))
         }
         (Expect::NotImplemented(want), Outcome::NotImplemented(found)) => found.contains(want),
-        (Expect::FrontEndGap, Outcome::NotImplemented(found)) => found.contains("Lower pass"),
         _ => false,
     }
 }
@@ -689,7 +687,7 @@ fn expected(shape: &Shape, operation: Operation, constants: bool) -> Expect {
             if name == "Function value" {
                 return match operation {
                     Operation::Release => printed(shape.first_text),
-                    Operation::Handler => Expect::FrontEndGap,
+                    Operation::Handler => printed(shape.first_text),
                     _ => Expect::Rejected("capabilities.lambda.escape_check"),
                 };
             }
