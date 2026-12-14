@@ -894,7 +894,25 @@ impl Checker<'_> {
         }
         self.body.fail_scopes.pop();
         self.body.lambda_depth -= 1;
+        self.fix_parameter_types(params, &param_types);
         T::Fun(param_types, Box::new(result))
+    }
+
+    /// A function value's parameter types are fixed where the function value ends: they come from
+    /// the context it is written in and from its own body, never from a later use
+    /// ([expressions.function.inference_fails]).
+    fn fix_parameter_types(&mut self, params: &[Binder], types: &[T]) {
+        for (binder, ty) in params.iter().zip(types) {
+            let mut open = Vec::new();
+            self.vars.unresolved(ty, &mut open);
+            let span = match binder {
+                Binder::Name(name) => name.span,
+                Binder::Wildcard(span) => *span,
+            };
+            for var in open {
+                self.report_unresolved(var, span);
+            }
+        }
     }
 
     pub(crate) fn note_failure(&mut self, ty: T) {

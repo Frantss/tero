@@ -129,76 +129,86 @@ fn a_never_function_cannot_end_normally() {
 }
 
 #[test]
-fn unary_minus_on_a_type_resolved_later_is_rechecked() {
+fn unary_minus_in_a_function_value_is_checked_with_the_type_its_context_gives() {
     rejects(
-        "fn broken() -> Bool {\n  let flip = (x) => -x;\n  return flip(true);\n}\n",
+        "fn broken(items: Array<Bool>) -> Array<Bool> {\n  return Array.map(items, (x) => -x);\n}\n",
         &["[expressions.arithmetic.operators] app/case.tero:2"],
     );
-    accepts("fn fine() -> Int {\n  let flip = (x) => -x;\n  return flip(1i);\n}\n");
+    accepts(
+        "fn fine(items: Array<Int>) -> Array<Int> {\n  return Array.map(items, (x) => -x);\n}\n",
+    );
 }
 #[test]
-fn arithmetic_on_a_type_resolved_later_is_rechecked() {
+fn arithmetic_in_a_function_value_is_checked_with_the_type_its_context_gives() {
     rejects(
-        "fn broken() -> Bool {\n  let twice = (x) => x * x;\n  return twice(true);\n}\n",
+        "fn broken(items: Array<Bool>) -> Array<Bool> {\n  return Array.map(items, (x) => x * x);\n}\n",
         &["[expressions.arithmetic.operators] app/case.tero:2"],
     );
     rejects(
-        "fn broken() -> String {\n  let join = (x) => x + x;\n  return join(\"a\");\n}\n",
+        "fn broken(items: Array<String>) -> Array<String> {\n  return Array.map(items, (x) => x + x);\n}\n",
         &["[expressions.arithmetic.strings] app/case.tero:2"],
     );
-    accepts("fn fine() -> Int {\n  let twice = (x) => x * x;\n  return twice(3i);\n}\n");
+    accepts(
+        "fn fine(items: Array<Int>) -> Array<Int> {\n  return Array.map(items, (x) => x * x);\n}\n",
+    );
 }
 #[test]
-fn ordering_on_a_type_resolved_later_is_rechecked() {
+fn ordering_in_a_function_value_is_checked_with_the_type_its_context_gives() {
     rejects(
-        "fn broken() -> Bool {\n  let bigger = (x) => x > x;\n  return bigger(true);\n}\n",
+        "fn broken(items: Array<Bool>) -> Array<Bool> {\n  return Array.map(items, (x) => x > x);\n}\n",
         &["[expressions.comparison.ordering] app/case.tero:2"],
     );
-    accepts("fn fine() -> Bool {\n  let bigger = (x) => x > x;\n  return bigger(3i);\n}\n");
+    accepts(
+        "fn fine(items: Array<Int>) -> Array<Bool> {\n  return Array.map(items, (x) => x > x);\n}\n",
+    );
 }
 #[test]
-fn equality_on_a_type_resolved_later_is_rechecked() {
+fn equality_in_a_function_value_is_checked_with_the_type_its_context_gives() {
     rejects(
-        "fn broken(f: (Int) => Int) -> Bool {\n  let same = (x) => x == x;\n  return same(f);\n}\n",
+        "fn broken(items: Array<(Int) => Int>) -> Array<Bool> {\n  return Array.map(items, (x) => x == x);\n}\n",
         &["[expressions.comparison.functions] app/case.tero:2"],
     );
     rejects(
-        "type Run = { run: () => Int };\nfn broken(r: Run) -> Bool {\n  let same = (x) => x == x;\n  return same(r);\n}\n",
+        "type Run = { run: () => Int };\nfn broken(items: Array<Run>) -> Array<Bool> {\n  return Array.map(items, (x) => x == x);\n}\n",
         &["[expressions.comparison.function_fields] app/case.tero:3"],
     );
     rejects(
-        "type Run = { run: () => Int };\nfn broken(r: Run) -> Bool {\n  let same = (x) => [x] == [x];\n  return same(r);\n}\n",
+        "type Run = { run: () => Int };\nfn broken(items: Array<Run>) -> Array<Bool> {\n  return Array.map(items, (x) => [x] == [x]);\n}\n",
         &["[expressions.comparison.function_fields] app/case.tero:3"],
     );
-    accepts("fn fine() -> Bool {\n  let same = (x) => x == x;\n  return same(1i);\n}\n");
+    accepts(
+        "fn fine(items: Array<Int>) -> Array<Bool> {\n  return Array.map(items, (x) => x == x);\n}\n",
+    );
 }
 #[test]
-fn interpolation_of_a_type_resolved_later_is_rechecked() {
+fn interpolation_in_a_function_value_is_checked_with_the_type_its_context_gives() {
     rejects(
-        "fn broken() -> String {\n  let show = (x) => \"{x}\";\n  return show(());\n}\n",
+        "fn broken(items: Array<Unit>) -> Array<String> {\n  return Array.map(items, (x) => \"{x}\");\n}\n",
         &["[lexical.interpolation.not_printable] app/case.tero:2"],
     );
-    accepts("fn fine() -> String {\n  let show = (x) => \"{x}\";\n  return show(1i);\n}\n");
-}
-#[test]
-fn a_field_read_on_a_type_resolved_later_is_not_accepted_unchecked() {
-    rejects(
-        "type Box = { size: Int };\nfn broken() -> Int {\n  let size_of = (b) => b.size;\n  return size_of(Box { size: 1i });\n}\n",
-        &["[expressions.function.inference_fails] undecided app/case.tero:3"],
+    accepts(
+        "fn fine(items: Array<Int>) -> Array<String> {\n  return Array.map(items, (x) => \"{x}\");\n}\n",
     );
 }
 #[test]
-fn a_map_key_or_set_item_resolved_later_is_checked() {
+fn a_field_read_on_a_parameter_that_only_a_later_call_gives_is_a_function_value_error() {
     rejects(
-        "type Run = { run: () => Int };\nfn broken(r: Run) -> Int {\n  let keyed = (k) => #{ k: 1i };\n  let _ = keyed(r);\n  return 0i;\n}\n",
+        "type Box = { size: Int };\nfn broken() -> Int {\n  let size_of = (b) => b.size;\n  return size_of(Box { size: 1i });\n}\n",
+        &["[expressions.function.inference_fails] app/case.tero:3"],
+    );
+}
+#[test]
+fn a_map_key_or_set_item_in_a_function_value_is_checked_with_the_type_its_context_gives() {
+    rejects(
+        "type Run = { run: () => Int };\nfn broken(items: Array<Run>) -> Int {\n  let _ = Array.map(items, (k) => #{ k: 1i });\n  return 0i;\n}\n",
         &["[types.map.key] app/case.tero:3"],
     );
     rejects(
-        "type Run = { run: () => Int };\nfn broken(r: Run) -> Int {\n  let items = (k) => #[k];\n  let _ = items(r);\n  return 0i;\n}\n",
+        "type Run = { run: () => Int };\nfn broken(items: Array<Run>) -> Int {\n  let _ = Array.map(items, (k) => #[k]);\n  return 0i;\n}\n",
         &["[types.map.key] app/case.tero:3"],
     );
     accepts(
-        "fn fine() -> Int {\n  let items = (k) => #[k];\n  let _ = items(1i);\n  return 0i;\n}\n",
+        "fn fine(items: Array<Int>) -> Array<Set<Int>> {\n  return Array.map(items, (k) => #[k]);\n}\n",
     );
 }
 #[test]

@@ -49,8 +49,8 @@
 07-expressions#25
 07-expressions#30
 07-expressions#32
-07-expressions#38
-07-expressions#39
+07-expressions#40
+07-expressions#41
 08-bindings#13
 08-bindings#15
 10-functions#12

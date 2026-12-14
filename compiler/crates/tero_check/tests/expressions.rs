@@ -280,11 +280,19 @@ fn function_values_take_their_types_from_context() {
 }
 
 #[test]
-fn a_function_value_with_nothing_to_infer_from_is_undecided() {
+fn a_function_value_with_nothing_to_infer_from_is_a_compile_error_whatever_follows() {
     rejects(
         "fn make() -> Int {\n  let add = (a, b) => a + b;\n  return 1i;\n}\n",
-        &["expressions.function.inference_fails undecided"],
+        &["expressions.function.inference_fails"],
     );
+    rejects(
+        "fn make() -> Int {\n  let add = (a, b) => a + b;\n  return add(1i, 2i);\n}\n",
+        &["expressions.function.inference_fails"],
+    );
+    accepts(
+        "fn make(items: Array<Int>) -> Array<Int> {\n  return Array.map(items, (a) => a + 1i);\n}\n",
+    );
+    accepts("fn make() -> Int {\n  let bump = (a) => a + 1i;\n  return bump(1i);\n}\n");
 }
 
 #[test]

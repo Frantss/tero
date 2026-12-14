@@ -82,8 +82,8 @@ fn read_limit() -> Int {
 fn main() -> ExitCode {
   with native_console();
   Console.print(describe(3i));
-  let show = (suffix) => "{suffix} {doubled} {config.name}";
-  Console.print(show("closure"));
+  let shown = Array.map(["closure"], (suffix) => "{suffix} {doubled} {config.name}");
+  Console.print(String.join(shown, ""));
   let two = lookup("two");
   let missing = lookup("three");
   Console.print("{two} {missing}");

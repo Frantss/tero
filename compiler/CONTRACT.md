@@ -1836,7 +1836,7 @@ A pass writes only its own fields and never removes another pass's entries.
 - `Never` fits every expected type; nothing else converts.
 - `try` and `catch` use `CallInfo.fails`. The type of a `catch` comes from `catch_result` (frozen, implemented): `NothingToCatch` gives [failures.catch.nothing] undecided; `NotFailedWith` gives [failures.catch.unknown] undecided; `Union` errors give [failures.union.identity].
 - A constant's value is checked in constant mode: only literals, constructors, constants, pure prelude calls, operators and interpolation ([bindings.constant.value]); a field read is still refused; a pure prelude call that can fail needs no mark there ([bindings.constant.compile_time]).
-- At the end of a body every variable has one type, else [types.infer.unresolved] (or [expressions.function.inference_fails] for a function value's parameters).
+- At the end of a body every variable has one type, else [types.infer.unresolved] (or [expressions.function.inference_fails] for a function value's parameters, checked where the function value ends).
 
 ### 5.3 matching
 
@@ -2748,7 +2748,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [expressions.arithmetic.nonzero] | R | Arithmetic with a `NonZero` operand is rejected, except the divisor of `/`, which must be `NonZero<T>` ([expressions.arithmetic.divisor]). A literal divisor is checked against the expected `NonZero<T>` first ([types.nonzero.literal]). |
 | [expressions.comparison.collections] | — | Decided, Provisional: `==` and `!=` on arrays, maps and sets compare content. Lowering emits the ordinary `PrimOp::Equal(ty)`; the compile-time evaluator compares arrays in order and maps and sets by content. |
 | [expressions.field.sum] | R | A field read on a sum type is rejected. |
-| [expressions.function.inference_fails] | R | A function value whose parameter types nothing determines is rejected with this rule. |
+| [expressions.function.inference_fails] | A | Provisional: a function value's parameter types are fixed at the end of its own expression, from its context and its body; a later use gives nothing, and a parameter still open is a compile error with this rule. |
 | [bindings.block.empty] | R | A block with no statements is rejected (parser). |
 | [matching.match.scrutinee_literal] | R | A record or variant value with braces, not in parentheses, as the matched value is rejected (parser). |
 | [matching.literal.float] | R | A Float or Decimal literal pattern is rejected. |

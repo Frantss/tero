@@ -31,10 +31,10 @@ impl Checker<'_> {
                 span,
                 "nothing fixes the type arguments of this variant: write them after the variant name",
             ),
-            VarOrigin::Lambda => self.report_undecided(
+            VarOrigin::Lambda => self.report(
                 tero_rules::expressions::function::INFERENCE_FAILS,
                 span,
-                "a function value whose parameter types nothing determines",
+                "nothing fixes the parameter types of this function value: they come from the context it is written in and from its own body, never from a later use",
             ),
             VarOrigin::Other => self.report(
                 tero_rules::types::infer::UNRESOLVED,

@@ -2,7 +2,7 @@ mod runtime;
 
 use runtime::run;
 
-const HEAD: &str = "from \"@tero/host\" import { Console, native_console };\n\nfn text(flag: Bool) -> String {\n  return match flag {\n    true => \"true\",\n    false => \"false\",\n  };\n}\n\nfn number(option: Option<Int>) -> String {\n  return match option {\n    Option.Some { value } => \"some {value}\",\n    Option.None => \"none\",\n  };\n}\n\n";
+const HEAD: &str = "from \"@tero/host\" import { Console, native_console };\n\nfn text(flag: Bool) -> String {\n  return match flag {\n    true => \"true\",\n    false => \"false\",\n  };\n}\n\nfn number(option: Option<Int>) -> String {\n  return match option {\n    Option.Some { value } => \"some {value}\",\n    Option.None => \"none\",\n  };\n}\n\nfn nothing() -> Option<Int> {\n  return Option.None;\n}\n\n";
 
 fn lines(name: &str, statements: &str) -> Vec<String> {
     let source = format!(
@@ -139,7 +139,7 @@ fn the_other_visiting_functions_call_their_function_once_per_item_in_order() {
 fn a_function_over_an_option_or_a_result_calls_its_function_once_or_not_at_all() {
     expect(
         "option_map",
-        "let some = Option.map(Option.Some { value: 4i }, (n) => {\n    Console.print(\"visit {n}\");\n    return n;\n  });\n  let none = Option.map(Option.None, (n) => {\n    Console.print(\"visit {n}\");\n    return n;\n  });\n  Console.print(number(some));\n  Console.print(number(none));",
+        "let some = Option.map(Option.Some { value: 4i }, (n) => {\n    Console.print(\"visit {n}\");\n    return n;\n  });\n  let none = Option.map(nothing(), (n) => {\n    Console.print(\"visit {n}\");\n    return n;\n  });\n  Console.print(number(some));\n  Console.print(number(none));",
         &["visit 4", "some 4", "none"],
     );
 }
@@ -153,7 +153,7 @@ fn a_comparison_function_orders_the_result_whatever_the_number_of_calls() {
     );
 }
 
-fn call_counts(function: &str, test: &str) -> Vec<i64> {
+fn call_counts(group: &str, function: &str, test: &str) -> Vec<i64> {
     let mut calls = Vec::new();
     for size in [100i64, 400i64] {
         let callback = format!("(n) => {{\n    Console.print(\"v\");\n    return {test};\n  }}");
@@ -163,7 +163,7 @@ fn call_counts(function: &str, test: &str) -> Vec<i64> {
             ),
             name => format!("let _ = Array.{name}(Array.range(0i, {size}i), {callback});"),
         };
-        let printed = lines(&format!("scale_{function}_{size}"), &statements);
+        let printed = lines(&format!("{group}_{function}_{size}"), &statements);
         assert!(printed.iter().all(|line| line == "v" || line.is_empty()));
         calls.push(printed.len() as i64);
     }
@@ -183,7 +183,11 @@ fn the_number_of_calls_grows_with_the_items_and_no_faster() {
         ("map", "n < 50i"),
         ("each", "n < 50i"),
     ] {
-        assert_eq!(call_counts(function, test), [100, 400], "{function}");
+        assert_eq!(
+            call_counts("grows", function, test),
+            [100, 400],
+            "{function}"
+        );
     }
 }
 
@@ -197,7 +201,11 @@ fn the_number_of_calls_of_a_stopping_function_does_not_grow_with_the_items_after
         ("take_while", "n < 50i", 51),
         ("drop_while", "n < 50i", 51),
     ] {
-        assert_eq!(call_counts(function, test), [calls, calls], "{function}");
+        assert_eq!(
+            call_counts("stops", function, test),
+            [calls, calls],
+            "{function}"
+        );
     }
 }
 

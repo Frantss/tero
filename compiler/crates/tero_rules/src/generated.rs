@@ -343,7 +343,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "expressions.interpolation.other_types", status: Status::Draft, kind: Kind::CompileError, section: "7.9 String interpolation" },
     RuleInfo { id: "expressions.function.form", status: Status::Approved, kind: Kind::CompileError, section: "7.10 Function values" },
     RuleInfo { id: "expressions.function.inferred", status: Status::Approved, kind: Kind::CompileError, section: "7.10 Function values" },
-    RuleInfo { id: "expressions.function.inference_fails", status: Status::Open, kind: Kind::Uncatalogued, section: "7.10 Function values" },
+    RuleInfo { id: "expressions.function.inference_fails", status: Status::Provisional, kind: Kind::Uncatalogued, section: "7.10 Function values" },
     RuleInfo { id: "expressions.function.capture", status: Status::Approved, kind: Kind::Uncatalogued, section: "7.10 Function values" },
     RuleInfo { id: "expressions.function.effects", status: Status::Approved, kind: Kind::CompileError, section: "7.10 Function values" },
     RuleInfo { id: "expressions.order.pipe", status: Status::Approved, kind: Kind::Uncatalogued, section: "7.11 Evaluation order" },

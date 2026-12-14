@@ -80,6 +80,10 @@ fn wrap(open: String, close: String) -> (String) => String {
   return (text) => "{open}{text}{close}";
 }
 
+fn prefixed(pair: Pair) -> (String) => String {
+  return (text) => "{pair.left}{text}";
+}
+
 fn main() -> ExitCode {
   with native_console();
   let parens = wrap("(", ")");
@@ -87,8 +91,8 @@ fn main() -> ExitCode {
   let both = (text) => brackets(parens(text));
   Console.print(both("x"));
   let pair = Pair { left: "L", right: "R" };
-  let left = (text) => "{pair.left}{text}";
-  let mixed = (text) => left("{text}{pair.right}");
+  let left = prefixed(pair);
+  let mixed = (text) => left(String.join([text, pair.right], ""));
   Console.print(mixed("-"));
   return ExitCode.Success;
 }

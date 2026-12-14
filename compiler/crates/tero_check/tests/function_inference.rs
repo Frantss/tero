@@ -2,15 +2,15 @@ mod app;
 
 use app::*;
 
-const UNDECIDED: &str = "[expressions.function.inference_fails] undecided";
+const FAILS: &str = "[expressions.function.inference_fails]";
 const BOX: &str = "type Box = {\n  n: Int,\n};\n";
 
 #[test]
-fn a_let_bound_function_value_that_reads_a_field_of_its_parameter_is_undecided_even_when_a_later_call_would_give_it()
+fn a_let_bound_function_value_that_reads_a_field_of_its_parameter_is_a_compile_error_even_when_a_later_call_would_give_it()
  {
     rejected(
         &pure_program(BOX, "let f = (x) => x.n;\n  let _ = f(Box { n: 1i });"),
-        &[UNDECIDED],
+        &[FAILS],
     );
 }
 

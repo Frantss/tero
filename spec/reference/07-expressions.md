@@ -476,7 +476,7 @@ fn Invoice.late_note(invoice: Invoice) -> String {
 
 ## 7.10 Function values
 
-Status: Open.
+Status: Provisional.
 
 ```
 FunctionValue = "(" [ ValueParameter { "," ValueParameter } [ "," ] ] ")" "=>" ( Expression | Block ) .
@@ -487,7 +487,7 @@ ValueParameter = snake_name | "_" .
 
 [expressions.function.inferred] **Approved.** The parameter types and the result type of a function value are inferred. A function value has no type annotations.
 
-[expressions.function.inference_fails] **Open.** The result is not decided when nothing gives a function value's parameter types, for example `let add = (a, b) => a + b;`.
+[expressions.function.inference_fails] **Provisional.** A function value's parameter types are inferred only from where it is written, never from later uses. Two sources count. The first is the context it is written in: the parameter type of the function or operation it is passed to, as in `Array.map(items, (x) => x.n)`, or the type of the field, variant, array, map or result it is written into. The second is its own body: `(x) => x + 1i` fixes `x` as `Int`. Anything after the function value doesn't count, such as a later call of a `let`-bound function value. When these sources don't fix every parameter type, it is a compile error. So `let add = (a, b) => a + b;` is a compile error, whatever follows it, and so is `let size = (box) => box.n;`: a field read alone doesn't name a type.
 
 [expressions.function.capture] **Approved.** A function value can use the values in scope where it is written. Values are immutable, so a captured value never changes.
 
@@ -526,6 +526,21 @@ fn Invoice.ids(invoices: Array<Invoice>) -> Array<InvoiceId> {
 // Invalid: [expressions.function.inferred]
 fn Invoice.ids(invoices: Array<Invoice>) -> Array<InvoiceId> {
   return Array.map(invoices, (invoice: Invoice) => invoice.id);
+}
+```
+
+```tero
+// Valid
+fn bump_all(counts: Array<Int>) -> Array<Int> {
+  return Array.map(counts, (n) => n + 1i);
+}
+```
+
+```tero
+// Invalid: [expressions.function.inference_fails]
+fn total() -> Int {
+  let add = (a, b) => a + b;
+  return add(1i, 2i);
 }
 ```
 
