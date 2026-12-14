@@ -1,10 +1,12 @@
 #![cfg_attr(target_arch = "wasm32", no_std)]
 
 mod host;
+mod int_text;
 mod state;
 
 use tero_abi::{ABI_VERSION, InitArgs, InternalError, RunStatus};
 
+pub use int_text::{IntText, MAX_INT_TEXT_LEN};
 pub use state::{exit_code, registers_address, set_exit_code};
 
 pub fn init(args: InitArgs) -> Option<u32> {
