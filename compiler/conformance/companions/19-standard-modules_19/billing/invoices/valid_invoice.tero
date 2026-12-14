@@ -1,0 +1,4 @@
+opaque type ValidInvoice = {
+  id: InvoiceId,
+  amount: Decimal,
+};
