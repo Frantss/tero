@@ -67,6 +67,7 @@ version = "0.1.0"
 dependencies = [
  "tero_ast",
  "tero_base",
+ "tero_check",
  "tero_conformance",
  "tero_driver",
  "tero_lexer",

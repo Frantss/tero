@@ -754,6 +754,7 @@ impl Checker<'_> {
             let ExprKind::Literal(literal) = &current.kind else {
                 continue;
             };
+            crate::work::work!(LITERALS);
             let Some(value) = literal_key(literal) else {
                 continue;
             };

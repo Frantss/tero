@@ -3,6 +3,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tero_resolve::DefId;
 use tero_types::{Ty, TyId, TypeDefKind, TypedProgram};
 
+use crate::work::work;
+
 struct Parts {
     types: BTreeSet<DefId>,
     params: BTreeSet<u32>,
@@ -23,6 +25,7 @@ fn plain_parts(
     contained: &HashMap<DefId, BTreeSet<u32>>,
     parts: &mut Parts,
 ) {
+    work!(RECORDS);
     match typed.types.get(ty) {
         Ty::Named { def, args } => {
             let Some(held) = contained.get(def) else {

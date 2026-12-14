@@ -56,6 +56,7 @@ fn propagate_obligations(typed: &mut TypedProgram) {
         let mut changed = false;
         let uses = typed.uses.clone();
         for used in &uses {
+            crate::work::work!(OBLIGATIONS);
             let Some(callee) = typed.param_obligations.get(&used.instance.def).cloned() else {
                 continue;
             };

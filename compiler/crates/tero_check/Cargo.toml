@@ -4,6 +4,9 @@ edition.workspace = true
 version.workspace = true
 publish.workspace = true
 
+[features]
+test-support = []
+
 [dependencies]
 tero_base = { path = "../tero_base" }
 tero_rules = { path = "../tero_rules" }
@@ -18,3 +21,4 @@ tero_lexer = { path = "../tero_lexer" }
 tero_parser = { path = "../tero_parser" }
 tero_conformance = { path = "../tero_conformance" }
 tero_driver = { path = "../tero_driver" }
+tero_check = { path = ".", features = ["test-support"] }

@@ -146,6 +146,7 @@ impl Walker<'_, '_> {
             if found.is_some() {
                 return;
             }
+            crate::work::work!(GUARDS);
             let Node::Expr(expr) = node else { return };
             let carries = match &expr.kind {
                 ExprKind::Name(_) => !self.reach(expr).is_empty(),
@@ -180,6 +181,7 @@ impl Walker<'_, '_> {
     }
 
     fn expr(&mut self, expr: &Expr, flow: Flow) {
+        crate::work::work!(ESCAPE);
         match &expr.kind {
             ExprKind::Paren(inner) => self.expr(inner, flow),
             ExprKind::Match(matched) => self.match_expr(matched, flow),
@@ -327,6 +329,7 @@ impl Walker<'_, '_> {
     }
 
     fn reach(&self, expr: &Expr) -> Reach {
+        crate::work::work!(ESCAPE);
         match &expr.kind {
             ExprKind::Paren(inner) => self.reach(inner),
             ExprKind::Name(name) => match self.ctx.input.resolved.res(name.id) {

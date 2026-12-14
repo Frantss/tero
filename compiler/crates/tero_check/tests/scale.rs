@@ -1,0 +1,163 @@
+mod app;
+
+use app::*;
+use tero_check::work_counters;
+use tero_driver::Stop;
+
+fn int(value: usize) -> String {
+    format!("{}i", digits(value))
+}
+
+fn digits(value: usize) -> String {
+    let text = value.to_string();
+    let mut grouped = String::new();
+    for (index, digit) in text.chars().enumerate() {
+        if index > 0 && (text.len() - index).is_multiple_of(3) {
+            grouped.push('_');
+        }
+        grouped.push(digit);
+    }
+    grouped
+}
+
+fn main_with(declarations: &str, statements: &str) -> String {
+    pure_program(declarations, statements)
+}
+
+fn shape(name: &str, n: usize) -> String {
+    match name {
+        "arms" => {
+            let arms: String = (0..n)
+                .map(|i| format!("    {} => () => {},\n", int(i), int(i)))
+                .collect();
+            main_with(
+                "",
+                &format!(
+                    "let _ = Array.append(Array.empty<() => Int>(), match {}  {{\n{arms}    _ => () => 0i,\n  }});",
+                    int(n)
+                ),
+            )
+        }
+        "nesting" => {
+            let open: String = (0..n).map(|_| "match true { _ => ".to_string()).collect();
+            let close = " }".repeat(n);
+            main_with(
+                "",
+                &format!("let _ = Array.append(Array.empty<() => Int>(), {open}() => 1i{close});"),
+            )
+        }
+        "guards" => {
+            let arms: String = (0..n)
+                .map(|i| format!("    x when big(x) => {},\n", int(i)))
+                .collect();
+            main_with(
+                "",
+                &format!(
+                    "let big = (n) => n > 3i;\n  let _ = match 5i {{\n{arms}    _ => 0i,\n  }};"
+                ),
+            )
+        }
+        "statements" => {
+            let lets: String = (0..n)
+                .map(|i| format!("  let v{i} = match true {{ _ => () => {} }};\n  let _ = Array.append(Array.empty<() => Int>(), v{i});\n", int(i)))
+                .collect();
+            main_with("", &lets)
+        }
+        "literals" => {
+            let items: Vec<String> = (0..n).map(|i| format!("{}.5d", digits(i))).collect();
+            main_with("", &format!("let _ = #[{}];", items.join(", ")))
+        }
+        "obligations" => {
+            let mut declarations =
+                String::from("fn f0<T>(x: T) -> Unit {\n  let _ = NonZero.from(x);\n}\n\n");
+            for i in 1..n {
+                declarations.push_str(&format!(
+                    "fn f{i}<T>(x: T) -> Unit {{\n  f{}(x);\n}}\n\n",
+                    i - 1
+                ));
+            }
+            main_with(&declarations, &format!("f{}(1i);", n - 1))
+        }
+        "records" => {
+            let mut declarations = String::new();
+            for i in 0..n - 1 {
+                declarations.push_str(&format!(
+                    "type R{i} = {{\n  next: () => R{},\n}};\n\n",
+                    i + 1
+                ));
+            }
+            declarations.push_str(&format!("type R{} = {{\n  value: Int,\n}};\n", n - 1));
+            main_with(&declarations, "")
+        }
+        _ => unreachable!(),
+    }
+}
+
+fn baseline() -> [usize; 5] {
+    work_counters::take();
+    compile_app(&pure_program("", ""), Stop::AfterCheck);
+    work_counters::take()
+}
+
+fn measure(name: &str, n: usize) -> [usize; 5] {
+    let base = baseline();
+    let source = shape(name, n);
+    work_counters::take();
+    let outcome = compile_app(&source, Stop::AfterCheck);
+    let mut counts = work_counters::take();
+    for (count, library) in counts.iter_mut().zip(base) {
+        *count -= library;
+    }
+    assert!(
+        outcome.findings.is_empty() && outcome.checked,
+        "{name} {n}: {:?}\n{}",
+        outcome.findings,
+        outcome.rendered.chars().take(400).collect::<String>()
+    );
+    eprintln!("{name} {n} {counts:?}");
+    counts
+}
+
+#[test]
+fn the_checks_grow_linearly_with_the_program() {
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(|| {
+            for (name, index) in [
+                ("arms", 0),
+                ("guards", 1),
+                ("statements", 0),
+                ("literals", 2),
+                ("obligations", 3),
+                ("records", 4),
+            ] {
+                let before = measure(name, 250)[index];
+                let after = measure(name, 1000)[index];
+                assert!(
+                    before >= 250 && after > before && after <= 6 * before,
+                    "{name} {}: {before} -> {after}",
+                    work_counters::NAMES[index]
+                );
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn the_escape_walk_grows_linearly_with_the_nesting() {
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(|| {
+            let before = measure("nesting", 8)[0];
+            let after = measure("nesting", 32)[0];
+            assert!(
+                before >= 8 && after > before && after <= 6 * before,
+                "nesting: {before} -> {after}"
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

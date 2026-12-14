@@ -9,6 +9,10 @@ mod matching;
 mod tasks;
 mod tests;
 mod whole_program;
+mod work;
+
+#[cfg(any(test, feature = "test-support"))]
+pub use work::counters as work_counters;
 
 use tero_ast::visit::{Visit, walk_file};
 use tero_ast::{Expr, ExprKind, Item, PatternKind, Program, Stmt};
