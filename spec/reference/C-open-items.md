@@ -2,7 +2,7 @@
 
 Status: Open.
 
-This annex lists every rule whose status is Open, Draft or On hold: 91 Open and 125 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
+This annex lists every rule whose status is Open, Draft or On hold: 90 Open and 125 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
 
 The column **Blocks a first compiler** is "yes" when a first compiler can't be written without the answer, because the answer is needed for the grammar, names, types, checking of `needs` and `fails`, exhaustiveness, evaluation order, or numbers and strings, and no safe default exists. A first compiler here means one project with no packages, built to C. A Draft rule never blocks, because an implementation may follow its proposal. No rule blocks.
 
@@ -253,7 +253,6 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 | [machines.capability.other_region] | Open | What do send, wait, snapshot and done do with an address from a different run() region? | no |
 | [machines.wait_event.never] | Draft | With rejection type Never, wait fails only with MachineEnded, since Never has no values. | no |
 | [machines.done.type] | Open | What is the type name for a snapshot whose state can only be final? | no |
-| [machines.address.equality] | Open | Does == work on machine addresses? | no |
 
 ### Chapter 14. Concurrency
 

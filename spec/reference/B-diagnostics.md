@@ -400,6 +400,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [machines.done] | Approved | compile error | A match on the state from done covers only the final states; it must not include arms for non-final states. |
 | [machines.done.final_required] | Approved | compile error | done must not be called on a machine that has no final state; doing so is a compile error. |
 | [machines.done.no_fail] | Approved | compile error | done can't fail, so a call to it must not be treated as a failing call (no try). |
+| [machines.address.equality] | Provisional | compile error | `==` and `!=` must not compare an address or a value whose type holds an address, and an address must not be a map key or a set item |
 | [machines.background] | Approved | compile error | Work that outlives its call must be handed to a machine by sending an event, and the function must list the machine in needs. No other form lets work outlive its call. |
 
 ## Chapter 14. Concurrency

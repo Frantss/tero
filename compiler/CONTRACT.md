@@ -2791,7 +2791,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [machines.capability.other_region] | O | M3; question 15. |
 | [machines.done.type] | A | `done` is accepted. Its result has the internal type `Ty::FinalSnapshot`, which has no source name; a source type name for it is not offered ([matching.coverage.final_states]). |
 | [machines.done.already_ended] | A | Provisional: `done` on a machine in a final state gives the final snapshot at once, every time, while the region lasts. |
-| [machines.address.equality] | R | `==` on `Address` is rejected (M3). |
+| [machines.address.equality] | R | Provisional: `==` and `!=` on an `Address`, or on a type that holds one at any depth, are compile errors, and so is an address as a map key or set item (also through a generic parameter). |
 | [tasks.capability.handler_form] | R | A handler declared for `Tasks` is rejected (M3). |
 | [tasks.first.error_order] | A | Provisional: every run gives its error to the slot of its item, so the errors of `Tasks.first` are in item order whatever order the runs end in. |
 | [tasks.first.empty] | A | Provisional: `Tasks.first` of no items gives `Result.Err` with an empty array at once and starts no run. |

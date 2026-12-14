@@ -1032,7 +1032,7 @@ Status: Open.
 
 [machines.address.value] **Approved.** `Address<M>` is the type of a running machine's address. It's an ordinary immutable value. It can be stored, passed, captured, held by a handler and sent in an event. Every copy refers to the same machine.
 
-[machines.address.equality] **Open.** Does `==` work on addresses?
+[machines.address.equality] **Provisional.** Addresses can't be compared. `==` or `!=` on an `Address<M>`, or on any type that holds an address at any depth, is a compile error, as for function values ([expressions.comparison.function_fields]). An address can't be a map key or a set item. *Note:* a program compares what machines hold by comparing their snapshots, which are values: `try Timer.snapshot(first) == try Timer.snapshot(second)` is written as two bindings, as in the example below. See [expressions.comparison.functions].
 
 [machines.snapshot.form] **Approved.** A snapshot is `Snapshot { state, context }`: the machine's state and context when the operation that gives it returns. For `wait`, that is after the event; for `snapshot`, after the events queued before the call; for `done`, in a final state. In `Snapshot<M>`, `state` has the type of M's states and `context` has M's context type.
 
@@ -1045,6 +1045,76 @@ fails OrderRejection, MachineEnded
 fn retry_delay_after_pay(order: Address<OrderWorkflow>) -> Duration {
   let snapshot = try OrderWorkflow.wait(order, OrderEvent.Pay);
   return snapshot.context.retry_delay;
+}
+```
+
+```tero
+// Valid
+// main prints "true"
+from "@tero/host" import { Clock, Console, native_clock, native_console };
+
+type TimerEvent =
+  | Begin
+  | Halt;
+
+type TimerContext = {
+  limit: Duration,
+};
+
+needs Clock
+machine Timer(limit: Duration) -> Machine<TimerContext, TimerEvent, Never> {
+  initial {
+    return TimerContext { limit };
+  }
+
+  start state Idle {
+    on TimerEvent.Begin => Running;
+    on TimerEvent.Halt => stay;
+  }
+
+  state Running {
+    after context.limit => Idle;
+    on TimerEvent.Begin => stay;
+    on TimerEvent.Halt => Idle;
+  }
+}
+
+needs Timer
+fails MachineEnded
+fn same_state(first: Address<Timer>, second: Address<Timer>) -> Bool {
+  let before = try Timer.snapshot(first);
+  let after = try Timer.snapshot(second);
+  return before == after;
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  with Timer.run();
+  let first = Timer.start(Duration.seconds(1i));
+  let second = Timer.start(Duration.seconds(1i));
+  let same = catch same_state(first, second);
+  Console.print(match same {
+    Result.Ok { value } => "{value}",
+    Result.Err { error: MachineEnded.Ended } => "ended",
+  });
+  return ExitCode.Success;
+}
+```
+
+```tero
+// Invalid: [machines.address.equality]
+type PingEvent =
+  | Ping;
+
+machine Pinger() -> Machine<Unit, PingEvent, Never> {
+  start state Waiting {
+    on PingEvent.Ping => stay;
+  }
+}
+
+fn same_machine(first: Address<Pinger>, second: Address<Pinger>) -> Bool {
+  return first == second;
 }
 ```
 
