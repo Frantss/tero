@@ -27,6 +27,9 @@ impl Stop {
 }
 
 pub struct Runtime<P: Platform> {
+    pub(crate) ready: crate::scheduler::Ready,
+    pub(crate) timers: crate::timers::Timers,
+    pub(crate) ops: crate::ops::Operations,
     pub(crate) platform: P,
     pub(crate) pool: Pool,
     pub(crate) main_task: Cell<u32>,
@@ -40,6 +43,9 @@ pub struct Runtime<P: Platform> {
 impl<P: Platform> Runtime<P> {
     pub const fn new(platform: P) -> Self {
         Runtime {
+            ready: crate::scheduler::Ready::new(),
+            timers: crate::timers::Timers::new(),
+            ops: crate::ops::Operations::new(),
             platform,
             pool: Pool::new(),
             main_task: Cell::new(0),
@@ -74,6 +80,9 @@ impl<P: Platform> Runtime<P> {
         {
             return Err(Stop::corrupt());
         }
+        self.ready.reset();
+        self.timers.reset();
+        self.ops.reset();
         self.work.set(0);
         self.peak.set((0, 0));
         self.forwarding.set(Forwarding::EMPTY);

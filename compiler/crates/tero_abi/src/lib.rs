@@ -116,6 +116,7 @@ pub enum RuntimeImport {
     ExitCode,
     SetExit,
     NextDeadline,
+    OpBegin,
     OpBuffer,
     OpComplete,
     StackGrow,
@@ -172,12 +173,13 @@ pub enum RuntimeImport {
 }
 
 impl RuntimeImport {
-    pub const ALL: [RuntimeImport; 58] = [
+    pub const ALL: [RuntimeImport; 59] = [
         RuntimeImport::Init,
         RuntimeImport::Run,
         RuntimeImport::ExitCode,
         RuntimeImport::SetExit,
         RuntimeImport::NextDeadline,
+        RuntimeImport::OpBegin,
         RuntimeImport::OpBuffer,
         RuntimeImport::OpComplete,
         RuntimeImport::StackGrow,
@@ -240,6 +242,7 @@ impl RuntimeImport {
             RuntimeImport::ExitCode => spec("rt_exit_code", &[], &[I32], Milestone::M1),
             RuntimeImport::SetExit => spec("rt_set_exit", &[I32], &[], Milestone::M1),
             RuntimeImport::NextDeadline => spec("rt_next_deadline", &[], &[I64], Milestone::M3),
+            RuntimeImport::OpBegin => spec("rt_op_begin", &[I32, I32], &[I32], Milestone::M3),
             RuntimeImport::OpBuffer => spec("rt_op_buffer", &[I32, I32], &[I32], Milestone::M3),
             RuntimeImport::OpComplete => spec("rt_op_complete", &[I32, I32], &[], Milestone::M3),
             RuntimeImport::StackGrow => spec("rt_stack_grow", &[I32, I32], &[I32], Milestone::M1),

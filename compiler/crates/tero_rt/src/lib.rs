@@ -7,15 +7,18 @@ pub mod int;
 mod int_text;
 mod map;
 mod mappers;
+mod ops;
 mod platform;
 mod pool;
 mod run;
 mod runtime;
+mod scheduler;
 mod stack;
 mod storage;
 mod string;
 mod task;
 mod time;
+mod timers;
 mod walk;
 
 #[cfg(test)]

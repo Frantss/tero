@@ -1,4 +1,4 @@
-use tero_abi::{InternalError, RunStatus, offset, status};
+use tero_abi::{InternalError, offset, status};
 
 use crate::platform::Platform;
 use crate::runtime::{Runtime, Stop};
@@ -6,27 +6,6 @@ use crate::stack::StackTop;
 use crate::task;
 
 impl<P: Platform> Runtime<P> {
-    pub fn run(&self, fuel: i32) -> Result<RunStatus, Stop> {
-        self.require_initialised()?;
-        self.set_register(offset::REGISTERS_FUEL, fuel as u32);
-        let mut resumed = false;
-        loop {
-            match self.task_field(task::STATE) {
-                task::state::NEW => self.start_main_task()?,
-                task::state::READY => {
-                    if resumed && self.fuel() <= 0 {
-                        return Ok(RunStatus::Yield);
-                    }
-                    resumed = true;
-                    self.resume_main_task()?;
-                }
-                task::state::WAITING => return Ok(self.parked_status()),
-                task::state::DONE => return Ok(RunStatus::Done),
-                _ => return Err(Stop::corrupt()),
-            }
-        }
-    }
-
     pub(crate) fn start_main_task(&self) -> Result<(), Stop> {
         let segment = self
             .pool
@@ -41,11 +20,11 @@ impl<P: Platform> Runtime<P> {
         platform.store(saved + offset::REGISTERS_LIMIT, top.limit);
         platform.store(saved + offset::REGISTERS_BASE, top.base);
         platform.store(saved + offset::REGISTERS_TASK, self.main_task_block());
-        self.set_task_field(task::STATE, task::state::READY);
+        self.enqueue(self.main_task_block());
         Ok(())
     }
 
-    fn resume_main_task(&self) -> Result<(), Stop> {
+    pub(crate) fn resume_main_task(&self) -> Result<(), Stop> {
         let fuel = self.fuel();
         let saved = self.main_task_block() + task::REGISTERS;
         self.copy_registers(saved, self.registers_address());
@@ -56,7 +35,9 @@ impl<P: Platform> Runtime<P> {
         match returned {
             status::READY => self.finish_main_task(),
             status::PENDING => {
-                if self.task_field(task::STATE) == task::state::RUNNING {
+                if self.task_field(task::STATE) == task::state::READY {
+                    self.enqueue(self.main_task_block());
+                } else if self.task_field(task::STATE) == task::state::RUNNING {
                     self.set_task_field(task::STATE, task::state::WAITING);
                 }
                 Ok(())
@@ -78,15 +59,7 @@ impl<P: Platform> Runtime<P> {
         Ok(())
     }
 
-    fn parked_status(&self) -> RunStatus {
-        if self.task_field(task::WAITING_ON) != 0 {
-            RunStatus::Idle
-        } else {
-            RunStatus::Stalled
-        }
-    }
-
-    fn fuel(&self) -> i32 {
+    pub(crate) fn fuel(&self) -> i32 {
         self.register(offset::REGISTERS_FUEL) as i32
     }
 }
@@ -96,7 +69,7 @@ mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
 
-    use tero_abi::{ABI_VERSION, InitArgs, NO_SITE, SEGMENT_HEADER_SIZE, SEGMENT_SIZE};
+    use tero_abi::{ABI_VERSION, InitArgs, NO_SITE, RunStatus, SEGMENT_HEADER_SIZE, SEGMENT_SIZE};
 
     use super::*;
     use crate::testing::{POOL_BASE, TABLE_BASE, TestPlatform, init_args, runtime};

@@ -1,4 +1,5 @@
 pub trait Platform {
+    fn steady_now(&self) -> i64;
     fn memory_pages(&self) -> u32;
     fn grow_memory(&self, pages: u32) -> bool;
     fn load(&self, address: u32) -> u32;

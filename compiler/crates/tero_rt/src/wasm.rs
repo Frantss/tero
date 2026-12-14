@@ -2,7 +2,7 @@ use core::arch::wasm32;
 use core::cell::UnsafeCell;
 use core::ptr;
 
-use tero_abi::{InternalError, Registers, RunStatus, TaskControlBlock};
+use tero_abi::{Registers, RunStatus, TaskControlBlock};
 
 use crate::platform::Platform;
 use crate::runtime::{Runtime, Stop};
@@ -10,6 +10,7 @@ use crate::runtime::{Runtime, Stop};
 mod imports {
     #[link(wasm_import_module = "tero_host")]
     unsafe extern "C" {
+        pub fn steady_now() -> i64;
         pub fn defect(rule: i32, site: i32);
         pub fn internal_error(code: i32);
     }
@@ -27,6 +28,9 @@ static RUNTIME: Shared<Runtime<Linear>> = Shared(UnsafeCell::new(Runtime::new(Li
 pub(crate) struct Linear;
 
 impl Platform for Linear {
+    fn steady_now(&self) -> i64 {
+        unsafe { imports::steady_now() }
+    }
     fn memory_pages(&self) -> u32 {
         wasm32::memory_size(0) as u32
     }
@@ -113,11 +117,6 @@ pub(crate) fn settle<T>(result: Result<T, Stop>) -> T {
     }
 }
 
-fn not_implemented() -> ! {
-    report(Stop::Internal(InternalError::NotImplemented));
-    wasm32::unreachable()
-}
-
 #[unsafe(no_mangle)]
 pub extern "C" fn rt_init(args: i32) -> i32 {
     match runtime().init_at(args as u32) {
@@ -147,19 +146,21 @@ pub extern "C" fn rt_set_exit(code: i32) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rt_next_deadline() -> i64 {
-    -1
+    runtime().next_deadline()
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rt_op_begin(response: i32, site: i32) -> i32 {
+    settle(runtime().op_begin(response as u32, site)) as i32
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn rt_op_buffer(ticket: i32, len: i32) -> i32 {
-    let _ = (ticket, len);
-    not_implemented()
+    settle(runtime().op_buffer(ticket as u32, len as u32)) as i32
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rt_op_complete(ticket: i32, status: i32) {
-    let _ = (ticket, status);
-    not_implemented()
+    runtime().op_complete(ticket as u32, status);
 }
 
 #[unsafe(no_mangle)]

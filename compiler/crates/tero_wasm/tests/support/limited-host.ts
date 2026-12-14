@@ -31,6 +31,7 @@ const memory = new WebAssembly.Memory({ initial: 32, maximum: maximumPages });
 const table = new WebAssembly.Table({ initial: RUNTIME_TABLE_RESERVE, element: "anyfunc" });
 const decoder = new TextDecoder();
 const host = {
+  steady_now: () => 0n,
   write(_stream: number, address: number, len: number) {
     const text = decoder.decode(new Uint8Array(memory.buffer, address, len));
     console.log(JSON.stringify({ event: "output", stream: "stdout", text }));

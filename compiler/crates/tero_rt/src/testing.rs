@@ -20,6 +20,7 @@ pub const HASH_COLLIDING: u32 = 0xE2;
 type Program = Box<dyn FnMut(&TestPlatform) -> i32>;
 
 pub struct TestPlatform {
+    pub now: std::cell::Cell<i64>,
     memory: RefCell<Vec<u8>>,
     maximum_pages: u32,
     program: RefCell<Program>,
@@ -28,6 +29,7 @@ pub struct TestPlatform {
 impl TestPlatform {
     pub fn new(initial_pages: u32, maximum_pages: u32) -> Self {
         TestPlatform {
+            now: std::cell::Cell::new(0),
             memory: RefCell::new(std::vec![0; initial_pages as usize * PAGE]),
             maximum_pages,
             program: RefCell::new(Box::new(|_| 0)),
@@ -48,6 +50,9 @@ impl TestPlatform {
 }
 
 impl Platform for TestPlatform {
+    fn steady_now(&self) -> i64 {
+        self.now.get()
+    }
     fn memory_pages(&self) -> u32 {
         self.pages()
     }
