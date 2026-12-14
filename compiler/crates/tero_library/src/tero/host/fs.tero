@@ -1,0 +1,67 @@
+type FsFailure =
+  | NotFound { path: String }
+  | Denied { path: String }
+  | AlreadyExists { path: String }
+  | NotDirectory { path: String }
+  | IsDirectory { path: String }
+  | NotEmpty { path: String }
+  | NotText { path: String }
+  | Broken { path: String, reason: String };
+
+type FileKind =
+  | File
+  | Directory
+  | Link
+  | Other;
+
+type FileInfo = {
+  kind: FileKind,
+  size: Int,
+  modified: Instant,
+};
+
+type ReadFile;
+
+type WriteFile;
+
+effect Fs {
+  fails FsFailure
+  read_text(path: String) -> String;
+  fails FsFailure
+  write_text(path: String, text: String) -> Unit;
+  fails FsFailure
+  append_text(path: String, text: String) -> Unit;
+  fails FsFailure
+  open(path: String) -> ReadFile;
+  fails FsFailure
+  read_line(file: ReadFile) -> Option<String>;
+  close(file: ReadFile) -> Unit;
+  fails FsFailure
+  create(path: String) -> WriteFile;
+  fails FsFailure
+  write(file: WriteFile, text: String) -> Unit;
+  fails FsFailure
+  close_write(file: WriteFile) -> Unit;
+  fails FsFailure
+  info(path: String) -> Option<FileInfo>;
+  fails FsFailure
+  exists(path: String) -> Bool;
+  fails FsFailure
+  list(path: String) -> Array<String>;
+  fails FsFailure
+  create_directory(path: String) -> Unit;
+  fails FsFailure
+  remove_file(path: String) -> Unit;
+  fails FsFailure
+  remove_directory(path: String) -> Unit;
+  fails FsFailure
+  remove_tree(path: String) -> Unit;
+  fails FsFailure
+  rename(from_path: String, to_path: String) -> Unit;
+  fails FsFailure
+  copy(from_path: String, to_path: String) -> Unit;
+  fails FsFailure
+  fold_lines<A>(path: String, initial: A, combine: (A, String) => A) -> A;
+}
+
+handler native_fs() -> Fs;

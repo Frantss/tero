@@ -15,3 +15,202 @@ type MonthDay;
 type Duration;
 
 type TimeZone;
+
+fails TemporalFailure
+fn Instant.from(text: String) -> Instant;
+
+fails TemporalFailure
+fn ZonedDateTime.from(text: String) -> ZonedDateTime;
+
+fails TemporalFailure
+fn DateTime.from(text: String) -> DateTime;
+
+fails TemporalFailure
+fn Date.from(text: String) -> Date;
+
+fails TemporalFailure
+fn Time.from(text: String) -> Time;
+
+fails TemporalFailure
+fn Duration.from(text: String) -> Duration;
+
+fails TemporalFailure
+fn TimeZone.from(name: String) -> TimeZone;
+
+fails TemporalFailure
+fn YearMonth.from(text: String) -> YearMonth;
+
+fails TemporalFailure
+fn MonthDay.from(text: String) -> MonthDay;
+
+fn Duration.years(count: Int) -> Duration;
+
+fn Duration.months(count: Int) -> Duration;
+
+fn Duration.weeks(count: Int) -> Duration;
+
+fn Duration.days(count: Int) -> Duration;
+
+fn Duration.hours(count: Int) -> Duration;
+
+fn Duration.minutes(count: Int) -> Duration;
+
+fn Duration.seconds(count: Int) -> Duration;
+
+fn Duration.milliseconds(count: Int) -> Duration;
+
+fn Duration.microseconds(count: Int) -> Duration;
+
+fn Duration.nanoseconds(count: Int) -> Duration;
+
+fn Duration.add(duration: Duration, other: Duration) -> Duration;
+
+fn Duration.subtract(duration: Duration, other: Duration) -> Duration;
+
+fn Duration.negated(duration: Duration) -> Duration;
+
+fn Duration.abs(duration: Duration) -> Duration;
+
+fn Duration.compare(duration: Duration, other: Duration) -> Ordering;
+
+fn Date.add(date: Date, duration: Duration) -> Date;
+
+fn Date.subtract(date: Date, duration: Duration) -> Date;
+
+fn Date.until(date: Date, other: Date) -> Duration;
+
+fn Date.since(date: Date, other: Date) -> Duration;
+
+fn Date.to_date_time(date: Date, time: Time) -> DateTime;
+
+fn Date.to_zoned_date_time(date: Date, zone: TimeZone, time: Time) -> ZonedDateTime;
+
+fn Date.to_year_month(date: Date) -> YearMonth;
+
+fn Date.to_month_day(date: Date) -> MonthDay;
+
+fn Date.compare(date: Date, other: Date) -> Ordering {
+  return match date < other {
+    true => Ordering.Less,
+    false => match other < date {
+      true => Ordering.Greater,
+      false => Ordering.Equal,
+    },
+  };
+}
+
+fn Time.add(time: Time, duration: Duration) -> Time;
+
+fn Time.subtract(time: Time, duration: Duration) -> Time;
+
+fn Time.until(time: Time, other: Time) -> Duration;
+
+fn Time.since(time: Time, other: Time) -> Duration;
+
+fn Time.compare(time: Time, other: Time) -> Ordering {
+  return match time < other {
+    true => Ordering.Less,
+    false => match other < time {
+      true => Ordering.Greater,
+      false => Ordering.Equal,
+    },
+  };
+}
+
+fn DateTime.add(date_time: DateTime, duration: Duration) -> DateTime;
+
+fn DateTime.subtract(date_time: DateTime, duration: Duration) -> DateTime;
+
+fn DateTime.until(date_time: DateTime, other: DateTime) -> Duration;
+
+fn DateTime.since(date_time: DateTime, other: DateTime) -> Duration;
+
+fn DateTime.to_zoned_date_time(date_time: DateTime, zone: TimeZone) -> ZonedDateTime;
+
+fn DateTime.to_date(date_time: DateTime) -> Date;
+
+fn DateTime.to_time(date_time: DateTime) -> Time;
+
+fn DateTime.compare(date_time: DateTime, other: DateTime) -> Ordering {
+  return match date_time < other {
+    true => Ordering.Less,
+    false => match other < date_time {
+      true => Ordering.Greater,
+      false => Ordering.Equal,
+    },
+  };
+}
+
+fn ZonedDateTime.add(zoned: ZonedDateTime, duration: Duration) -> ZonedDateTime;
+
+fn ZonedDateTime.subtract(zoned: ZonedDateTime, duration: Duration) -> ZonedDateTime;
+
+fn ZonedDateTime.until(zoned: ZonedDateTime, other: ZonedDateTime) -> Duration;
+
+fn ZonedDateTime.since(zoned: ZonedDateTime, other: ZonedDateTime) -> Duration;
+
+fn ZonedDateTime.to_instant(zoned: ZonedDateTime) -> Instant;
+
+fn ZonedDateTime.to_date(zoned: ZonedDateTime) -> Date;
+
+fn ZonedDateTime.to_date_time(zoned: ZonedDateTime) -> DateTime;
+
+fn ZonedDateTime.to_time(zoned: ZonedDateTime) -> Time;
+
+fn ZonedDateTime.with_time_zone(zoned: ZonedDateTime, zone: TimeZone) -> ZonedDateTime;
+
+fn ZonedDateTime.start_of_day(zoned: ZonedDateTime) -> ZonedDateTime;
+
+fn ZonedDateTime.compare(zoned: ZonedDateTime, other: ZonedDateTime) -> Ordering {
+  return match zoned < other {
+    true => Ordering.Less,
+    false => match other < zoned {
+      true => Ordering.Greater,
+      false => Ordering.Equal,
+    },
+  };
+}
+
+fn Instant.add(instant: Instant, duration: Duration) -> Instant;
+
+fn Instant.subtract(instant: Instant, duration: Duration) -> Instant;
+
+fn Instant.until(instant: Instant, other: Instant) -> Duration;
+
+fn Instant.since(instant: Instant, other: Instant) -> Duration;
+
+fn Instant.to_zoned_date_time(instant: Instant, zone: TimeZone) -> ZonedDateTime;
+
+fn Instant.from_epoch_milliseconds(milliseconds: Int) -> Instant;
+
+fn Instant.compare(instant: Instant, other: Instant) -> Ordering {
+  return match instant < other {
+    true => Ordering.Less,
+    false => match other < instant {
+      true => Ordering.Greater,
+      false => Ordering.Equal,
+    },
+  };
+}
+
+fn YearMonth.add(year_month: YearMonth, duration: Duration) -> YearMonth;
+
+fn YearMonth.subtract(year_month: YearMonth, duration: Duration) -> YearMonth;
+
+fn YearMonth.until(year_month: YearMonth, other: YearMonth) -> Duration;
+
+fn YearMonth.since(year_month: YearMonth, other: YearMonth) -> Duration;
+
+fn YearMonth.to_date(year_month: YearMonth, day: Int) -> Date;
+
+fn YearMonth.compare(year_month: YearMonth, other: YearMonth) -> Ordering {
+  return match year_month < other {
+    true => Ordering.Less,
+    false => match other < year_month {
+      true => Ordering.Greater,
+      false => Ordering.Equal,
+    },
+  };
+}
+
+fn MonthDay.to_date(month_day: MonthDay, year: Int) -> Date;

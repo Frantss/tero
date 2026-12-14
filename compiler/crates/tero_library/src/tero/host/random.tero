@@ -1,0 +1,11 @@
+effect Random {
+  int(start: Int, end: Int) -> Int;
+  float() -> Float;
+  bool() -> Bool;
+  bytes(count: Int) -> Bytes;
+  shuffle<T>(items: Array<T>) -> Array<T>;
+  pick<T>(items: Array<T>) -> Option<T>;
+  uuid() -> String;
+}
+
+handler native_random() -> Random;

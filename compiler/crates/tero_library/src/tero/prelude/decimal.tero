@@ -1,0 +1,56 @@
+fn Decimal.to_string(value: Decimal) -> String;
+
+fn Decimal.parse(text: String) -> Option<Decimal>;
+
+fn Decimal.abs(value: Decimal) -> Decimal {
+  return match value < 0.0d {
+    true => -value,
+    false => value,
+  };
+}
+
+fn Decimal.sign(value: Decimal) -> Decimal {
+  return match value < 0.0d {
+    true => -1.0d,
+    false => match 0.0d < value {
+      true => 1.0d,
+      false => 0.0d,
+    },
+  };
+}
+
+fn Decimal.min(value: Decimal, other: Decimal) -> Decimal {
+  return match other < value {
+    true => other,
+    false => value,
+  };
+}
+
+fn Decimal.max(value: Decimal, other: Decimal) -> Decimal {
+  return match value < other {
+    true => other,
+    false => value,
+  };
+}
+
+fn Decimal.compare(value: Decimal, other: Decimal) -> Ordering {
+  return match value < other {
+    true => Ordering.Less,
+    false => match other < value {
+      true => Ordering.Greater,
+      false => Ordering.Equal,
+    },
+  };
+}
+
+fn Decimal.round(value: Decimal, places: Int) -> Decimal;
+
+fn Decimal.floor(value: Decimal) -> Decimal;
+
+fn Decimal.ceil(value: Decimal) -> Decimal;
+
+fn Decimal.truncate(value: Decimal) -> Decimal;
+
+fn Decimal.to_int(value: Decimal) -> Option<Int>;
+
+fn Decimal.sum(items: Array<Decimal>) -> Decimal;

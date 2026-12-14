@@ -1,0 +1,178 @@
+fn Array.empty<T>() -> Array<T>;
+
+fn Array.range(start: Int, end: Int) -> Array<Int>;
+
+fn Array.repeat<T>(item: T, count: Int) -> Array<T>;
+
+fn Array.length<T>(items: Array<T>) -> Int;
+
+fn Array.is_empty<T>(items: Array<T>) -> Bool {
+  return Array.length(items) == 0i;
+}
+
+fn Array.get<T>(items: Array<T>, index: Int) -> Option<T>;
+
+fn Array.first<T>(items: Array<T>) -> Option<T> {
+  return Array.get(items, 0i);
+}
+
+fn Array.last<T>(items: Array<T>) -> Option<T> {
+  return Array.get(items, Array.length(items) - 1i);
+}
+
+fn Array.contains<T>(items: Array<T>, item: T) -> Bool {
+  return Array.any(items, (candidate) => candidate == item);
+}
+
+fn Array.find<T>(items: Array<T>, test: (T) => Bool) -> Option<T> {
+  return Array.first(Array.drop_while(items, (item) => not test(item)));
+}
+
+fn Array.find_index<T>(items: Array<T>, test: (T) => Bool) -> Option<Int> {
+  let remaining = Array.drop_while(items, (item) => not test(item));
+  return match Array.is_empty(remaining) {
+    true => Option.None,
+    false => Option.Some { value: Array.length(items) - Array.length(remaining) },
+  };
+}
+
+fn Array.any<T>(items: Array<T>, test: (T) => Bool) -> Bool {
+  return not Array.is_empty(Array.drop_while(items, (item) => not test(item)));
+}
+
+fn Array.all<T>(items: Array<T>, test: (T) => Bool) -> Bool {
+  return Array.is_empty(Array.drop_while(items, test));
+}
+
+fn Array.map<T, U>(items: Array<T>, change: (T) => U) -> Array<U> {
+  return Array.reduce(items, Array.empty<U>(), (mapped, item) => Array.append(mapped, change(item)));
+}
+
+fn Array.map_indexed<T, U>(items: Array<T>, change: (T, Int) => U) -> Array<U> {
+  return Array.reduce(items, Array.empty<U>(), (mapped, item) => Array.append(mapped, change(item, Array.length(mapped))));
+}
+
+fn Array.filter<T>(items: Array<T>, test: (T) => Bool) -> Array<T> {
+  return Array.reduce(items, Array.empty<T>(), (kept, item) => match test(item) {
+    true => Array.append(kept, item),
+    false => kept,
+  });
+}
+
+fn Array.flat_map<T, U>(items: Array<T>, change: (T) => Array<U>) -> Array<U> {
+  return Array.reduce(items, Array.empty<U>(), (joined, item) => Array.concat(joined, change(item)));
+}
+
+fn Array.flatten<T>(items: Array<Array<T>>) -> Array<T> {
+  return Array.reduce(items, Array.empty<T>(), (joined, inner) => Array.concat(joined, inner));
+}
+
+fn Array.reduce<T, A>(items: Array<T>, initial: A, combine: (A, T) => A) -> A {
+  return match items {
+    [first, ...rest] => Array.reduce(rest, combine(initial, first), combine),
+    [] => initial,
+  };
+}
+
+fn Array.each<T>(items: Array<T>, act: (T) => Unit) -> Unit {
+  match items {
+    [first, ...rest] => {
+      act(first);
+      Array.each(rest, act);
+    },
+    [] => (),
+  };
+}
+
+fn Array.reverse<T>(items: Array<T>) -> Array<T>;
+
+fn Array.append<T>(items: Array<T>, item: T) -> Array<T>;
+
+fn Array.concat<T>(items: Array<T>, other: Array<T>) -> Array<T>;
+
+fn Array.take<T>(items: Array<T>, count: Int) -> Array<T> {
+  return Array.slice(items, 0i, count);
+}
+
+fn Array.drop<T>(items: Array<T>, count: Int) -> Array<T> {
+  return Array.slice(items, count, Array.length(items));
+}
+
+fn Array.take_while<T>(items: Array<T>, test: (T) => Bool) -> Array<T> {
+  return Array.take(items, Array.length(items) - Array.length(Array.drop_while(items, test)));
+}
+
+fn Array.drop_while<T>(items: Array<T>, test: (T) => Bool) -> Array<T> {
+  return match items {
+    [first, ...rest] => match test(first) {
+      true => Array.drop_while(rest, test),
+      false => items,
+    },
+    [] => items,
+  };
+}
+
+fn Array.slice<T>(items: Array<T>, start: Int, end: Int) -> Array<T>;
+
+fn Array.partition<T>(items: Array<T>, test: (T) => Bool) -> Partition<T> {
+  return Array.reduce(items, Partition { matching: Array.empty<T>(), rest: Array.empty<T>() }, (parts, item) => match test(item) {
+    true => Partition { matching: Array.append(parts.matching, item), rest: parts.rest },
+    false => Partition { matching: parts.matching, rest: Array.append(parts.rest, item) },
+  });
+}
+
+fn Array.zip_with<A, B, C>(first: Array<A>, second: Array<B>, combine: (A, B) => C) -> Array<C> {
+  return Array.reduce(Array.range(0i, Int.min(Array.length(first), Array.length(second))), Array.empty<C>(), (zipped, index) => match Array.get(first, index) {
+    Option.Some { value: left } => match Array.get(second, index) {
+      Option.Some { value: right } => Array.append(zipped, combine(left, right)),
+      Option.None => zipped,
+    },
+    Option.None => zipped,
+  });
+}
+
+fn Array.sort<T>(items: Array<T>, compare: (T, T) => Ordering) -> Array<T> {
+  let count = Array.length(items);
+  return match count < 2i {
+    true => items,
+    false => {
+      let middle = count / 2i;
+      let left = Array.sort(Array.take(items, middle), compare);
+      let right = Array.sort(Array.drop(items, middle), compare);
+      let merged = Array.reduce(Array.range(0i, count), Entry { key: Array.empty<T>(), value: 0i }, (state, _) => match Array.get(left, state.value) {
+        Option.Some { value: from_left } => match Array.get(right, Array.length(state.key) - state.value) {
+          Option.Some { value: from_right } => match compare(from_right, from_left) {
+            Ordering.Less => Entry { key: Array.append(state.key, from_right), value: state.value },
+            Ordering.Equal | Ordering.Greater => Entry { key: Array.append(state.key, from_left), value: state.value + 1i },
+          },
+          Option.None => Entry { key: Array.append(state.key, from_left), value: state.value + 1i },
+        },
+        Option.None => match Array.get(right, Array.length(state.key) - state.value) {
+          Option.Some { value: from_right } => Entry { key: Array.append(state.key, from_right), value: state.value },
+          Option.None => state,
+        },
+      });
+      return merged.key;
+    },
+  };
+}
+
+fn Array.min_by<T>(items: Array<T>, compare: (T, T) => Ordering) -> Option<T> {
+  return match items {
+    [first, ...rest] => Option.Some { value: Array.reduce(rest, first, (best, item) => match compare(item, best) {
+      Ordering.Less => item,
+      Ordering.Equal | Ordering.Greater => best,
+    }) },
+    [] => Option.None,
+  };
+}
+
+fn Array.max_by<T>(items: Array<T>, compare: (T, T) => Ordering) -> Option<T> {
+  return match items {
+    [first, ...rest] => Option.Some { value: Array.reduce(rest, first, (best, item) => match compare(item, best) {
+      Ordering.Greater => item,
+      Ordering.Less | Ordering.Equal => best,
+    }) },
+    [] => Option.None,
+  };
+}

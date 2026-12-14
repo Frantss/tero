@@ -63,13 +63,58 @@ pub static FILES: &[LibraryFile] = &[
     },
     LibraryFile {
         module: StdModule::Prelude,
-        path: "#prelude/failures.tero",
-        text: include_str!("tero/prelude/failures.tero"),
+        path: "#prelude/float.tero",
+        text: include_str!("tero/prelude/float.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Prelude,
+        path: "#prelude/decimal.tero",
+        text: include_str!("tero/prelude/decimal.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Prelude,
+        path: "#prelude/string.tero",
+        text: include_str!("tero/prelude/string.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Prelude,
+        path: "#prelude/option.tero",
+        text: include_str!("tero/prelude/option.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Prelude,
+        path: "#prelude/result.tero",
+        text: include_str!("tero/prelude/result.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Prelude,
+        path: "#prelude/array.tero",
+        text: include_str!("tero/prelude/array.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Prelude,
+        path: "#prelude/map.tero",
+        text: include_str!("tero/prelude/map.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Prelude,
+        path: "#prelude/set.tero",
+        text: include_str!("tero/prelude/set.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Prelude,
+        path: "#prelude/nonzero.tero",
+        text: include_str!("tero/prelude/nonzero.tero"),
     },
     LibraryFile {
         module: StdModule::Prelude,
         path: "#prelude/time.tero",
         text: include_str!("tero/prelude/time.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Prelude,
+        path: "#prelude/failures.tero",
+        text: include_str!("tero/prelude/failures.tero"),
     },
     LibraryFile {
         module: StdModule::Prelude,
@@ -85,6 +130,36 @@ pub static FILES: &[LibraryFile] = &[
         module: StdModule::Host,
         path: "@tero/host/console.tero",
         text: include_str!("tero/host/console.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Host,
+        path: "@tero/host/clock.tero",
+        text: include_str!("tero/host/clock.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Host,
+        path: "@tero/host/args.tero",
+        text: include_str!("tero/host/args.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Host,
+        path: "@tero/host/fs.tero",
+        text: include_str!("tero/host/fs.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Host,
+        path: "@tero/host/http.tero",
+        text: include_str!("tero/host/http.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Host,
+        path: "@tero/host/net.tero",
+        text: include_str!("tero/host/net.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Host,
+        path: "@tero/host/random.tero",
+        text: include_str!("tero/host/random.tero"),
     },
     LibraryFile {
         module: StdModule::Host,

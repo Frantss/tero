@@ -1,0 +1,41 @@
+fn Set.empty<T>() -> Set<T>;
+
+fn Set.from_array<T>(items: Array<T>) -> Set<T> {
+  return Array.reduce(items, Set.empty<T>(), (unique, item) => Set.insert(unique, item));
+}
+
+fn Set.to_array<T>(set: Set<T>) -> Array<T>;
+
+fn Set.size<T>(set: Set<T>) -> Int;
+
+fn Set.is_empty<T>(set: Set<T>) -> Bool {
+  return Set.size(set) == 0i;
+}
+
+fn Set.contains<T>(set: Set<T>, item: T) -> Bool;
+
+fn Set.insert<T>(set: Set<T>, item: T) -> Set<T>;
+
+fn Set.remove<T>(set: Set<T>, item: T) -> Set<T>;
+
+fn Set.union<T>(set: Set<T>, other: Set<T>) -> Set<T> {
+  return Array.reduce(Set.to_array(other), set, (combined, item) => Set.insert(combined, item));
+}
+
+fn Set.intersection<T>(set: Set<T>, other: Set<T>) -> Set<T> {
+  return Array.reduce(Set.to_array(set), Set.empty<T>(), (shared, item) => match Set.contains(other, item) {
+    true => Set.insert(shared, item),
+    false => shared,
+  });
+}
+
+fn Set.difference<T>(set: Set<T>, other: Set<T>) -> Set<T> {
+  return Array.reduce(Set.to_array(set), Set.empty<T>(), (remaining, item) => match Set.contains(other, item) {
+    true => remaining,
+    false => Set.insert(remaining, item),
+  });
+}
+
+fn Set.is_subset<T>(set: Set<T>, other: Set<T>) -> Bool {
+  return Array.all(Set.to_array(set), (item) => Set.contains(other, item));
+}

@@ -1,0 +1,49 @@
+type NetFailure =
+  | Unreachable { host: String, port: Int, reason: String }
+  | Closed
+  | Broken { reason: String };
+
+type Security =
+  | Plain
+  | Tls;
+
+type ByteOrder =
+  | BigEndian
+  | LittleEndian;
+
+type Bytes;
+
+type Connection;
+
+type Listener;
+
+effect Net {
+  fails NetFailure
+  connect(host: String, port: Int, security: Security) -> Connection;
+  fails NetFailure
+  start_tls(connection: Connection, host: String) -> Connection;
+  fails NetFailure
+  send(connection: Connection, data: Bytes) -> Unit;
+  fails NetFailure
+  receive(connection: Connection, most: Int) -> Option<Bytes>;
+  close(connection: Connection) -> Unit;
+  fails NetFailure
+  listen(port: Int) -> Listener;
+  fails NetFailure
+  accept(listener: Listener) -> Connection;
+  close_listener(listener: Listener) -> Unit;
+}
+
+fn Bytes.from_string(text: String) -> Bytes;
+
+fn Bytes.to_string(data: Bytes) -> Option<String>;
+
+fn Bytes.length(data: Bytes) -> Int;
+
+fn Bytes.get(data: Bytes, index: Int) -> Option<Int>;
+
+fn Bytes.slice(data: Bytes, start: Int, end: Int) -> Bytes;
+
+fn Bytes.concat(data: Bytes, other: Bytes) -> Bytes;
+
+handler native_net() -> Net;

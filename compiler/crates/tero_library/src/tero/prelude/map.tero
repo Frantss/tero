@@ -1,0 +1,42 @@
+fn Map.empty<K, V>() -> Map<K, V>;
+
+fn Map.from_array<K, V>(entries: Array<Entry<K, V>>) -> Map<K, V> {
+  return Array.reduce(entries, Map.empty<K, V>(), (built, entry) => Map.insert(built, entry.key, entry.value));
+}
+
+fn Map.size<K, V>(map: Map<K, V>) -> Int;
+
+fn Map.is_empty<K, V>(map: Map<K, V>) -> Bool {
+  return Map.size(map) == 0i;
+}
+
+fn Map.get<K, V>(map: Map<K, V>, key: K) -> Option<V>;
+
+fn Map.has<K, V>(map: Map<K, V>, key: K) -> Bool {
+  return Option.is_some(Map.get(map, key));
+}
+
+fn Map.insert<K, V>(map: Map<K, V>, key: K, value: V) -> Map<K, V>;
+
+fn Map.remove<K, V>(map: Map<K, V>, key: K) -> Map<K, V>;
+
+fn Map.keys<K, V>(map: Map<K, V>) -> Array<K> {
+  return Array.map(Map.entries(map), (entry) => entry.key);
+}
+
+fn Map.values<K, V>(map: Map<K, V>) -> Array<V> {
+  return Array.map(Map.entries(map), (entry) => entry.value);
+}
+
+fn Map.entries<K, V>(map: Map<K, V>) -> Array<Entry<K, V>>;
+
+fn Map.filter<K, V>(map: Map<K, V>, test: (K, V) => Bool) -> Map<K, V> {
+  return Array.reduce(Map.entries(map), Map.empty<K, V>(), (kept, entry) => match test(entry.key, entry.value) {
+    true => Map.insert(kept, entry.key, entry.value),
+    false => kept,
+  });
+}
+
+fn Map.merge<K, V>(map: Map<K, V>, other: Map<K, V>) -> Map<K, V> {
+  return Array.reduce(Map.entries(other), map, (merged, entry) => Map.insert(merged, entry.key, entry.value));
+}

@@ -1,0 +1,10 @@
+effect Clock {
+  instant() -> Instant;
+  zoned_date_time(zone: TimeZone) -> ZonedDateTime;
+  date_time(zone: TimeZone) -> DateTime;
+  date(zone: TimeZone) -> Date;
+  time(zone: TimeZone) -> Time;
+  wait(duration: Duration) -> Unit;
+}
+
+handler native_clock() -> Clock;

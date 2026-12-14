@@ -33,6 +33,26 @@ type Ordering =
   | Equal
   | Greater;
 
+type Entry<K, V> = {
+  key: K,
+  value: V,
+};
+
+type Partition<T> = {
+  matching: Array<T>,
+  rest: Array<T>,
+};
+
+type Split<T> = {
+  before: T,
+  after: T,
+};
+
+type Outcomes<T, E> = {
+  values: Array<T>,
+  errors: Array<E>,
+};
+
 type ExitCode =
   | Success
   | Failure { code: Int };

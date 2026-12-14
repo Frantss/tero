@@ -1,0 +1,3 @@
+fn NonZero.from<T>(value: T) -> Option<NonZero<T>>;
+
+fn NonZero.value<T>(number: NonZero<T>) -> T;

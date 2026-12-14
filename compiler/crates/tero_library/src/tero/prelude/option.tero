@@ -1,0 +1,34 @@
+fn Option.map<T, U>(option: Option<T>, change: (T) => U) -> Option<U> {
+  return match option {
+    Option.Some { value } => Option.Some { value: change(value) },
+    Option.None => Option.None,
+  };
+}
+
+fn Option.and_then<T, U>(option: Option<T>, next: (T) => Option<U>) -> Option<U> {
+  return match option {
+    Option.Some { value } => next(value),
+    Option.None => Option.None,
+  };
+}
+
+fn Option.value_or<T>(option: Option<T>, fallback: T) -> T {
+  return match option {
+    Option.Some { value } => value,
+    Option.None => fallback,
+  };
+}
+
+fn Option.is_some<T>(option: Option<T>) -> Bool {
+  return match option {
+    Option.Some { ... } => true,
+    Option.None => false,
+  };
+}
+
+fn Option.is_none<T>(option: Option<T>) -> Bool {
+  return match option {
+    Option.Some { ... } => false,
+    Option.None => true,
+  };
+}

@@ -1,0 +1,62 @@
+fails E
+fn Result.all<T, E>(results: Array<Result<T, E>>) -> Array<T> {
+  let values = Array.reduce(results, Array.empty<T>(), (kept, result) => match result {
+    Result.Ok { value } => Array.append(kept, value),
+    Result.Err { ... } => kept,
+  });
+  return match Array.find(results, (result) => Result.is_err(result)) {
+    Option.Some { value: Result.Err { error } } => fail error,
+    Option.Some { value: Result.Ok { ... } } => values,
+    Option.None => values,
+  };
+}
+
+fails E
+fn Result.or_fail<T, E>(result: Result<T, E>) -> T {
+  return match result {
+    Result.Ok { value } => value,
+    Result.Err { error } => fail error,
+  };
+}
+
+fn Result.map<T, U, E>(result: Result<T, E>, change: (T) => U) -> Result<U, E> {
+  return match result {
+    Result.Ok { value } => Result.Ok { value: change(value) },
+    Result.Err { error } => Result.Err { error },
+  };
+}
+
+fn Result.map_error<T, E, F>(result: Result<T, E>, change: (E) => F) -> Result<T, F> {
+  return match result {
+    Result.Ok { value } => Result.Ok { value },
+    Result.Err { error } => Result.Err { error: change(error) },
+  };
+}
+
+fn Result.and_then<T, U, E>(result: Result<T, E>, next: (T) => Result<U, E>) -> Result<U, E> {
+  return match result {
+    Result.Ok { value } => next(value),
+    Result.Err { error } => Result.Err { error },
+  };
+}
+
+fn Result.value_or<T, E>(result: Result<T, E>, fallback: T) -> T {
+  return match result {
+    Result.Ok { value } => value,
+    Result.Err { ... } => fallback,
+  };
+}
+
+fn Result.is_ok<T, E>(result: Result<T, E>) -> Bool {
+  return match result {
+    Result.Ok { ... } => true,
+    Result.Err { ... } => false,
+  };
+}
+
+fn Result.is_err<T, E>(result: Result<T, E>) -> Bool {
+  return match result {
+    Result.Ok { ... } => false,
+    Result.Err { ... } => true,
+  };
+}

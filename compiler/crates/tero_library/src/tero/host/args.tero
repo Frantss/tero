@@ -1,0 +1,14 @@
+effect Args {
+  all() -> Array<String>;
+  program() -> String;
+}
+
+effect Env {
+  get(name: String) -> Option<String>;
+  all() -> Map<String, String>;
+  current_directory() -> String;
+}
+
+handler native_args() -> Args;
+
+handler native_env() -> Env;

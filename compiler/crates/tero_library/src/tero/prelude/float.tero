@@ -1,0 +1,43 @@
+fn Float.to_string(value: Float) -> String;
+
+fn Float.parse(text: String) -> Option<Float>;
+
+fn Float.abs(value: Float) -> Float;
+
+fn Float.sign(value: Float) -> Float;
+
+fn Float.min(value: Float, other: Float) -> Float;
+
+fn Float.max(value: Float, other: Float) -> Float;
+
+fn Float.compare(value: Float, other: Float) -> Ordering;
+
+fn Float.floor(value: Float) -> Float;
+
+fn Float.ceil(value: Float) -> Float;
+
+fn Float.truncate(value: Float) -> Float;
+
+fn Float.round(value: Float) -> Float;
+
+fn Float.to_int(value: Float) -> Option<Int>;
+
+fn Float.sqrt(value: Float) -> Float;
+
+fn Float.exp(value: Float) -> Float;
+
+fn Float.ln(value: Float) -> Float;
+
+fn Float.power(base: Float, exponent: Float) -> Float;
+
+fn Float.sum(items: Array<Float>) -> Float {
+  return Array.reduce(items, 0.0f, (total, item) => total + item);
+}
+
+fn Float.smallest(items: Array<Float>) -> Option<Float> {
+  return Array.min_by(items, (value, other) => Float.compare(value, other));
+}
+
+fn Float.largest(items: Array<Float>) -> Option<Float> {
+  return Array.max_by(items, (value, other) => Float.compare(value, other));
+}

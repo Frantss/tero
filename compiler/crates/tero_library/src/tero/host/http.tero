@@ -1,0 +1,56 @@
+type Method =
+  | Get
+  | Head
+  | Post
+  | Put
+  | Patch
+  | Delete
+  | Options;
+
+type Header = {
+  name: String,
+  value: String,
+};
+
+type Request = {
+  method: Method,
+  url: String,
+  headers: Array<Header>,
+  body: String,
+};
+
+type Response = {
+  status: Int,
+  headers: Array<Header>,
+  body: String,
+};
+
+type HttpFailure =
+  | InvalidUrl { url: String }
+  | Unreachable { url: String, reason: String }
+  | Broken { url: String, reason: String };
+
+type ServeFailure =
+  | PortInUse { port: Int }
+  | Denied { port: Int };
+
+type Url = brand String;
+
+effect Http {
+  fails HttpFailure
+  send(request: Request) -> Response;
+  fails HttpFailure
+  get(url: String) -> Response;
+  fails HttpFailure
+  post(url: String, content_type: String, body: String) -> Response;
+  fails HttpFailure
+  post_form(url: String, fields: Map<String, String>) -> Response;
+  fails ServeFailure
+  serve(port: Int, handle: (Request) => Response) -> Unit;
+}
+
+fn Request.header(request: Request, name: String) -> Option<String>;
+
+fn Response.header(response: Response, name: String) -> Option<String>;
+
+handler native_http() -> Http;

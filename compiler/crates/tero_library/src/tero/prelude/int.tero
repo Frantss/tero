@@ -1,3 +1,45 @@
 fn Int.to_string(value: Int) -> String;
 
+fn Int.parse(text: String) -> Option<Int>;
+
 fn Int.abs(value: Int) -> Int;
+
+fn Int.min(value: Int, other: Int) -> Int {
+  return match other < value {
+    true => other,
+    false => value,
+  };
+}
+
+fn Int.max(value: Int, other: Int) -> Int {
+  return match value < other {
+    true => other,
+    false => value,
+  };
+}
+
+fn Int.compare(value: Int, other: Int) -> Ordering {
+  return match value < other {
+    true => Ordering.Less,
+    false => match other < value {
+      true => Ordering.Greater,
+      false => Ordering.Equal,
+    },
+  };
+}
+
+fn Int.remainder(value: Int, divisor: NonZero<Int>) -> Int;
+
+fn Int.sum(items: Array<Int>) -> Int;
+
+fn Int.smallest(items: Array<Int>) -> Option<Int> {
+  return Array.min_by(items, (value, other) => Int.compare(value, other));
+}
+
+fn Int.largest(items: Array<Int>) -> Option<Int> {
+  return Array.max_by(items, (value, other) => Int.compare(value, other));
+}
+
+fn Int.to_float(value: Int) -> Float;
+
+fn Int.to_decimal(value: Int) -> Decimal;
