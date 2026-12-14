@@ -94,6 +94,10 @@ impl FunctionEmitter<'_, '_> {
         let start = self.new_local(ValType::I32);
         let end = self.new_local(ValType::I32);
         let size = self.new_local(ValType::I32);
+        let clear = self
+            .emitter
+            .module
+            .import_runtime(tero_abi::RuntimeImport::CopyEnd)?;
         self.push_arguments(call)?;
         self.ins()
             .local_set(value)
@@ -102,7 +106,9 @@ impl FunctionEmitter<'_, '_> {
             .local_get(value)
             .i32_const(0)
             .i32_const(-1)
+            .i32_const(0)
             .call(copy)
+            .call(clear)
             .local_set(copied)
             .global_get(sp)
             .local_tee(end)

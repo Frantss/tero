@@ -156,3 +156,55 @@ fn main() -> ExitCode {
         "[capabilities.cleanup.runs]"
     );
 }
+
+#[test]
+fn forty_shared_levels_survive_a_deep_return_and_failure() {
+    let source = r#"from "@tero/host" import { Console, native_console };
+
+type Tree = | Leaf { name: String } | Branch { a: Tree, b: Tree };
+type Stop = | Graph { root: Tree };
+
+fn make(n: Int) -> Tree {
+  let t0 = Tree.Leaf { name: "leaf {n}" };
+  BUILD
+  return t40;
+}
+
+fn walk(t: Tree, side: Bool) -> String {
+  let name = match t {
+    Tree.Leaf { name } => name,
+    Tree.Branch { a, b } => walk(match side { true => a, false => b }, side),
+  };
+  return "{name}.";
+}
+
+fails Stop
+fn stop(n: Int) -> Int {
+  let _ = Array.range(0i, 131_072i);
+  fail Stop.Graph { root: make(n) };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let first = make(1i);
+  let second = match catch stop(2i) {
+    Result.Ok { value } => make(value),
+    Result.Err { error: Stop.Graph { root } } => root,
+  };
+  let _ = Array.range(0i, 131_072i);
+  Console.print(walk(first, true));
+  Console.print(walk(second, false));
+  return ExitCode.Success;
+}
+"#;
+    let mut build = String::new();
+    for i in 0..40 {
+        build += &format!("  let t{} = Tree.Branch {{ a: t{i}, b: t{i} }};\n", i + 1);
+    }
+    let path = ".".repeat(41);
+    assert_eq!(
+        run_limited("frame-dag", &source.replace("BUILD", &build)),
+        format!("leaf 1{path}\nleaf 2{path}\n"),
+        "[memory.copy.invisible]"
+    );
+}

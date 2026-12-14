@@ -21,6 +21,7 @@ use crate::typefns::TypeFns;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Globals {
+    pub pool: u32,
     pub sp: u32,
     pub limit: u32,
     pub base: u32,
@@ -34,6 +35,7 @@ pub(crate) struct FunctionEntry {
 }
 
 pub(crate) struct Emitter<'p> {
+    pub mutation: Option<crate::Mutation>,
     pub program: &'p Program,
     pub sources: &'p SourceMap,
     pub layouts: Layouts,
@@ -59,13 +61,34 @@ pub(crate) fn memory_argument(offset: u32, align: u32) -> MemArg {
 }
 
 pub fn emit(program: &Program, sources: &SourceMap) -> Result<Vec<u8>, EmitError> {
+    compile(program, sources, None)
+}
+
+pub fn emit_with_mutation(
+    program: &Program,
+    sources: &SourceMap,
+    mutation: crate::Mutation,
+) -> Result<Vec<u8>, EmitError> {
+    compile(program, sources, Some(mutation))
+}
+
+fn compile(
+    program: &Program,
+    sources: &SourceMap,
+    mutation: Option<crate::Mutation>,
+) -> Result<Vec<u8>, EmitError> {
     check_program(program)?;
-    let discovered = Emitter::build(program, sources, ModuleBuilder::discovering())?
+    let discovered = Emitter::build(program, sources, mutation, ModuleBuilder::discovering())?
         .module
         .into_discovered();
-    Emitter::build(program, sources, ModuleBuilder::with_imports(&discovered)?)?
-        .module
-        .finish()
+    Emitter::build(
+        program,
+        sources,
+        mutation,
+        ModuleBuilder::with_imports(&discovered)?,
+    )?
+    .module
+    .finish()
 }
 
 fn check_program(program: &Program) -> Result<(), EmitError> {
@@ -76,16 +99,19 @@ impl<'p> Emitter<'p> {
     fn build(
         program: &'p Program,
         sources: &'p SourceMap,
+        mutation: Option<crate::Mutation>,
         mut module: ModuleBuilder,
     ) -> Result<Emitter<'p>, EmitError> {
         let mutable_zero = ConstExpr::i32_const(0);
         let globals = Globals {
+            pool: module.add_global(ValType::I32, true, &mutable_zero),
             sp: module.add_global(ValType::I32, true, &mutable_zero),
             limit: module.add_global(ValType::I32, true, &mutable_zero),
             base: module.add_global(ValType::I32, true, &mutable_zero),
             registers: module.add_global(ValType::I32, true, &mutable_zero),
         };
         let mut emitter = Emitter {
+            mutation,
             program,
             sources,
             layouts: Layouts::compute(program),
@@ -430,6 +456,12 @@ impl<'p> Emitter<'p> {
         let index = self.module.declare_function(status_type);
         let mut code = Code::default();
         let mut sink = code.sink();
+        sink.global_get(static_base)
+            .i32_const((static_end + tero_abi::SEGMENT_SIZE - 1) as i32)
+            .i32_add()
+            .i32_const(-(tero_abi::SEGMENT_SIZE as i32))
+            .i32_and()
+            .global_set(globals.pool);
         let field = |name: u32| memory_argument(init_args + name, 2);
         sink.global_get(static_base)
             .i32_const(ABI_VERSION as i32)

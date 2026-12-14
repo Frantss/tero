@@ -1,6 +1,6 @@
 use std::mem::offset_of;
 
-use tero_abi::{MAP_HEADER_SIZE, MapHeader, STORAGE_HEADER_SIZE, offset};
+use tero_abi::{MAP_HEADER_SIZE, MapHeader, RuntimeImport, STORAGE_HEADER_SIZE, offset};
 use tero_core::TypeId;
 use wasm_encoder::{BlockType, ValType};
 
@@ -32,7 +32,7 @@ impl<'a, 'p> Gen<'a, 'p> {
             value: 0,
             low: width,
             high: width + 1,
-            delta: u32::MAX,
+            delta: width + 2,
         };
         self.move_value(ty, Movement::Copy, &arguments)
     }
@@ -132,15 +132,108 @@ impl<'a, 'p> Gen<'a, 'p> {
         let function = function.ok_or_else(|| {
             EmitError::Internal(format!("type {} holds no address to move", ty.0))
         })?;
+        if matches!(movement, Movement::Copy)
+            && repr != Repr::Union
+            && self.emitter.mutation != Some(crate::Mutation::CopySharing)
+        {
+            return self.shared_part(temp, repr, function, arguments);
+        }
         self.push(temp, repr);
         self.ins()
             .local_get(arguments.low)
-            .local_get(arguments.high);
-        if let Movement::Relocate = movement {
-            self.ins().local_get(arguments.delta);
-        }
+            .local_get(arguments.high)
+            .local_get(arguments.delta);
         self.ins().call(function);
         self.pop_into(temp, repr);
+        Ok(())
+    }
+
+    pub(crate) fn copy_capture(
+        &mut self,
+        block: u32,
+        at: u32,
+        ty: TypeId,
+        repr: Repr,
+    ) -> Result<(), EmitError> {
+        self.move_field(
+            block,
+            at,
+            ty,
+            repr,
+            Movement::Copy,
+            &Arguments {
+                value: 0,
+                low: 1,
+                high: 2,
+                delta: 3,
+            },
+        )
+    }
+
+    fn shared_part(
+        &mut self,
+        temp: u32,
+        repr: Repr,
+        function: u32,
+        arguments: &Arguments,
+    ) -> Result<(), EmitError> {
+        let lookup = self
+            .emitter
+            .module
+            .import_runtime(RuntimeImport::CopyLookup)?;
+        let record = self
+            .emitter
+            .module
+            .import_runtime(RuntimeImport::CopyRecord)?;
+        let site = self.emitter.site(self.span);
+        let source = self.local(ValType::I32);
+        let length = self.local(ValType::I32);
+        let found = self.local(ValType::I32);
+        self.ins().local_get(temp);
+        if repr == Repr::View {
+            self.ins().i32_wrap_i64();
+            self.view_length(temp);
+            self.ins()
+                .local_tee(length)
+                .i32_eqz()
+                .if_(BlockType::Empty)
+                .i64_const(0)
+                .local_set(temp)
+                .end();
+        }
+        self.ins().local_set(source);
+        self.in_range(source, arguments.low, arguments.high);
+        if repr == Repr::View {
+            self.ins().local_get(length).i32_eqz().i32_eqz().i32_and();
+        }
+        self.ins()
+            .if_(BlockType::Empty)
+            .local_get(source)
+            .local_get(length)
+            .call(lookup)
+            .local_tee(found)
+            .if_(BlockType::Empty);
+        if repr == Repr::View {
+            self.view_of(found, length);
+        } else {
+            self.ins().local_get(found);
+        }
+        self.ins()
+            .local_set(temp)
+            .else_()
+            .local_get(temp)
+            .local_get(arguments.low)
+            .local_get(arguments.high)
+            .local_get(arguments.delta)
+            .call(function)
+            .local_set(temp)
+            .local_get(source)
+            .local_get(length)
+            .local_get(temp);
+        if repr == Repr::View {
+            self.ins().i32_wrap_i64();
+        }
+        self.ins().i32_const(site).call(record).end().end();
         Ok(())
     }
 
@@ -208,6 +301,9 @@ impl<'a, 'p> Gen<'a, 'p> {
         };
         self.move_block_fields(block, layout, movement, arguments)?;
         self.ins().local_get(block);
+        if matches!(movement, Movement::Copy) {
+            self.ins().local_get(arguments.delta).i32_add();
+        }
         Ok(())
     }
 
@@ -252,6 +348,9 @@ impl<'a, 'p> Gen<'a, 'p> {
             &mut |_| Ok(()),
         )?;
         self.ins().local_get(result);
+        if matches!(movement, Movement::Copy) {
+            self.ins().local_get(arguments.delta).i32_add();
+        }
         Ok(())
     }
 
@@ -291,7 +390,7 @@ impl<'a, 'p> Gen<'a, 'p> {
             .local_get(length)
             .i32_eqz()
             .if_(BlockType::Empty)
-            .local_get(arguments.value)
+            .i64_const(0)
             .return_()
             .end();
         self.in_range(address, arguments.low, arguments.high);
@@ -415,6 +514,13 @@ impl<'a, 'p> Gen<'a, 'p> {
                 Ok(())
             })?;
         }
+        if matches!(movement, Movement::Copy) {
+            self.ins()
+                .local_get(moved)
+                .local_get(arguments.delta)
+                .i32_add()
+                .local_set(moved);
+        }
         self.view_over(moved, arguments);
         Ok(())
     }
@@ -507,6 +613,11 @@ impl<'a, 'p> Gen<'a, 'p> {
                 generator.move_field(slot, 0, item, repr, Movement::Copy, arguments)
             })?;
         }
+        self.ins()
+            .local_get(start)
+            .local_get(arguments.delta)
+            .i32_add()
+            .local_set(start);
         self.view_of(start, length);
         Ok(())
     }

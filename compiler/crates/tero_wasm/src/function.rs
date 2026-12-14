@@ -48,6 +48,7 @@ pub(crate) struct FunctionEmitter<'e, 'p> {
     pub evidence_start: u32,
     base_local: Option<u32>,
     mark: Option<u32>,
+    may_allocate: bool,
     regions: HashMap<RegionId, u32>,
     pub failures: FailureState,
     pub depth: u32,
@@ -164,6 +165,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             evidence_start,
             base_local,
             mark: base_local,
+            may_allocate: false,
             regions: HashMap::new(),
             failures: FailureState::default(),
             depth: 0,
@@ -191,6 +193,12 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
     fn emit(mut self) -> Result<wasm_encoder::Function, EmitError> {
         let function = self.function;
         let result = self.emitter.layouts.repr(function.result);
+        if function.instance.source == "$copy" {
+            self.ins().local_get(0);
+            self.independent_copy(function.result)?;
+            self.ins().end();
+            return Ok(self.code.finish(self.extra_locals));
+        }
         self.load_closure_state()?;
         let looped = self.base_local.is_some();
         if looped {
@@ -210,9 +218,15 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             self.ins().end();
             self.depth = 0;
         }
-        if produced.is_some() && !result.holds_addresses() {
-            let mark = self.mark_local();
-            self.release_to(mark)?;
+        if produced.is_some() && (function.kind != FunctionKind::Entry || self.may_allocate) {
+            if result.holds_addresses() {
+                let value = self.keep_values(result)[0];
+                self.release_value(function.result, value, crate::Mutation::ResultRelease)?;
+                self.ins().local_get(value);
+            } else if self.emitter.mutation != Some(crate::Mutation::ResultRelease) {
+                let mark = self.mark_local();
+                self.release_to(mark)?;
+            }
         }
         self.ins().end();
 
@@ -489,6 +503,8 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
     }
 
     fn call(&mut self, call: &Call) -> Result<Option<Repr>, EmitError> {
+        self.may_allocate |= !matches!(&call.callee, Callee::Operation { .. })
+            || self.emitter.holds_addresses(call.result);
         #[cfg(feature = "probes")]
         if let Some(repr) = self.probe(call)? {
             return Ok(Some(repr));
@@ -660,6 +676,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
     }
 
     pub fn allocate(&mut self, size: Size, site: i32) -> Result<u32, EmitError> {
+        self.may_allocate = true;
         let grow = self
             .emitter
             .module

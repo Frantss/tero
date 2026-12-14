@@ -1,91 +1,341 @@
-use tero_abi::SUM_TAG_OFFSET;
+use std::mem::offset_of;
+use tero_abi::{MAP_HEADER_SIZE, MapHeader, RuntimeImport, STORAGE_HEADER_SIZE, offset};
 use tero_core::TypeId;
 use wasm_encoder::{BlockType, ValType};
 
-use crate::EmitError;
-use crate::function::{FunctionEmitter, Size};
-use crate::layout::{BlockLayout, Shape};
+use crate::function::FunctionEmitter;
 use crate::program::memory_argument;
+use crate::{EmitError, Mutation, Shape};
+
+#[derive(Clone, Copy)]
+enum Root {
+    Record(u32),
+    Storage(u32),
+    Indexed,
+}
+
+impl Root {
+    fn header(self) -> u32 {
+        match self {
+            Self::Record(_) => 0,
+            Self::Storage(_) => STORAGE_HEADER_SIZE,
+            Self::Indexed => MAP_HEADER_SIZE,
+        }
+    }
+}
+
+struct Range {
+    low: u32,
+    high: u32,
+    top: u32,
+    segment: u32,
+}
 
 impl FunctionEmitter<'_, '_> {
-    pub(super) fn release_failure(&mut self, ty: TypeId, value: u32) -> Result<(), EmitError> {
+    fn flat_root(&self, ty: TypeId) -> Option<Root> {
+        let scalar = |t| tero_core::is_scalar_type(&self.emitter.program.types, t);
+        match &self.emitter.layouts.get(ty).shape {
+            Shape::Record(b) if b.size != 0 && b.fields.iter().all(|f| scalar(f.ty)) => {
+                Some(Root::Record(b.size.next_multiple_of(8)))
+            }
+            Shape::String => Some(Root::Storage(1)),
+            Shape::Array { item, stride } if scalar(*item) => Some(Root::Storage(*stride)),
+            Shape::Map { key, value, .. } if scalar(*key) && scalar(*value) => Some(Root::Indexed),
+            Shape::Set { item, .. } if scalar(*item) => Some(Root::Indexed),
+            _ => None,
+        }
+    }
+
+    fn root_size(&mut self, root: Root, block: u32) {
+        match root {
+            Root::Record(size) => {
+                self.ins().i32_const(size as i32);
+                return;
+            }
+            Root::Storage(stride) => {
+                self.ins()
+                    .local_get(block)
+                    .i32_load(memory_argument(offset::STORAGE_CAPACITY, 2))
+                    .i32_const(stride as i32)
+                    .i32_mul();
+            }
+            Root::Indexed => {
+                self.ins()
+                    .local_get(block)
+                    .i32_load(memory_argument(
+                        offset_of!(MapHeader, index_capacity) as u32,
+                        2,
+                    ))
+                    .i32_const(4)
+                    .i32_mul()
+                    .local_get(block)
+                    .i32_load(memory_argument(
+                        offset_of!(MapHeader, index_offset) as u32,
+                        2,
+                    ))
+                    .i32_add();
+            }
+        }
+        self.ins()
+            .i32_const(root.header() as i32 + 7)
+            .i32_add()
+            .i32_const(-8)
+            .i32_and();
+    }
+
+    fn root_address(&mut self, root: Root, value: u32) {
+        self.ins().local_get(value);
+        if root.header() != 0 {
+            self.ins()
+                .i32_wrap_i64()
+                .i32_const(root.header() as i32)
+                .i32_sub();
+        }
+    }
+
+    pub(crate) fn independent_copy(&mut self, ty: TypeId) -> Result<(), EmitError> {
+        if let Some(copy) = self.emitter.copy_function(ty, self.span) {
+            let pool = self.emitter.globals.pool;
+            self.ins()
+                .global_get(pool)
+                .i32_const(-1)
+                .i32_const(0)
+                .call(copy);
+            self.end_copy(ty)?;
+        }
+        Ok(())
+    }
+
+    fn end_copy(&mut self, ty: TypeId) -> Result<(), EmitError> {
+        if self.flat_root(ty).is_none() {
+            let clear = self.emitter.module.import_runtime(RuntimeImport::CopyEnd)?;
+            self.ins().call(clear);
+        }
+        Ok(())
+    }
+
+    pub(super) fn release_value(
+        &mut self,
+        ty: TypeId,
+        value: u32,
+        step: Mutation,
+    ) -> Result<(), EmitError> {
+        if self.emitter.mutation == Some(step) {
+            return Ok(());
+        }
         let mark = self.mark_local();
         if !self.emitter.holds_addresses(ty) {
             return self.release_to(mark);
         }
-        let Shape::Sum { variants } = self.emitter.layouts.get(ty).shape.clone() else {
-            return Err(self.unsupported("a failure without a sum layout [failures.type.only_sum]"));
-        };
-        let globals = self.emitter.globals;
+        let g = self.emitter.globals;
         self.ins()
+            .global_get(g.sp)
             .local_get(mark)
-            .global_get(globals.base)
-            .i32_ge_u()
-            .local_get(mark)
-            .global_get(globals.sp)
-            .i32_le_u()
-            .i32_and()
-            .local_get(value)
-            .local_get(mark)
-            .i32_lt_u()
-            .local_get(value)
-            .global_get(globals.sp)
-            .i32_ge_u()
-            .i32_or()
-            .i32_and()
-            .if_(BlockType::Empty)
-            .local_get(mark)
-            .global_set(globals.sp)
-            .else_();
-        let tag = self.new_local(ValType::I32);
-        self.ins()
-            .local_get(value)
-            .i32_load(memory_argument(SUM_TAG_OFFSET, 2))
-            .local_set(tag);
-        for (index, layout) in variants.iter().enumerate() {
-            if layout
-                .fields
-                .iter()
-                .any(|field| self.emitter.holds_addresses(field.ty))
-            {
-                continue;
+            .i32_ne()
+            .if_(BlockType::Empty);
+        let flat = self.flat_root(ty);
+        if let Some(root) = flat {
+            self.root_address(root, value);
+            self.ins().local_get(mark).i32_eq();
+            if root.header() != 0 {
+                self.ins()
+                    .local_get(value)
+                    .i64_const(0)
+                    .i64_lt_s()
+                    .i32_and();
             }
+            self.ins().if_(BlockType::Empty);
+            self.release_to(mark)?;
+            self.root_size(root, mark);
             self.ins()
-                .local_get(tag)
-                .i32_const(index as i32)
-                .i32_eq()
-                .if_(BlockType::Empty);
-            self.release_flat_variant(mark, value, tag, layout)?;
+                .local_get(mark)
+                .i32_add()
+                .global_set(g.sp)
+                .else_();
+        }
+        let range = self.copy_range(mark);
+        let delta = self.new_local(ValType::I32);
+        self.copy_delta(mark, range.top, delta);
+        let moved = self.copy_up(ty, value, &range, delta)?;
+        let fits = self.fits_at_mark(mark, &range)?;
+        self.ins().local_get(fits).if_(BlockType::Empty);
+        self.move_down(mark, range.top)?;
+        self.ins().local_get(moved).local_set(value).else_();
+        let first = self.new_chain(range.top)?;
+        self.ins().i32_const(0).local_set(delta);
+        let moved = self.copy_up(ty, value, &range, delta)?;
+        self.ins().local_get(moved).local_set(value);
+        self.slide_segments(mark, None, Some(first))?;
+        self.ins().end();
+        if flat.is_some() {
             self.ins().end();
         }
         self.ins().end();
         Ok(())
     }
 
-    fn release_flat_variant(
+    fn copy_range(&mut self, mark: u32) -> Range {
+        let g = self.emitter.globals;
+        let low = self.new_local(ValType::I32);
+        let high = self.new_local(ValType::I32);
+        let top = self.new_local(ValType::I32);
+        let segment = self.new_local(ValType::I32);
+        self.ins()
+            .global_get(g.sp)
+            .local_set(top)
+            .global_get(g.base)
+            .local_set(segment)
+            .local_get(mark)
+            .local_get(segment)
+            .i32_ge_u()
+            .local_get(mark)
+            .local_get(top)
+            .i32_le_u()
+            .i32_and()
+            .if_(BlockType::Empty)
+            .local_get(mark)
+            .local_set(low)
+            .local_get(top)
+            .local_set(high)
+            .else_()
+            .global_get(g.pool)
+            .local_set(low)
+            .i32_const(-1)
+            .local_set(high)
+            .end();
+        Range {
+            low,
+            high,
+            top,
+            segment,
+        }
+    }
+
+    fn copy_delta(&mut self, dest: u32, top: u32, delta: u32) {
+        if self.emitter.mutation != Some(Mutation::CopyDelta) {
+            self.ins()
+                .local_get(dest)
+                .local_get(top)
+                .i32_sub()
+                .local_set(delta);
+        }
+    }
+
+    fn copy_up(
+        &mut self,
+        ty: TypeId,
+        value: u32,
+        range: &Range,
+        delta: u32,
+    ) -> Result<u32, EmitError> {
+        let copy = self
+            .emitter
+            .copy_function(ty, self.span)
+            .ok_or_else(|| EmitError::Internal("missing frame copy".into()))?;
+        let moved = self.new_local(self.emitter.layouts.repr(ty).wasm()[0]);
+        self.ins()
+            .local_get(value)
+            .local_get(range.low)
+            .local_get(range.high)
+            .local_get(delta)
+            .call(copy)
+            .local_set(moved);
+        self.end_copy(ty)?;
+        Ok(moved)
+    }
+
+    fn fits_at_mark(&mut self, mark: u32, range: &Range) -> Result<u32, EmitError> {
+        let g = self.emitter.globals;
+        let fits = self.new_local(ValType::I32);
+        let room = self
+            .emitter
+            .module
+            .import_runtime(RuntimeImport::FrameRoom)?;
+        self.ins()
+            .global_get(g.base)
+            .local_get(range.segment)
+            .i32_eq()
+            .local_tee(fits)
+            .local_get(range.low)
+            .local_get(mark)
+            .i32_ne()
+            .i32_and()
+            .if_(BlockType::Empty);
+        self.sync_out();
+        self.ins()
+            .local_get(mark)
+            .call(room)
+            .global_get(g.sp)
+            .local_get(range.top)
+            .i32_sub()
+            .i32_ge_u()
+            .local_set(fits)
+            .end();
+        Ok(fits)
+    }
+
+    fn move_down(&mut self, dest: u32, top: u32) -> Result<(), EmitError> {
+        let g = self.emitter.globals;
+        let size = self.new_local(ValType::I32);
+        self.ins()
+            .local_get(dest)
+            .local_get(top)
+            .global_get(g.sp)
+            .local_get(top)
+            .i32_sub()
+            .local_tee(size)
+            .memory_copy(0, 0);
+        self.release_to(dest)?;
+        self.ins()
+            .local_get(dest)
+            .local_get(size)
+            .i32_add()
+            .global_set(g.sp);
+        Ok(())
+    }
+
+    fn new_chain(&mut self, top: u32) -> Result<u32, EmitError> {
+        self.release_to(top)?;
+        let grow = self
+            .emitter
+            .module
+            .import_runtime(RuntimeImport::StackGrow)?;
+        let site = self.emitter.site(self.span);
+        let first = self.new_local(ValType::I32);
+        self.sync_out();
+        self.ins()
+            .i32_const(0)
+            .i32_const(site)
+            .call(grow)
+            .local_set(first);
+        self.sync_in();
+        Ok(first)
+    }
+
+    fn slide_segments(
         &mut self,
         mark: u32,
-        value: u32,
-        tag: u32,
-        layout: &BlockLayout,
+        roots: Option<(u32, usize)>,
+        first: Option<u32>,
     ) -> Result<(), EmitError> {
-        let mut payload = Vec::new();
-        for field in &layout.fields {
-            self.ins().local_get(value);
-            self.load_top(field.repr, field.offset);
-            payload.push(self.keep_values(field.repr));
+        let slide = self
+            .emitter
+            .module
+            .import_runtime(RuntimeImport::FrameSlide)?;
+        self.sync_out();
+        self.ins().local_get(mark);
+        if let Some((base, len)) = roots {
+            self.ins().local_get(base).i32_const(len as i32);
+        } else {
+            self.ins().i32_const(0).i32_const(0);
         }
-        self.release_to(mark)?;
-        let site = self.emitter.site(self.span);
-        let block = self.allocate(Size::Constant(layout.size.next_multiple_of(8)), site)?;
-        self.ins()
-            .local_get(block)
-            .local_get(tag)
-            .i32_store(memory_argument(SUM_TAG_OFFSET, 2));
-        for (field, words) in layout.fields.iter().zip(payload) {
-            self.store_locals(block, field.offset, field.repr, &words);
+        if let Some(first) = first {
+            self.ins().local_get(first);
+        } else {
+            self.ins().i32_const(0);
         }
-        self.ins().local_get(block).local_set(value);
+        self.ins().call(slide);
+        self.sync_in();
         Ok(())
     }
 }

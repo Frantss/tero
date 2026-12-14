@@ -2,6 +2,7 @@
 
 pub mod decimal;
 pub mod float;
+mod frames;
 pub mod int;
 mod int_text;
 mod map;

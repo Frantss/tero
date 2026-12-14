@@ -2,6 +2,7 @@ use core::cell::Cell;
 
 use tero_abi::{ABI_VERSION, InitArgs, InternalError, RuntimeRule};
 
+use crate::frames::Forwarding;
 use crate::platform::Platform;
 use crate::pool::Pool;
 use crate::task;
@@ -29,6 +30,7 @@ pub struct Runtime<P: Platform> {
     pub(crate) platform: P,
     pub(crate) pool: Pool,
     pub(crate) main_task: Cell<u32>,
+    pub(crate) forwarding: Cell<Forwarding>,
     exit_code: Cell<i32>,
     initialised: Cell<bool>,
 }
@@ -39,6 +41,7 @@ impl<P: Platform> Runtime<P> {
             platform,
             pool: Pool::new(),
             main_task: Cell::new(0),
+            forwarding: Cell::new(Forwarding::EMPTY),
             exit_code: Cell::new(0),
             initialised: Cell::new(false),
         }
@@ -67,6 +70,7 @@ impl<P: Platform> Runtime<P> {
         {
             return Err(Stop::corrupt());
         }
+        self.forwarding.set(Forwarding::EMPTY);
         self.main_task.set(args.main_task);
         self.exit_code.set(0);
         for word in 0..task::BLOCK_WORDS {

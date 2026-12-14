@@ -2,6 +2,7 @@ mod arith;
 mod closures;
 mod error;
 mod failures;
+mod frame;
 mod function;
 mod handlers;
 mod intrinsics;
@@ -22,3 +23,21 @@ pub use module::{
     ImportSet, LINK_GLOBAL_STATIC_BASE, LINK_GLOBAL_TABLE_BASE, ModuleBuilder, val_type,
 };
 pub use program::emit;
+#[doc(hidden)]
+pub use program::emit_with_mutation;
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mutation {
+    ResultRelease,
+    FailureRelease,
+    OuterEntryCopy,
+    DeepCopyUp,
+    RootSlide,
+    CopyDelta,
+    CopySharing,
+    MapperCopyOut,
+    MapperReleaseOnSuccess,
+    MapperReleaseOnFailure,
+    IdentityCollapse,
+    Observe,
+}

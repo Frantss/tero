@@ -117,11 +117,7 @@ impl<'p> Emitter<'p> {
         let value = self.layouts.repr(ty).wasm();
         let mut params = value.to_vec();
         let results = match kind {
-            Kind::Copy => {
-                params.extend([ValType::I32; 2]);
-                value.to_vec()
-            }
-            Kind::Relocate => {
+            Kind::Copy | Kind::Relocate => {
                 params.extend([ValType::I32; 3]);
                 value.to_vec()
             }

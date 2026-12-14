@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::mem::offset_of;
 
-use tero_abi::{CLOSURE_CAPTURES_OFFSET, ClosureDescriptor, NO_SITE, offset};
+use tero_abi::{CLOSURE_CAPTURES_OFFSET, ClosureDescriptor, offset};
 use tero_base::Span;
 use tero_core::{Call, EvidenceRef, FunctionId, LocalId, Operand, TypeId, TypeKind};
 use wasm_encoder::{BlockType, InstructionSink, ValType};
@@ -139,31 +139,23 @@ impl Emitter<'_> {
         layout: &ClosureLayout,
         span: Span,
     ) -> Result<u32, EmitError> {
-        let signature = self.module.signature(&[ValType::I32; 3], &[ValType::I32]);
+        let signature = self.module.signature(&[ValType::I32; 4], &[ValType::I32]);
         let index = self.module.declare_function(signature);
-        let mut copies = Vec::new();
-        for capture in &layout.captures {
-            if let Some(copy) = self.copy_function(capture.ty, span) {
-                copies.push((capture.clone(), copy));
-            }
-        }
-        let mut generator = Gen::begin(self, 3, span);
-        let block = generator.allocate(Size::Constant(layout.size), NO_SITE)?;
+        let site = self.site(span);
+        let mut generator = Gen::begin(self, 4, span);
+        let block = generator.allocate(Size::Constant(layout.size), site)?;
         generator
             .ins()
             .local_get(block)
             .local_get(0)
             .i32_const(layout.size as i32)
             .memory_copy(0, 0);
-        for (capture, copy) in copies {
-            let temp = generator.temps(capture.repr);
-            generator.load(block, capture.offset, capture.repr, temp);
-            generator.push(temp, capture.repr);
-            generator.ins().local_get(1).local_get(2).call(copy);
-            generator.pop_into(temp, capture.repr);
-            generator.store(block, capture.offset, capture.repr, temp);
+        for capture in &layout.captures {
+            if generator.emitter.holds_addresses(capture.ty) {
+                generator.copy_capture(block, capture.offset, capture.ty, capture.repr)?;
+            }
         }
-        generator.ins().local_get(block);
+        generator.ins().local_get(block).local_get(3).i32_add();
         let body = generator.finish();
         self.module.define_function(index, body)?;
         Ok(index)
@@ -252,28 +244,7 @@ impl FunctionEmitter<'_, '_> {
         self.ins()
             .i32_store(memory_argument(offset::CLOSURE_DESCRIPTOR, 2));
         for (capture, operand) in layout.captures.iter().zip(captures) {
-            let copy = self.emitter.copy_function(capture.ty, self.span);
-            match copy {
-                None => self.store_operand(block, capture.offset, capture.repr, operand)?,
-                Some(copy) => {
-                    self.ins().local_get(block);
-                    let produced = self.operand(operand)?;
-                    if produced != capture.repr {
-                        return Err(EmitError::Internal(format!(
-                            "a capture of representation {:?} is given {produced:?}",
-                            capture.repr
-                        )));
-                    }
-                    self.ins()
-                        .global_get(crate::LINK_GLOBAL_STATIC_BASE)
-                        .i32_const(-1)
-                        .call(copy);
-                    match capture.repr {
-                        Repr::Pointer => self.ins().i32_store(memory_argument(capture.offset, 2)),
-                        _ => self.ins().i64_store(memory_argument(capture.offset, 3)),
-                    };
-                }
-            }
+            self.store_operand(block, capture.offset, capture.repr, operand)?;
         }
         for (position, reference) in evidence.iter().enumerate() {
             let local = self.evidence_local(*reference)?;
@@ -355,11 +326,10 @@ impl Gen<'_, '_> {
             .local_get(value)
             .return_()
             .end();
-        let arguments = if relocating { 4 } else { 3 };
         let signature = self
             .emitter
             .module
-            .signature(&vec![ValType::I32; arguments], &[ValType::I32]);
+            .signature(&[ValType::I32; 4], &[ValType::I32]);
         if relocating {
             let moved = self.local(ValType::I32);
             self.ins()
@@ -383,6 +353,7 @@ impl Gen<'_, '_> {
                 .local_get(value)
                 .local_get(low)
                 .local_get(high)
+                .local_get(delta)
                 .local_get(value)
                 .i32_load(memory_argument(offset::CLOSURE_DESCRIPTOR, 2))
                 .i32_load(memory_argument(
