@@ -1,4 +1,4 @@
-use tero_base::{StringLiteral, StringPart};
+use tero_base::{PathSegment, StringLiteral, StringPart};
 use tero_rules::lexical;
 
 use crate::scan::{Rejection, Scanned, is_snake_name, note};
@@ -26,7 +26,7 @@ impl Parts {
         }
     }
 
-    fn push_interpolation(&mut self, path: Vec<String>, start: usize, end: usize) {
+    fn push_interpolation(&mut self, path: Vec<PathSegment>, start: usize, end: usize) {
         self.flush();
         self.parts.push(StringPart::Interpolation {
             path,
@@ -45,16 +45,25 @@ impl Parts {
 }
 
 enum Interpolated {
-    Path { path: Vec<String>, end: usize },
+    Path { path: Vec<PathSegment>, end: usize },
     Rejected { rejection: Rejection, resume: usize },
 }
 
-fn field_path(content: &str) -> Option<Vec<String>> {
-    let segments: Vec<&str> = content.split('.').collect();
-    segments
-        .iter()
-        .all(|segment| is_snake_name(segment))
-        .then(|| segments.into_iter().map(str::to_string).collect())
+fn field_path(content: &str, content_start: usize) -> Option<Vec<PathSegment>> {
+    let mut segments = Vec::new();
+    let mut offset = content_start;
+    for segment in content.split('.') {
+        if !is_snake_name(segment) {
+            return None;
+        }
+        segments.push(PathSegment {
+            text: segment.to_string(),
+            start: offset as u32,
+            end: (offset + segment.len()) as u32,
+        });
+        offset += segment.len() + 1;
+    }
+    Some(segments)
 }
 
 fn scan_interpolation(text: &str, open: usize, terminator: char) -> Interpolated {
@@ -82,11 +91,11 @@ fn scan_interpolation(text: &str, open: usize, terminator: char) -> Interpolated
     };
     let end = close + 1;
     let content = &text[body..close];
-    if let Some(path) = field_path(content) {
+    if let Some(path) = field_path(content, body) {
         return Interpolated::Path { path, end };
     }
     let trimmed = content.trim_matches([' ', '\t']);
-    let rejection = if trimmed != content && field_path(trimmed).is_some() {
+    let rejection = if trimmed != content && field_path(trimmed, body).is_some() {
         Rejection::undecided(
             lexical::interpolation::SPACING,
             open,
@@ -216,7 +225,7 @@ pub(crate) fn scan_string(text: &str, start: usize) -> Scanned {
 enum Piece {
     Text(String),
     Interpolation {
-        path: Vec<String>,
+        path: Vec<PathSegment>,
         start: usize,
         end: usize,
     },

@@ -1,4 +1,4 @@
-use tero_base::{StringLiteral, StringPart};
+use tero_base::{PathSegment, StringLiteral, StringPart};
 use tero_rules::lexical;
 
 use super::{covered, kinds, lex_text, rejected_with, single_kind, undecided_with};
@@ -8,9 +8,20 @@ fn text_part(text: &str) -> StringPart {
     StringPart::Text(text.to_string())
 }
 
-fn interpolation(path: &[&str], start: u32, end: u32) -> StringPart {
+fn interpolation(segments: &[(&str, u32, u32)], start: u32, end: u32) -> StringPart {
     StringPart::Interpolation {
-        path: path.iter().map(|segment| segment.to_string()).collect(),
+        path: segments
+            .iter()
+            .map(|segment| path_segment(*segment))
+            .collect(),
+        start,
+        end,
+    }
+}
+
+fn path_segment((text, start, end): (&str, u32, u32)) -> PathSegment {
+    PathSegment {
+        text: text.to_string(),
         start,
         end,
     }
@@ -102,14 +113,14 @@ fn a_string_without_closing_quote_at_the_end_of_the_file_breaks_quotes() {
 fn an_interpolation_holds_a_name_or_a_field_path() {
     assert_eq!(
         single_kind("\"{days}\""),
-        single_line(vec![interpolation(&["days"], 1, 7)])
+        single_line(vec![interpolation(&[("days", 2, 6)], 1, 7)])
     );
     assert_eq!(
         single_kind("\"{invoice.id} is {days} days late\""),
         single_line(vec![
-            interpolation(&["invoice", "id"], 1, 13),
+            interpolation(&[("invoice", 2, 9), ("id", 10, 12)], 1, 13),
             text_part(" is "),
-            interpolation(&["days"], 17, 23),
+            interpolation(&[("days", 18, 22)], 17, 23),
             text_part(" days late"),
         ])
     );
@@ -127,6 +138,11 @@ fn interpolation_offsets_are_file_offsets() {
         panic!("expected an interpolation");
     };
     assert_eq!(&text[*start as usize..*end as usize], "{x.y}");
+    let StringPart::Interpolation { path, .. } = &literal.parts[1] else {
+        unreachable!();
+    };
+    assert_eq!(&text[path[0].start as usize..path[0].end as usize], "x");
+    assert_eq!(&text[path[1].start as usize..path[1].end as usize], "y");
 }
 
 #[test]
@@ -230,8 +246,18 @@ fn a_backtick_string_holds_interpolations() {
     let StringPart::Interpolation { path, start, end } = &literal.parts[1] else {
         panic!("expected an interpolation");
     };
-    assert_eq!(path, &["customer".to_string(), "name".to_string()]);
     assert_eq!(&text[*start as usize..*end as usize], "{customer.name}");
+    let segment_texts: Vec<&str> = path
+        .iter()
+        .map(|segment| &text[segment.start as usize..segment.end as usize])
+        .collect();
+    assert_eq!(segment_texts, ["customer", "name"]);
+    assert_eq!(
+        path.iter()
+            .map(|segment| segment.text.as_str())
+            .collect::<Vec<_>>(),
+        ["customer", "name"]
+    );
     assert_eq!(literal.parts[2], text_part(",\n"));
     assert_eq!(literal.parts[4], text_part(" days."));
 }
