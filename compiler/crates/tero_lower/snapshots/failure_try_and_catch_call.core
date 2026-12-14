@@ -1,0 +1,58 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 Unit
+  t3 sum PayFailure = Declined | Unreachable { host: String }
+  t4 String
+  t5 sum Result = Ok { value: Int } | Err { error: PayFailure }
+capabilities
+  c0 Bank
+    slot 0 charge<>(Int) -> Int fails PayFailure
+handlers
+  h0 fake_bank -> c0 defined setup f1 env Unit operations [f3]
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 paid: Result owned
+  local l1 _variant: ExitCode owned
+  body source {
+    yield with r0 h0() evidence [] suspends false -> ExitCode {
+      body source {
+        let l0 = catch r1 handled [PayFailure] error PayFailure -> Result {
+          body source {
+            yield call f2(5i) evidence [region 0] -> Int on_failure [PayFailure => catch r1]
+          }
+        }
+        let l1 = variant ExitCode#0 ()
+        yield l1!
+      }
+    }
+  }
+fn f1 fake_bank.setup() -> Unit
+  kind HandlerSetup(h0); suspends false; tail_group -
+  instance fake_bank.setup <> []
+  evidence []; captures []; fails []
+  body source {
+    yield ()
+  }
+fn f2 pay(l0: Int) -> Int
+  kind Declared; suspends false; tail_group -
+  instance pay <> []
+  evidence [c0]; captures []; fails [PayFailure]
+  local l0 amount: Int scalar
+  local l1 receipt: Int scalar
+  body source {
+    let l1 = call operation c0.0 via param 0(l0!) -> Int on_failure [PayFailure => function]
+    yield l1!
+  }
+fn f3 fake_bank.charge(l0: Unit, l1: Int) -> Int
+  kind Operation(h0, slot 0); suspends false; tail_group -
+  instance fake_bank.charge <> []
+  evidence []; captures []; fails [PayFailure]
+  local l0 environment: Unit scalar
+  local l1 amount: Int scalar
+  body source {
+    yield l1!
+  }

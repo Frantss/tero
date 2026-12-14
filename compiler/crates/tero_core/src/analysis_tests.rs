@@ -16,7 +16,7 @@ fn tail(target: u32, args: Vec<Operand>, result: TypeId) -> BlockEnd {
 
 fn finalized(functions: Vec<Function>) -> Program {
     let mut program = program_with(functions);
-    finalize_ownership(&mut program.functions, &program.types);
+    finalize_ownership(&mut program.functions, &program.types, &program.constants);
     program
 }
 

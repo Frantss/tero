@@ -1,0 +1,34 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 record Invoice { id: String, amount: Int }
+  t3 String
+  t4 Unit
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _record: Invoice owned
+  local l1 value: Int scalar
+  local l2 _variant: ExitCode owned
+  body source {
+    let l0 = record Invoice ("a", 3i)
+    let l1 = call f1(l0!) -> Int
+    let l2 = variant ExitCode#1 (l1!)
+    yield l2!
+  }
+fn f1 amount_of(l0: Invoice) -> Int
+  kind Declared; suspends false; tail_group -
+  instance amount_of <> []
+  evidence []; captures []; fails []
+  local l0 invoice: Invoice borrowed
+  local l1 id: String borrowed
+  local l2 amount: Int scalar
+  body source {
+    let l1 = field l0.0 of Invoice
+    let l2 = field l0!.1 of Invoice
+    yield l2!
+  }

@@ -1,0 +1,51 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 String
+  t3 sum Option = Some { value: Int } | None
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 a: Int scalar
+  local l1 b: Int scalar
+  local l2 c: String owned
+  local l3 _variant: Option owned
+  local l4 d: Option owned
+  local l5 _variant: ExitCode owned
+  body source {
+    let l0 = call f1(1i) -> Int
+    let l1 = call f1(2i) -> Int
+    let l2 = call f2("text") -> String
+    let l3 = variant Option#0 (3i)
+    let l4 = call f3(l3!) -> Option
+    let l5 = variant ExitCode#0 ()
+    yield l5!
+  }
+fn f1 pass<Int>(l0: Int) -> Int
+  kind Declared; suspends false; tail_group -
+  instance pass <Int> []
+  evidence []; captures []; fails []
+  local l0 value: Int scalar
+  body source {
+    yield l0!
+  }
+fn f2 pass<String>(l0: String) -> String
+  kind Declared; suspends false; tail_group -
+  instance pass <String> []
+  evidence []; captures []; fails []
+  local l0 value: String borrowed
+  body source {
+    yield l0!
+  }
+fn f3 pass<Option<Int>>(l0: Option) -> Option
+  kind Declared; suspends false; tail_group -
+  instance pass <Option> []
+  evidence []; captures []; fails []
+  local l0 value: Option borrowed
+  body source {
+    yield l0!
+  }

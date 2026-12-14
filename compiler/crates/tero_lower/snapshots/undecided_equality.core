@@ -1,0 +1,38 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 record Box { items: Array<Int> }
+  t3 Array<Int>
+  t4 Bool
+capabilities
+handlers
+entry f0
+undecided expressions.comparison.collections
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _array: Array<Int> owned
+  local l1 one: Box owned
+  local l2 equal: Bool scalar
+  local l3 _variant: ExitCode owned
+  body source {
+    let l0 = array Array<Int> [1i, 2i]
+    let l1 = record Box (l0!)
+    let l2 = call f1(l1, l1!) -> Bool
+    let l3 = variant ExitCode#0 ()
+    yield l3!
+  }
+fn f1 same(l0: Box, l1: Box) -> Bool
+  kind Declared; suspends false; tail_group -
+  instance same <> []
+  evidence []; captures []; fails []
+  local l0 a: Box borrowed
+  local l1 b: Box borrowed
+  local l2 _value: Bool scalar
+  body source {
+    let l2 = undecided expressions.comparison.collections {
+      eq<Box> l0!, l1!
+    }
+    yield l2!
+  }

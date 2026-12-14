@@ -130,7 +130,7 @@ fn lower_declared(
         name: if type_args.is_empty() {
             source.clone()
         } else {
-            let names: Vec<String> = type_args.iter().map(|t| format!("t{}", t.0)).collect();
+            let names: Vec<String> = type_args.iter().map(|t| l.type_label(*t)).collect();
             format!("{source}<{}>", names.join(", "))
         },
         instance: InstanceKey {
@@ -236,7 +236,7 @@ fn assemble(mut l: Lowering, entry: FunctionId) -> Lowered<Outcome> {
         suites: Vec::new(),
         undecided: l.undecided.clone(),
     };
-    tero_core::finalize_ownership(&mut program.functions, &program.types);
+    tero_core::finalize_ownership(&mut program.functions, &program.types, &program.constants);
     let closures: HashMap<FunctionId, ClosureFacts> = l
         .closures
         .iter()

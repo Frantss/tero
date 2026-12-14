@@ -1,0 +1,64 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 Array<Int>
+  t3 String
+  t4 Map<String, Int>
+  t5 Set<Int>
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 items: Array<Int> owned
+  local l1 more: Array<Int> owned
+  local l2 other: Array<Int> owned
+  local l3 all: Array<Int> owned
+  local l4 table: Map<String, Int> owned
+  local l5 unique: Set<Int> owned
+  local l6 _variant: ExitCode owned
+  body source {
+    let l0 = array Array<Int> [1i, 2i, 3i]
+    let l1 = call f1(l0!, 4i) -> Array<Int>
+    let l2 = call f2(l1!, 0i) -> Array<Int>
+    let l3 = call f3(l2!, 9i) -> Array<Int>
+    let l4 = map Map<String, Int> ["a" => 1i, "b" => 2i]
+    let l5 = set Set<Int> [1i, 2i]
+    let l6 = variant ExitCode#0 ()
+    yield l6!
+  }
+fn f1 grow(l0: Array<Int>, l1: Int) -> Array<Int>
+  kind Declared; suspends false; tail_group -
+  instance grow <> []
+  evidence []; captures []; fails []
+  local l0 items: Array<Int> borrowed
+  local l1 last: Int scalar
+  local l2 _array: Array<Int> owned
+  body source {
+    let l2 = grow append Array<Int> base l0! args [l1!] consumes false
+    yield l2!
+  }
+fn f2 put_first(l0: Array<Int>, l1: Int) -> Array<Int>
+  kind Declared; suspends false; tail_group -
+  instance put_first <> []
+  evidence []; captures []; fails []
+  local l0 items: Array<Int> borrowed
+  local l1 first: Int scalar
+  local l2 _array: Array<Int> owned
+  body source {
+    let l2 = grow prepend Array<Int> base l0! args [l1!] consumes false
+    yield l2!
+  }
+fn f3 spread(l0: Array<Int>, l1: Int) -> Array<Int>
+  kind Declared; suspends false; tail_group -
+  instance spread <> []
+  evidence []; captures []; fails []
+  local l0 first: Array<Int> borrowed
+  local l1 second: Int scalar
+  local l2 _array: Array<Int> owned
+  body source {
+    let l2 = array Array<Int> [0i, ...l0!, l1!]
+    yield l2!
+  }

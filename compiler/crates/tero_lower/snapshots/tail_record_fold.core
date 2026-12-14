@@ -1,0 +1,51 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 record Total { sum: Int, seen: Int }
+  t3 Array<Int>
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _array: Array<Int> owned
+  local l1 _record: Total owned
+  local l2 result: Total owned
+  local l3 sum: Int scalar
+  local l4 _variant: ExitCode owned
+  body source {
+    let l0 = array Array<Int> [1i, 2i, 3i]
+    let l1 = record Total (0i, 0i)
+    let l2 = call f1(l0!, l1!) -> Total
+    let l3 = field l2!.0 of Total
+    let l4 = variant ExitCode#1 (l3!)
+    yield l4!
+  }
+fn f1 fold(l0: Array<Int>, l1: Total) -> Total
+  kind Declared; suspends false; tail_group 0
+  instance fold <> []
+  evidence []; captures []; fails []
+  local l0 items: Array<Int> borrowed
+  local l1 total: Total owned
+  local l2 first: Int scalar
+  local l3 rest: Array<Int> borrowed
+  local l4 sum: Int scalar
+  local l5 _value: Int scalar
+  local l6 _record: Total owned
+  body source {
+    yield switch l0: Array<Int> -> Total {
+      case length 1+ source {
+        let l2 = array_item l0 front 0 of Array<Int>
+        let l3 = array_slice l0! skip 1..0 of Array<Int>
+        let l4 = field l1.0 of Total
+        let l5 = intadd l4!, l2! defect memory.defect.overflow
+        let l6 = record_update Total base l1! set [0: l5!] consumes true
+        tailcall call f1(l3!, l6!) -> Total modes [borrowed, reuses l1]
+      }
+      case length 0 source {
+        yield l1!
+      }
+    }
+  }

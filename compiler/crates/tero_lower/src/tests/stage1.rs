@@ -1,55 +1,4 @@
-use tero_types::{Decision, DecisionPlan, Place, Projection, Test};
-
-use crate::fixture::{Fixture, build};
-
-const HOST: &str = "from \"@tero/host\" import { Console, native_console };\n";
-
-fn fixture(source: &str) -> Fixture {
-    build(&[("app/main.tero", source)])
-}
-
-fn lower_fixture(fixture: &Fixture) -> tero_core::Program {
-    match fixture.lower() {
-        Ok(program) => program,
-        Err(error) => panic!("lowering failed: {}", error.message),
-    }
-}
-
-fn lowered(source: &str) -> tero_core::Program {
-    lower_fixture(&fixture(source))
-}
-
-fn assert_core(program: &tero_core::Program, expected: &str) {
-    let actual = tero_core::print_program(program);
-    assert_eq!(actual, expected, "\nactual:\n{actual}");
-    tero_core::validate(program).expect("a valid program");
-}
-
-fn place(scrutinee: u32, path: Vec<Projection>) -> Place {
-    Place { scrutinee, path }
-}
-
-fn arm(index: u32) -> Decision {
-    Decision::Arm {
-        arm: index,
-        bindings: vec![],
-        guarded: false,
-        otherwise: None,
-    }
-}
-
-fn single_plan(fixture: &mut Fixture, site: usize, scrutinee: &str, arms: u32, tree: Decision) {
-    let ty = fixture.ty_of(scrutinee, &[]);
-    fixture.set_plan(
-        site,
-        DecisionPlan {
-            scrutinees: vec![ty],
-            arms,
-            templates: vec![],
-            tree,
-        },
-    );
-}
+use super::*;
 
 #[test]
 fn hello_prints_a_line_and_exits_with_success() {
@@ -267,7 +216,7 @@ fn f1 double(l0: Int) -> Int
 
 #[test]
 fn the_hello_program_of_the_repository_lowers_like_the_snapshot() {
-    let program = lowered(include_str!("../../../programs/hello/app/main.tero"));
+    let program = lowered(include_str!("../../../../programs/hello/app/main.tero"));
     let text = tero_core::print_program(&program);
     assert!(text.contains(r#"do call operation c0.0 via region 0("Hello, Tero") -> Unit defects [host.console.no_fail]"#));
     assert!(text.contains("h0 native_console -> c0 host Console"));

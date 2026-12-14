@@ -1,0 +1,80 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 Unit
+  t3 sum WrapFailure = Wrapped { cause: String }
+  t4 String
+  t5 sum Result = Ok { value: Int } | Err { error: WrapFailure }
+  t6 sum PayFailure = Declined
+  t7 (PayFailure) => WrapFailure
+  t8 sum Option = Some { value: String } | None
+capabilities
+  c0 Console host Console
+    slot 0 read_line<>() -> Option
+  c1 Bank
+    slot 0 charge<>(Int) -> Int fails PayFailure
+handlers
+  h0 native_console -> c0 host Console
+  h1 fake_bank -> c1 defined setup f1 env Unit operations [f4]
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends true; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 paid: Result owned
+  local l1 _variant: ExitCode owned
+  body source {
+    yield with r0 h0() evidence [] suspends false -> ExitCode {
+      body source {
+        yield with r1 h1() evidence [] suspends false -> ExitCode {
+          body source {
+            let l0 = catch r2 handled [WrapFailure] error WrapFailure -> Result {
+              body source {
+                yield call f2(5i) evidence [region 1, region 0] -> Int on_failure [WrapFailure => catch r2] suspends
+              }
+            }
+            let l1 = variant ExitCode#0 ()
+            yield l1!
+          }
+        }
+      }
+    }
+  }
+fn f1 fake_bank.setup() -> Unit
+  kind HandlerSetup(h1); suspends false; tail_group -
+  instance fake_bank.setup <> []
+  evidence []; captures []; fails []
+  body source {
+    yield ()
+  }
+fn f2 pay_wrapped(l0: Int) -> Int
+  kind Declared; suspends true; tail_group -
+  instance pay_wrapped <> []
+  evidence [c1, c0]; captures []; fails [WrapFailure]
+  local l0 amount: Int scalar
+  local l1 receipt: Int scalar
+  body source {
+    let l1 = call operation c1.0 via param 0(l0!) -> Int on_failure [PayFailure => map f3 captures [] evidence [param 1] as WrapFailure to function suspends true]
+    yield l1!
+  }
+fn f3 pay_wrapped.closure0(l0: PayFailure) -> WrapFailure
+  kind FunctionValue; suspends true; tail_group -
+  instance pay_wrapped#2.closure0 <> []
+  evidence [c0]; captures []; fails []
+  local l0 error: PayFailure scalar
+  local l1 line: Option owned
+  local l2 _variant: WrapFailure owned
+  body source {
+    let l1 = call operation c0.0 via param 0() -> Option suspends defects [host.console.no_fail]
+    let l2 = variant WrapFailure#0 ("bank")
+    yield l2!
+  }
+fn f4 fake_bank.charge(l0: Unit, l1: Int) -> Int
+  kind Operation(h1, slot 0); suspends false; tail_group -
+  instance fake_bank.charge <> []
+  evidence []; captures []; fails [PayFailure]
+  local l0 environment: Unit scalar
+  local l1 amount: Int scalar
+  body source {
+    yield l1!
+  }

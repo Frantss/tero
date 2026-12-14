@@ -1,0 +1,38 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 sum Option = Some { value: Int } | None
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _variant: Option owned
+  local l1 kept: Int scalar
+  local l2 _variant: ExitCode owned
+  body source {
+    let l0 = variant Option#0 (3i)
+    let l1 = call f1(l0!, 0i) -> Int
+    let l2 = variant ExitCode#1 (l1!)
+    yield l2!
+  }
+fn f1 value_or(l0: Option, l1: Int) -> Int
+  kind Declared; suspends false; tail_group -
+  instance value_or <> []
+  evidence []; captures []; fails []
+  local l0 option: Option borrowed
+  local l1 fallback: Int scalar
+  local l2 value: Int scalar
+  body source {
+    yield switch l0: Option -> Int {
+      case variant 0 source {
+        let l2 = variant_field l0!#0.0 of Option
+        yield l2!
+      }
+      case variant 1 source {
+        yield l1!
+      }
+    }
+  }

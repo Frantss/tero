@@ -1,0 +1,39 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 (Int) => Int
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _closure: (Int) => Int owned
+  local l1 result: Int scalar
+  local l2 _variant: ExitCode owned
+  body source {
+    let l0 = closure f1 captures [] evidence []
+    let l1 = call f2(l0!, 5i) -> Int
+    let l2 = variant ExitCode#1 (l1!)
+    yield l2!
+  }
+fn f1 main.closure0(l0: Int) -> Int
+  kind FunctionValue; suspends false; tail_group -
+  instance main#0.closure0 <> []
+  evidence []; captures []; fails []
+  local l0 n: Int scalar
+  local l1 _value: Int scalar
+  body source {
+    let l1 = intadd l0!, 10i defect memory.defect.overflow
+    yield l1!
+  }
+fn f2 apply(l0: (Int) => Int, l1: Int) -> Int
+  kind Declared; suspends false; tail_group -
+  instance apply <> [direct]
+  evidence []; captures []; fails []
+  local l0 change: (Int) => Int borrowed
+  local l1 value: Int scalar
+  body source {
+    yield call closure l0!(l1!) -> Int
+  }

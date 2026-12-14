@@ -1,0 +1,76 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 String
+  t3 sum Option = Some { value: String } | None
+  t4 () => Option
+capabilities
+  c0 Console host Console
+    slot 0 read_line<>() -> Option
+handlers
+  h0 native_console -> c0 host Console
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends true; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 code: Int scalar
+  local l1 _variant: ExitCode owned
+  body source {
+    yield with r0 h0() evidence [] suspends false -> ExitCode {
+      body source {
+        let l0 = call f1() evidence [region 0] -> Int suspends
+        let l1 = variant ExitCode#1 (l0!)
+        yield l1!
+      }
+    }
+  }
+fn f1 main_work() -> Int
+  kind Declared; suspends true; tail_group -
+  instance main_work <> []
+  evidence [c0]; captures []; fails []
+  local l0 _closure: () => Option owned
+  local l1 line: Option owned
+  local l2 _closure: () => Option owned
+  local l3 none: Option owned
+  body source {
+    let l0 = closure f2 captures [] evidence [param 0]
+    let l1 = call f3(l0!) -> Option suspends
+    let l2 = closure f4 captures [] evidence []
+    let l3 = call f5(l2!) -> Option
+    yield 0i
+  }
+fn f2 main_work.closure0() -> Option
+  kind FunctionValue; suspends true; tail_group -
+  instance main_work#1.closure0 <> []
+  evidence [c0]; captures []; fails []
+  local l0 _call: Option owned
+  body source {
+    let l0 = call operation c0.0 via param 0() -> Option suspends defects [host.console.no_fail]
+    yield l0!
+  }
+fn f3 run(l0: () => Option) -> Option
+  kind Declared; suspends true; tail_group -
+  instance run <> [wait]
+  evidence []; captures []; fails []
+  local l0 act: () => Option borrowed
+  body source {
+    yield call closure l0!() -> Option suspends
+  }
+fn f4 main_work.closure1() -> Option
+  kind FunctionValue; suspends false; tail_group -
+  instance main_work#1.closure1 <> []
+  evidence []; captures []; fails []
+  local l0 _variant: Option owned
+  body source {
+    let l0 = variant Option#1 ()
+    yield l0!
+  }
+fn f5 run(l0: () => Option) -> Option
+  kind Declared; suspends false; tail_group -
+  instance run <> [direct]
+  evidence []; captures []; fails []
+  local l0 act: () => Option borrowed
+  body source {
+    yield call closure l0!() -> Option
+  }

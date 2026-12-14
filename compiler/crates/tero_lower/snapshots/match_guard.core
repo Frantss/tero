@@ -1,0 +1,40 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 Bool
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 value: Int scalar
+  local l1 _variant: ExitCode owned
+  body source {
+    let l0 = call f1(5i, 7i) -> Int
+    let l1 = variant ExitCode#1 (l0!)
+    yield l1!
+  }
+fn f1 grade(l0: Int, l1: Int) -> Int
+  kind Declared; suspends false; tail_group -
+  instance grade <> []
+  evidence []; captures []; fails []
+  local l0 score: Int scalar
+  local l1 bonus: Int scalar
+  local l2 _value: Int scalar
+  local l3 _value: Bool scalar
+  body source {
+    yield block source {
+      let l2 = intadd l0!, l1! defect memory.defect.overflow
+      let l3 = gt<Int> l2!, 10i
+      yield if l3! -> Int {
+        then synthetic {
+          yield 1i
+        }
+        else source {
+          yield 0i
+        }
+      }
+    }
+  }

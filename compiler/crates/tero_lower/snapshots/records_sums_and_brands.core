@@ -1,0 +1,67 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 record Invoice { id: String, amount: Int, paid: Bool }
+  t3 String
+  t4 Bool
+  t5 sum Stage = NotDue | Late { days: Int }
+  t6 sum Option = Some { value: Int } | None
+  t7 Unit
+capabilities
+  c0 Console host Console
+    slot 0 print<>(String) -> Unit
+handlers
+  h0 native_console -> c0 host Console
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 invoice: Invoice owned
+  local l1 stage: Stage owned
+  local l2 none: Stage owned
+  local l3 paid: Invoice owned
+  local l4 amount: Int scalar
+  local l5 maybe: Option owned
+  local l6 _call: String owned
+  local l7 _variant: ExitCode owned
+  body source {
+    yield with r0 h0() evidence [] suspends false -> ExitCode {
+      body source {
+        let l0 = record Invoice ("inv_1", 40i, false)
+        let l1 = variant Stage#1 (3i)
+        let l2 = variant Stage#0 ()
+        let l3 = call f1(l0!) -> Invoice
+        let l4 = field l3.1 of Invoice
+        let l5 = variant Option#0 (l4!)
+        let l6 = call f2(l3!) -> String
+        do call operation c0.0 via region 0(l6!) -> Unit defects [host.console.no_fail]
+        let l7 = variant ExitCode#0 ()
+        yield l7!
+      }
+    }
+  }
+fn f1 mark_paid(l0: Invoice) -> Invoice
+  kind Declared; suspends false; tail_group -
+  instance mark_paid <> []
+  evidence []; captures []; fails []
+  local l0 invoice: Invoice borrowed
+  local l1 _record: Invoice owned
+  body source {
+    let l1 = record_update Invoice base l0! set [2: true] consumes false
+    yield l1!
+  }
+fn f2 describe(l0: Invoice) -> String
+  kind Declared; suspends false; tail_group -
+  instance describe <> []
+  evidence []; captures []; fails []
+  local l0 invoice: Invoice borrowed
+  local l1 id: String borrowed
+  local l2 amount: Int scalar
+  local l3 _text: String owned
+  body source {
+    let l1 = field l0.0 of Invoice
+    let l2 = field l0!.1 of Invoice
+    let l3 = interpolate {l1!: String} " owes " {l2!: Int}
+    yield l3!
+  }

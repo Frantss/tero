@@ -1,0 +1,67 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 Unit
+  t3 String
+  t4 sum Option = Some { value: String } | None
+capabilities
+  c0 Console host Console
+    slot 0 read_line<>() -> Option
+  c1 Slow
+    slot 0 wait_for<>() -> Int
+handlers
+  h0 native_console -> c0 host Console
+  h1 slow_console -> c1 defined setup f1 env Unit operations [f4]
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends true; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 a: Int scalar
+  local l1 b: Int scalar
+  local l2 _variant: ExitCode owned
+  body source {
+    yield with r0 h0() evidence [] suspends false -> ExitCode {
+      body source {
+        yield with r1 h1() evidence [region 0] suspends false -> ExitCode {
+          body source {
+            let l0 = call f2() evidence [region 1] -> Int suspends
+            let l1 = call f3() -> Int
+            let l2 = variant ExitCode#0 ()
+            yield l2!
+          }
+        }
+      }
+    }
+  }
+fn f1 slow_console.setup() -> Unit
+  kind HandlerSetup(h1); suspends false; tail_group -
+  instance slow_console.setup <> []
+  evidence [c0]; captures []; fails []
+  body source {
+    yield ()
+  }
+fn f2 wait_and_count() -> Int
+  kind Declared; suspends true; tail_group -
+  instance wait_and_count <> []
+  evidence [c1]; captures []; fails []
+  body source {
+    yield call operation c1.0 via param 0() -> Int suspends
+  }
+fn f3 quick() -> Int
+  kind Declared; suspends false; tail_group -
+  instance quick <> []
+  evidence []; captures []; fails []
+  body source {
+    yield 1i
+  }
+fn f4 slow_console.wait_for(l0: Unit) -> Int
+  kind Operation(h1, slot 0); suspends true; tail_group -
+  instance slow_console.wait_for <> []
+  evidence [c0]; captures []; fails []
+  local l0 environment: Unit scalar
+  local l1 line: Option owned
+  body source {
+    let l1 = call operation c0.0 via param 0() -> Option suspends defects [host.console.no_fail]
+    yield 1i
+  }

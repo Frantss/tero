@@ -1,0 +1,86 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 Unit
+  t3 sum PayFailure = Declined
+  t4 sum Result = Ok { value: Int } | Err { error: PayFailure }
+  t5 record vault_bank { code: Int }
+capabilities
+  c0 Vault
+    slot 0 open<>() -> Int fails PayFailure
+  c1 Bank
+    slot 0 charge<>(Int) -> Int
+handlers
+  h0 fake_vault -> c0 defined setup f1 env Unit operations [f4]
+  h1 vault_bank -> c1 defined setup f2 env vault_bank operations [f5]
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 paid: Int scalar
+  local l1 result: Result owned
+  local l2 _variant: ExitCode owned
+  body source {
+    yield with r0 h0() evidence [] suspends false -> ExitCode {
+      body source {
+        let l1 = catch r1 handled [PayFailure] error PayFailure -> Result {
+          body source {
+            yield with r2 h1() evidence [region 0] on_failure [PayFailure => catch r1] suspends false -> Int {
+              body source {
+                let l0 = call f3(5i) evidence [region 2] -> Int
+                yield l0!
+              }
+            }
+          }
+        }
+        let l2 = variant ExitCode#0 ()
+        yield l2!
+      }
+    }
+  }
+fn f1 fake_vault.setup() -> Unit
+  kind HandlerSetup(h0); suspends false; tail_group -
+  instance fake_vault.setup <> []
+  evidence []; captures []; fails []
+  body source {
+    yield ()
+  }
+fn f2 vault_bank.setup() -> vault_bank
+  kind HandlerSetup(h1); suspends false; tail_group -
+  instance vault_bank.setup <> []
+  evidence [c0]; captures []; fails [PayFailure]
+  local l0 code: Int scalar
+  body source {
+    let l0 = call operation c0.0 via param 0() -> Int on_failure [PayFailure => function]
+    yield record vault_bank (l0!)
+  }
+fn f3 pay(l0: Int) -> Int
+  kind Declared; suspends false; tail_group -
+  instance pay <> []
+  evidence [c1]; captures []; fails []
+  local l0 amount: Int scalar
+  body source {
+    yield call operation c1.0 via param 0(l0!) -> Int
+  }
+fn f4 fake_vault.open(l0: Unit) -> Int
+  kind Operation(h0, slot 0); suspends false; tail_group -
+  instance fake_vault.open <> []
+  evidence []; captures []; fails [PayFailure]
+  local l0 environment: Unit scalar
+  body source {
+    yield 7i
+  }
+fn f5 vault_bank.charge(l0: vault_bank, l1: Int) -> Int
+  kind Operation(h1, slot 0); suspends false; tail_group -
+  instance vault_bank.charge <> []
+  evidence [c0]; captures []; fails []
+  local l0 environment: vault_bank borrowed
+  local l1 amount: Int scalar
+  local l2 code: Int scalar
+  local l3 _value: Int scalar
+  body source {
+    let l2 = field l0!.0 of vault_bank
+    let l3 = intadd l2!, l1! defect memory.defect.overflow
+    yield l3!
+  }

@@ -277,7 +277,7 @@ impl Validator<'_> {
     fn ownership(&self) -> Checked {
         for (index, function) in self.program.functions.iter().enumerate() {
             let mut copy = function.clone();
-            let problems = rederive(&mut copy, &self.program.types);
+            let problems = rederive(&mut copy, &self.program.types, &self.program.constants);
             if let Some(problem) = problems.first() {
                 return fail(format!("f{index} {}: {problem}", function.name));
             }

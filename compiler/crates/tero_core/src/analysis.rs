@@ -485,6 +485,7 @@ struct ArgumentModes {
 
 fn argument_modes(
     locals: &[LocalDecl],
+    constant_scalars: &[bool],
     origins_of: &HashMap<LocalId, Origin>,
     tail: &TailCall,
 ) -> ArgumentModes {
@@ -496,7 +497,20 @@ fn argument_modes(
     let mut seen_owned: HashSet<LocalId> = HashSet::new();
     for argument in &tail.call.args {
         let mode = match argument {
-            Operand::Literal(_) | Operand::Constant(_) => ArgMode::Borrowed,
+            Operand::Literal(literal) => {
+                if literal_is_scalar(literal) {
+                    ArgMode::Scalar
+                } else {
+                    ArgMode::Borrowed
+                }
+            }
+            Operand::Constant(constant) => {
+                if constant_scalars[constant.0 as usize] {
+                    ArgMode::Scalar
+                } else {
+                    ArgMode::Borrowed
+                }
+            }
             Operand::Local { local, last_use } => {
                 let decl = &locals[local.0 as usize];
                 match decl.ownership {
@@ -531,6 +545,21 @@ fn argument_modes(
         result.modes.push(mode);
     }
     result
+}
+
+fn literal_is_scalar(literal: &crate::Literal) -> bool {
+    match literal {
+        crate::Literal::Bool(_)
+        | crate::Literal::Int(_)
+        | crate::Literal::Float(_)
+        | crate::Literal::Decimal(_)
+        | crate::Literal::Unit => true,
+        crate::Literal::String(_) => false,
+        crate::Literal::Time(value) => !matches!(
+            value,
+            tero_base::TimeValue::ZonedDateTime { .. } | tero_base::TimeValue::TimeZone(_)
+        ),
+    }
 }
 
 fn each_tail_call(block: &mut Block, visit: &mut dyn FnMut(&mut TailCall)) {
@@ -666,7 +695,15 @@ fn accepts_tail_calls(function: &Function) -> bool {
     matches!(function.kind, crate::FunctionKind::Declared)
 }
 
-pub fn finalize_ownership(functions: &mut [Function], types: &[TypeDef]) {
+pub fn finalize_ownership(
+    functions: &mut [Function],
+    types: &[TypeDef],
+    constants: &[crate::Constant],
+) {
+    let constant_scalars: Vec<bool> = constants
+        .iter()
+        .map(|constant| is_scalar_type(types, constant.ty))
+        .collect();
     loop {
         for function in functions.iter_mut() {
             recompute_last_use(function);
@@ -696,7 +733,7 @@ pub fn finalize_ownership(functions: &mut [Function], types: &[TypeDef]) {
                 {
                     let Function { locals, body, .. } = &mut functions[index];
                     each_tail_call(body, &mut |tail| {
-                        let result = argument_modes(locals, &origins_of, tail);
+                        let result = argument_modes(locals, &constant_scalars, &origins_of, tail);
                         tail.arg_modes = result.modes.clone();
                         if let Callee::Function(target) = &tail.call.callee {
                             found.push((*target, result.modes, result.demote_parameters));
@@ -740,7 +777,9 @@ pub fn finalize_ownership(functions: &mut [Function], types: &[TypeDef]) {
             {
                 let Function { locals, body, .. } = &mut *function;
                 each_tail_call(body, &mut |tail| {
-                    aliased.push(argument_modes(locals, &origins_of, tail).aliased_owned);
+                    aliased.push(
+                        argument_modes(locals, &constant_scalars, &origins_of, tail).aliased_owned,
+                    );
                 });
             }
             if aliased.iter().any(|flag| *flag) {
@@ -759,7 +798,15 @@ pub fn finalize_ownership(functions: &mut [Function], types: &[TypeDef]) {
     }
 }
 
-pub fn rederive(function: &mut Function, types: &[TypeDef]) -> Vec<String> {
+pub fn rederive(
+    function: &mut Function,
+    types: &[TypeDef],
+    constants: &[crate::Constant],
+) -> Vec<String> {
+    let constant_scalars: Vec<bool> = constants
+        .iter()
+        .map(|constant| is_scalar_type(types, constant.ty))
+        .collect();
     recompute_last_use(function);
     derive_ownership(function, types);
     derive_consumes(function);
@@ -767,7 +814,7 @@ pub fn rederive(function: &mut Function, types: &[TypeDef]) -> Vec<String> {
     let mut problems = Vec::new();
     let Function { locals, body, .. } = function;
     each_tail_call(body, &mut |tail| {
-        let result = argument_modes(locals, &origins_of, tail);
+        let result = argument_modes(locals, &constant_scalars, &origins_of, tail);
         if result.aliased_owned {
             problems.push("a tail call passes one owned local more than once".to_string());
         }

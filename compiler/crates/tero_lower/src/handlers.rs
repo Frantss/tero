@@ -186,6 +186,7 @@ impl FnLower<'_, '_> {
         environment: TypeId,
         parameter: tero_core::LocalId,
         fields: &[EnvironmentField],
+        used: &[SourceLocal],
         span: tero_base::Span,
     ) {
         let TypeKind::Record {
@@ -195,6 +196,9 @@ impl FnLower<'_, '_> {
             return;
         };
         for (index, field) in fields.iter().enumerate() {
+            if !used.contains(&field.local) {
+                continue;
+            }
             let ty = definitions[index].ty;
             let operand = self.bind(
                 b,
@@ -234,7 +238,15 @@ fn lower_cleanup(
     let unit = inner.l.unit_type();
     let parameter = inner.declare("environment", environment, decl.span);
     let mut builder = BlockBuilder::new(ScopeKind::Source, body.span);
-    inner.bind_environment(&mut builder, environment, parameter, fields, body.span);
+    let used = crate::closures::locals_used_in_block(inner.l.input.resolved, body);
+    inner.bind_environment(
+        &mut builder,
+        environment,
+        parameter,
+        fields,
+        &used,
+        body.span,
+    );
     let end = inner.statements(&mut builder, &body.statements, false, unit, body.span)?;
     let block = builder.finish(end);
     let locals = std::mem::take(&mut inner.builder.locals);
@@ -368,11 +380,13 @@ fn lower_operation(l: &mut Lowering, handler: HandlerId, slot: usize) -> Lowered
         params.push(local);
     }
     let mut builder = BlockBuilder::new(ScopeKind::Source, implementation.body.span);
+    let used = crate::closures::locals_used_in_block(inner.l.input.resolved, &implementation.body);
     inner.bind_environment(
         &mut builder,
         environment,
         params[0],
         &fields,
+        &used,
         implementation.span,
     );
     let end = inner.statements(

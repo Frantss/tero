@@ -83,6 +83,15 @@ impl Fixture {
         self.typed.matches.insert(self.plan_sites[site], plan);
     }
 
+    pub fn local_named(&self, name: &str) -> LocalId {
+        self.resolved
+            .locals
+            .iter()
+            .find(|local| local.name == name)
+            .map(|local| local.id)
+            .unwrap_or_else(|| panic!("no local named {name}"))
+    }
+
     pub fn ty_of(&mut self, def_name: &str, args: &[TyId]) -> TyId {
         let def = self
             .resolved
@@ -99,6 +108,10 @@ impl Fixture {
 }
 
 pub fn build(user: &[(&str, &str)]) -> Fixture {
+    build_with(user, &[])
+}
+
+pub fn build_with(user: &[(&str, &str)], library: &[(&str, &str)]) -> Fixture {
     let mut project = VirtualProject::new();
     for (path, text) in user {
         project.insert(path, text);
@@ -117,6 +130,9 @@ pub fn build(user: &[(&str, &str)]) -> Fixture {
         if wanted {
             sources.add(file.path, file.text, FileKind::Library, Origin::Library);
         }
+    }
+    for (path, text) in library {
+        sources.add(path, text, FileKind::Library, Origin::Library);
     }
     let mut diagnostics = Diagnostics::new();
     let mut ids = NodeIdGen::default();
@@ -917,6 +933,11 @@ impl<'a> Checker<'a> {
                     }
                     _ => panic!("a with of something that is not a handler"),
                 };
+                if clause.marked_try
+                    && let Some(collector) = self.collectors.last_mut()
+                {
+                    collector.extend(sig.fails.clone());
+                }
                 self.withs
                     .insert(clause.id, (source, provides, sig.fails.clone()));
             }
@@ -1170,8 +1191,10 @@ impl<'a> Checker<'a> {
                 self.resolved.names.insert(type_name.id, Res::Def(def));
                 let (count, shape) = self.shapes[&def].clone();
                 let args = self.instantiate(def, count, &[]);
-                let TypeShape::Record(declared) = shape else {
-                    panic!("record value of a non-record")
+                let declared = match shape {
+                    TypeShape::Record(declared) => declared,
+                    TypeShape::Brand(inner) => vec![("value".to_string(), inner)],
+                    _ => panic!("record value of a type that is not a record or brand"),
                 };
                 let whole = T::Named(def, args.clone());
                 self.field_inits(fields, &declared, def, def, &args, &whole);

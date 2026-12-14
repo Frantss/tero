@@ -1,0 +1,48 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 String
+  t3 Array<String>
+  t4 sum Option = Some { value: Array<String> } | None
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 value: Int scalar
+  local l1 _variant: ExitCode owned
+  body source {
+    let l0 = call f1("inv_7") -> Int
+    let l1 = variant ExitCode#1 (l0!)
+    yield l1!
+  }
+fn f1 code(l0: String) -> Int
+  kind Declared; suspends false; tail_group -
+  instance code <> []
+  evidence []; captures []; fails []
+  local l0 text: String borrowed
+  local l1 _template: Option owned
+  local l2 _captures: Array<String> borrowed
+  local l3 number: String borrowed
+  body source {
+    yield switch l0: String -> Int {
+      case "none" source {
+        yield 0i
+      }
+      default synthetic {
+        let l1 = match_template l0! ["inv_" _] -> Option
+        yield switch l1: Option -> Int {
+          case variant 0 source {
+            let l2 = variant_field l1!#0.0 of Option
+            let l3 = array_item l2! front 0 of Array<String>
+            yield 1i
+          }
+          default source {
+            yield 2i
+          }
+        }
+      }
+    }
+  }

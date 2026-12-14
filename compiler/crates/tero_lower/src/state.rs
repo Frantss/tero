@@ -460,6 +460,35 @@ impl<'a> Lowering<'a> {
         }
     }
 
+    pub fn type_label(&self, ty: TypeId) -> String {
+        match &self.types[ty.0 as usize].kind {
+            TypeKind::Array(item) => format!("Array<{}>", self.type_label(*item)),
+            TypeKind::Set(item) => format!("Set<{}>", self.type_label(*item)),
+            TypeKind::Map(key, value) => {
+                format!(
+                    "Map<{}, {}>",
+                    self.type_label(*key),
+                    self.type_label(*value)
+                )
+            }
+            TypeKind::Function { params, result } => {
+                let params: Vec<String> = params.iter().map(|p| self.type_label(*p)).collect();
+                format!("({}) => {}", params.join(", "), self.type_label(*result))
+            }
+            TypeKind::Union { members } => {
+                let members: Vec<String> = members.iter().map(|m| self.type_label(*m)).collect();
+                members.join(" | ")
+            }
+            _ => match &self.origins[ty.0 as usize] {
+                Some((_, args)) if !args.is_empty() => {
+                    let args: Vec<String> = args.iter().map(|a| self.type_label(*a)).collect();
+                    format!("{}<{}>", self.types[ty.0 as usize].name, args.join(", "))
+                }
+                _ => self.types[ty.0 as usize].name.clone(),
+            },
+        }
+    }
+
     pub fn host_of(&self, effect: DefId) -> Option<HostCapability> {
         let def = self.def(effect);
         let path = &self.input.sources.get(def.file).path;

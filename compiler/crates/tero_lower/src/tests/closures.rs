@@ -1,0 +1,99 @@
+use super::*;
+
+#[test]
+fn a_function_value_captures_what_it_uses_and_is_called_through_its_closure() {
+    let program = lowered(
+        r#"fn apply(change: (Int) => Int, value: Int) -> Int {
+  return change(value);
+}
+
+fn main() -> ExitCode {
+  let offset = 10i;
+  let label = "x";
+  let result = apply((n) => n + offset, 5i);
+  return ExitCode.Failure { code: result };
+}
+"#,
+    );
+    snapshot("closure_capture", &program);
+    let closure = program
+        .functions
+        .iter()
+        .find(|f| f.kind == tero_core::FunctionKind::FunctionValue)
+        .expect("a function value");
+    assert!(closure.captures.is_empty(), "a literal capture is inlined");
+}
+
+#[test]
+fn a_function_value_captures_a_local_by_value() {
+    let program = lowered(
+        r#"fn apply(change: (Int) => Int, value: Int) -> Int {
+  return change(value);
+}
+
+fn compute(offset: Int) -> Int {
+  let doubled = offset * 2i;
+  return apply((n) => n + doubled, 5i);
+}
+
+fn main() -> ExitCode {
+  let result = compute(3i);
+  return ExitCode.Failure { code: result };
+}
+"#,
+    );
+    snapshot("closure_capture_local", &program);
+    let closure = program
+        .functions
+        .iter()
+        .find(|f| f.kind == tero_core::FunctionKind::FunctionValue)
+        .expect("a function value");
+    assert_eq!(closure.captures.len(), 1);
+}
+
+#[test]
+fn a_function_value_that_waits_gives_a_second_instance_of_the_callee() {
+    let program = lowered(
+        r#"from "@tero/host" import { Console, native_console };
+
+fn run(act: () => Option<String>) -> Option<String> {
+  return act();
+}
+
+needs Console
+fn main_work() -> Int {
+  let line = run(() => Console.read_line());
+  let none = run(() => Option.None);
+  return 0i;
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let code = main_work();
+  return ExitCode.Failure { code };
+}
+"#,
+    );
+    snapshot("closure_suspension_instances", &program);
+    let runs: Vec<_> = program
+        .functions
+        .iter()
+        .filter(|f| f.instance.source == "run")
+        .collect();
+    assert_eq!(runs.len(), 2);
+    let bits: Vec<Vec<bool>> = runs
+        .iter()
+        .map(|f| f.instance.callback_suspends.clone())
+        .collect();
+    assert!(bits.contains(&vec![true]) && bits.contains(&vec![false]));
+    for run in runs {
+        assert_eq!(run.suspends, run.instance.callback_suspends[0]);
+    }
+    let work = program
+        .functions
+        .iter()
+        .find(|f| f.name == "main_work")
+        .unwrap();
+    assert!(work.suspends);
+    assert!(program.function(program.entry).suspends);
+}

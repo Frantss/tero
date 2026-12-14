@@ -1,0 +1,75 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 record Total { sum: Int, seen: Int }
+  t3 Bool
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _record: Total owned
+  local l1 result: Total owned
+  local l2 sum: Int scalar
+  local l3 _variant: ExitCode owned
+  body source {
+    let l0 = record Total (0i, 0i)
+    let l1 = call f1(l0!, 6i) -> Total
+    let l2 = field l1!.0 of Total
+    let l3 = variant ExitCode#1 (l2!)
+    yield l3!
+  }
+fn f1 ping(l0: Total, l1: Int) -> Total
+  kind Declared; suspends false; tail_group 0
+  instance ping <> []
+  evidence []; captures []; fails []
+  local l0 total: Total owned
+  local l1 n: Int scalar
+  local l2 _value: Bool scalar
+  local l3 sum: Int scalar
+  local l4 _value: Int scalar
+  local l5 _record: Total owned
+  local l6 _value: Int scalar
+  body source {
+    let l2 = le<Int> l1, 0i
+    yield switch l2!: Bool -> Total {
+      case true source {
+        yield l0!
+      }
+      case false source {
+        let l3 = field l0.0 of Total
+        let l4 = intadd l3!, l1 defect memory.defect.overflow
+        let l5 = record_update Total base l0! set [0: l4!] consumes true
+        let l6 = intsubtract l1!, 1i defect memory.defect.overflow
+        tailcall call f2(l5!, l6!) -> Total modes [reuses l0, scalar]
+      }
+    }
+  }
+fn f2 pong(l0: Total, l1: Int) -> Total
+  kind Declared; suspends false; tail_group 0
+  instance pong <> []
+  evidence []; captures []; fails []
+  local l0 total: Total owned
+  local l1 n: Int scalar
+  local l2 _value: Bool scalar
+  local l3 seen: Int scalar
+  local l4 _value: Int scalar
+  local l5 _record: Total owned
+  local l6 _value: Int scalar
+  body source {
+    let l2 = le<Int> l1, 0i
+    yield switch l2!: Bool -> Total {
+      case true source {
+        yield l0!
+      }
+      case false source {
+        let l3 = field l0.1 of Total
+        let l4 = intadd l3!, 1i defect memory.defect.overflow
+        let l5 = record_update Total base l0! set [1: l4!] consumes true
+        let l6 = intsubtract l1!, 1i defect memory.defect.overflow
+        tailcall call f1(l5!, l6!) -> Total modes [reuses l0, scalar]
+      }
+    }
+  }

@@ -1,0 +1,46 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 stage: Int scalar
+  local l1 _variant: ExitCode owned
+  body source {
+    let l0 = call f1(20i) -> Int
+    let l1 = variant ExitCode#1 (l0!)
+    yield l1!
+  }
+fn f1 stage(l0: Int) -> Int
+  kind Declared; suspends false; tail_group -
+  instance stage <> []
+  evidence []; captures []; fails []
+  local l0 days: Int scalar
+  body source {
+    yield switch l0: Int -> Int {
+      case -9223372036854775808..=0 source {
+        yield 0i
+      }
+      default synthetic {
+        yield switch l0: Int -> Int {
+          case 1..=13 source {
+            yield 1i
+          }
+          default synthetic {
+            yield switch l0!: Int -> Int {
+              case 14..=14 source {
+                yield 2i
+              }
+              default source {
+                yield 3i
+              }
+            }
+          }
+        }
+      }
+    }
+  }

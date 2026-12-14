@@ -1,0 +1,49 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 Unit
+  t3 String
+capabilities
+  c0 Console host Console
+    slot 0 print<>(String) -> Unit
+  c1 Log
+    slot 0 line<>(String) -> Unit
+handlers
+  h0 native_console -> c0 host Console
+  h1 console_log -> c1 defined setup f1 env Unit operations [f2]
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _variant: ExitCode owned
+  body source {
+    yield with r0 h0() evidence [] suspends false -> ExitCode {
+      body source {
+        yield with r1 h1() evidence [region 0] suspends false -> ExitCode {
+          body source {
+            do call operation c1.0 via region 1("hello") -> Unit
+            let l0 = variant ExitCode#0 ()
+            yield l0!
+          }
+        }
+      }
+    }
+  }
+fn f1 console_log.setup() -> Unit
+  kind HandlerSetup(h1); suspends false; tail_group -
+  instance console_log.setup <> []
+  evidence [c0]; captures []; fails []
+  body source {
+    yield ()
+  }
+fn f2 console_log.line(l0: Unit, l1: String) -> Unit
+  kind Operation(h1, slot 0); suspends false; tail_group -
+  instance console_log.line <> []
+  evidence [c0]; captures []; fails []
+  local l0 environment: Unit scalar
+  local l1 text: String borrowed
+  body source {
+    do call operation c0.0 via param 0(l1!) -> Unit defects [host.console.no_fail]
+    yield ()
+  }

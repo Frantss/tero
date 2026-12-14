@@ -559,6 +559,15 @@ impl FnLower<'_, '_> {
     ) -> Lowered<Operand> {
         let ty = self.expr_type(e.id)?;
         let (spread, mut values) = self.field_inits(fields, b)?;
+        if let Some(reference) = self.l.input.typed.fields.get(&field_id(fields)).copied()
+            && let Some(info) = self.l.input.typed.type_defs.get(&reference.owner)
+            && matches!(info.kind, TypeDefKind::Brand(_))
+        {
+            return match values.pop() {
+                Some((_, operand)) => Ok(operand),
+                None => internal("a brand value without its value"),
+            };
+        }
         if let Some(base) = spread {
             return Ok(self.bind(
                 b,
@@ -860,4 +869,13 @@ impl FnLower<'_, '_> {
         });
         Ok(self.bind(b, "_caught", result, expr, e.span))
     }
+}
+
+fn field_id(fields: &[FieldInit]) -> tero_ast::NodeId {
+    for field in fields {
+        if let FieldInit::Field { name, .. } = field {
+            return name.id;
+        }
+    }
+    tero_ast::NodeId(u32::MAX)
 }

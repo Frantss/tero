@@ -238,3 +238,15 @@ impl FnLower<'_, '_> {
         })
     }
 }
+
+pub fn locals_used_in_block(
+    resolved: &tero_resolve::Resolved,
+    block: &tero_ast::Block,
+) -> Vec<SourceLocal> {
+    let mut uses = Uses {
+        resolved,
+        found: Vec::new(),
+    };
+    tero_ast::visit::walk_block(&mut uses, block);
+    uses.found
+}

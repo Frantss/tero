@@ -1,0 +1,42 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 String
+  t3 Bool
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 text: String owned
+  local l1 _variant: ExitCode owned
+  body source {
+    let l0 = call f1("", 0i, 5i) -> String
+    let l1 = variant ExitCode#0 ()
+    yield l1!
+  }
+fn f1 build(l0: String, l1: Int, l2: Int) -> String
+  kind Declared; suspends false; tail_group 0
+  instance build <> []
+  evidence []; captures []; fails []
+  local l0 acc: String owned
+  local l1 i: Int scalar
+  local l2 n: Int scalar
+  local l3 _value: Bool scalar
+  local l4 _text: String owned
+  local l5 _value: Int scalar
+  body source {
+    let l3 = ge<Int> l1, l2
+    yield switch l3!: Bool -> String {
+      case true source {
+        yield l0!
+      }
+      case false source {
+        let l4 = interpolate {l0!: String} {l1: Int}
+        let l5 = intadd l1!, 1i defect memory.defect.overflow
+        tailcall call f1(l4!, l5!, l2!) -> String modes [fresh, scalar, scalar]
+      }
+    }
+  }

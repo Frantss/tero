@@ -1,0 +1,96 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 String
+  t3 record tracing_store { prefix: String, tag: String }
+  t4 Unit
+  t5 sum Option = Some { value: String } | None
+capabilities
+  c0 Console host Console
+    slot 0 print<>(String) -> Unit
+  c1 Store
+    slot 0 get<>(String) -> Option
+    slot 1 put<>(String, String) -> Unit
+handlers
+  h0 native_console -> c0 host Console
+  h1 tracing_store -> c1 defined setup f1 env tracing_store operations [f5, f4] cleanup f2
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 found: Option owned
+  local l1 _variant: ExitCode owned
+  body source {
+    yield with r0 h0() evidence [] suspends false -> ExitCode {
+      body source {
+        yield with r1 h1("cache") evidence [region 0] suspends false -> ExitCode {
+          body source {
+            let l0 = call f3() evidence [region 1] -> Option
+            let l1 = variant ExitCode#0 ()
+            yield l1!
+          }
+        }
+      }
+    }
+  }
+fn f1 tracing_store.setup(l0: String) -> tracing_store
+  kind HandlerSetup(h1); suspends false; tail_group -
+  instance tracing_store.setup <> []
+  evidence [c0]; captures []; fails []
+  local l0 prefix: String borrowed
+  local l1 tag: String owned
+  body source {
+    let l1 = interpolate {l0: String} ":"
+    yield record tracing_store (l0!, l1!)
+  }
+fn f2 tracing_store.cleanup(l0: tracing_store) -> Unit
+  kind Cleanup(h1); suspends false; tail_group -
+  instance tracing_store.cleanup <> []
+  evidence [c0]; captures []; fails []
+  local l0 environment: tracing_store borrowed
+  local l1 prefix: String borrowed
+  local l2 _text: String owned
+  body source {
+    let l1 = field l0!.0 of tracing_store
+    let l2 = interpolate "closing " {l1!: String}
+    do call operation c0.0 via param 0(l2!) -> Unit defects [host.console.no_fail]
+    yield ()
+  }
+fn f3 remember() -> Option
+  kind Declared; suspends false; tail_group -
+  instance remember <> []
+  evidence [c1]; captures []; fails []
+  body source {
+    do call operation c1.1 via param 0("a", "b") -> Unit
+    yield call operation c1.0 via param 0("a") -> Option
+  }
+fn f4 tracing_store.put(l0: tracing_store, l1: String, l2: String) -> Unit
+  kind Operation(h1, slot 1); suspends false; tail_group -
+  instance tracing_store.put <> []
+  evidence [c0]; captures []; fails []
+  local l0 environment: tracing_store borrowed
+  local l1 key: String borrowed
+  local l2 value: String borrowed
+  local l3 _text: String owned
+  body source {
+    let l3 = interpolate "put " {l1!: String}
+    do call operation c0.0 via param 0(l3!) -> Unit defects [host.console.no_fail]
+    yield ()
+  }
+fn f5 tracing_store.get(l0: tracing_store, l1: String) -> Option
+  kind Operation(h1, slot 0); suspends false; tail_group -
+  instance tracing_store.get <> []
+  evidence [c0]; captures []; fails []
+  local l0 environment: tracing_store borrowed
+  local l1 key: String borrowed
+  local l2 tag: String borrowed
+  local l3 _text: String owned
+  local l4 _variant: Option owned
+  body source {
+    let l2 = field l0!.1 of tracing_store
+    let l3 = interpolate "get " {l1!: String}
+    do call operation c0.0 via param 0(l3!) -> Unit defects [host.console.no_fail]
+    let l4 = variant Option#0 (l2!)
+    yield l4!
+  }
