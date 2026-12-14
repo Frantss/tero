@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use tero_library::{Intrinsic, host_defects};
 
 mod ownership;
+mod regions;
 use crate::analysis::assign_tail_groups;
 use crate::{
     ArrayIndex, Block, BlockEnd, Call, Callee, CapabilityId, Case, CaseTest, Catch, Element,
@@ -165,7 +166,10 @@ impl Validator<'_> {
         if undecided != declared {
             return fail("Program.undecided does not list the Expr::Undecided nodes");
         }
+        let carriers = regions::carriers(program);
         for (index, function) in program.functions.iter().enumerate() {
+            regions::check(function, &carriers)
+                .map_err(|message| format!("f{index} {}: {message}", function.name))?;
             ownership::check(program, function)
                 .map_err(|message| format!("f{index} {}: {message}", function.name))?;
         }
@@ -624,6 +628,9 @@ impl Validator<'_> {
         for argument in &call.args {
             self.operand_type(context, argument)?;
         }
+        for evidence in &call.evidence {
+            self.evidence(context, evidence)?;
+        }
         match &call.callee {
             Callee::Function(id) => {
                 self.function_in_range(*id, "call")?;
@@ -906,6 +913,9 @@ impl Validator<'_> {
             return fail(format!("region {} is used twice", with.region.0));
         }
         context.regions.push(with.region);
+        for evidence in &with.evidence {
+            self.evidence(context, evidence)?;
+        }
         let setup_failures: Vec<TypeId>;
         match &handler.kind {
             HandlerKind::Defined { setup, .. } => {

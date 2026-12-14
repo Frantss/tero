@@ -701,3 +701,37 @@ fn test_and_suite_entries_name_functions_of_their_kind() {
     });
     refused(&program, "SuiteCase");
 }
+
+#[test]
+fn a_closure_cannot_carry_installed_evidence_past_cleanup() {
+    let mut callback = closure_function(FunctionKind::FunctionValue);
+    callback.evidence.push(CapabilityId(0));
+    callback.body.statements.push(Stmt::Do {
+        value: Expr::Call(print_call(EvidenceRef::Param(0))),
+        span: span(),
+    });
+    let mut program = with_console(program_with(vec![callback]));
+    let mut with = with_expr(0, 0, ScopeKind::Source, false);
+    with.result = TypeId(8);
+    with.body.end = yield_(Expr::Closure {
+        function: FunctionId(1),
+        captures: vec![],
+        evidence: vec![EvidenceRef::Installed(with.region)],
+    });
+    program.functions[0].locals = vec![local("later", TypeId(8), Ownership::Borrowed)];
+    program.functions[0].body = block(
+        vec![
+            let_(0, Expr::With(with)),
+            Stmt::Do {
+                value: Expr::Call(call(
+                    Callee::Closure(crate::tests::last(0)),
+                    vec![int(1)],
+                    INT,
+                )),
+                span: span(),
+            },
+        ],
+        success(),
+    );
+    refused(&program, "[capabilities.with.region]");
+}

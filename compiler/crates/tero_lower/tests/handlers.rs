@@ -260,3 +260,49 @@ fn main() -> ExitCode {
     let second = text.find("with r2 h2(7i)").expect("the second line");
     assert!(first < second);
 }
+
+#[test]
+fn a_closure_cannot_take_an_installed_handler_out_of_its_region() {
+    use tero_base::BuildMode;
+    use tero_driver::{Stop, compile};
+    let mut files = read_program("hello");
+    files.insert(
+        "app/main.tero",
+        r#"from "@tero/host" import { Console, native_console };
+
+effect Greeter { greet(text: String) -> Unit; }
+needs Console
+handler console_greeter() -> Greeter {
+  greet(text) { Console.print(text); }
+}
+fn main() -> ExitCode {
+  with native_console();
+  let f = with console_greeter() { return () => Greeter.greet("late"); };
+  f();
+  return ExitCode.Success;
+}"#,
+    );
+    let built = compile(&files, BuildMode::Program, Stop::AfterLower);
+    if let Some(program) = built.core {
+        panic!(
+            "[capabilities.with.region]\n{}",
+            tero_core::print_program(&program)
+        );
+    }
+    assert_eq!(built.diagnostics.len(), 1, "{:?}", built.diagnostics);
+    let d = &built.diagnostics[0];
+    assert!(
+        d.rule_id().is_some_and(|rule| matches!(
+            rule.as_str(),
+            "capabilities.with.region"
+                | "expressions.function.effects"
+                | "capabilities.lambda.escape"
+                | "capabilities.lambda.escape_check"
+                | "memory.scope.captured"
+        )) || d
+            .labels
+            .iter()
+            .any(|l| l.message.contains("[capabilities.with.region]")),
+        "{d:?}"
+    );
+}
