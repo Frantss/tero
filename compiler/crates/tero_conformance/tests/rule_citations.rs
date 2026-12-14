@@ -42,12 +42,16 @@ fn looks_like_rule_id(text: &str) -> bool {
         })
 }
 
+fn is_scanned_folder(name: &str) -> bool {
+    !matches!(name, "target" | "node_modules")
+}
+
 fn walk(folder: &Path, found: &mut Vec<(String, String)>) {
     for entry in std::fs::read_dir(folder).expect("folder") {
         let path = entry.expect("entry").path();
         let name = path.file_name().unwrap().to_string_lossy().to_string();
         if path.is_dir() {
-            if name != "target" {
+            if is_scanned_folder(&name) {
                 walk(&path, found);
             }
             continue;
@@ -96,4 +100,12 @@ fn the_scanner_sees_citations() {
         cited_ids("let x = \"[host.wasm]\";", true),
         vec!["host.wasm"]
     );
+}
+
+#[test]
+fn the_scanner_skips_build_output_and_installed_packages() {
+    assert!(!is_scanned_folder("target"));
+    assert!(!is_scanned_folder("node_modules"));
+    assert!(is_scanned_folder("web"));
+    assert!(is_scanned_folder("programs"));
 }
