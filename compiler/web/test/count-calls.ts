@@ -8,11 +8,13 @@ const counts: Record<string, number> = Object.fromEntries(watched.map((name) => 
 
 const instantiate = WebAssembly.instantiate.bind(WebAssembly);
 WebAssembly.instantiate = ((source: WebAssembly.Module, imports: WebAssembly.Imports) => {
-  const runtimeImports = imports?.tero_rt as Record<string, unknown> | undefined;
-  if (runtimeImports) {
-    const counted: Record<string, unknown> = {};
-    for (const [name, value] of Object.entries(runtimeImports)) {
-      counted[name] =
+  const counted: WebAssembly.Imports = { ...imports };
+  for (const module of ["tero_rt", "tero_host"]) {
+    const original = imports?.[module] as Record<string, unknown> | undefined;
+    if (!original) continue;
+    const wrapped: Record<string, unknown> = {};
+    for (const [name, value] of Object.entries(original)) {
+      wrapped[name] =
         watched.includes(name) && typeof value === "function"
           ? (...args: unknown[]) => {
               counts[name] += 1;
@@ -20,9 +22,9 @@ WebAssembly.instantiate = ((source: WebAssembly.Module, imports: WebAssembly.Imp
             }
           : value;
     }
-    imports = { ...imports, tero_rt: counted as WebAssembly.ModuleImports };
+    counted[module] = wrapped as WebAssembly.ModuleImports;
   }
-  return instantiate(source, imports);
+  return instantiate(source, counted);
 }) as typeof WebAssembly.instantiate;
 
 const end = await runProgram({

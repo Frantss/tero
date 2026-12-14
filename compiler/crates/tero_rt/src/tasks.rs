@@ -74,10 +74,8 @@ impl<P: Platform> Runtime<P> {
         let p = &self.platform;
         let parent = self.register(offset::REGISTERS_TASK);
         if first && items.len == 0 {
-            return Err(Stop::Undecided {
-                rule: RuntimeRule::FirstEmpty,
-                site,
-            });
+            self.no_runs_failed(result, output_stride, site)?;
+            return Ok(status::READY);
         }
         let output = if first {
             result
@@ -121,6 +119,18 @@ impl<P: Platform> Runtime<P> {
             self.spawn(parent, group, workers + index * CHILD_SIZE, index, entry);
         }
         Ok(status::PENDING)
+    }
+
+    /// `Tasks.first` of no items: zero runs all failed, so the result is `Result.Err` with an
+    /// empty array and nothing is started ([tasks.first.empty]).
+    fn no_runs_failed(&self, result: u32, stride: u32, site: i32) -> Result<(), Stop> {
+        let p = &self.platform;
+        let errors = self.storage_allocate(stride, 0, site)?;
+        let wrapper = self.allocate_block(16, site)?;
+        p.store(wrapper, 1);
+        p.store_wide(wrapper + 8, errors.pack() as u64);
+        p.store(result, wrapper);
+        Ok(())
     }
 
     pub(crate) fn prepare_child(&self, parent: u32, child: u32, entry: u32) {

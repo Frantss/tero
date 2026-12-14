@@ -270,30 +270,22 @@ fn more(items:Array<Int>) -> Array<Int> {
 }
 
 #[test]
-fn first_stops_on_an_empty_input_and_a_nonpositive_limit() {
-    for (name, items, limit, rule) in [
-        ("empty", "[]", 1, "tasks.first.empty"),
-        ("limit", "[2i]", 0, "tasks.limit.below_one"),
-    ] {
-        let (_, events) = tasks(
-            name,
-            RUNS,
-            &format!(
-                r#"
-    let _ = Tasks.first({items}, {limit}i, (n) => attempt(n));"#
-            ),
-        );
-        let stop = events.last().unwrap();
-        let kind = if limit == 0 { "defect" } else { "undecided" };
-        assert!(
-            stop.contains(&format!(r#""kind":"{kind}","{kind}":"#)),
-            "[{rule}] {stop}"
-        );
-        assert!(
-            stop.contains(rule) && stop.contains("app/main.tero"),
-            "[{rule}] {events:?}"
-        );
-    }
+fn first_stops_on_a_nonpositive_limit() {
+    let (_, events) = tasks(
+        "limit",
+        RUNS,
+        r#"
+    let _ = Tasks.first([2i], 0i, (n) => attempt(n));"#,
+    );
+    let stop = events.last().unwrap();
+    assert!(
+        stop.contains(r#""kind":"defect","defect":"#),
+        "[tasks.limit.below_one] {stop}"
+    );
+    assert!(
+        stop.contains("tasks.limit.below_one") && stop.contains("app/main.tero"),
+        "[tasks.limit.below_one] {events:?}"
+    );
 }
 
 #[test]

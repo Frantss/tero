@@ -100,3 +100,50 @@ fn first_still_returns_a_win_after_earlier_failures_and_the_errors_of_records_in
     assert_eq!(run.stderr, "");
     assert_eq!(run.end, exit_line(0));
 }
+
+const NO_ITEMS: &str = r#"from "@tero/host" import { Clock, Console, native_clock, native_console, native_tasks };
+
+needs Clock, Console
+fn check(n: Int) -> Result<Int, String> {
+  Console.print("run {n}");
+  Clock.wait(Duration.milliseconds(50i));
+  return Result.Err { error: "bad {n}" };
+}
+
+needs Clock, Tasks, Console
+fn report(items: Array<Int>) -> String {
+  let result = Tasks.first(items, 3i, (n) => check(n));
+  return match result {
+    Result.Ok { value } => "won {value}",
+    Result.Err { error } => {
+      let count = Array.length(error);
+      return "lost {count}";
+    },
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  with native_tasks();
+  Console.print(report(Array.empty<Int>()));
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn first_of_no_items_fails_at_once_with_no_errors_and_starts_no_run() {
+    let mut project = program("hello");
+    project.insert("app/main.tero", NO_ITEMS);
+    let bytes = compile_valid(&project);
+    let run = run_everywhere("first-empty", &bytes);
+    assert_eq!(run.stdout, "lost 0\n", "[tasks.first.empty]");
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+    let counts = count_calls(
+        "first-empty",
+        &bytes,
+        &["rt_task_group", "steady_now", "rt_wait"],
+    );
+    assert_eq!(counts, [1, 0, 0], "[tasks.first.empty] no timer, no wait");
+}
