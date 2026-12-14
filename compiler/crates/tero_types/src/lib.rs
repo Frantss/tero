@@ -240,6 +240,7 @@ pub enum ObligationKind {
     SumType,
     NoForeignOpaque,
     Generatable,
+    NonZeroArgument,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

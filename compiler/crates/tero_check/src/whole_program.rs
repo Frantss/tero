@@ -363,6 +363,20 @@ impl Checker<'_> {
                     );
                 }
             }
+            ObligationKind::NonZeroArgument => {
+                let argument = self.t_from_ty(ty, None);
+                let accepted = matches!(
+                    argument,
+                    crate::infer::T::Param(..) | crate::infer::T::Error
+                ) || self.number_of(&argument).is_some();
+                if !accepted && reported.insert((rule, span)) {
+                    self.report_undecided(
+                        rule,
+                        span,
+                        "a NonZero of a type other than Int, Float or Decimal",
+                    );
+                }
+            }
             ObligationKind::NoForeignOpaque => {
                 let Some(module) = module else { return };
                 let t = self.t_from_ty(ty, None);

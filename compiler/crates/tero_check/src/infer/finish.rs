@@ -1,5 +1,5 @@
 use tero_base::Span;
-use tero_types::{CallInfo, CatchInfo, Instance, TyId, Use};
+use tero_types::{CallInfo, CatchInfo, Instance, ObligationKind, TyId, Use};
 
 use super::{Checker, Deferred, T, VarOrigin};
 
@@ -96,8 +96,17 @@ impl Checker<'_> {
                     continue;
                 };
                 let shown = self.vars.deep(argument);
-                let accepted = matches!(shown, T::Var(_) | T::Param(..) | T::Error)
-                    || self.number_of(&shown).is_some();
+                if let T::Param(owner, parameter) = shown {
+                    self.note_param_obligations(
+                        vec![(owner, parameter)],
+                        ObligationKind::NonZeroArgument,
+                        tero_rules::types::nonzero::ARGS,
+                        used.span,
+                    );
+                    continue;
+                }
+                let accepted =
+                    matches!(shown, T::Var(_) | T::Error) || self.number_of(&shown).is_some();
                 if !accepted {
                     self.report_undecided(
                         tero_rules::types::nonzero::ARGS,
