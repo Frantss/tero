@@ -8,6 +8,7 @@ mod function;
 mod handlers;
 mod machines;
 mod program;
+mod roots;
 mod state;
 mod suspension;
 mod tasks;

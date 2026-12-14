@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use tero_ast::Binder;
+use tero_base::Roots;
 use tero_core::{
     CapabilityId, Function, FunctionId, FunctionKind, Handler, HandlerKind, InstanceKey, Program,
     ScopeKind, TypeId,
@@ -12,6 +13,7 @@ use crate::LowerInput;
 use crate::finish::remap_slots;
 use crate::function::FnLower;
 use crate::handlers::lower_pending_operations;
+use crate::roots::root_every_declaration;
 use crate::state::{LowerError, Lowered, Lowering, Oracle, Subst, Work, internal};
 use crate::suspension::{ClosureFacts, apply};
 
@@ -51,6 +53,9 @@ fn lower_once(input: &LowerInput, oracle: &Oracle) -> Lowered<Outcome> {
         type_args: Vec::new(),
         bits: Vec::new(),
     });
+    if input.roots == Roots::Every {
+        root_every_declaration(&mut l)?;
+    }
     loop {
         while let Some(work) = l.queue.pop_front() {
             let Work::Declared {

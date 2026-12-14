@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use tero_ast::visit::{Visit, walk_item};
 use tero_ast::{Expr, ExprKind, Item, Stmt};
-use tero_base::{BuildMode, Diagnostic, Diagnostics, Span};
+use tero_base::{BuildMode, Diagnostic, Diagnostics, Origin, Roots, Span};
 use tero_resolve::{DefId, DefKind};
 use tero_rules::RuleId;
 use tero_types::{
@@ -445,7 +445,98 @@ impl Checker<'_> {
             };
             self.explore(instance, &growing, &mut reachable, &mut seen, &mut reported);
         }
+        if self.input.roots == Roots::Every {
+            self.explore_every_declaration(&growing, &mut reachable, &mut seen, &mut reported);
+        }
         self.typed.reachable = reachable;
+    }
+
+    fn explore_every_declaration(
+        &mut self,
+        growing: &HashSet<Span>,
+        reachable: &mut Vec<Instance>,
+        seen: &mut HashSet<Instance>,
+        reported: &mut HashSet<Span>,
+    ) {
+        let mut plain: Vec<DefId> = Vec::new();
+        let mut generic: Vec<(DefId, u32)> = Vec::new();
+        for def in &self.resolved.defs {
+            if !matches!(
+                def.kind,
+                DefKind::Function | DefKind::Handler | DefKind::HandlerGroup
+            ) || self.input.sources.get(def.file).origin != Origin::User
+            {
+                continue;
+            }
+            let item = self
+                .input
+                .program
+                .files
+                .get(def.item.file_index as usize)
+                .and_then(|file| file.items.get(def.item.item_index as usize));
+            let has_body = match item {
+                Some(Item::Function(function)) => function.body.is_some(),
+                Some(Item::Handler(handler)) => handler.body.is_some(),
+                Some(Item::HandlerGroup(_)) => true,
+                _ => false,
+            };
+            if !has_body {
+                continue;
+            }
+            match self.typed.signatures.get(&def.id) {
+                Some(signature) if signature.type_params > 0 => {
+                    generic.push((def.id, signature.type_params));
+                }
+                _ => plain.push(def.id),
+            }
+        }
+        let mut instantiated: HashSet<DefId> = HashSet::new();
+        let mut counted = 0;
+        for def in plain {
+            let instance = Instance {
+                def,
+                type_args: Vec::new(),
+            };
+            self.explore(instance, growing, reachable, seen, reported);
+        }
+        for (def, count) in generic {
+            for instance in &reachable[counted..] {
+                instantiated.insert(instance.def);
+            }
+            counted = reachable.len();
+            if instantiated.contains(&def) {
+                continue;
+            }
+            let type_args = self.representative_arguments(def, count);
+            let instance = Instance { def, type_args };
+            self.explore(instance, growing, reachable, seen, reported);
+        }
+    }
+
+    fn representative_arguments(&mut self, def: DefId, count: u32) -> Vec<TyId> {
+        let sum = self.intern_named(self.b.ordering);
+        let any = self.intern_named(self.b.int);
+        (0..count)
+            .map(|index| {
+                let needs_sum = self
+                    .typed
+                    .param_obligations
+                    .get(&def)
+                    .is_some_and(|obligations| {
+                        obligations.iter().any(|obligation| {
+                            obligation.param == index && obligation.kind == ObligationKind::SumType
+                        })
+                    });
+                if needs_sum { sum } else { any }
+            })
+            .collect()
+    }
+
+    fn intern_named(&mut self, def: DefId) -> TyId {
+        self.typed.types.intern(Ty::Named {
+            def,
+            args: Vec::new(),
+        })
     }
 
     fn explore(
