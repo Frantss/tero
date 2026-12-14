@@ -9,7 +9,11 @@ use tero_types::{CallTarget, Ty, TypedProgram, WithSource};
 use crate::CheckInput;
 use crate::capabilities::Ctx;
 
-pub(crate) const WASM_HOST: &[HostCapability] = &[HostCapability::Console];
+pub(crate) const WASM_HOST: &[HostCapability] = &[
+    HostCapability::Console,
+    HostCapability::Clock,
+    HostCapability::Tasks,
+];
 
 pub(crate) fn wasm_provides(host: HostCapability) -> bool {
     WASM_HOST.contains(&host)
@@ -135,10 +139,13 @@ impl Installs<'_, '_> {
                 ),
             ));
         } else if !wasm_provides(host) {
-            self.diagnostics.push(Diagnostic::undecided(
+            self.diagnostics.push(Diagnostic::rule(
                 tero_rules::host::WASM,
                 clause.span,
-                &format!("the host handler `{}`", self.ctx.def(handler).name),
+                format!(
+                    "the host handler `{}` is not provided by a WebAssembly host",
+                    self.ctx.def(handler).name
+                ),
             ));
         }
     }

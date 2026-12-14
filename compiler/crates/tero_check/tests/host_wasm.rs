@@ -31,25 +31,28 @@ fn the_console_handler_is_accepted_in_main() {
 }
 
 #[test]
-#[ignore = "enable when the language owner decides [host.wasm] for Clock"]
 fn clock_is_accepted_when_the_wasm_host_provides_it() {
     lowers(CLOCK);
 }
 
 #[test]
-#[ignore = "enable when the language owner decides [host.wasm] for Clock"]
-fn clock_is_rejected_when_the_wasm_host_does_not_provide_it() {
-    rejected(CLOCK, &["[host.wasm] undecided"]);
-}
-
-#[test]
-#[ignore = "enable when the language owner decides [host.wasm] for Tasks"]
 fn tasks_is_accepted_when_the_wasm_host_provides_it() {
     lowers(TASKS);
 }
 
 #[test]
-#[ignore = "enable when the language owner decides [host.wasm] for Tasks"]
-fn tasks_is_rejected_when_the_wasm_host_does_not_provide_it() {
-    rejected(TASKS, &["[host.wasm] undecided"]);
+fn every_other_host_handler_is_rejected_for_a_wasm_host() {
+    for handler in [
+        "native_fs",
+        "native_http",
+        "native_net",
+        "native_env",
+        "native_args",
+        "native_random",
+    ] {
+        let source = format!(
+            "from \"@tero/host\" import {{ {handler} }};\n\nfn main() -> ExitCode {{\n  with {handler}();\n  return ExitCode.Success;\n}}\n"
+        );
+        rejected(&source, &["[host.wasm]"]);
+    }
 }

@@ -6,7 +6,7 @@ const COUNT: &str = "[host.entry.count]";
 const MAIN: &str = "[host.entry.main]";
 const SIGNATURE: &str = "[host.entry.signature]";
 const REAL_HANDLERS: &str = "[host.entry.real_handlers]";
-const WASM: &str = "[host.wasm] undecided";
+const WASM: &str = "[host.wasm]";
 const SERVER_MAIN: &str = "[host.entry.server_main]";
 
 #[test]
@@ -100,19 +100,27 @@ fn an_integration_test_may_put_a_host_handler_in_place_and_a_plain_test_may_not(
 }
 
 #[test]
-fn only_the_console_handler_is_accepted_for_now() {
+fn a_host_handler_that_a_wasm_host_does_not_provide_is_rejected() {
     let source = format!(
-        "from \"@tero/host\" import {{ native_tasks }};\n{WORLD}\nfn main() -> ExitCode {{\n  with native_tasks();\n  return ExitCode.Success;\n}}"
+        "from \"@tero/host\" import {{ native_fs }};\n{WORLD}\nfn main() -> ExitCode {{\n  with native_fs();\n  return ExitCode.Success;\n}}"
     );
     expect(
         analyse(&[("app/main.tero", &source)]),
-        &[(WASM, "with native_tasks()")],
+        &[(WASM, "with native_fs()")],
     );
 }
 
 #[test]
-fn the_wasm_host_table_holds_the_console_only_until_host_wasm_is_decided() {
-    assert_eq!(super::WASM_HOST, &[tero_library::HostCapability::Console]);
+fn the_wasm_host_provides_console_clock_and_tasks() {
+    assert_eq!(
+        super::WASM_HOST,
+        &[
+            tero_library::HostCapability::Console,
+            tero_library::HostCapability::Clock,
+            tero_library::HostCapability::Tasks,
+        ],
+        "[host.wasm]"
+    );
 }
 
 const SERVE: &str =

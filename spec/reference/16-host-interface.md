@@ -42,7 +42,7 @@ effect Clock {
 [host.clock.exact_duration] **Draft.** A duration with years, months, weeks or days given to `wait`, to a machine timer or to `Tasks.within` is a defect. Forced by: steady time has no calendar and no zone, so these durations are measured as `Instant.add` measures them ([prelude.instant.add]).
 
 [host.clock.not_positive] **Open.** What `wait` does with a zero or negative duration. See [machines.after.not_positive].
-[host.wasm] **Open.** Which host capabilities a WebAssembly host provides.
+[host.wasm] **Provisional.** A WebAssembly host provides `Console`, `Clock` and `Tasks`. A program that installs another host handler, such as `native_fs()` or `native_http()`, is a compile error when it builds for WebAssembly. *Note:* this list is good for now, and the owner may extend it.
 
 *Note:* The reference compiler outputs C and uses clang to build native executables and WebAssembly. This is not normative.
 

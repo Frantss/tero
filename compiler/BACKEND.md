@@ -910,7 +910,7 @@ A deadline frame occupies the caller's stack between the awaited closure and its
 
 **Clock.** `native_clock`'s `wait(duration)` puts the task in the timer heap and returns `PENDING`; no host operation is needed. Durations with calendar units are [host.clock.exact_duration]. [host.test.fake_clock_form] orders timers by due time; creation order is this scheduler's fixed order for equal deadlines [host.test.settle]. Competing transitions of one machine remain Open [machines.after.same_moment].
 
-The native Clock binding is exercised through validated Core fixtures while [host.wasm] keeps the source entry check closed. Tests inject a fake clock at the host boundary. Wall reads, parsing and conversions support UTC and fixed offsets [prelude.time_zone.offset]. Named-zone lookup, offset validation, local-time resolution and transitions require compiled data [prelude.time_zone.rules]. An already resolved zoned record carries its instant and offset, so its local projections need no lookup.
+The native Clock binding is exercised through source programs that [host.wasm] now admits. Tests inject a fake clock at the host boundary. Wall reads, parsing and conversions support UTC and fixed offsets [prelude.time_zone.offset]. Named-zone lookup, offset validation, local-time resolution and transitions require compiled data [prelude.time_zone.rules]. An already resolved zoned record carries its instant and offset, so its local projections need no lookup.
 
 **Machines.**
 
@@ -1012,7 +1012,7 @@ Run worker (`run-worker.ts`), one per run:
 | [functions.tail.else] | Provisional | A tail call with a mapper chain (4.6). Owner: question 5. |
 | [capabilities.cleanup.defect] | Open | No cleanup runs after a defect: the host stops the run at once. Owner. |
 | [host.cancel.signal] | Open | The Stop button is a hard stop with no cleanups (2.8). Owner. |
-| [host.wasm] | Open | M1: `Console` only; `read_line` gives `Option.None` (end of input, [host.console.read_line]). M3 proposal: `Clock`, `Tasks`, `Random` ([host.random.native] through `crypto.getRandomValues`), `Args` and `Env` from the page. Owner. |
+| [host.wasm] | Provisional | `Console`, `Clock` and `Tasks`; `read_line` gives `Option.None` (end of input, [host.console.read_line]). Every other `native_*` handler is rejected. |
 | [host.clock.not_positive] | Open | Stop as undecided on a zero or negative wait. |
 | [host.clock.exact_duration] | Draft | A duration with calendar units given to `wait`, a timer or `Tasks.within` is that defect. |
 | [host.console.no_fail] | Provisional | Writes to the page cannot fail; the playground never reports this defect. |
@@ -1067,7 +1067,7 @@ Each has the choice this backend made until the owner decides.
 5. **A tail call with a pending `else` mapper** keeps one frame per pending mapper on the task's mapper stack (4.6). Does that meet [functions.tail.guaranteed]? Choice: yes for the wasm stack; the records are data.
 6. **[memory.defect.report]**: the playground reports the rule ID and position and no exit status. What should a native host print, and with which status?
 7. **Cleanups during cancellation**: may a cleanup that runs because of cancellation wait and call capabilities? Choice: yes, and the task is not cancelled again inside it ([tasks.cancel.stop] against [capabilities.cleanup.runs]).
-8. **[host.wasm]**: confirm the browser's capabilities (section 9 row).
+8. **[host.wasm]**: decided (Provisional): `Console`, `Clock` and `Tasks`.
 9. **[tasks.memory.separate]** says captures are copied into a task. The backend lets child tasks borrow them, because the parent waits and values are immutable, so no program can tell. Confirm that the rule describes what a program sees, not the mechanism.
 10. **Float text**: settled by [lexical.interpolation.text] and [prelude.float.text]. Only NaN and the infinities have no text that `Float.parse` accepts; they stop the program.
 11. **Stack overflow position**: the engine reports a wasm call-stack overflow without a position. Is a defect without a position acceptable?

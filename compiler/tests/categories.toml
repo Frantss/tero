@@ -1443,22 +1443,6 @@ case = "a_reset_accumulator_releases_what_it_dropped"
 target = "tero_web/harvest"
 case = "harvested_slow_programs_print_and_end_as_expected"
 
-[[blocked]]
-target = "tero_check/host_wasm"
-case = "clock_is_accepted_when_the_wasm_host_provides_it"
-
-[[blocked]]
-target = "tero_check/host_wasm"
-case = "clock_is_rejected_when_the_wasm_host_does_not_provide_it"
-
-[[blocked]]
-target = "tero_check/host_wasm"
-case = "tasks_is_accepted_when_the_wasm_host_provides_it"
-
-[[blocked]]
-target = "tero_check/host_wasm"
-case = "tasks_is_rejected_when_the_wasm_host_does_not_provide_it"
-
 [[axis]]
 target = "tero_lower/ownership"
 cases = "^eval::generate::generated_programs$"

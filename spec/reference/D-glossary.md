@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 238 Provisional, 125 Draft and 99 Open. None is On hold.
+Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 239 Provisional, 125 Draft and 98 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -840,7 +840,7 @@ Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 238 Provis
 | [host.clock.steady] | Approved | 16.1 What the host provides |
 | [host.clock.exact_duration] | Draft | 16.1 What the host provides |
 | [host.clock.not_positive] | Open | 16.1 What the host provides |
-| [host.wasm] | Open | 16.1 What the host provides |
+| [host.wasm] | Provisional | 16.1 What the host provides |
 | [host.entry.main] | Approved | 16.2 Entry point |
 | [host.entry.real_handlers] | Approved | 16.2 Entry point |
 | [host.entry.exit_code] | Provisional | 16.2 Entry point |

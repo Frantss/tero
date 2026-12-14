@@ -2,7 +2,7 @@
 
 Status: Open.
 
-This annex lists every rule whose status is Open, Draft or On hold: 99 Open and 125 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
+This annex lists every rule whose status is Open, Draft or On hold: 98 Open and 125 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
 
 The column **Blocks a first compiler** is "yes" when a first compiler can't be written without the answer, because the answer is needed for the grammar, names, types, checking of `needs` and `fails`, exhaustiveness, evaluation order, or numbers and strings, and no safe default exists. A first compiler here means one project with no packages, built to C. A Draft rule never blocks, because an implementation may follow its proposal. No rule blocks.
 
@@ -292,7 +292,6 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 |---|---|---|---|
 | [host.clock.exact_duration] | Draft | A duration with years, months, weeks or days given to `wait`, a timer or `Tasks.within` is a defect. | no |
 | [host.clock.not_positive] | Open | What does `Clock.wait` do with a zero or negative duration? | no |
-| [host.wasm] | Open | Which host capabilities does a WebAssembly host provide? | no |
 | [host.defect.response] | Open | What does the host server send to a client whose request a defect stopped? | no |
 | [host.boundary.validation] | Open | What form checks data coming from outside the program? | no |
 | [host.cancel.signal] | Open | How does a user or OS stop request, such as an interrupt, reach the program? | no |

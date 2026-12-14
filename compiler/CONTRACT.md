@@ -2805,7 +2805,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [memory.defect.report] | O | The playground shows the rule ID and the source position (question 15). |
 | [memory.defect.explicit] | — | No such form exists. |
 | [host.clock.not_positive] | O | M3; question 15. |
-| [host.wasm] | R | `with native_console()` is accepted (the owner's M1 plan). Every other `native_*` handler is rejected with this rule until the owner lists what the playground provides (question 11). |
+| [host.wasm] | R | Provisional: a WebAssembly host provides `Console`, `Clock` and `Tasks`. Every other `native_*` handler is a compile error under this rule. |
 | [host.defect.response] | — | Not reached: no server. |
 | [host.boundary.validation] | — | Not reached. |
 | [host.cancel.signal] | — | Not reached. |
@@ -3149,7 +3149,7 @@ fn main() -> ExitCode {
 }
 ```
 
-Meanwhile only `native_console` is accepted (your M1 plan); every other `native_*` handler is rejected with [host.wasm].
+Settled by [host.wasm] (Provisional): `Console`, `Clock` and `Tasks` are accepted; every other `native_*` handler is rejected with [host.wasm].
 
 ### 12. Keywords as namespace function names
 
