@@ -1,0 +1,23 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode {
+  with native_console();
+  let word = "año";
+  let japanese = "日本語";
+  let emoji = "🙂🙂";
+  let length = String.length(word);
+  let cut = String.slice(word, 1i, 3i);
+  let reversed = String.join(Array.reverse(String.code_points(word)), "");
+  let points = String.join(String.code_points(japanese), "/");
+  let second = Option.value_or(Array.get(String.code_points(emoji), 1i), "?");
+  let taken = String.slice(emoji, 0i, 1i);
+  let found = String.contains(japanese, "本");
+  let after = String.compare(word, "apo") == Ordering.Greater;
+  Console.print("{word} length {length}");
+  Console.print("slice {cut} reverse {reversed}");
+  Console.print("points {points}");
+  Console.print("emoji {second} take {taken}");
+  Console.print("contains 本 {found}");
+  Console.print("after {after}");
+  return ExitCode.Success;
+}

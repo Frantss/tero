@@ -1,0 +1,54 @@
+from "@tero/host" import { Console, native_console };
+
+type Task = {
+  name: String,
+  minutes: Int,
+  tags: Array<String>,
+};
+
+fn Task.names(tasks: Array<Task>) -> String {
+  return String.join(Array.map(tasks, (task) => task.name), ", ");
+}
+
+fn Task.total(tasks: Array<Task>) -> Int {
+  return Array.reduce(tasks, 0i, (sum, task) => sum + task.minutes);
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let tasks = [
+    Task { name: "write", minutes: 45i, tags: ["docs", "code"] },
+    Task { name: "review", minutes: 20i, tags: ["code"] },
+    Task { name: "ship", minutes: 5i, tags: [] },
+  ];
+  let limit = 15i;
+  let filtered = tasks
+    |> Array.filter(%, (task) => task.minutes > 10i)
+    |> Array.map(%, (task) => task.name)
+    |> String.join(%, "|");
+  let sum_minutes = Task.total(tasks);
+  let sorted = Array.sort(tasks, (first, second) => Int.compare(first.minutes, second.minutes));
+  let order = String.join(Array.map(sorted, (task) => "{task.name}:{task.minutes}"), ", ");
+  let split = Array.partition(tasks, (task) => task.minutes >= 20i);
+  let heavy = Array.length(split.matching);
+  let light = Array.length(split.rest);
+  let tag_text = tasks
+    |> Array.flat_map(%, (task) => task.tags)
+    |> String.join(%, "+");
+  let over = tasks
+    |> Array.filter(%, (task) => task.minutes > limit)
+    |> Task.names(%);
+  let biggest = Array.last(sorted);
+  let biggest_text = match biggest {
+    Option.Some { value } => value.name,
+    Option.None => "none",
+  };
+  Console.print(filtered);
+  Console.print("total {sum_minutes}");
+  Console.print(order);
+  Console.print("heavy {heavy} light {light}");
+  Console.print(tag_text);
+  Console.print(over);
+  Console.print("biggest {biggest_text}");
+  return ExitCode.Success;
+}

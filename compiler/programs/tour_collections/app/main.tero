@@ -1,0 +1,27 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode {
+  with native_console();
+  let empty = Map.empty<String, Int>();
+  let one = Map.insert(empty, "beta", 2i);
+  let two = Map.insert(one, "alpha", 1i);
+  let three = Map.insert(two, "beta", 5i);
+  let four = Map.insert(three, "gamma", Option.value_or(Map.get(three, "gamma"), 9i) + 1i);
+  let text = String.join(Array.map(Map.entries(four), (entry) => "{entry.key}={entry.value}"), "; ");
+  let total = Array.reduce(Map.values(four), 0i, (sum, value) => sum + value);
+  let size = Map.size(four);
+  let alpha = Option.value_or(Map.get(four, "alpha"), 0i);
+  let missing = Option.value_or(Map.get(four, "nope"), -1i);
+  let letters = Set.from_array(["x", "y", "x", "z"]);
+  let extended = Set.insert(letters, "a");
+  let trimmed = Set.remove(extended, "y");
+  let merged = Set.union(trimmed, Set.from_array(["z", "q"]));
+  let set_text = String.join(Set.to_array(merged), ",");
+  let set_size = Set.size(merged);
+  Console.print(text);
+  Console.print("size {size} total {total} alpha {alpha} missing {missing}");
+  Console.print(String.join(Set.to_array(letters), ","));
+  Console.print(set_text);
+  Console.print("set size {set_size}");
+  return ExitCode.Success;
+}

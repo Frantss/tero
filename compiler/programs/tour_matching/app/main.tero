@@ -1,0 +1,70 @@
+from "@tero/host" import { Console, native_console };
+
+type Item =
+  | Free { label: String }
+  | Priced { label: String, cents: Int };
+
+fn label_of(item: Item) -> String {
+  return match item {
+    Item.Free { label } => match String.length(label) {
+      0i => "blank",
+      1i..=3i => "short {label}",
+      _ => label,
+    },
+    Item.Priced { label, cents } => match cents {
+      ..=0i => "free {label}",
+      1i..=99i => "cheap {label}",
+      _ => "dear {label}",
+    },
+  };
+}
+
+fn shape_of(numbers: Array<Int>) -> String {
+  return match numbers {
+    [] => "none",
+    [only] => "one {only}",
+    [first, second, ...rest] => {
+      let extra = Array.length(rest);
+      return "many {first} {second} plus {extra}";
+    },
+  };
+}
+
+fn classify(code: String, amount: Int) -> String {
+  return match code, amount {
+    "", _ => "empty",
+    "inv_{number}", ..=0i => "refund {number}",
+    "inv_{number}", 1i..=99i => "small invoice {number}",
+    "inv_{number}", 100i.. => "large invoice {number}",
+    _, _ => "unknown",
+  };
+}
+
+fn grade(points: Int, active: Bool) -> String {
+  return match points, active {
+    101i.., true when points > 150i => "champion",
+    101i.., true => "gold",
+    101i.., false => "paused",
+    ..=100i, true => "rising",
+    ..=100i, false => "new",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let free_label = label_of(Item.Free { label: "ab" });
+  let priced_label = label_of(Item.Priced { label: "tea", cents: 250i });
+  let top = grade(200i, true);
+  let idle = grade(200i, false);
+  let fresh = grade(10i, true);
+  Console.print("{free_label} / {priced_label}");
+  Console.print(shape_of([]));
+  Console.print(shape_of([5i]));
+  Console.print(shape_of([1i, 2i, 3i, 4i]));
+  Console.print(classify("", 5i));
+  Console.print(classify("inv_7", 50i));
+  Console.print(classify("inv_7", 500i));
+  Console.print(classify("xyz", 5i));
+  Console.print("{top} {idle} {fresh}");
+  return ExitCode.Success;
+}

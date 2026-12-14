@@ -1,0 +1,21 @@
+from "@tero/host" import { Console, native_console };
+
+type StartupFailure =
+  | MissingConfig;
+
+fails StartupFailure
+fn require_config(text: String) -> String {
+  return match String.is_empty(text) {
+    true => fail StartupFailure.MissingConfig,
+    false => text,
+  };
+}
+
+fails StartupFailure
+fn main() -> ExitCode {
+  with native_console();
+  let loaded = try require_config("TERO_HOME");
+  Console.print("loaded {loaded}");
+  let _ = try require_config("");
+  return ExitCode.Success;
+}

@@ -1,0 +1,38 @@
+from "@tero/host" import { Console, native_console };
+
+type Cents = brand Int;
+type Grams = brand Int;
+
+fn Cents.add(first: Cents, second: Cents) -> Cents {
+  return first + second;
+}
+
+fn Cents.more_than(first: Cents, second: Cents) -> Bool {
+  return first > second;
+}
+
+fn share_text(total: Int, count: Int) -> String {
+  return match NonZero.from(count) {
+    Option.Some { value: divisor } => {
+      let share = total / divisor;
+      return "{share}";
+    },
+    Option.None => "no count",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let price = Cents.add(Cents { value: 250i }, Cents { value: 99i });
+  let weight = Grams { value: 349i };
+  let heavier = Cents.more_than(price, Cents { value: 100i });
+  let half = weight.value / 2i;
+  let third = share_text(1_000i, 3i);
+  let none = share_text(1_000i, 0i);
+  Console.print("price {price.value} cents, weight {weight.value} g");
+  Console.print("more {heavier}");
+  Console.print("half {half}");
+  Console.print("share {third}");
+  Console.print("share {none}");
+  return ExitCode.Success;
+}

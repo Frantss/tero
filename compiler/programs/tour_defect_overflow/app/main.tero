@@ -1,0 +1,22 @@
+from "@tero/host" import { Console, native_console };
+
+fn grow(value: Int, steps: Int) -> Int {
+  return match steps {
+    ..=0i => value,
+    _ => {
+      let next = value * 3i;
+      return grow(next, steps - 1i);
+    },
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let safe = grow(1i, 5i);
+  Console.print("safe {safe}");
+  let unsafe = grow(1i, 40i);
+  return match unsafe > 0i {
+    true => ExitCode.Success,
+    false => ExitCode.Failure { code: 1i },
+  };
+}

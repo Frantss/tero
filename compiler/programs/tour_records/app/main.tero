@@ -1,0 +1,46 @@
+from "@tero/host" import { Console, native_console };
+
+type Location = {
+  city: String,
+  country: String,
+};
+
+type Customer = {
+  name: String,
+  address: Location,
+  vip: Bool,
+};
+
+type Invoice = {
+  number: Int,
+  customer: Customer,
+  amount: Decimal,
+};
+
+fn Invoice.upgrade(invoice: Invoice, city: String) -> Invoice {
+  return Invoice {
+    ...invoice,
+    customer: Customer {
+      ...invoice.customer,
+      address: Location { ...invoice.customer.address, city },
+      vip: true,
+    },
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let first = Invoice {
+    number: 7i,
+    customer: Customer {
+      name: "Ana",
+      address: Location { city: "Madrid", country: "ES" },
+      vip: false,
+    },
+    amount: 120.50d,
+  };
+  let second = Invoice.upgrade(first, "Sevilla");
+  Console.print("first {first.number} {first.customer.name} {first.customer.address.city} {first.customer.vip}");
+  Console.print("second {second.number} {second.customer.name} {second.customer.address.city} {second.amount}");
+  return ExitCode.Success;
+}

@@ -1,0 +1,85 @@
+from "@tero/host" import { Console, native_console };
+
+type StoreFailure =
+  | Missing { id: Int };
+
+effect Store {
+  fails StoreFailure
+  find(id: Int) -> String;
+}
+
+effect Tally {
+  count(label: String) -> Int;
+}
+
+needs Console
+handler memory_store(tag: String) -> Store {
+  let prefix = tag;
+
+  find(id) {
+    return "{prefix}-{id}";
+  }
+
+  cleanup {
+    Console.print("{prefix} closed");
+  }
+}
+
+needs Console
+handler failing_store(tag: String) -> Store {
+  let prefix = tag;
+
+  find(id) {
+    fail StoreFailure.Missing { id };
+  }
+
+  cleanup {
+    Console.print("{prefix} closed");
+  }
+}
+
+needs Console
+handler counting_tally(step: Int) -> Tally {
+  let base = step;
+
+  count(label) {
+    return match label == "big" {
+      true => base * 10i,
+      false => base,
+    };
+  }
+
+  cleanup {
+    Console.print("tally closed");
+  }
+}
+
+needs Console
+handler shop_world(tag: String) {
+  with memory_store(tag);
+  with counting_tally(3i);
+}
+
+fn describe(result: Result<String, StoreFailure>) -> String {
+  return match result {
+    Result.Ok { value } => "ok {value}",
+    Result.Err { error: StoreFailure.Missing { id } } => "missing {id}",
+  };
+}
+
+fails StoreFailure
+fn main() -> ExitCode {
+  with native_console();
+  with shop_world("outer");
+  let outer = try Store.find(1i);
+  Console.print("outer {outer}");
+  let shadowed = with failing_store("shadow") {
+    return catch Store.find(2i);
+  };
+  Console.print(describe(shadowed));
+  let tally = Tally.count("big");
+  Console.print("tally {tally}");
+  let again = try Store.find(4i);
+  Console.print("again {again}");
+  return ExitCode.Success;
+}

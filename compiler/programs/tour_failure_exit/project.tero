@@ -1,0 +1,8 @@
+from "@tero/build" import { Project };
+
+type Layer =
+  | App;
+
+fn project() -> Project<Layer> {
+  return Project { name: "tour_failure_exit", layers: [Layer.App], packages: [] };
+}

@@ -1,0 +1,5 @@
+beta=5; alpha=1; gamma=10
+size 3 total 16 alpha 1 missing -1
+x,y,z
+x,z,a,q
+set size 4

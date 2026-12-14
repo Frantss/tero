@@ -1,0 +1,54 @@
+from "@tero/host" import { Console, native_console };
+
+type Box<T> = {
+  label: String,
+  value: T,
+};
+
+type Pair<T> = {
+  first: T,
+  second: T,
+};
+
+type Money = {
+  amount: Int,
+  currency: String,
+};
+
+fn Box.map<T, U>(box: Box<T>, change: (T) => U) -> Box<U> {
+  return Box { label: box.label, value: change(box.value) };
+}
+
+fn Pair.swap<T>(pair: Pair<T>) -> Pair<T> {
+  return Pair { first: pair.second, second: pair.first };
+}
+
+fn first_of<T>(items: Array<T>) -> Option<T> {
+  return Array.get(items, 0i);
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let number_box = Box { label: "count", value: 21i };
+  let text_box = Box.map(number_box, (count) => "{count} items");
+  let money_pair = Pair {
+    first: Money { amount: 500i, currency: "EUR" },
+    second: Money { amount: 250i, currency: "USD" },
+  };
+  let swapped = Pair.swap(money_pair);
+  let number_first = first_of([3i, 4i]);
+  let money_first = first_of([Money { amount: 1i, currency: "JPY" }]);
+  let number_text = match number_first {
+    Option.Some { value } => "first number {value}",
+    Option.None => "no number",
+  };
+  let money_text = match money_first {
+    Option.Some { value } => "{value.amount} {value.currency}",
+    Option.None => "no money",
+  };
+  Console.print("{text_box.label}: {text_box.value}");
+  Console.print("swapped {swapped.first.amount} {swapped.first.currency} / {swapped.second.amount} {swapped.second.currency}");
+  Console.print(number_text);
+  Console.print(money_text);
+  return ExitCode.Success;
+}

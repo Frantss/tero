@@ -1,0 +1,90 @@
+from "@tero/host" import { Console, native_console };
+
+type ParseFailure =
+  | Empty;
+
+type LimitFailure =
+  | TooLarge { limit: Int };
+
+type GuardFailure =
+  | Capped { limit: Int };
+
+fails ParseFailure
+fn require_text(text: String) -> String {
+  return match String.is_empty(text) {
+    true => fail ParseFailure.Empty,
+    false => text,
+  };
+}
+
+fails LimitFailure
+fn check_limit(value: Int) -> Int {
+  return match value > 100i {
+    true => fail LimitFailure.TooLarge { limit: 100i },
+    false => value,
+  };
+}
+
+fails ParseFailure, LimitFailure
+fn parse_both(text: String, value: Int) -> String {
+  let trimmed = try require_text(text);
+  let checked = try check_limit(value);
+  return "{trimmed}:{checked}";
+}
+
+fn to_guard(error: LimitFailure) -> GuardFailure {
+  return match error {
+    LimitFailure.TooLarge { limit } => GuardFailure.Capped { limit },
+  };
+}
+
+fails GuardFailure
+fn capped(value: Int) -> Int {
+  return try check_limit(value) else (error) => to_guard(error);
+}
+
+fails ParseFailure
+fn limit_of(text: String, value: Int) -> Result<String, LimitFailure> {
+  return try catch<LimitFailure> parse_both(text, value);
+}
+
+fn summary(text: String, value: Int) -> String {
+  let combined = catch {
+    let outcome = try parse_both(text, value);
+    return outcome;
+  };
+  return match combined {
+    Result.Ok { value: text_value } => "ok {text_value}",
+    Result.Err { error: ParseFailure.Empty } => "empty",
+    Result.Err { error: LimitFailure.TooLarge { limit } } => "capped at {limit}",
+  };
+}
+
+fn describe_guard(result: Result<Int, GuardFailure>) -> String {
+  return match result {
+    Result.Ok { value } => "capped ok {value}",
+    Result.Err { error: GuardFailure.Capped { limit } } => "guard {limit}",
+  };
+}
+
+fn describe_nested(result: Result<Result<String, LimitFailure>, ParseFailure>) -> String {
+  return match result {
+    Result.Ok { value } => match value {
+      Result.Ok { value: text_value } => "inner ok {text_value}",
+      Result.Err { error: LimitFailure.TooLarge { limit } } => "inner capped {limit}",
+    },
+    Result.Err { error: ParseFailure.Empty } => "reached main: empty",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let escaped = catch capped(500i);
+  let remained = catch limit_of("", 10i);
+  Console.print(summary("item", 20i));
+  Console.print(summary("", 20i));
+  Console.print(summary("item", 500i));
+  Console.print(describe_guard(escaped));
+  Console.print(describe_nested(remained));
+  return ExitCode.Success;
+}

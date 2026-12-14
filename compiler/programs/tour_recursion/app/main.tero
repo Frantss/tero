@@ -1,0 +1,24 @@
+from "@tero/host" import { Console, native_console };
+
+fn count_down(remaining: Int, total: Int) -> Int {
+  return match remaining {
+    ..=0i => total,
+    _ => count_down(remaining - 1i, total + remaining),
+  };
+}
+
+fn depth(remaining: Int) -> Int {
+  return match remaining {
+    ..=0i => 0i,
+    _ => 1i + depth(remaining - 1i),
+  };
+}
+
+fn main() -> ExitCode {
+  let summed = count_down(1_000_000i, 0i);
+  let reached = depth(3_000i);
+  with native_console();
+  Console.print("sum {summed}");
+  Console.print("depth {reached}");
+  return ExitCode.Success;
+}

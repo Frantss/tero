@@ -1,0 +1,3 @@
+int 40 negative -3 remainder -1
+float 1.125 hundredths 112
+decimal 2.50 rounded 2.34 negative -2.34 from int 3

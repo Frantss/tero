@@ -1,0 +1,8 @@
+from "@tero/build" import { Project };
+
+type Layer =
+  | App;
+
+fn project() -> Project<Layer> {
+  return Project { name: "tour_functions", layers: [Layer.App], packages: [] };
+}
