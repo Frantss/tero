@@ -1,0 +1,24 @@
+from "@tero/test" import { Expect };
+
+suite StageFor(days: Int, expected: Option<Stage>) {
+  "gives the expected stage" {
+    try Expect.equal(Stage.for_days(days), expected);
+  }
+}
+
+test "stage thresholds" {
+  check StageFor(0i, Option.None);
+  check StageFor(1i, Option.Some { value: Stage.Gentle });
+  check StageFor(13i, Option.Some { value: Stage.Gentle });
+  check StageFor(14i, Option.Some { value: Stage.Firm });
+  check StageFor(29i, Option.Some { value: Stage.Firm });
+  check StageFor(30i, Option.Some { value: Stage.Final });
+}
+
+test "an invoice that isn't late gets no stage" {
+  check StageFor(any ..=0i, Option.None);
+}
+
+test "every day from 30 on gives the final stage" {
+  check StageFor(any 30i.., Option.Some { value: Stage.Final });
+}

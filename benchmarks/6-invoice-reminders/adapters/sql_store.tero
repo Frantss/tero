@@ -1,0 +1,67 @@
+from "@tero/host" import { Sql, SqlFailure, Row };
+from "reminders" import { Invoice, InvoiceId, InvoiceStore, LogFailure, RecordFailure, ReminderLog, Stage, StoreFailure };
+
+needs Sql
+handler sql_invoice_store() -> InvoiceStore {
+  overdue(today) {
+    let queried = catch Sql.query("select id, email, due_date from invoices where paid = false and due_date < $1", ["{today}"]);
+    let rows = try reachable_store(queried);
+    return Array.map(rows, (row) => catch decode_invoice(row));
+  }
+}
+
+needs Sql
+handler sql_reminder_log() -> ReminderLog {
+  claim(id, stage) {
+    let inserted = catch Sql.execute("insert into reminders (invoice_id, stage) values ($1, $2) on conflict do nothing", [id.value, Stage.label(stage)]);
+    let count = try reachable_log(inserted);
+    return count == 1i;
+  }
+
+  release(id, stage) {
+    let deleted = catch Sql.execute("delete from reminders where invoice_id = $1 and stage = $2", [id.value, Stage.label(stage)]);
+    try reachable_log(deleted);
+  }
+}
+
+fails StoreFailure
+fn reachable_store(queried: Result<Array<Row>, SqlFailure>) -> Array<Row> {
+  return match queried {
+    Result.Ok { value } => value,
+    Result.Err { ... } => fail StoreFailure.Unreachable,
+  };
+}
+
+fails LogFailure
+fn reachable_log(executed: Result<Int, SqlFailure>) -> Int {
+  return match executed {
+    Result.Ok { value } => value,
+    Result.Err { ... } => fail LogFailure.Unreachable,
+  };
+}
+
+fails RecordFailure
+fn decode_invoice(row: Row) -> Invoice {
+  let id = try text_column(row, "id");
+  let customer_email = try text_column(row, "email");
+  let due_date = try date_column(row, "due_date");
+  return Invoice { id: InvoiceId { value: id }, customer_email, due_date };
+}
+
+fails RecordFailure
+fn text_column(row: Row, name: String) -> String {
+  return match Row.text(row, name) {
+    Option.Some { value } => value,
+    Option.None => fail RecordFailure.Missing { column: name },
+  };
+}
+
+fails RecordFailure
+fn date_column(row: Row, name: String) -> Date {
+  let text = try text_column(row, name);
+  let parsed = catch Date.from(text);
+  return match parsed {
+    Result.Ok { value } => value,
+    Result.Err { ... } => fail RecordFailure.Invalid { column: name, text },
+  };
+}

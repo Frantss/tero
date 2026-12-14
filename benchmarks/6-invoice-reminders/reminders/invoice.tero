@@ -1,0 +1,54 @@
+type InvoiceId = brand String;
+
+type Invoice = {
+  id: InvoiceId,
+  customer_email: String,
+  due_date: Date,
+};
+
+type Stage =
+  | Gentle
+  | Firm
+  | Final;
+
+type RecordFailure =
+  | Missing { column: String }
+  | Invalid { column: String, text: String };
+
+opaque type ClaimedReminder = {
+  invoice: Invoice,
+  stage: Stage,
+  subject: String,
+  body: String,
+};
+
+fn Invoice.days_overdue(invoice: Invoice, today: Date) -> Int {
+  return Date.until(invoice.due_date, today).days;
+}
+
+fn Stage.for_days(days: Int) -> Option<Stage> {
+  return match days {
+    ..=0i => Option.None,
+    1i..=13i => Option.Some { value: Stage.Gentle },
+    14i..=29i => Option.Some { value: Stage.Firm },
+    30i.. => Option.Some { value: Stage.Final },
+  };
+}
+
+fn Stage.label(stage: Stage) -> String {
+  return match stage {
+    Stage.Gentle => "gentle",
+    Stage.Firm => "firm",
+    Stage.Final => "final",
+  };
+}
+
+fn ClaimedReminder.compose(invoice: Invoice, stage: Stage, days: Int) -> ClaimedReminder {
+  let label = Stage.label(stage);
+  let subject = "Invoice {invoice.id} is {days} days overdue";
+  let body = `
+    Dear customer,
+    this is a {label} reminder: invoice {invoice.id} was due on {invoice.due_date}.
+    `;
+  return ClaimedReminder { invoice, stage, subject, body };
+}

@@ -1,0 +1,132 @@
+type LogEntry = {
+  id: InvoiceId,
+  stage: Stage,
+};
+
+type Delivered = {
+  to: String,
+  id: InvoiceId,
+  stage: Stage,
+};
+
+type WorldContext = {
+  log: Array<LogEntry>,
+  inbox: Array<Delivered>,
+};
+
+type WorldEvent =
+  | Claim { entry: LogEntry }
+  | Release { entry: LogEntry }
+  | Deliver { mail: Delivered }
+  | Look;
+
+type WorldRejection =
+  | Taken;
+
+machine World(log: Array<LogEntry>) -> Machine<WorldContext, WorldEvent, WorldRejection> {
+  initial {
+    return WorldContext { log, inbox: [] };
+  }
+
+  start state Open {
+    on WorldEvent.Claim { entry } => match Array.contains(context.log, entry) {
+      true => reject WorldRejection.Taken,
+      false => stay set { log: [...context.log, entry] },
+    };
+    on WorldEvent.Release { entry } => stay set { log: Array.filter(context.log, (kept) => kept != entry) };
+    on WorldEvent.Deliver { mail } => stay set { inbox: [...context.inbox, mail] };
+    on WorldEvent.Look => stay;
+  }
+}
+
+effect Inbox {
+  delivered() -> Array<Delivered>;
+}
+
+handler fake_invoice_store(records: Array<Result<Invoice, RecordFailure>>) -> InvoiceStore {
+  overdue(today) {
+    return Array.filter(records, (record) => is_overdue(record, today));
+  }
+}
+
+needs World
+handler fake_reminder_log(world: Address<World>) -> ReminderLog {
+  claim(id, stage) {
+    let claimed = catch World.ask(world, WorldEvent.Claim { entry: LogEntry { id, stage } });
+    return match claimed {
+      Result.Ok { ... } => true,
+      Result.Err { error: WorldRejection.Taken } => false,
+      Result.Err { error: MachineEnded.Ended } => fail LogFailure.Unreachable,
+    };
+  }
+
+  release(id, stage) {
+    let released = catch World.ask(world, WorldEvent.Release { entry: LogEntry { id, stage } });
+    try log_reached(released);
+  }
+}
+
+needs World
+handler fake_mailer(world: Address<World>, bouncing: Array<String>) -> Mailer {
+  send(reminder) {
+    let ClaimedReminder { invoice, stage, ... } = reminder;
+    try deliverable(bouncing, invoice.customer_email);
+    let mail = Delivered { to: invoice.customer_email, id: invoice.id, stage };
+    let answer = catch World.ask(world, WorldEvent.Deliver { mail });
+    try mail_reached(answer);
+  }
+}
+
+needs World
+handler fake_inbox(world: Address<World>) -> Inbox {
+  delivered() {
+    let looked = catch World.ask(world, WorldEvent.Look);
+    return match looked {
+      Result.Ok { value } => value.context.inbox,
+      Result.Err { ... } => [],
+    };
+  }
+}
+
+fn is_overdue(record: Result<Invoice, RecordFailure>, today: Date) -> Bool {
+  return match record {
+    Result.Ok { value } => value.due_date < today,
+    Result.Err { ... } => true,
+  };
+}
+
+fails LogFailure
+fn log_reached(answer: Result<Snapshot<World>, WorldRejection | MachineEnded>) -> Bool {
+  return match answer {
+    Result.Ok { ... } => true,
+    Result.Err { ... } => fail LogFailure.Unreachable,
+  };
+}
+
+fails MailFailure
+fn mail_reached(answer: Result<Snapshot<World>, WorldRejection | MachineEnded>) -> Bool {
+  return match answer {
+    Result.Ok { ... } => true,
+    Result.Err { ... } => fail MailFailure.Unreachable,
+  };
+}
+
+fails MailFailure
+fn deliverable(bouncing: Array<String>, to: String) -> Bool {
+  return match Array.contains(bouncing, to) {
+    true => fail MailFailure.Rejected { reason: "mailbox full" },
+    false => true,
+  };
+}
+
+fn invoice_due(number: String, due_date: Date) -> Invoice {
+  return Invoice {
+    id: InvoiceId { value: number },
+    customer_email: "{number}@example.com",
+    due_date,
+  };
+}
+
+fn mail_for(number: String, stage: Stage) -> Delivered {
+  return Delivered { to: "{number}@example.com", id: InvoiceId { value: number }, stage };
+}

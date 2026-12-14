@@ -1,0 +1,96 @@
+from "@tero/host" import { Clock };
+
+type Outcome =
+  | Sent { id: InvoiceId, stage: Stage }
+  | AlreadySent { id: InvoiceId, stage: Stage }
+  | NotDue { id: InvoiceId }
+  | OverBudget { id: InvoiceId }
+  | BadRecord { failure: RecordFailure }
+  | NotSent { id: InvoiceId, failure: MailFailure }
+  | LogDown { id: InvoiceId };
+
+type RunReport = {
+  outcomes: Array<Outcome>,
+};
+
+needs Clock, InvoiceStore, ReminderLog, Mailer
+fails StoreFailure
+fn run_reminders(zone: TimeZone, budget: Int) -> RunReport {
+  let today = Clock.date(zone);
+  let records = try InvoiceStore.overdue(today);
+  let outcomes = remind_each(records, today, budget, []);
+  return RunReport { outcomes };
+}
+
+needs ReminderLog, Mailer
+fn remind_each(records: Array<Result<Invoice, RecordFailure>>, today: Date, budget: Int, done: Array<Outcome>) -> Array<Outcome> {
+  return match records {
+    [] => done,
+    [Result.Err { error }, ...rest] => remind_each(rest, today, budget, [...done, Outcome.BadRecord { failure: error }]),
+    [Result.Ok { value }, ...rest] => {
+      let outcome = remind_invoice(value, today, budget);
+      return remind_each(rest, today, Outcome.budget_left(outcome, budget), [...done, outcome]);
+    },
+  };
+}
+
+needs ReminderLog, Mailer
+fn remind_invoice(invoice: Invoice, today: Date, budget: Int) -> Outcome {
+  let days = Invoice.days_overdue(invoice, today);
+  return match Stage.for_days(days), budget {
+    Option.None, _ => Outcome.NotDue { id: invoice.id },
+    Option.Some { ... }, ..=0i => Outcome.OverBudget { id: invoice.id },
+    Option.Some { value }, 1i.. => claim_and_send(invoice, value, days),
+  };
+}
+
+needs ReminderLog, Mailer
+fn claim_and_send(invoice: Invoice, stage: Stage, days: Int) -> Outcome {
+  let claimed = catch ReminderLog.claim(invoice.id, stage);
+  return match claimed {
+    Result.Ok { value: true } => send_claimed(ClaimedReminder.compose(invoice, stage, days)),
+    Result.Ok { value: false } => Outcome.AlreadySent { id: invoice.id, stage },
+    Result.Err { ... } => Outcome.LogDown { id: invoice.id },
+  };
+}
+
+needs ReminderLog, Mailer
+fn send_claimed(reminder: ClaimedReminder) -> Outcome {
+  let ClaimedReminder { invoice, stage, ... } = reminder;
+  let sent = catch Mailer.send(reminder);
+  return match sent {
+    Result.Ok { ... } => Outcome.Sent { id: invoice.id, stage },
+    Result.Err { error } => release_after(invoice.id, stage, error),
+  };
+}
+
+needs ReminderLog
+fn release_after(id: InvoiceId, stage: Stage, failure: MailFailure) -> Outcome {
+  let released = catch ReminderLog.release(id, stage);
+  return match released {
+    Result.Ok { ... } => Outcome.NotSent { id, failure },
+    Result.Err { ... } => Outcome.LogDown { id },
+  };
+}
+
+fn Outcome.budget_left(outcome: Outcome, budget: Int) -> Int {
+  return match outcome {
+    Outcome.Sent { ... } => budget - 1i,
+    Outcome.AlreadySent { ... } | Outcome.NotDue { ... } | Outcome.OverBudget { ... } => budget,
+    Outcome.BadRecord { ... } | Outcome.NotSent { ... } | Outcome.LogDown { ... } => budget,
+  };
+}
+
+fn Outcome.is_failure(outcome: Outcome) -> Bool {
+  return match outcome {
+    Outcome.BadRecord { ... } | Outcome.NotSent { ... } | Outcome.LogDown { ... } => true,
+    Outcome.Sent { ... } | Outcome.AlreadySent { ... } | Outcome.NotDue { ... } | Outcome.OverBudget { ... } => false,
+  };
+}
+
+fn RunReport.exit_code(report: RunReport) -> ExitCode {
+  return match Array.any(report.outcomes, (outcome) => Outcome.is_failure(outcome)) {
+    true => ExitCode.Failure { code: 1i },
+    false => ExitCode.Success,
+  };
+}

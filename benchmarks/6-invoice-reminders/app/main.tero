@@ -1,0 +1,20 @@
+from "@tero/host" import { native_clock, native_http, native_sql };
+from "adapters" import { http_mailer, sql_invoice_store, sql_reminder_log };
+from "reminders" import { RunReport, run_reminders };
+
+fn main() -> ExitCode {
+  with native_clock();
+  with native_sql("postgres://localhost/billing");
+  with native_http();
+  with sql_invoice_store();
+  with sql_reminder_log();
+  with http_mailer("https://mail.internal/send");
+  let finished = catch {
+    let zone = try TimeZone.from("Europe/Madrid");
+    return try run_reminders(zone, 200i);
+  };
+  return match finished {
+    Result.Ok { value } => RunReport.exit_code(value),
+    Result.Err { ... } => ExitCode.Failure { code: 2i },
+  };
+}

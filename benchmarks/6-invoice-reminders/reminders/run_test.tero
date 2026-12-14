@@ -1,0 +1,110 @@
+from "@tero/host" import { Clock };
+from "@tero/test" import { Expect, fake_clock };
+
+test "an invoice 20 days late gets a firm reminder" {
+  with fake_clock(@2026-12-14T08:00:00Z);
+  with World.run();
+  let world = World.start([]);
+  with fake_reminder_log(world);
+  with fake_mailer(world, []);
+  with fake_inbox(world);
+  with fake_invoice_store([Result.Ok { value: invoice_due("inv_1", @2026-11-24) }]);
+  let zone = try TimeZone.from("Europe/Madrid");
+  try run_reminders(zone, 10i);
+  try Expect.equal(Inbox.delivered(), [mail_for("inv_1", Stage.Firm)]);
+}
+
+test "a second run on the same day sends nothing new" {
+  with fake_clock(@2026-12-14T08:00:00Z);
+  with World.run();
+  let world = World.start([]);
+  with fake_reminder_log(world);
+  with fake_mailer(world, []);
+  with fake_inbox(world);
+  with fake_invoice_store([Result.Ok { value: invoice_due("inv_1", @2026-11-24) }]);
+  let zone = try TimeZone.from("Europe/Madrid");
+  try run_reminders(zone, 10i);
+  try run_reminders(zone, 10i);
+  try Expect.equal(Inbox.delivered(), [mail_for("inv_1", Stage.Firm)]);
+}
+
+test "a reminder already in the log isn't sent again" {
+  with fake_clock(@2026-12-14T08:00:00Z);
+  with World.run();
+  let world = World.start([LogEntry { id: InvoiceId { value: "inv_1" }, stage: Stage.Firm }]);
+  with fake_reminder_log(world);
+  with fake_mailer(world, []);
+  with fake_inbox(world);
+  with fake_invoice_store([Result.Ok { value: invoice_due("inv_1", @2026-11-24) }]);
+  let zone = try TimeZone.from("Europe/Madrid");
+  try run_reminders(zone, 10i);
+  try Expect.equal(Inbox.delivered(), []);
+}
+
+test "an invoice that gets later moves to the next stage" {
+  with fake_clock(@2026-12-14T08:00:00Z);
+  with World.run();
+  let world = World.start([]);
+  with fake_reminder_log(world);
+  with fake_mailer(world, []);
+  with fake_inbox(world);
+  with fake_invoice_store([Result.Ok { value: invoice_due("inv_1", @2026-11-24) }]);
+  let zone = try TimeZone.from("Europe/Madrid");
+  try run_reminders(zone, 10i);
+  Clock.wait(Duration.hours(240i));
+  try run_reminders(zone, 10i);
+  try Expect.equal(Inbox.delivered(), [mail_for("inv_1", Stage.Firm), mail_for("inv_1", Stage.Final)]);
+}
+
+test "a bad record doesn't stop the run" {
+  with fake_clock(@2026-12-14T08:00:00Z);
+  with World.run();
+  let world = World.start([]);
+  with fake_reminder_log(world);
+  with fake_mailer(world, []);
+  with fake_inbox(world);
+  with fake_invoice_store([
+    Result.Err { error: RecordFailure.Missing { column: "due_date" } },
+    Result.Ok { value: invoice_due("inv_2", @2026-12-01) },
+  ]);
+  let zone = try TimeZone.from("Europe/Madrid");
+  try run_reminders(zone, 10i);
+  try Expect.equal(Inbox.delivered(), [mail_for("inv_2", Stage.Gentle)]);
+}
+
+test "a bounced reminder doesn't stop the run and is sent the next day" {
+  with fake_clock(@2026-12-14T08:00:00Z);
+  with World.run();
+  let world = World.start([]);
+  with fake_reminder_log(world);
+  with fake_inbox(world);
+  with fake_invoice_store([
+    Result.Ok { value: invoice_due("inv_1", @2026-12-10) },
+    Result.Ok { value: invoice_due("inv_2", @2026-12-10) },
+  ]);
+  let zone = try TimeZone.from("Europe/Madrid");
+  with fake_mailer(world, ["inv_1@example.com"]) {
+    try run_reminders(zone, 10i);
+  };
+  Clock.wait(Duration.hours(24i));
+  with fake_mailer(world, []);
+  try run_reminders(zone, 10i);
+  try Expect.equal(Inbox.delivered(), [mail_for("inv_2", Stage.Gentle), mail_for("inv_1", Stage.Gentle)]);
+}
+
+test "the daily budget limits how many reminders are sent" {
+  with fake_clock(@2026-12-14T08:00:00Z);
+  with World.run();
+  let world = World.start([]);
+  with fake_reminder_log(world);
+  with fake_mailer(world, []);
+  with fake_inbox(world);
+  with fake_invoice_store([
+    Result.Ok { value: invoice_due("inv_1", @2026-12-01) },
+    Result.Ok { value: invoice_due("inv_2", @2026-12-01) },
+    Result.Ok { value: invoice_due("inv_3", @2026-12-01) },
+  ]);
+  let zone = try TimeZone.from("Europe/Madrid");
+  try run_reminders(zone, 2i);
+  try Expect.equal(Array.length(Inbox.delivered()), 2i);
+}

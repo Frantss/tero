@@ -1,0 +1,26 @@
+type StoreFailure =
+  | Unreachable;
+
+type LogFailure =
+  | Unreachable;
+
+type MailFailure =
+  | Rejected { reason: String }
+  | Unreachable;
+
+effect InvoiceStore {
+  fails StoreFailure
+  overdue(today: Date) -> Array<Result<Invoice, RecordFailure>>;
+}
+
+effect ReminderLog {
+  fails LogFailure
+  claim(id: InvoiceId, stage: Stage) -> Bool;
+  fails LogFailure
+  release(id: InvoiceId, stage: Stage) -> Unit;
+}
+
+effect Mailer {
+  fails MailFailure
+  send(reminder: ClaimedReminder) -> Unit;
+}

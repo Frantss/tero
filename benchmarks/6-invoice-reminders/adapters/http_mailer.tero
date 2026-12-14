@@ -1,0 +1,22 @@
+from "@tero/host" import { Http, HttpFailure, HttpResponse };
+from "reminders" import { Mailer, MailFailure };
+
+needs Http
+handler http_mailer(endpoint: String) -> Mailer {
+  send(reminder) {
+    let fields = #{ "to": reminder.invoice.customer_email, "subject": reminder.subject, "body": reminder.body };
+    let posted = catch Http.post_form(endpoint, fields);
+    try accepted_status(posted);
+  }
+}
+
+fails MailFailure
+fn accepted_status(posted: Result<HttpResponse, HttpFailure>) -> Int {
+  return match posted {
+    Result.Ok { value } => match value.status {
+      200i..=299i => value.status,
+      _ => fail MailFailure.Rejected { reason: value.body },
+    },
+    Result.Err { ... } => fail MailFailure.Unreachable,
+  };
+}
