@@ -29,6 +29,13 @@ export const RunStatus = {
   Yield: 2,
   Stalled: 3,
 } as const;
+export const TaskState = {
+  New: 0,
+  Ready: 1,
+  Running: 2,
+  Waiting: 3,
+  Done: 4,
+} as const;
 export const Stream = {
   Stdout: 1,
   Stderr: 2,

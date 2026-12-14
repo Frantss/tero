@@ -433,6 +433,14 @@ impl RuntimeImport {
     }
 }
 
+pub mod task_state {
+    pub const NEW: u32 = 0;
+    pub const READY: u32 = 1;
+    pub const RUNNING: u32 = 2;
+    pub const WAITING: u32 = 3;
+    pub const DONE: u32 = 4;
+}
+
 pub mod status {
     pub const READY: i32 = 0;
     pub const PENDING: i32 = 1;
@@ -918,6 +926,17 @@ mod tests {
         assert_eq!(size_of::<RouteTable>(), 4);
         assert_eq!(size_of::<FrameRoot>(), 8);
         assert_eq!(size_of::<TaskControlBlock>(), 76);
+        assert_eq!(
+            [
+                task_state::NEW,
+                task_state::READY,
+                task_state::RUNNING,
+                task_state::WAITING,
+                task_state::DONE
+            ],
+            [0, 1, 2, 3, 4],
+            "[tasks.memory.separate]"
+        );
         assert_eq!(size_of::<HandlerRecord>(), 8);
         assert_eq!(size_of::<ClosureHeader>(), 8);
         assert_eq!(SEGMENT_HEADER_SIZE, 16);

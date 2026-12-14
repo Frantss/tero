@@ -2,13 +2,7 @@ use core::mem::{offset_of, size_of};
 
 use tero_abi::{Registers, TaskControlBlock};
 
-pub mod state {
-    pub const NEW: u32 = 0;
-    pub const READY: u32 = 1;
-    pub const RUNNING: u32 = 2;
-    pub const WAITING: u32 = 3;
-    pub const DONE: u32 = 4;
-}
+pub use tero_abi::task_state as state;
 
 pub const STATE: u32 = offset_of!(TaskControlBlock, state) as u32;
 pub const ID: u32 = offset_of!(TaskControlBlock, id) as u32;

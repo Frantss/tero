@@ -3,7 +3,7 @@ use std::fmt::Write;
 use crate::wire::OutputKind;
 use tero_abi::{
     ABI_VERSION, FIRST_STATIC_ADDRESS, HostImport, InternalError, RUNTIME_TABLE_RESERVE, RunStatus,
-    RuntimeRule, Stream, export, module, name,
+    RuntimeRule, Stream, export, module, name, task_state,
 };
 
 pub fn render_typescript() -> String {
@@ -63,6 +63,17 @@ pub fn render_typescript() -> String {
             ("Idle", RunStatus::Idle as i32),
             ("Yield", RunStatus::Yield as i32),
             ("Stalled", RunStatus::Stalled as i32),
+        ],
+    );
+    object_of_numbers(
+        &mut out,
+        "TaskState",
+        &[
+            ("New", task_state::NEW as i32),
+            ("Ready", task_state::READY as i32),
+            ("Running", task_state::RUNNING as i32),
+            ("Waiting", task_state::WAITING as i32),
+            ("Done", task_state::DONE as i32),
         ],
     );
     object_of_numbers(

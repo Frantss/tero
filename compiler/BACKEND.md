@@ -566,7 +566,7 @@ A mapper that suspends (`FailAction::Map.suspends`) makes the call site suspenda
 **Cost.** One frame per pending `else` mapper: 24 bytes, plus 4 per mapper, plus the closure and the copies of its captures. That is inherent, because every mapper must run and a mapper can use capabilities. Identity forwarders cost at most one frame per run of identity transfers. Section 11, question 5.
 ### 4.7 Tasks and machines
 
-**Tasks.** Each task has a `TaskControlBlock` and its own data stack ([tasks.memory.separate]). The values of `TaskControlBlock.state` (new, ready, running, waiting, done) are ABI: suspendable code (B10) and the scheduler (B11) both read the block. They move from `tero_rt/src/task.rs` to `tero_abi` in a `feat(abi)` commit, the first commit of B11, before B10 starts.
+**Tasks.** Each task has a `TaskControlBlock` and its own data stack ([tasks.memory.separate]). The values of `TaskControlBlock.state` (new, ready, running, waiting, done) are ABI: suspendable code (B10) and the scheduler (B11) both read the block. `tero_abi::task_state` defines the values; the generated web ABI exports them as `TaskState`.
 
 - A child task borrows its captures from its parent: the parent is parked in `Tasks.all`, `Tasks.first` or `Tasks.within` until every child has ended ([tasks.scope.own]), and values are immutable. A program cannot tell this from a copy ([memory.copy.invisible]). Section 11, question 9.
 - A result leaves a child by `copy_T` onto the parent's stack, into the slot of its item ([tasks.all.order]). Then the child's segments go back to the pool.
