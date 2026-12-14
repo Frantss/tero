@@ -48,7 +48,7 @@ pub(crate) struct FunctionEmitter<'e, 'p> {
     base_local: Option<u32>,
     mark: Option<u32>,
     regions: HashMap<RegionId, u32>,
-    depth: u32,
+    pub depth: u32,
     loop_depth: Option<u32>,
     pub span: Span,
 }
@@ -301,11 +301,42 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
     fn expr(&mut self, expr: &Expr) -> Result<Option<Repr>, EmitError> {
         match expr {
             Expr::Operand(operand) => self.operand(operand).map(Some),
+            Expr::Prim { op, args, .. } if self.is_structural_operation(*op) => {
+                self.structural_operation(*op, args).map(Some)
+            }
+            Expr::Record { ty, fields } => self.record(*ty, fields).map(Some),
             Expr::Variant {
                 ty,
                 variant,
                 fields,
             } => self.variant(*ty, *variant, fields).map(Some),
+            Expr::InjectUnion { member, value, .. } => self.inject_union(*member, value).map(Some),
+            Expr::Field { value, ty, field } => self.field_read(value, *ty, *field).map(Some),
+            Expr::VariantField {
+                value,
+                ty,
+                variant,
+                field,
+            } => self
+                .variant_field_read(value, *ty, *variant, *field)
+                .map(Some),
+            Expr::UnionMember { value, ty, member } => {
+                self.union_member_read(value, *ty, *member).map(Some)
+            }
+            Expr::ArrayItem { value, ty, index } => self.array_item(value, *ty, *index).map(Some),
+            Expr::ArraySlice {
+                value,
+                ty,
+                skip_front,
+                skip_back,
+            } => self
+                .array_slice(value, *ty, *skip_front, *skip_back)
+                .map(Some),
+            Expr::Array { ty, items } => self.array_literal(*ty, items).map(Some),
+            Expr::RecordUpdate {
+                ty, base, fields, ..
+            } => self.record_update(*ty, base, fields).map(Some),
+            Expr::Switch(switch) => self.switch(switch).map(Some),
             Expr::Interpolate { parts } => self.interpolate(parts).map(Some),
             Expr::Call(call) => self.call(call),
             Expr::If {
@@ -383,21 +414,6 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             .i64_extend_i32_u()
             .i64_const(view)
             .i64_add();
-    }
-
-    fn variant(&mut self, ty: TypeId, variant: u32, fields: &[Operand]) -> Result<Repr, EmitError> {
-        let repr = self.emitter.layouts.repr(ty);
-        match repr {
-            Repr::Tag if fields.is_empty() => {
-                self.ins().i32_const(variant as i32);
-            }
-            Repr::Pointer => match self.emitter.static_variant(ty, variant, fields)? {
-                Some(block) => self.static_address(block),
-                None => return Err(self.unsupported("variants built from run-time values")),
-            },
-            _ => return Err(self.unsupported("variants built from run-time values")),
-        }
-        Ok(repr)
     }
 
     fn if_expr(

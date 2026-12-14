@@ -8,11 +8,13 @@ use crate::layout::{Repr, Shape};
 use crate::program::memory_argument;
 
 const INT_TEXT_MAX_BYTES: u64 = 20;
+const BOOL_TEXT_MAX_BYTES: u64 = 5;
 const LARGEST_ALLOCATION: u64 = i32::MAX as u64;
 
 enum Piece {
     Text(String),
     Int(Operand),
+    Bool(u32),
     String(u32),
 }
 
@@ -21,15 +23,17 @@ impl FunctionEmitter<'_, '_> {
         let pieces = self.text_pieces(parts)?;
         let mut text_bytes: u64 = 0;
         let mut int_count: u64 = 0;
+        let mut bool_count: u64 = 0;
         let mut views = Vec::new();
         for piece in &pieces {
             match piece {
                 Piece::Text(text) => text_bytes += text.len() as u64,
                 Piece::Int(_) => int_count += 1,
+                Piece::Bool(_) => bool_count += 1,
                 Piece::String(local) => views.push(*local),
             }
         }
-        if int_count == 0 && views.is_empty() {
+        if int_count == 0 && bool_count == 0 && views.is_empty() {
             let text: String = pieces
                 .iter()
                 .map(|piece| match piece {
@@ -43,7 +47,8 @@ impl FunctionEmitter<'_, '_> {
 
         let site = self.emitter.site(self.span);
         let header = u64::from(STORAGE_HEADER_SIZE);
-        let fixed = header + text_bytes + INT_TEXT_MAX_BYTES * int_count;
+        let fixed =
+            header + text_bytes + INT_TEXT_MAX_BYTES * int_count + BOOL_TEXT_MAX_BYTES * bool_count;
         let size = if views.is_empty() {
             let rounded = fixed.next_multiple_of(8);
             if rounded > LARGEST_ALLOCATION {
@@ -71,6 +76,13 @@ impl FunctionEmitter<'_, '_> {
             match piece {
                 Piece::Text(text) => self.copy_text(cursor, text),
                 Piece::String(view) => self.copy_view(cursor, *view),
+                Piece::Bool(local) => {
+                    self.ins().local_get(*local).if_(BlockType::Empty);
+                    self.copy_text(cursor, "true");
+                    self.ins().else_();
+                    self.copy_text(cursor, "false");
+                    self.ins().end();
+                }
                 Piece::Int(operand) => self.write_int(cursor, operand, site)?,
             }
         }
@@ -90,7 +102,16 @@ impl FunctionEmitter<'_, '_> {
                     (TextKind::String, Operand::Literal(Literal::String(text))) => {
                         Piece::Text(text.clone())
                     }
+                    (TextKind::Bool, Operand::Literal(Literal::Bool(truth))) => {
+                        Piece::Text(truth.to_string())
+                    }
                     (TextKind::Int, operand) => Piece::Int(operand.clone()),
+                    (TextKind::Bool, operand) => {
+                        self.operand(operand)?;
+                        let local = self.new_local(ValType::I32);
+                        self.ins().local_set(local);
+                        Piece::Bool(local)
+                    }
                     (TextKind::String, operand) => {
                         self.operand(operand)?;
                         let local = self.new_local(ValType::I64);
@@ -112,8 +133,10 @@ impl FunctionEmitter<'_, '_> {
         let layout = self.emitter.layouts.get(ty);
         match (layout.repr, &layout.shape) {
             (Repr::Int, _) => Ok(TextKind::Int),
+            (Repr::Bool, _) => Ok(TextKind::Bool),
             (Repr::View, Shape::String) => Ok(TextKind::String),
-            _ => Err(self.unsupported("interpolation of values other than Int and String")),
+            _ => Err(self
+                .unsupported("interpolation of Float, Decimal and time values (tracks B7 and B8)")),
         }
     }
 
@@ -234,5 +257,6 @@ impl FunctionEmitter<'_, '_> {
 
 enum TextKind {
     Int,
+    Bool,
     String,
 }
