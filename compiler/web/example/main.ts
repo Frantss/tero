@@ -12,7 +12,9 @@ source.value = `from "@tero/host" import { Console, native_console };
 
 fn main() -> ExitCode {
   with native_console();
-  Console.print("Hello, Tero");
+  let count = 3i;
+  let name = "Tero";
+  Console.print("{name} has {count} users");
   return ExitCode.Success;
 }
 `;
@@ -24,6 +26,14 @@ type Layer =
 
 fn project() -> Project<Layer> {
   return Project { name: "hello", layers: [Layer.App], packages: [] };
+}
+`;
+
+const module = `from "@tero/build" import { Module };
+from "project" import { Layer };
+
+fn module() -> Module<Layer> {
+  return Module { layer: Layer.App, uses: ["@tero/host"], exports: [] };
 }
 `;
 
@@ -51,10 +61,13 @@ export async function start(program: Uint8Array): Promise<void> {
   stop.disabled = true;
 }
 
-run.addEventListener("click", () => {
+export async function compileAndRun(files: Record<string, string>): Promise<number> {
   run.disabled = true;
   output.textContent = "Compiling…";
-  void compiler.compile({ "project.tero": project, "app/main.tero": source.value }).then(async (result) => {
+  try {
+    const started = performance.now();
+    const result = await compiler.compile(files);
+    const elapsed = performance.now() - started;
     if (result.ok) {
       await start(result.module);
     } else {
@@ -64,9 +77,17 @@ run.addEventListener("click", () => {
         return `${place}[${diagnostic.rule ?? diagnostic.kind}] ${diagnostic.message}`;
       }).join("\n");
     }
-  }).catch((error: unknown) => {
+    return elapsed;
+  } catch (error: unknown) {
     output.textContent = error instanceof Error ? error.message : String(error);
-  }).finally(() => { run.disabled = false; });
+    return Number.NaN;
+  } finally {
+    run.disabled = false;
+  }
+}
+
+run.addEventListener("click", () => {
+  void compileAndRun({ "project.tero": project, "app/mod.tero": module, "app/main.tero": source.value });
 });
 
 stop.addEventListener("click", () => active?.stop());

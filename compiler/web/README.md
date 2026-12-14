@@ -112,11 +112,12 @@ The build uses the workspace's size-optimised `web` profile. Wasm, bundles,
 and node_modules are ignored. The loader reads file URLs through Bun when
 testing and uses fetch in browsers, without depending on a wasm MIME type.
 
-Until front-end lowering and the emitter land, the real compiler may return
-diagnostics for the example's hello source. Tests exercise the real compiler
-for diagnostics and hand-emitted modules for execution with the real runtime.
-These fixtures include the init record, imported memory/table, relocated static
-data, and runtime scheduler used by the existing Rust toolchain tests.
+`test/programs.test.ts` and the browser test compile the real
+`programs/hello` files, a variant, three source errors and a program that never
+returns, and run them with the real runtime. Hand-emitted fixtures cover what
+the emitter cannot produce from source yet. These fixtures include the init
+record, imported memory/table, relocated static data, and runtime scheduler used
+by the existing Rust toolchain tests.
 Browser tests check dev and production assets, positioned defects, output before
 exit, immediate Stop during infinite tail recursion, and keyboard/mobile use.
 Set `TERO_BROWSER` to an installed Chromium executable to override discovery.
@@ -124,7 +125,3 @@ Set `TERO_BROWSER` to an installed Chromium executable to override discovery.
 The example is deliberately an unstyled integration fixture, not the playground.
 Its native controls, small textarea, and wrapping output keep it usable by
 keyboard and at narrow widths. It introduces no design system.
-
-Before running the whole Rust workspace's tests, remove the two node_modules
-directories created above. Its rule-citation scanner currently descends into
-dependencies and mistakes Bun's README links for Tero rule IDs.

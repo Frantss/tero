@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { chromium } from "playwright-core";
 import { createServer, preview } from "vite";
 import { fixture } from "./fixtures.ts";
+import { errors as sourceErrors, expected, forever, programFiles, variant } from "./programs.ts";
 
 function installedBrowser(): string | undefined {
   if (process.env.TERO_BROWSER && existsSync(process.env.TERO_BROWSER)) return process.env.TERO_BROWSER;
@@ -26,7 +27,7 @@ function installedBrowser(): string | undefined {
 const executablePath = installedBrowser();
 if (!executablePath) console.log("Browser tests skipped: no installed Playwright/Puppeteer Chromium or Chrome; no browser downloaded");
 
-test.skipIf(!executablePath)("Vite example: diagnostics, stdout, defects, Stop, and production assets", async () => {
+test.skipIf(!executablePath)("Vite example: real source, diagnostics, stdout, defects, Stop, and production assets", async () => {
   const root = new URL("../example", import.meta.url).pathname;
   const server = await createServer({ root, server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
   const browser = await chromium.launch({ executablePath, headless: true });
@@ -45,6 +46,39 @@ test.skipIf(!executablePath)("Vite example: diagnostics, stdout, defects, Stop, 
     await page.waitForFunction(() => document.querySelector("#output")?.textContent?.includes("app/main.tero"));
     expect(await page.locator("#output").textContent()).toContain("[");
     await page.waitForFunction(() => !(document.querySelector("#run") as HTMLButtonElement).disabled);
+
+    const outputText = async () => await page.locator("#output").textContent();
+    const runSource = async (main: string, until: string) => {
+      await page.waitForFunction(() => !(document.querySelector("#run") as HTMLButtonElement).disabled);
+      await page.locator("#source").fill(main);
+      await page.getByRole("button", { name: "Run", exact: true }).click();
+      await page.waitForFunction((text) => document.querySelector("#output")?.textContent?.includes(text), until);
+    };
+
+    const hello = programFiles("hello");
+    const compileMilliseconds = await page.evaluate(async (files) => {
+      const path = "/main.ts";
+      const app = await import(path) as { compileAndRun(files: Record<string, string>): Promise<number> };
+      return await app.compileAndRun(files);
+    }, hello);
+    expect(await outputText()).toBe(`${expected("hello").stdout}exit ${expected("hello").exit}\n`);
+
+    await runSource(hello["app/main.tero"], "exit");
+    expect(await outputText()).toBe("Tero has 3 users\nexit 0\n");
+
+    await runSource(variant, "exit");
+    expect(await outputText()).toBe("42 items for Ada\nexit 0\n");
+
+    for (const error of sourceErrors) {
+      await runSource(error.main, error.rule);
+      expect(await outputText()).toStartWith(`app/main.tero:${error.line}:${error.column}: [${error.rule}] `);
+    }
+
+    await runSource(forever, "spinning");
+    expect(await outputText()).toBe("spinning\n");
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector("#output")?.textContent?.includes("stopped"));
+    expect(await outputText()).toBe("spinning\nstopped\n");
 
     const start = async (bytes: Uint8Array) => page.evaluate(async (values) => {
       const path = "/main.ts";
@@ -78,9 +112,8 @@ test.skipIf(!executablePath)("Vite example: diagnostics, stdout, defects, Stop, 
     if (!productionUrl) throw new Error("Vite preview did not provide a URL");
     await page.goto(productionUrl);
     await page.getByRole("button", { name: "Run", exact: true }).click();
-    await page.waitForFunction(() => document.querySelector("#output")?.textContent !== "Compiling…");
-    expect(await page.locator("#output").textContent()).toContain("[");
-    expect(await page.locator("#output").textContent()).not.toContain("[internal]");
+    await page.waitForFunction(() => document.querySelector("#output")?.textContent?.includes("exit"));
+    expect(await page.locator("#output").textContent()).toBe("Tero has 3 users\nexit 0\n");
     const assets = readdirSync(`${root}/dist/assets`);
     const runWorker = assets.find((name) => name.startsWith("run-worker-") && name.endsWith(".js"));
     if (!runWorker) throw new Error("the production run worker was not emitted");
@@ -102,7 +135,8 @@ test.skipIf(!executablePath)("Vite example: diagnostics, stdout, defects, Stop, 
     }, { workerPath: `assets/${runWorker}`, values: [...fixture()] });
     expect(productionRun).toEqual({ output: ["Hello, Tero\n"], end: { kind: "exit", code: 0 } });
     expect(errors).toEqual([]);
-    console.log("Browser: real compiler diagnostics; hand-emitted Hello, Tero + exit 0; positioned defect; infinite tail recursion stopped; keyboard/mobile; production workers and wasm loaded");
+    console.log(`Browser: hello compiled from source in ${compileMilliseconds.toFixed(1)} ms`);
+    console.log("Browser: real compiler diagnostics; real hello, variant, three source errors and Stop on a never-ending source program; hand-emitted Hello, Tero + exit 0; positioned defect; infinite tail recursion stopped; keyboard/mobile; production workers and wasm loaded");
   } finally {
     await browser.close();
     await server.close();
