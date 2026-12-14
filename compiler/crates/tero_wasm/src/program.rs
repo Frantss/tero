@@ -47,6 +47,8 @@ pub(crate) struct Emitter<'p> {
     failing_groups: HashSet<u32>,
     #[cfg(feature = "probes")]
     pub state_steps: Option<u32>,
+    pub machine_tables: HashMap<tero_core::MachineId, u32>,
+    pub snapshot_tables: HashMap<tero_core::MachineId, u32>,
     pub host: HostState,
     pub closures: Closures,
     pub typefns: TypeFns,
@@ -85,6 +87,18 @@ fn compile(
     mutation: Option<crate::Mutation>,
 ) -> Result<Vec<u8>, EmitError> {
     check_program(program)?;
+    if crate::missing_machine_wait(program) {
+        return Err(EmitError::NotImplemented {
+            feature: "[machines.after.clock] Clock.wait was omitted from Core",
+            span: program
+                .machines
+                .iter()
+                .flat_map(|m| &m.states)
+                .flat_map(|s| &s.timers)
+                .next()
+                .map(|t| program.function(t.duration).span),
+        });
+    }
     let discovered = Emitter::build(program, sources, mutation, ModuleBuilder::discovering())?
         .module
         .into_discovered();
@@ -133,6 +147,8 @@ impl<'p> Emitter<'p> {
             globals,
             functions: Vec::new(),
             has_suspension: program.functions.iter().any(|f| f.suspends),
+            machine_tables: HashMap::new(),
+            snapshot_tables: HashMap::new(),
             host: HostState::new(program),
             failing_groups: program
                 .functions

@@ -135,6 +135,13 @@ impl FunctionEmitter<'_, '_> {
         self.resume(point)
     }
 
+    pub(super) fn park_machine(&mut self) -> Result {
+        let next = self.point();
+        self.put_word(offset::FRAME_RESUME_POINT, next.number);
+        self.ins().return_();
+        self.resume(next)
+    }
+
     pub(super) fn state_call(&mut self, call: &Call, dest: u32) -> Result {
         #[cfg(feature = "probes")]
         if let Some(repr) = self.probe(call)? {
@@ -226,7 +233,34 @@ impl FunctionEmitter<'_, '_> {
                 }
                 self.state_routes(&call.on_failure)
             }
-            Callee::Machine { .. } => Err(self.unsupported("machine operations")),
+            Callee::Machine {
+                machine,
+                operation,
+                handler,
+            } => {
+                self.safe_point()?;
+                let awaits = matches!(
+                    operation,
+                    tero_core::MachineOperation::Wait
+                        | tero_core::MachineOperation::Snapshot
+                        | tero_core::MachineOperation::Done
+                );
+                let repr = self.machine_call(
+                    call,
+                    *machine,
+                    *operation,
+                    *handler,
+                    awaits.then_some((FRAME, dest)),
+                )?;
+                if *operation == tero_core::MachineOperation::Start {
+                    self.save(dest, repr);
+                } else if awaits {
+                    self.park_machine()?;
+                } else {
+                    self.ins().local_set(CODE);
+                }
+                self.state_routes(&call.on_failure)
+            }
         }
     }
 

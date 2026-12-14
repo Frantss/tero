@@ -908,6 +908,12 @@ The native Clock binding is exercised through validated Core fixtures while [hos
 - `wait`, `snapshot` and `done` are suspendable operations: the asker parks until the machine has handled every event queued before the call.
 - A machine in a final state keeps a tombstone with its final snapshot until its scope ends ([memory.machine.free] is Open).
 
+A scope records the evidence supplied to `run()` and a fresh epoch. An address pairs that epoch with the machine block’s offset. The runtime checks the epoch before it reads the block, including after the original scope has returned. Each state has a fixed-size table entry. It names the transition callback, copy function, final flag and slice of jobs. Callback indices are relative to the program table base, plus one so zero means absent.
+
+Machine turns share the ready FIFO with tasks. Only the first event on an empty queue schedules the machine. Each turn removes one event and puts the machine at the tail if more remain. A queued request holds the return slot of a parked task. Cancellation detaches the task before its stack can be reused. A `done` waiter lives on its caller’s stack and unlinks in constant time.
+
+Native timers enqueue their outcomes when the timer heap fires. A Tero Clock runs its `wait` as a child task. A state entry owns its work inputs until cancellation has run the child's cleanup. If entry-only lowering omits a Tero Clock's implicit `wait` operation, the web compiler requests `Roots::Every` to retain the handler body ([machines.after.clock]).
+
 ## 8. The browser API
 
 ### 8.1 The compiler module
@@ -1087,7 +1093,7 @@ The prose of section 6 still describes the old IR (`Call.tail`, "every `Block` i
 | R5 | Mark the operations of host capabilities that wait (`Clock.wait`, `Console.read_line` when interactive, `Http`, `Fs`), in `tero_library` next to `host_defects`, and set `Call.suspends` from that table. | The backend and the front end must agree on which host operation is a suspendable leaf (2.7). | 7 | M3 |
 | R6 | Every implicit invocation that can wait sets the matching flag: handler setup and cleanup (`With.suspends`), mappers (`FailAction::Map.suspends`), callbacks (`callback_suspends`), machine-region teardown and the joins of `Tasks`. A function with any such flag true has `suspends: true`. | A direct frame must never be on the stack at a suspension (5.6). | 7, 26 | M3 |
 | R7 | The machine callbacks' conventions: for each `FunctionKind::Machine*`, its parameters (machine parameters, context, state fields record, event), its result (the outcome sum with the context update and the target state's fields), and that `MachineWorkStart` and timer durations take the evidence captured at `run()` as their evidence parameters. | The runtime calls them through the table with a fixed signature (section 7). | 30 | M3 |
-| R8 | Done in `CONTRACT.md` 6.9: `Expr::Undecided` stops the program and reports its rule like a defect; `Program.undecided` lets the playground show the uses before a run. | — | 34 | M1 |
+| R8 | Done in `CONTRACT.md` 6.9: `Expr::Undecided` stops the program and reports its rule as undecided; `Program.undecided` lets the playground show the uses before a run. | — | 34 | M1 |
 | R9 | Keep `TypeDef.name` the name a program writes in a literal, without type arguments, and `VariantDef.name` the variant's name. | `literal_T` prints `Option.Some { value: 3i }` for the main failure report ([host.test.report]). | — | M2 |
 | R10 | Give `Stmt::Do` and `Expr::Grow`, `RecordUpdate` and `Closure` a span, or state that the enclosing statement's span is the defect site for an allocation. | Every allocation can break [memory.defect.memory]; the backend uses the nearest span (2.10). | 31 | M2 |
 

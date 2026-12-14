@@ -1,0 +1,490 @@
+#[path = "support/clock.rs"]
+pub mod sample;
+mod support;
+#[path = "support/tasks.rs"]
+mod tasks;
+use support::*;
+
+const REFERENCE: &str = include_str!("../../../../spec/reference/13-machines.md");
+fn excerpt<'a>(text: &'a str, from: &str, to: &str) -> &'a str {
+    text[text.find(from).unwrap()..].split_once(to).unwrap().0
+}
+
+fn native(name: &str, defs: &str, body: &str) -> (String, Vec<String>) {
+    let source = format!(
+        r#"from "@tero/host" import {{ Clock, Console, native_console }};
+{defs}
+fn main() -> ExitCode {{
+    with native_console();
+    with fixture_clock();
+    {body}
+    return ExitCode.Success;
+}}"#
+    );
+    let bytes = sample::emit_with_clock(&source, tero_base::Roots::Every, |_| {});
+    printed(&run_everywhere(name, &bytes, &Host::FakeClock))
+}
+
+#[test]
+fn timer_stay_keeps_deadline_and_snapshots_are_owned() {
+    let (out, events) = native(
+        "timer",
+        excerpt(REFERENCE, "type TimerEvent =", "```"),
+        r#"
+    with Timer.run();
+    let t=Timer.start(Duration.nanoseconds(9i));
+    let _ = catch Timer.send(t,TimerEvent.Begin);
+    let first=catch Timer.snapshot(t);
+    Clock.wait(Duration.nanoseconds(2i));
+    let _ = catch Timer.send(t,TimerEvent.Begin);
+    Clock.wait(Duration.nanoseconds(8i));
+    let second=catch Timer.snapshot(t);
+    let before=match first { Result.Ok { value } => value.state == Timer.Running, Result.Err { error:MachineEnded.Ended } => false };
+    let after=match second { Result.Ok { value } => value.state == Timer.Idle, Result.Err { error:MachineEnded.Ended } => false };
+    Console.print("{before} {after}");"#,
+    );
+    assert_eq!(
+        events,
+        [
+            r#"{"event":"wake","nanos":"2"}"#.to_string(),
+            r#"{"event":"wake","nanos":"9"}"#.to_string(),
+            r#"{"event":"wake","nanos":"10"}"#.to_string(),
+            exit_line(0)
+        ],
+        "[machines.stay.timers]"
+    );
+    assert_eq!(out, "true true\n", "[machines.snapshot.copy]");
+}
+
+#[test]
+fn queue_orders_sends_before_snapshot_and_wait() {
+    let (out, events) = native(
+        "turnstile",
+        excerpt(REFERENCE, "type TurnstileEvent", "type OrderContext"),
+        r#"
+    with Turnstile.run();
+    let t=Turnstile.start();
+    let _ = catch Turnstile.send(t,TurnstileEvent.Coin);
+    let first=catch Turnstile.wait(t,TurnstileEvent.Push);
+    let _ = catch Turnstile.send(t,TurnstileEvent.Coin);
+    let _ = catch Turnstile.send(t,TurnstileEvent.Push);
+    let second=catch Turnstile.snapshot(t);
+    let a=match first { Result.Ok { value } => value.context.passes, Result.Err { error:MachineEnded.Ended } => 0i };
+    let b=match second { Result.Ok { value } => value.context.passes, Result.Err { error:MachineEnded.Ended } => 0i };
+    Console.print("{a} {b}");"#,
+    );
+    assert_eq!(events, [exit_line(0)], "[machines.wait_event]");
+    assert_eq!(out, "1 2\n", "[machines.on.one_at_a_time]");
+}
+
+#[test]
+fn outbox_and_order_work_finish_in_queue_order() {
+    let declarations = excerpt(REFERENCE, "type OrderId", "```");
+    let operations = excerpt(REFERENCE, "needs OrderWorkflow\nfn place_order", "```");
+    let retry = excerpt(
+        REFERENCE,
+        "needs OrderWorkflow\nfails OrderRejection, MachineEnded\nfn retry_delay_after_pay",
+        "```",
+    );
+    let queue = excerpt(REFERENCE, "needs Outbox\nfn queue_or_skip", "```");
+    let names = excerpt(
+        include_str!("../../../../spec/reference/05-names-and-scopes.md"),
+        "needs OrderWorkflow\nfn outcome",
+        "```",
+    )
+    .replace("fn outcome(", "fn named_outcome(");
+    let defs = format!(
+        r#"{declarations}
+{retry}
+{queue}
+{names}
+{operations}
+needs Clock, Console
+handler decline() -> Payments {{
+    charge(order_id) {{
+        Console.print("charge {{order_id.value}}");
+        Clock.wait(Duration.nanoseconds(1i));
+        fail PaymentFailure.Declined;
+    }}
+}}
+needs Console
+handler print_mail() -> Mailer {{
+    send(email) {{ Console.print("mail {{email.to}}"); }}
+}}
+"#
+    );
+    let (out, events) = native(
+        "workflow",
+        &defs,
+        r#"
+    with print_mail();
+    with decline();
+    with Outbox.run();
+    with OrderWorkflow.run();
+    let box=Outbox.start();
+    let _ = catch confirm_later(box,Email { to:"one", body:"x" });
+    let _ = queue_or_skip(box,Email { to:"two", body:"y" });
+    let order=place_order(OrderId { value:"abc" });
+    let _ = catch retry_delay_after_pay(order);
+    let result=outcome(order);
+    Console.print("{result}");
+    let next=place_order(OrderId { value:"xyz" });
+    let _ = catch OrderWorkflow.send(next,OrderEvent.Cancel);
+    let named=named_outcome(next);
+    Console.print("{named}");"#,
+    );
+    assert_eq!(
+        events.last(),
+        Some(&exit_line(0)),
+        "[machines.work.catch] {events:?}"
+    );
+    assert_eq!(
+        out.lines()
+            .filter(|s| s.starts_with("mail"))
+            .collect::<Vec<_>>(),
+        ["mail one", "mail two"],
+        "[machines.work.ordering]"
+    );
+    assert_eq!(
+        out.matches("charge abc").count(),
+        4,
+        "[machines.after.clock] {out}"
+    );
+    assert!(
+        out.ends_with("cancelled\ncancelled\n"),
+        "[machines.done] {out}"
+    );
+}
+
+const SWITCH: &str = r#"
+type Event = | Set { text:String } | Stop | Bad;
+type Reason = | Denied { reason:String };
+machine Switch() -> Machine<Unit, Event, Reason> {
+    start state New {
+        on Event.Set { text } => Named { text };
+        on Event.Stop => End;
+        on Event.Bad => reject Reason.Denied { reason:"bad" };
+    }
+    state Named { text:String } {
+        on Event.Set { text:next } => Named { text:next };
+        on Event.Stop => End;
+        on Event.Bad => reject Reason.Denied { reason:text };
+    }
+    final state End;
+}
+"#;
+
+#[test]
+fn rejection_and_final_queue_reply_to_waiters() {
+    let (out, events) = native(
+        "reject",
+        SWITCH,
+        r#"
+    with Switch.run();
+    let s=Switch.start();
+    let first=catch Switch.wait(s,Event.Set { text:"saved" });
+    let rejected=catch Switch.wait(s,Event.Bad);
+    let _ = catch Switch.send(s,Event.Stop);
+    let queued=catch Switch.wait(s,Event.Bad);
+    let ended=catch Switch.send(s,Event.Stop);
+    let a=match first { Result.Ok { value } => value.state == Switch.Named { text:"saved" }, Result.Err { error:MachineEnded.Ended | Reason.Denied { ... } } => false };
+    let b=match rejected { Result.Err { error:Reason.Denied { reason } } => reason=="saved", Result.Ok { ... } | Result.Err { error:MachineEnded.Ended } => false };
+    let c=match queued { Result.Err { error:MachineEnded.Ended } => true, Result.Ok { ... } | Result.Err { error:Reason.Denied { ... } } => false };
+    let d=ended == Result.Err { error:MachineEnded.Ended };
+    Console.print("{a} {b} {c} {d}");"#,
+    );
+    assert_eq!(events, [exit_line(0)], "[machines.ops.final_queued]");
+    assert_eq!(
+        out, "true true true true\n",
+        "[machines.wait_event.rejection] [machines.ops.ended]"
+    );
+}
+
+#[test]
+fn open_machine_operations_stop_as_undecided() {
+    for (name, body, rule) in [
+        (
+            "already-ended",
+            r#"
+    with Switch.run();
+    let s=Switch.start();
+    let _ = catch Switch.wait(s,Event.Stop);
+    let _ = Switch.done(s);"#,
+            "machines.done.already_ended",
+        ),
+        (
+            "other-region",
+            r#"
+    with Switch.run();
+    let _ = catch Switch.snapshot(stale());"#,
+            "machines.capability.other_region",
+        ),
+    ] {
+        let defs = format!(
+            "{SWITCH}\nfn stale() -> Address<Switch> {{ with Switch.run(); return Switch.start(); }}"
+        );
+        let (_, events) = native(name, &defs, body);
+        let stop = events.last().unwrap();
+        assert!(
+            stop.contains(rule)
+                && stop.contains("\"kind\":\"undecided\"")
+                && stop.contains("app/main.tero"),
+            "[{rule}] {stop}"
+        );
+    }
+}
+
+#[test]
+fn task_children_send_to_one_region() {
+    let tally = excerpt(
+        include_str!("../../../../spec/reference/14-concurrency.md"),
+        "type TallyEvent",
+        "```",
+    );
+    let source = format!(
+        r#"{tally}
+needs Console, Tasks, Clock
+fn exercise() -> ExitCode {{
+    with Tally.run();
+    let t=Tally.start();
+    let _ = add_all(t,[1i,2i,3i,4i,5i]);
+    Clock.wait(Duration.nanoseconds(1i));
+    let snap=catch Tally.snapshot(t);
+    let total=match snap {{ Result.Ok {{ value }} => value.context.total, Result.Err {{ error:MachineEnded.Ended }} => -1i }};
+    Console.print("{{total}}");
+    return ExitCode.Success;
+}}"#
+    );
+    let (out, events) = printed(&run_everywhere(
+        "machine-tasks",
+        &tasks::native(&source),
+        &Host::FakeClock,
+    ));
+    assert_eq!(
+        events.last(),
+        Some(&exit_line(0)),
+        "[machines.address.value] {events:?}"
+    );
+    assert_eq!(out, "15\n", "[machines.send] [tasks.all.form]");
+}
+
+#[test]
+fn timers_stop_on_open_durations_only_when_reached() {
+    for (name, ns, second, rule) in [
+        ("zero", 0, "", "machines.after.not_positive"),
+        ("negative", -1, "", "machines.after.not_positive"),
+        (
+            "same",
+            3,
+            "after context.limit => stay;",
+            "machines.after.same_moment",
+        ),
+    ] {
+        let timer = excerpt(REFERENCE, "type TimerEvent =", "```").replace(
+            "after context.limit => Idle;",
+            &format!("after context.limit => Idle;\n    {second}"),
+        );
+        let (_, events) = native(
+            name,
+            &timer,
+            &format!(
+                r#"
+    with Timer.run();
+    let t=Timer.start(Duration.nanoseconds({ns}i));
+    let _ = catch Timer.send(t,TimerEvent.Begin);
+    Clock.wait(Duration.nanoseconds(8i));"#
+            ),
+        );
+        let stop = events.last().unwrap();
+        assert!(
+            stop.contains(rule)
+                && stop.contains("\"kind\":\"undecided\"")
+                && stop.contains("app/main.tero"),
+            "[{rule}] {events:?}"
+        );
+    }
+}
+
+#[test]
+fn region_and_state_exit_cancel_suspended_work_and_join_cleanup() {
+    let defs = r#"
+effect Watch {}
+needs Console, Clock
+handler watch() -> Watch {
+    cleanup {
+        Clock.wait(Duration.nanoseconds(1i));
+        Console.print("closed");
+    }
+}
+type ReadError = | Offline;
+effect Fetch {
+    fails ReadError
+    read() -> String;
+}
+needs Console, Clock
+handler slow() -> Fetch {
+    read() {
+        with watch();
+        Console.print("reading");
+        Clock.wait(Duration.hours(1i));
+        Console.print("late");
+        return "late";
+    }
+}
+type Input = | Again;
+needs Clock, Fetch
+machine Loader() -> Machine<Unit, Input, Never> {
+    start state Loading {
+        work catch Fetch.read() {
+            Result.Ok { ... } | Result.Err { error:ReadError.Offline } => Completed,
+        }
+        after Duration.minutes(5i) => Completed;
+        on Input.Again => Loading;
+    }
+    final state Completed;
+}
+needs Console, Clock
+fn load() -> Int {
+    with slow();
+    with Loader.run();
+    let m=Loader.start();
+    Clock.wait(Duration.nanoseconds(2i));
+    let _ = catch Loader.wait(m,Input.Again);
+    Clock.wait(Duration.nanoseconds(2i));
+    return 42i;
+}
+"#;
+    let (out, events) = native(
+        "cancel-work",
+        defs,
+        r#"
+    let value=load();
+    Console.print("joined {value}");"#,
+    );
+    assert_eq!(
+        events.last(),
+        Some(&exit_line(0)),
+        "[machines.capability.region_end] {events:?}"
+    );
+    assert_eq!(
+        events[events.len() - 2],
+        r#"{"event":"wake","nanos":"5"}"#,
+        "[machines.leave.cancel]"
+    );
+    assert_eq!(
+        out, "reading\nreading\nclosed\nclosed\njoined 42\n",
+        "[machines.leave.reenter] [tasks.cancel.cleanup]"
+    );
+}
+
+#[test]
+fn cancelling_done_detaches_before_the_waiting_task_resumes() {
+    let source = format!(
+        r#"{SWITCH}
+needs Tasks, Console, Clock
+fn exercise() -> ExitCode {{
+    with Switch.run();
+    let s=Switch.start();
+    let timed=catch Tasks.within(Duration.nanoseconds(1i), () => Switch.done(s));
+    let _ = catch Switch.wait(s,Event.Stop);
+    let expired=match timed {{ Result.Err {{ error:TimedOut.After {{ ... }} }} => true, Result.Ok {{ ... }} => false }};
+    Console.print("{{expired}}");
+    return ExitCode.Success;
+}}"#
+    );
+    let (out, events) = printed(&run_everywhere(
+        "timer-done",
+        &tasks::native(&source),
+        &Host::FakeClock,
+    ));
+    assert_eq!(
+        events.last(),
+        Some(&exit_line(0)),
+        "[machines.done] {events:?}"
+    );
+    assert_eq!(out, "true\n", "[tasks.cancel.scope]");
+}
+
+#[test]
+fn timers_wait_through_the_clock_installed_at_run() {
+    let defs = format!(
+        r#"{}
+needs Console
+handler immediate() -> Clock {{
+    instant() {{ return @1970-01-01T00:00Z; }}
+    zoned_date_time(zone) {{ return Instant.to_zoned_date_time(@1970-01-01T00:00Z, zone); }}
+    date_time(zone) {{ return ZonedDateTime.to_date_time(Instant.to_zoned_date_time(@1970-01-01T00:00Z, zone)); }}
+    date(zone) {{ return ZonedDateTime.to_date(Instant.to_zoned_date_time(@1970-01-01T00:00Z, zone)); }}
+    time(zone) {{ return ZonedDateTime.to_time(Instant.to_zoned_date_time(@1970-01-01T00:00Z, zone)); }}
+    wait(duration) {{ Console.print("clock {{duration}}"); }}
+}}
+
+needs Console
+fn local() -> Bool {{
+    with immediate();
+    with Timer.run();
+    let m=Timer.start(Duration.seconds(3i));
+    let _ = catch Timer.wait(m,TimerEvent.Begin);
+    let snap = catch Timer.snapshot(m);
+    return match snap {{ Result.Ok {{ value }} => value.state==Timer.Idle, Result.Err {{ error:MachineEnded.Ended }} => false }};
+}}
+"#,
+        excerpt(REFERENCE, "type TimerEvent =", "```")
+    );
+    let (out, events) = native(
+        "installed",
+        &defs,
+        r#"
+    let ok=local();
+    Console.print("{ok}");"#,
+    );
+    assert_eq!(
+        events.last(),
+        Some(&exit_line(0)),
+        "[machines.after.clock] {events:?}"
+    );
+    assert_eq!(out, "clock PT3S\ntrue\n", "[machines.work.handlers]");
+}
+
+#[test]
+fn a_completion_queued_behind_a_state_change_is_discarded() {
+    let defs = r#"
+effect Source {
+    fails Reason
+    read() -> Int;
+}
+type Reason = | Missing;
+type Message = | Stop;
+type Data = { total:Int };
+handler direct() -> Source {
+    read() { return 100i; }
+}
+needs Source
+machine Store() -> Machine<Data,Message,Never> {
+    initial { return Data { total:0i }; }
+    start state Reading {
+        work catch Source.read() {
+            Result.Ok { value } => stay set { total:value },
+            Result.Err { error:Reason.Missing } => stay,
+        }
+        on Message.Stop => Stopped set { total:1i };
+    }
+    state Stopped { on Message.Stop => stay; }
+}
+"#;
+    let (out, events) = native(
+        "generation",
+        defs,
+        r#"
+    with direct();
+    with Store.run();
+    let s=Store.start();
+    let _ = catch Store.send(s,Message.Stop);
+    let _ = catch Store.snapshot(s);
+    let result=catch Store.snapshot(s);
+    let n=match result { Result.Ok { value } => value.context.total, Result.Err { error:MachineEnded.Ended } => -1i };
+    Console.print("{n}");"#,
+    );
+    assert_eq!(events, [exit_line(0)], "[machines.work.ordering]");
+    assert_eq!(out, "1\n", "[machines.leave.cancel]");
+}

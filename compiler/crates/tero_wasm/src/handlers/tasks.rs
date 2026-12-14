@@ -89,7 +89,7 @@ impl Emitter<'_> {
         Ok(function)
     }
 
-    fn worker(&mut self, item: Repr, wait: Option<i32>) -> Result<u32> {
+    pub(crate) fn worker(&mut self, item: Repr, wait: Option<i32>) -> Result<u32> {
         let mut params = vec![ValType::I32];
         params.extend_from_slice(item.wasm());
         params.extend([ValType::I32; 2]);

@@ -168,12 +168,16 @@ impl FunctionEmitter<'_, '_> {
                         .i32_store(mem(HANDLER_EVIDENCE_OFFSET + 4 * i as u32));
                 }
                 self.store_locals(FRAME, at, Repr::Pointer, &[record]);
-                cleanup.map(|id| (id, *environment, self.point()))
+                cleanup.map(|id| (Some((id, *environment)), self.point()))
             }
-            HandlerKind::MachineRun(_) => return Err(self.unsupported("machine regions")),
+            HandlerKind::MachineRun(id) => {
+                let record = self.open_machine(*id, with)?;
+                self.store_locals(FRAME, at, Repr::Pointer, &[record]);
+                Some((None, self.point()))
+            }
         };
         let join = self.point();
-        if let Some((id, environment, start)) = cleanup {
+        if let Some((target, start)) = cleanup {
             let finish = self.point();
             self.machine.cleanups.push(start);
             self.state_block(&with.body, dest, finish)?;
@@ -182,19 +186,24 @@ impl FunctionEmitter<'_, '_> {
             self.machine.cleanups.pop();
             self.begin(start)?;
             let record = self.word(at);
-            let f = program.function(id);
-            let entry = self.emitter.functions[id.0 as usize].entry;
-            if self.emitter.layouts.repr(environment) == Repr::Pointer {
-                self.ins()
-                    .local_get(record)
-                    .i32_load(mem(offset::HANDLER_ENVIRONMENT));
-            }
-            for i in 0..f.evidence.len() as u32 {
-                self.ins()
-                    .local_get(record)
-                    .i32_load(mem(HANDLER_EVIDENCE_OFFSET + i * 4));
-            }
-            if f.suspends {
+            let (entry, suspends) = if let Some((id, environment)) = target {
+                let f = program.function(id);
+                let entry = self.emitter.functions[id.0 as usize].entry;
+                if self.emitter.layouts.repr(environment) == Repr::Pointer {
+                    self.ins()
+                        .local_get(record)
+                        .i32_load(mem(offset::HANDLER_ENVIRONMENT));
+                }
+                for i in 0..f.evidence.len() as u32 {
+                    self.ins()
+                        .local_get(record)
+                        .i32_load(mem(HANDLER_EVIDENCE_OFFSET + i * 4));
+                }
+                (Some(entry), f.suspends)
+            } else {
+                (None, true)
+            };
+            if suspends {
                 self.ins()
                     .local_get(FRAME)
                     .i32_load(mem(SHIELD))
@@ -204,7 +213,13 @@ impl FunctionEmitter<'_, '_> {
                     .local_get(FRAME)
                     .i32_store(mem(SHIELD))
                     .end();
-                self.wait_for(entry, SCRATCH)?;
+                if let Some(entry) = entry {
+                    self.wait_for(entry, SCRATCH)?;
+                } else {
+                    self.ins().local_get(record);
+                    self.call_runtime(tero_abi::RuntimeImport::MachineClose)?;
+                    self.park_machine()?;
+                }
                 self.ins()
                     .local_get(FRAME)
                     .i32_load(mem(SHIELD))
@@ -219,7 +234,7 @@ impl FunctionEmitter<'_, '_> {
                 self.put_word(DEFERRED, 0);
                 self.unwind_to(0, self.machine.cancel);
                 self.ins().end().end();
-            } else {
+            } else if let Some(entry) = entry {
                 self.ins().call(entry);
             }
             if let Some(&outer) = self.machine.cleanups.last() {

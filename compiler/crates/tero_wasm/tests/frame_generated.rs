@@ -172,6 +172,99 @@ fn exercise() -> ExitCode {{
             "[tasks.first.form] [tasks.within.form] [tasks.cancel.scope]"
         );
     }
+    #[test]
+    fn random_queues_match_core_machine_callbacks() {
+        use super::support::{Host, exit_line, printed, run_everywhere};
+        use std::fmt::Write;
+        let reference = include_str!("../../../../spec/reference/13-machines.md");
+        let machine = reference[reference.find("type TurnstileEvent").unwrap()..]
+            .split_once("type LampEvent")
+            .unwrap()
+            .0;
+        let mut rng = generate::Seed(1313);
+        let mut actions = String::new();
+        let mut batches = Vec::new();
+        for i in 0..64 {
+            let mut events = Vec::new();
+            for _ in 0..=rng.next(20) {
+                let event = rng.next(2);
+                events.push(event as i64);
+                let name = ["Coin", "Push"][event];
+                writeln!(
+                    actions,
+                    "    let _ = catch Turnstile.send(t, TurnstileEvent.{name});"
+                )
+                .unwrap();
+            }
+            writeln!(actions,r#"    let row{i}=catch Turnstile.snapshot(t);
+    let n{i}=match row{i} {{ Result.Ok {{ value }} => value.context.passes, Result.Err {{ error:MachineEnded.Ended }} => -1i }};
+    Console.print("{{n{i}}}");"#).unwrap();
+            batches.push(events);
+        }
+        let (program, sources) = lower(&format!(
+            r#"from "@tero/host" import {{ Console, native_console }};
+{machine}
+fn main() -> ExitCode {{
+    with native_console();
+    with Turnstile.run();
+    let t=Turnstile.start();
+{actions}
+    return ExitCode.Success;
+}}"#
+        ));
+        let machine = &program.machines[0];
+        let initial = machine.initial.unwrap();
+        let mut vm = Vm {
+            program: &program,
+            reuse: false,
+            stack: Stack::default(),
+            frame: Frame::new(program.function(initial), 0),
+        };
+        let params = vm.stack.alloc(Kind::Record, vec![]);
+        let mut context = vm
+            .invoke(Entry {
+                id: initial,
+                args: vec![params.clone()],
+                captures: vec![],
+                evidence: vec![],
+            })
+            .unwrap();
+        let mut fields = vm.stack.alloc(Kind::Record, vec![]);
+        let mut state = machine.start;
+        let mut answers = String::new();
+        for batch in batches {
+            for event in batch {
+                let id = machine.states[state as usize].on_event.unwrap();
+                let value = vm
+                    .invoke(Entry {
+                        id,
+                        args: vec![params.clone(), context, fields.clone(), Value::Num(event)],
+                        captures: vec![],
+                        evidence: vec![],
+                    })
+                    .unwrap();
+                let cell = vm.stack.cell(&value).unwrap();
+                let Kind::Variant(tag) = cell.kind else {
+                    panic!("[machines.target.type]")
+                };
+                context = cell.fields[0].clone();
+                if tag != 0 {
+                    state = tag - 1;
+                    fields = cell.fields[1].clone();
+                }
+            }
+            writeln!(
+                answers,
+                "{}",
+                vm.stack.cell(&context).unwrap().fields[0].number().unwrap()
+            )
+            .unwrap();
+        }
+        let bytes = tero_wasm::emit(&program, &sources).unwrap();
+        let (out, events) = printed(&run_everywhere("machine-differential", &bytes, &Host::Web));
+        assert_eq!(events, [exit_line(0)], "[machines.on.one_at_a_time]");
+        assert_eq!(out, answers, "[machines.snapshot.call] [machines.set.form]");
+    }
     pub fn expected(program: &Program) -> i64 {
         run(program, generate::root(program, "sample"), false).unwrap()
     }

@@ -40,7 +40,9 @@ pub fn emit_with_clock(
         .handlers
         .iter_mut()
         .find(|handler| {
-            core.capabilities[handler.capability.0 as usize].host == Some(HostCapability::Clock)
+            handler.name == "fixture_clock"
+                && core.capabilities[handler.capability.0 as usize].host
+                    == Some(HostCapability::Clock)
         })
         .unwrap();
     clock.kind = HandlerKind::Host(HostCapability::Clock);

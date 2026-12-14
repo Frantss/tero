@@ -16,7 +16,20 @@ pub enum CompileOutput {
 }
 
 pub fn compile_project(project: &VirtualProject) -> CompileOutput {
-    let compilation = tero_driver::compile(project, BuildMode::Program, Stop::AfterLower);
+    let mut compilation = tero_driver::compile(project, BuildMode::Program, Stop::AfterLower);
+    if compilation
+        .core
+        .as_ref()
+        .is_some_and(tero_wasm::missing_machine_wait)
+    {
+        drop(compilation);
+        compilation = tero_driver::compile_rooted(
+            project,
+            BuildMode::Program,
+            Stop::AfterLower,
+            tero_base::Roots::Every,
+        );
+    }
     if !compilation.diagnostics.is_empty() {
         return CompileOutput::Diagnostics(diagnostics_json(
             &compilation.sources,

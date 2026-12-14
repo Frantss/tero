@@ -9,6 +9,7 @@ mod handlers;
 mod intrinsics;
 mod layout;
 mod link;
+mod machines;
 mod mappers;
 mod module;
 #[cfg(feature = "probes")]
@@ -25,6 +26,7 @@ pub use constants::take_constant_steps;
 pub use error::EmitError;
 pub use layout::{BlockLayout, FieldLayout, Layouts, Repr, Shape, Slot, TypeLayout};
 pub use link::{LinkInfo, Site, push_string};
+pub use machines::missing_machine_wait;
 pub use module::{
     ImportSet, LINK_GLOBAL_STATIC_BASE, LINK_GLOBAL_TABLE_BASE, ModuleBuilder, val_type,
 };

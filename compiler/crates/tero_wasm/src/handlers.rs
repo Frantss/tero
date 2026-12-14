@@ -62,7 +62,12 @@ impl HostState {
                 cap.host == Some(HostCapability::Tasks)
                     && cap.operations.iter().any(|op| op.name == "within")
             });
-        if state.deadlines {
+        if state.deadlines
+            || program
+                .machines
+                .iter()
+                .any(|m| m.states.iter().any(|s| !s.timers.is_empty()))
+        {
             for (id, cap) in program.capabilities.iter().enumerate() {
                 if cap.host == Some(HostCapability::Clock)
                     && let Some(slot) = cap.operations.iter().position(|op| op.name == "wait")

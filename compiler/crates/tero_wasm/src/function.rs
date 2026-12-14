@@ -63,7 +63,6 @@ pub(crate) struct FunctionEmitter<'e, 'p> {
 pub(crate) fn emit_function(emitter: &mut Emitter<'_>, id: FunctionId) -> Result<(), EmitError> {
     let program = emitter.program;
     let function = program.function(id);
-    reject_unsupported(function)?;
     let entry = emitter.functions[id.0 as usize];
     if function.suspends {
         return crate::suspend::emit(emitter, id, entry);
@@ -80,26 +79,6 @@ pub(crate) fn emit_function(emitter: &mut Emitter<'_>, id: FunctionId) -> Result
             emitter.module.define_function(entry.entry, wrapper)
         }
     }
-}
-
-fn reject_unsupported(function: &Function) -> Result<(), EmitError> {
-    let feature = if matches!(
-        function.kind,
-        FunctionKind::MachineInitial(_)
-            | FunctionKind::MachineOnEvent { .. }
-            | FunctionKind::MachineTimerDuration { .. }
-            | FunctionKind::MachineTimerOutcome { .. }
-            | FunctionKind::MachineWorkStart { .. }
-            | FunctionKind::MachineWorkOutcome { .. }
-    ) {
-        "machine callbacks"
-    } else {
-        return Ok(());
-    };
-    Err(EmitError::NotImplemented {
-        feature,
-        span: Some(function.span),
-    })
 }
 
 impl<'e, 'p> FunctionEmitter<'e, 'p> {
@@ -685,7 +664,17 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
                 None => self.intrinsic_call(call, *function),
             },
             Callee::Closure(closure) => self.closure_call(call, closure),
-            Callee::Machine { .. } => Err(self.unsupported("machine operations")),
+            Callee::Machine {
+                machine,
+                operation,
+                handler,
+            } => {
+                let repr = self.machine_call(call, *machine, *operation, *handler, None)?;
+                if !call.on_failure.is_empty() {
+                    self.route_failures(&call.on_failure, repr)?;
+                }
+                Ok(Some(repr))
+            }
         }
     }
 
