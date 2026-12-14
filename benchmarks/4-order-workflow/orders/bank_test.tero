@@ -1,0 +1,77 @@
+type BankCharge = {
+  order_id: OrderId,
+  amount: Decimal,
+};
+
+type BankContext = {
+  charges: Array<BankCharge>,
+};
+
+type BankEvent =
+  | Charge { order_id: OrderId, amount: Decimal }
+  | GoDown
+  | ComeUp
+  | Look;
+
+machine Bank() -> Machine<BankContext, BankEvent, Never> {
+  initial {
+    return BankContext { charges: [] };
+  }
+
+  start state Up {
+    on BankEvent.Charge { order_id, amount } => stay set { charges: [...context.charges, BankCharge { order_id, amount }] };
+    on BankEvent.GoDown => Down;
+    on BankEvent.ComeUp | BankEvent.Look => stay;
+  }
+
+  state Down {
+    on BankEvent.Charge { ... } | BankEvent.GoDown | BankEvent.Look => stay;
+    on BankEvent.ComeUp => Up;
+  }
+}
+
+needs Bank
+handler fake_payments(bank: Address<Bank>) -> Payments {
+  charge(order_id, amount) {
+    let answered = catch Bank.ask(bank, BankEvent.Charge { order_id, amount });
+    return match answered {
+      Result.Ok { value: Snapshot { state: Bank.Up, ... } } => Receipt { order_id, amount },
+      Result.Ok { value: Snapshot { state: Bank.Down, ... } } | Result.Err { ... } => fail PaymentFailure.Unreachable,
+    };
+  }
+}
+
+needs Bank
+fails MachineEnded
+fn charges_of(bank: Address<Bank>) -> Array<BankCharge> {
+  let seen = try Bank.ask(bank, BankEvent.Look);
+  return seen.context.charges;
+}
+
+needs OrderWorkflow
+fn start_order() -> Address<OrderWorkflow> {
+  return OrderWorkflow.start(OrderId { value: "ord_1" }, 25.0d, Duration.seconds(30i));
+}
+
+needs OrderWorkflow
+fails OrderRejection, MachineEnded
+fn advance(order: Address<OrderWorkflow>, events: Array<OrderEvent>) -> Address<OrderWorkflow> {
+  return match events {
+    [event, ...rest] => {
+      try OrderWorkflow.ask(order, event);
+      return try advance(order, rest);
+    },
+    [] => order,
+  };
+}
+
+needs OrderWorkflow
+fn send_each(order: Address<OrderWorkflow>, events: Array<OrderEvent>) -> Address<OrderWorkflow> {
+  return match events {
+    [event, ...rest] => {
+      catch OrderWorkflow.send(order, event);
+      return send_each(order, rest);
+    },
+    [] => order,
+  };
+}

@@ -1,0 +1,34 @@
+type OrderId = brand String;
+
+type PaymentFailure =
+  | Declined
+  | Unreachable;
+
+type Receipt = {
+  order_id: OrderId,
+  amount: Decimal,
+};
+
+effect Payments {
+  fails PaymentFailure
+  charge(order_id: OrderId, amount: Decimal) -> Receipt;
+}
+
+type OrderEvent =
+  | Pay
+  | Ship
+  | Deliver
+  | Cancel;
+
+type OrderRejection =
+  | NotPaid
+  | NotShipped
+  | AlreadyPaid
+  | PaymentInProgress
+  | AlreadyShipped;
+
+type OrderContext = {
+  order_id: OrderId,
+  amount: Decimal,
+  retry_delay: Duration,
+};

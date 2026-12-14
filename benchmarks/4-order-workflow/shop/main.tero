@@ -1,0 +1,14 @@
+from "@tero/host" import { Http, native_clock, native_http };
+from "orders" import { OrderWorkflow };
+from "payments" import { http_payments };
+
+fn main() -> ExitCode {
+  with native_clock();
+  with native_http();
+  with http_payments("https://payments.example.com");
+  with OrderWorkflow.run();
+  with OrderBook.run();
+  let book = OrderBook.start();
+  Http.serve(8_080i, (request) => route(book, request));
+  return ExitCode.Success;
+}

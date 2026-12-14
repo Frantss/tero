@@ -1,0 +1,78 @@
+from "@tero/host" import { Request, Response };
+from "orders" import { OrderId, OrderEvent, OrderRejection, OrderWorkflow, state_label };
+
+needs OrderBook, OrderWorkflow
+fn route(book: Address<OrderBook>, request: Request) -> Response {
+  return match request.method, request.path {
+    "POST", "/orders/{id}/{action}" => act(book, OrderId { value: id }, action),
+    "POST", "/orders/{id}" => create(book, OrderId { value: id }, request.body),
+    _, _ => Response { status: 404i, body: "not found" },
+  };
+}
+
+needs OrderBook, OrderWorkflow
+fn create(book: Address<OrderBook>, order_id: OrderId, body: String) -> Response {
+  return match Decimal.parse(body) {
+    Option.Some { value: amount } when amount > 0.0d => {
+      let order = OrderWorkflow.start(order_id, amount, Duration.seconds(30i));
+      return register(book, order_id, order);
+    },
+    Option.Some { ... } | Option.None => Response { status: 400i, body: "the amount must be a positive number" },
+  };
+}
+
+needs OrderBook
+fn register(book: Address<OrderBook>, order_id: OrderId, order: Address<OrderWorkflow>) -> Response {
+  let added = catch OrderBook.ask(book, OrderBookEvent.Add { order_id, order });
+  return match added {
+    Result.Ok { ... } => Response { status: 201i, body: "created" },
+    Result.Err { error: BookRejection.Duplicate } => conflict("the order already exists"),
+    Result.Err { error: MachineEnded.Ended } => Response { status: 503i, body: "the shop is closing" },
+  };
+}
+
+needs OrderBook, OrderWorkflow
+fn act(book: Address<OrderBook>, order_id: OrderId, action: String) -> Response {
+  return match find(book, order_id), event_for(action) {
+    Option.Some { value: order }, Option.Some { value: event } => apply(order, event),
+    Option.Some { ... }, Option.None => Response { status: 404i, body: "unknown action" },
+    Option.None, Option.Some { ... } | Option.None => Response { status: 404i, body: "unknown order" },
+  };
+}
+
+needs OrderBook
+fn find(book: Address<OrderBook>, order_id: OrderId) -> Option<Address<OrderWorkflow>> {
+  let seen = catch OrderBook.ask(book, OrderBookEvent.Look);
+  return match seen {
+    Result.Ok { value } => Map.get(value.context.orders, order_id),
+    Result.Err { ... } => Option.None,
+  };
+}
+
+fn event_for(action: String) -> Option<OrderEvent> {
+  return match action {
+    "pay" => Option.Some { value: OrderEvent.Pay },
+    "ship" => Option.Some { value: OrderEvent.Ship },
+    "deliver" => Option.Some { value: OrderEvent.Deliver },
+    "cancel" => Option.Some { value: OrderEvent.Cancel },
+    _ => Option.None,
+  };
+}
+
+needs OrderWorkflow
+fn apply(order: Address<OrderWorkflow>, event: OrderEvent) -> Response {
+  let answered = catch OrderWorkflow.ask(order, event);
+  return match answered {
+    Result.Ok { value } => Response { status: 200i, body: state_label(value.state) },
+    Result.Err { error: OrderRejection.NotPaid } => conflict("the order isn't paid"),
+    Result.Err { error: OrderRejection.NotShipped } => conflict("the order isn't shipped"),
+    Result.Err { error: OrderRejection.AlreadyPaid } => conflict("the order is already paid"),
+    Result.Err { error: OrderRejection.PaymentInProgress } => conflict("the payment is in progress"),
+    Result.Err { error: OrderRejection.AlreadyShipped } => conflict("the order is already shipped"),
+    Result.Err { error: MachineEnded.Ended } => conflict("the order is closed"),
+  };
+}
+
+fn conflict(reason: String) -> Response {
+  return Response { status: 409i, body: reason };
+}

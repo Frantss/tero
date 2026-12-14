@@ -1,0 +1,130 @@
+from "@tero/host" import { Clock };
+from "@tero/test" import { Expect, fake_clock, fake_tasks };
+
+test "a paid and shipped order ends delivered" {
+  with fake_clock(@2026-12-14T09:00:00Z);
+  with fake_tasks();
+  with Bank.run();
+  let bank = Bank.start();
+  with fake_payments(bank);
+  with OrderWorkflow.run();
+  let order = start_order();
+  try OrderWorkflow.ask(order, OrderEvent.Pay);
+  try OrderWorkflow.ask(order, OrderEvent.Ship);
+  let delivered = try OrderWorkflow.ask(order, OrderEvent.Deliver);
+  try Expect.equal(delivered.state, OrderWorkflow.Delivered);
+}
+
+test "a customer can cancel before paying" {
+  with fake_clock(@2026-12-14T09:00:00Z);
+  with fake_tasks();
+  with Bank.run();
+  let bank = Bank.start();
+  with fake_payments(bank);
+  with OrderWorkflow.run();
+  let order = start_order();
+  let cancelled = try OrderWorkflow.ask(order, OrderEvent.Cancel);
+  try Expect.equal(cancelled.state, OrderWorkflow.Cancelled);
+}
+
+test "the order is cancelled when the bank stays down through three retries" {
+  with fake_clock(@2026-12-14T09:00:00Z);
+  with fake_tasks();
+  with Bank.run();
+  let bank = Bank.start();
+  with fake_payments(bank);
+  with OrderWorkflow.run();
+  try Bank.ask(bank, BankEvent.GoDown);
+  let order = start_order();
+  try OrderWorkflow.ask(order, OrderEvent.Pay);
+  Clock.wait(Duration.seconds(90i));
+  let ended = OrderWorkflow.wait(order);
+  try Expect.equal(ended.state, OrderWorkflow.Cancelled);
+}
+
+test "cancelling while a retry waits stops the charge" {
+  with fake_clock(@2026-12-14T09:00:00Z);
+  with fake_tasks();
+  with Bank.run();
+  let bank = Bank.start();
+  with fake_payments(bank);
+  with OrderWorkflow.run();
+  try Bank.ask(bank, BankEvent.GoDown);
+  let order = start_order();
+  try OrderWorkflow.ask(order, OrderEvent.Pay);
+  try Bank.ask(bank, BankEvent.ComeUp);
+  try OrderWorkflow.ask(order, OrderEvent.Cancel);
+  Clock.wait(Duration.seconds(60i));
+  let charges = try charges_of(bank);
+  try Expect.equal(charges, []);
+}
+
+needs Clock
+suite RefusesEvent(before: Array<OrderEvent>, event: OrderEvent, expected: OrderRejection) {
+  "the event is refused with the expected reason" {
+    with Bank.run();
+    let bank = Bank.start();
+    with fake_payments(bank);
+    with OrderWorkflow.run();
+    let order = start_order();
+    try advance(order, before);
+    let refused = try catch<OrderRejection> OrderWorkflow.ask(order, event);
+    try Expect.fails(refused, expected);
+  }
+}
+
+test "events that the order's state can't take are refused" {
+  with fake_clock(@2026-12-14T09:00:00Z);
+  with fake_tasks();
+  check RefusesEvent([], OrderEvent.Ship, OrderRejection.NotPaid);
+  check RefusesEvent([], OrderEvent.Deliver, OrderRejection.NotPaid);
+  check RefusesEvent([OrderEvent.Pay], OrderEvent.Pay, OrderRejection.AlreadyPaid);
+  check RefusesEvent([OrderEvent.Pay], OrderEvent.Deliver, OrderRejection.NotShipped);
+  check RefusesEvent([OrderEvent.Pay, OrderEvent.Ship], OrderEvent.Ship, OrderRejection.AlreadyShipped);
+  check RefusesEvent([OrderEvent.Pay, OrderEvent.Ship], OrderEvent.Cancel, OrderRejection.AlreadyShipped);
+}
+
+needs Clock
+suite PaidWhenBankReturns(failed_attempts: Int) {
+  "the order is charged once when the bank is back before the last retry" {
+    with Bank.run();
+    let bank = Bank.start();
+    with fake_payments(bank);
+    with OrderWorkflow.run();
+    try Bank.ask(bank, BankEvent.GoDown);
+    let order = start_order();
+    try OrderWorkflow.ask(order, OrderEvent.Pay);
+    Clock.wait(Duration.seconds(30i * failed_attempts - 15i));
+    try Bank.ask(bank, BankEvent.ComeUp);
+    Clock.wait(Duration.seconds(30i));
+    let charges = try charges_of(bank);
+    try Expect.equal(Array.length(charges), 1i);
+  }
+}
+
+test "payment is retried after each delay, up to three times" {
+  with fake_clock(@2026-12-14T09:00:00Z);
+  with fake_tasks();
+  check PaidWhenBankReturns(any 1i..=3i);
+}
+
+needs Clock
+suite ChargedAtMostOnce(events: Array<OrderEvent>) {
+  "the bank is charged at most once" {
+    with Bank.run();
+    let bank = Bank.start();
+    with fake_payments(bank);
+    with OrderWorkflow.run();
+    let order = start_order();
+    send_each(order, events);
+    Clock.wait(Duration.seconds(120i));
+    let charges = try charges_of(bank);
+    try Expect.is_true(Array.length(charges) <= 1i);
+  }
+}
+
+test "no sequence of events charges an order twice" {
+  with fake_clock(@2026-12-14T09:00:00Z);
+  with fake_tasks();
+  check ChargedAtMostOnce(any Array<OrderEvent>);
+}

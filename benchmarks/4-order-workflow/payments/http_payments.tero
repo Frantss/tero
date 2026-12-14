@@ -1,0 +1,14 @@
+from "@tero/host" import { Http, Response };
+from "orders" import { Payments, PaymentFailure, Receipt };
+
+needs Http
+handler http_payments(base_url: String) -> Payments {
+  charge(order_id, amount) {
+    let answered = catch Http.post("{base_url}/charges/{order_id}", "{amount}");
+    return match answered {
+      Result.Ok { value: Response { status: 201i, ... } } => Receipt { order_id, amount },
+      Result.Ok { value: Response { status: 402i, ... } } => fail PaymentFailure.Declined,
+      Result.Ok { ... } | Result.Err { ... } => fail PaymentFailure.Unreachable,
+    };
+  }
+}

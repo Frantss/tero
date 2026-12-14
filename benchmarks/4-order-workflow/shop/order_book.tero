@@ -1,0 +1,24 @@
+from "orders" import { OrderId, OrderWorkflow };
+
+type BookRejection =
+  | Duplicate;
+
+type OrderBookContext = {
+  orders: Map<OrderId, Address<OrderWorkflow>>,
+};
+
+type OrderBookEvent =
+  | Add { order_id: OrderId, order: Address<OrderWorkflow> }
+  | Look;
+
+machine OrderBook() -> Machine<OrderBookContext, OrderBookEvent, BookRejection> {
+  initial {
+    return OrderBookContext { orders: #{} };
+  }
+
+  start state Open {
+    on OrderBookEvent.Add { order_id, ... } when Map.has(context.orders, order_id) => reject BookRejection.Duplicate;
+    on OrderBookEvent.Add { order_id, order } => stay set { orders: Map.insert(context.orders, order_id, order) };
+    on OrderBookEvent.Look => stay;
+  }
+}
