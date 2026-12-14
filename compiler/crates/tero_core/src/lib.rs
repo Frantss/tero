@@ -252,7 +252,10 @@ pub enum Stmt {
         value: Expr,
         span: Span,
     },
-    Do(Expr),
+    Do {
+        value: Expr,
+        span: Span,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -388,6 +391,11 @@ pub enum Expr {
         suite: SuiteId,
         args: Vec<Operand>,
         span: Span,
+    },
+    Undecided {
+        rule: RuleId,
+        span: Span,
+        operation: Box<Expr>,
     },
 }
 
@@ -525,7 +533,9 @@ pub struct FailRoute {
 pub enum FailAction {
     Exit(FailExit),
     Map {
-        mapper: Operand,
+        mapper: FunctionId,
+        captures: Vec<Operand>,
+        evidence: Vec<EvidenceRef>,
         mapped: TypeId,
         exit: FailExit,
         suspends: bool,
@@ -596,7 +606,7 @@ pub struct Constant {
 pub struct Machine {
     pub name: String,
     pub capability: CapabilityId,
-    pub params: Vec<TypeId>,
+    pub parameters: TypeId,
     pub context: TypeId,
     pub event: TypeId,
     pub rejection: TypeId,
@@ -672,4 +682,30 @@ pub fn validate(program: &Program) -> Result<(), String> {
         in_range(test.function.0, program.functions.len(), "test function")?;
     }
     Ok(())
+}
+
+pub fn host_operation_waits(capability: HostCapability, operation: &str) -> bool {
+    match capability {
+        HostCapability::Console => operation == "read_line",
+        HostCapability::Clock => operation == "wait",
+        HostCapability::Tasks | HostCapability::Fs | HostCapability::Http | HostCapability::Net => {
+            true
+        }
+        HostCapability::Args | HostCapability::Env | HostCapability::Random => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_waiting_host_operations_suspend() {
+        assert!(host_operation_waits(HostCapability::Clock, "wait"));
+        assert!(!host_operation_waits(HostCapability::Clock, "instant"));
+        assert!(!host_operation_waits(HostCapability::Console, "print"));
+        assert!(host_operation_waits(HostCapability::Console, "read_line"));
+        assert!(host_operation_waits(HostCapability::Tasks, "within"));
+        assert!(!host_operation_waits(HostCapability::Random, "int"));
+    }
 }

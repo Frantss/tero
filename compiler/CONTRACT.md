@@ -37,6 +37,19 @@ For the backend contract (`track/backend-contract`):
 11. `Capability.host: Option<HostCapability>`; `OperationSig.declaration_index`, `type_args`, `implicit_evidence`.
 12. `tero_core::validate` exists (ranges only so far; T10 extends it).
 
+### Core IR changes after the backend contract
+
+Answers to `BACKEND.md` §12.2 (R1 to R10):
+
+13. `Stmt::Do` is `Do { value, span }` (R10). `BlockBuilder::run` takes a span.
+14. `FailAction::Map` holds `mapper: FunctionId`, `captures` and `evidence` instead of an operand (R2).
+15. New `Expr::Undecided { rule, span, operation }` (R8).
+16. `Machine.params: Vec<TypeId>` is `Machine.parameters: TypeId`, a record (R7).
+17. New `tero_core::host_operation_waits` (R5).
+18. `Function.tail_group` is now defined as connected components with edge direction ignored, so a `TailCall` never leaves its group (§12.1 point 2).
+
+No shared type that T3, T4, T9 or T11 consume changed.
+
 ### Rule assignments
 
 - `rule-owners.txt` now gives every one of the 414 Annex B rules exactly one track and milestone, and a test checks it. It overrides the prefixes of section 9 where they differ.
@@ -1860,7 +1873,7 @@ Reachability only selects code for lowering ([modules.program.drop_unused]). Eve
 
 ## 6. Core IR
 
-The Core IR is what the front end gives a backend. A wasm backend and a later C backend both read it. It holds nothing specific to a target: no sizes, offsets or layouts.
+The Core IR is what the front end gives a backend. A wasm backend (`BACKEND.md`) and a later C backend both read it. It holds nothing specific to a target: no sizes, offsets, layouts or instructions. This section describes `tero_core` as it is; `BACKEND.md` §12.1 has been checked against it point by point.
 
 ```rust
 ids!(
@@ -2104,7 +2117,10 @@ pub enum Stmt {
         value: Expr,
         span: Span,
     },
-    Do(Expr),
+    Do {
+        value: Expr,
+        span: Span,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -2240,6 +2256,11 @@ pub enum Expr {
         suite: SuiteId,
         args: Vec<Operand>,
         span: Span,
+    },
+    Undecided {
+        rule: RuleId,
+        span: Span,
+        operation: Box<Expr>,
     },
 }
 
@@ -2377,7 +2398,9 @@ pub struct FailRoute {
 pub enum FailAction {
     Exit(FailExit),
     Map {
-        mapper: Operand,
+        mapper: FunctionId,
+        captures: Vec<Operand>,
+        evidence: Vec<EvidenceRef>,
         mapped: TypeId,
         exit: FailExit,
         suspends: bool,
@@ -2448,7 +2471,7 @@ pub struct Constant {
 pub struct Machine {
     pub name: String,
     pub capability: CapabilityId,
-    pub params: Vec<TypeId>,
+    pub parameters: TypeId,
     pub context: TypeId,
     pub event: TypeId,
     pub rejection: TypeId,
@@ -2485,68 +2508,98 @@ pub const UNIVERSAL_DEFECTS: [RuleId; 2] = [
     tero_rules::memory::defect::MEMORY,
     tero_rules::functions::recursion::STACK,
 ];
+
+#[cfg(test)]
 ```
 
-### 6.1 Program and values
+### 6.1 Program, types and names
 
-- Whole program, no generics. Every generic declaration is specialised per `InstanceKey`. Brands and `NonZero<T>` are their inner type. No unused function remains ([modules.program.drop_unused]).
-- Values are immutable. `Stmt::Let` creates one. A local belongs to the nearest enclosing `ScopeKind::Source` block; a `Synthetic` block made by lowering is not a scope.
-- `LocalDecl.ownership`: `Scalar` for values with no out-of-line storage (`Bool`, `Int`, `Float`, `Decimal`, `Unit`, and the time types except `ZonedDateTime` and `TimeZone`); `Borrowed` for a parameter the caller owns; `Owned` for a value created in this frame, and for a parameter that a tail group passes owned (6.3).
-- `Operand::Local.last_use` is true at the last read of the local on its path. A last-use read of an `Owned` local may move it.
-- `Grow` and `RecordUpdate` are the forms that may reuse their base in place: `[...acc, item]` (`Append`), `[item, ...acc]` (`Prepend`), `[...first, ...second]` (`Concat`), `Map.insert`, `Set.insert`, `Array.append` and `Record { ...base, field }`. `consumes` is true when the base is the last use of an `Owned` local; otherwise the backend copies. Other spreads stay `Array` with `Element::Spread`.
+- Whole program, no generics. Every generic declaration is specialised once per `InstanceKey` (6.7). Brands and `NonZero<T>` are their inner type. No unused function remains ([modules.program.drop_unused]).
+- `TypeDef.name` is the name a program writes in a literal, without type arguments and without a module path: `Option`, `Invoice`, `ExitCode`. `VariantDef.name` is the variant's own name (`Some`) and `FieldDef.name` the field's. A backend prints a value in literal syntax from these names ([host.test.report], [host.entry.signature]). Names are not unique: two types of different modules may share one; use `TypeId` for identity. Types with no declaration have their prelude names (`Array`, `Map`, `Set`, `Int` …).
+- `Program.entry` is `main`. `Program.tests` and `Program.suites` are empty in `BuildMode::Program`.
+- `tero_core::validate` checks the invariants of this section; lowering calls it on every program it produces.
 
-### 6.2 Blocks, calls and tail calls
+### 6.2 Values, locals and ownership
 
-- A block runs its statements, then its end. `Yield` gives the block's value; the body's `Yield` is the function's result.
-- `BlockEnd::TailCall` is a tail call ([functions.tail.guaranteed]). It appears exactly where [functions.tail.position] puts a call, including `try` calls ([functions.tail.marked]) and `try … else` calls ([functions.tail.else]); never for `catch`. It ends every scope of the frame. Exceptions, until the owner answers question 3: a call inside a `With` of the same function, and a call to a function value, are ordinary `Call`s.
-- `TailCall.arg_modes` has one mode per argument: `Scalar`, `Borrowed` (a borrowed parameter passed on unchanged), `OwnedPassThrough` (an owned parameter passed on unchanged), `Fresh` (built in this frame), `Reuses(local)` (derived by a consuming `Grow` or `RecordUpdate` from `local`, whose last use it is).
-- `Function.tail_group` numbers the strongly connected groups of functions linked by `TailCall`s. Members share the ownership convention of their owned parameters; a backend gives a group an external entry (which copies borrowed arguments) and an internal one.
-- A `TailCall` with `FailAction::Map` routes keeps the mapper: the backend keeps a chain of pending mappers outside the control stack, applies them innermost first when a failure leaves, and drops them on a normal return (question 2).
+- Values are immutable. `Stmt::Let` creates one; every local, parameters included, has a `LocalDecl` with an `ownership`.
+- `Ownership::Scalar`: the value has no storage outside the local (`Bool`, `Int`, `Float`, `Decimal`, `Unit`, and the time types except `ZonedDateTime` and `TimeZone`). `Borrowed`: the value belongs to a caller (a parameter, unless it is `Owned`, or a local bound to a part of a borrowed value). `Owned`: the value was created in this activation, or it is a parameter that every `TailCall` of the function's tail group passes as `OwnedPassThrough`, `Fresh` or `Reuses` (6.4). A backend gives such a function an external entry that copies a borrowed argument once and an internal entry for the group's tail calls.
+- `Operand::Local.last_use` is true at a read after which no path through the function reads the local again. A last-use read of an `Owned` local may move it.
+- A local belongs to the nearest enclosing block with `ScopeKind::Source`, which is a scope of the Reference (a block, a body, an arm, a function value, a `with` region, handler setup). A `Synthetic` block is a lowering artefact with no lifetime meaning. A value may be freed at any `Source` scope end after its last use, never before ([memory.scope.free]; [memory.scope.extent] is Open).
+- `Grow` (`Append` for `[...acc, item]` and `Array.append`, `Prepend` for `[item, ...acc]`, `Concat` for `[...first, ...second]`, `MapInsert`, `SetInsert`) and `RecordUpdate` (`Record { ...base, field }`) may reuse their base. `consumes` is true exactly when `base` is a last-use read of an `Owned` local; otherwise the backend copies the base. Other spreads stay `Array` with `Element::Spread`.
 
-### 6.3 Failures
+### 6.3 Blocks and statements
 
-- `Call.on_failure` has one `FailRoute` per failure type the callee can fail with. `Exit(Function)` ends the function with the failure; `Exit(Catch(region))` makes the enclosing `Catch` yield `Result.Err`; `Map` calls the `else` function value and fails with its result.
-- A failure that leaves `With` regions runs their cleanups, innermost first. `BlockEnd::Fail` is `fail value;`.
+- A block runs its statements, then its `end`. `Yield` gives the block's value; the function body's `Yield` is the function's result. `Fail` is `fail value;`. `Unreachable` is never reached; reaching it is a compiler bug.
+- Operands are locals, literals or constants, so every expression that builds a value is the value of a `Stmt::Let`, of a `Stmt::Do`, or of a block end.
+- Spans: `Stmt::Let.span` and `Stmt::Do.span` are the source statement; `Call.span` the call; `Block.span` the block. The defect site of an allocation ([memory.defect.memory]) is the span of the statement whose value it builds, or the span of the block whose `Yield` builds it.
 
-### 6.4 Handlers
+### 6.4 Calls and tail calls
 
-- `Function.evidence` lists the capabilities a function receives. `EvidenceRef::Param(i)` is the i-th; `Installed(region)` is an enclosing `With` of the same function. A `Call` to a function passes `evidence` in the callee's order. An operation call names its handler in `Callee::Operation.handler`, and passes in `Call.evidence` the `implicit_evidence` of the operation (the `Clock` of `Tasks.within`, [tasks.within.clock]). A `Closure` captures evidence where it is written ([expressions.function.effects]). A `With` passes the evidence its handler's `needs` take at the `with` site ([capabilities.with.handler_needs]).
-- A `With` runs the handler's setup with `args` and `evidence`; the setup gives the environment; operation functions take it first. At region end, for any reason, `cleanup` runs once ([capabilities.cleanup.runs]), in reverse order ([capabilities.cleanup.order]), not when setup failed ([capabilities.cleanup.setup_failed]).
-- A handler group becomes nested `With`s in the order of its lines. When the setup of line i fails, the regions of lines before it end, cleanups in reverse order, before the failure leaves.
+- `Call` is an ordinary call: the caller's frame stays.
+- `BlockEnd::TailCall` is the only form of a guaranteed tail call ([functions.tail.guaranteed]). It stands exactly where [functions.tail.position] puts a call: unmarked, `try` ([functions.tail.marked]) and `try … else` ([functions.tail.else]); never `catch`. It ends every scope of the frame. Until question 3 is answered, a call inside a `With` of the same function and a call to a function value are ordinary `Call`s.
+- `TailCall.arg_modes[i]` describes `call.args[i]`: `Scalar` (no storage), `Borrowed` (a value that belongs to a caller of this activation, passed on unchanged), `OwnedPassThrough` (an `Owned` parameter passed on unchanged), `Fresh` (built in this activation and not derived from an owned argument), `Reuses(l)` (built by a `Grow` or `RecordUpdate` with `consumes: true` whose base is `l`; `l` is dead after it). `Fresh` and `Reuses` are only for values this activation created; `Borrowed` only for values it didn't.
+- `Function.tail_group` numbers the connected components of the graph whose edges are `TailCall`s, edge direction ignored; `None` for a function with no `TailCall` in or out. A `TailCall` always targets a member of its own group; a call into a group from outside is an ordinary `Call`.
+- A `TailCall` may carry `FailAction::Map` routes, and the front end never turns a tail call into an ordinary call because of them. The backend keeps the pending mappers in a chain outside the control stack, applies them innermost first when a failure leaves, and drops them on a normal return (question 2).
 
-### 6.5 Capability identity and slots
+### 6.5 Failures
 
-- One Core `Capability` per (effect or machine, tag). `Capability.host` names a host capability (`Console`, `Clock`, `Tasks` …).
-- `Capability.operations` holds one slot per (operation, type arguments) used in the program, sorted by `declaration_index`, then by `type_args` compared as `TypeId` lists. Every handler of the capability implements every slot: `HandlerKind::Defined.operations[slot]`.
-- One Core `Handler` per (handler declaration, capability). A handler put in place under two tags ([capabilities.tag.install]) is two Core handlers.
+- `Call.on_failure` has one `FailRoute` per failure type the callee can fail with, in the canonical union order. `Exit(Function)` ends the function with the failure. `Exit(Catch(region))` makes the enclosing `Catch` yield `Result.Err`. `Map` calls the `else` function value and fails with its result through `exit`.
+- `FailAction::Map.mapper` is the `FunctionId` of the `else` function value, which is always written in place ([failures.try.else]); `captures` and `evidence` are what a closure of it would capture. The closure is built only when the failure happens. `suspends` is the mapper's `suspends`.
+- A failure that leaves `With` regions runs their cleanups, innermost first.
 
-### 6.6 Suspension
+### 6.6 Handlers and capabilities
 
-`suspends` is computed over a graph whose edges are every way control can enter code:
+- One Core `Capability` per (effect or machine, tag): `Db<Primary>` and `Db<Replica>` are two. `Capability.host` names a host capability.
+- `Capability.operations` holds one slot per (operation, type arguments) used in the program, sorted by `declaration_index` (the operation's position in its `effect` declaration), then by `type_args` compared as `TypeId` lists. The slot of an operation is its position in this list; `Callee::Operation.operation` is that slot, and `HandlerKind::Defined.operations[slot]` implements it.
+- One Core `Handler` per (handler declaration, `CapabilityId`). `with h() for Db<Primary>` and `with h() for Db<Replica>` use two `Handler`s, each with its own operation table ([capabilities.tag.install]). `With.handler` therefore fixes the capability.
+- `Function.evidence` lists the capabilities a function receives; `EvidenceRef::Param(i)` is the i-th, `Installed(region)` the handler of an enclosing `With` of the same function. A `Call` to a function passes `evidence` in the callee's order. An operation call names its handler in `Callee::Operation.handler`, and `Call.evidence` holds exactly the operation's `implicit_evidence`, in that order (the `Clock` of `Tasks.within`, [tasks.within.clock]). A `Closure` captures evidence where it is written ([expressions.function.effects]). A `With` passes the evidence its handler's `needs` take at the `with` site ([capabilities.with.handler_needs]).
+- A `With` runs the handler's setup with `args` and `evidence`; the setup gives the environment record; operation functions take it as their first parameter. At region end, for any reason, `cleanup` runs once ([capabilities.cleanup.runs]), in reverse order ([capabilities.cleanup.order]), not when setup failed ([capabilities.cleanup.setup_failed]). A handler group is nested `With`s in the order of its lines; when the setup of one line fails, the regions of the lines before it end first.
 
-- a `Call` to a function; an operation call to every function in that slot of every handler of the capability, and to host operations that wait (`Clock.wait`, `Console.read_line`, `Tasks`, machine `wait`, `snapshot`, `done`);
-- a `With` to its handler's setup and cleanup (`With.suspends`, [capabilities.cleanup.needs]), and the end of a `MachineRun` region (always `true`);
-- a `FailAction::Map` to its mapper (`Map.suspends`);
-- a closure call, or a callback given to an intrinsic, to every closure that may flow there. `InstanceKey.callback_suspends` has one bit per function-typed parameter; lowering specialises a function per bit pattern and sets a bit to `true` when it can't see which closures flow in.
+### 6.7 Suspension and specialisation
 
-`Function.suspends` is true when any edge out of it may wait. `true` is always safe; `false` is a promise.
+`suspends` is the result of a fixed point over every way control can enter code that may wait:
 
-### 6.7 Cancellation
+- a host operation that waits: `tero_core::host_operation_waits(capability, operation)` is the one table both ends use (`Clock.wait`, `Console.read_line`, every operation of `Tasks`, `Fs`, `Http` and `Net`);
+- machine operations `wait`, `snapshot` and `done`;
+- an operation call: any function in that slot of any handler of the capability;
+- a `Call` to a function whose `suspends` is true;
+- a `With`: its handler's setup or cleanup (`With.suspends`, [capabilities.cleanup.needs]); the end of a `MachineRun` region (machine teardown) is always `true`;
+- a `FailAction::Map`: its mapper (`Map.suspends`);
+- a closure call, or a callback given to an intrinsic or a `Tasks` operation (whose joins wait), to every closure that may flow there.
 
-A capability call is a `Call` whose callee is `Operation` or `Machine`, whether or not it suspends. A cancelled task stops at its next capability call ([tasks.cancel.stop], [tasks.within.stop_point]). It leaves every frame by a third exit, besides return and failure: cleanups of the `With` regions it crosses run innermost first ([tasks.cancel.cleanup]); `Catch` never stops it; `Map` mappers don't run. Cancellation that arrives while a cleanup runs waits until that cleanup ends (question 9).
+`Call.suspends`, `With.suspends` and `Map.suspends` are set from these edges, and `Function.suspends` is true when any of them in the function is true. `true` is always safe; `false` is a promise that no suspension happens while the frame is on the stack.
 
-### 6.8 Machines (M3)
+`InstanceKey` is the specialisation key: `source` (the declaration), `type_args`, and `callback_suspends`, one bit per parameter of function type in order. A false bit promises that no function value passed there may wait; a true bit, or a parameter whose incoming closures lowering can't see, means it may.
 
-- `MachineInitial(params) -> context`.
-- `MachineOnEvent(context, state fields, event) -> outcome`; `MachineTimerDuration(context, state fields) -> Duration` and `MachineTimerOutcome(context, state fields) -> outcome` per `after` line; `MachineWorkStart(context, state fields) -> Result<T, E>` (runs the work call) and `MachineWorkOutcome(context, state fields, Result<T, E>) -> outcome`.
-- `Machine.outcome` is a sum type: `Stay { context }`, one `Enter<State> { context, fields }` per state, `Reject { rejection }`. `set` is already applied to `context` ([machines.set.form]). `Stay` keeps work and timers ([machines.stay.keeps]); `Enter` of the current state restarts them ([machines.leave.reenter]).
-- Machine functions take the evidence of the `With` that ran `M.run()` ([machines.work.handlers]).
-- The runtime counts state entries; a work result or timer from an earlier entry is dropped ([machines.leave.cancel]); results queue behind events ([machines.work.ordering]); reaching a final state drops the queue and fails pending `wait`s ([machines.ops.final_queued]).
+### 6.8 Cancellation
 
-### 6.9 Tests and open semantics
+A capability call is a `Call` whose callee is `Operation` or `Machine`, whether or not it suspends. A cancelled task stops at its next capability call ([tasks.cancel.stop], [tasks.within.stop_point]). It leaves every frame by a third exit, besides return and failure: the cleanups of the `With` regions it crosses run innermost first ([tasks.cancel.cleanup]); `Catch` never stops it; mappers don't run. Cancellation that arrives during a cleanup waits until that cleanup ends (question 9).
 
-- In a test build, `Program.tests` lists every `test` (`integration` only when asked) and `Program.suites` every suite; `Expr::Check` runs a suite's cases with the handlers in place ([host.test.check_suite]).
-- `Program.undecided` lists every use whose run-time meaning the Reference leaves Open, such as `==` on a type holding a collection. A backend must refuse to run a program with a non-empty list.
+### 6.9 Defects and undecided operations
+
+- `Expr::Prim.defect` names the rule of a primitive check ([memory.defect.overflow]). `Call.defects` lists every rule the call can break beyond `UNIVERSAL_DEFECTS` (the intrinsic's catalogue, or `host_defects` for a host operation). `UNIVERSAL_DEFECTS` can happen at any statement (6.3). [host.entry.exit_code] is reported at the entry function's span.
+- `Expr::Undecided { rule, span, operation }` wraps an operation whose run-time meaning the Reference leaves Open, such as `==` on a type that holds an `Array`, `Map` or `Set` ([expressions.comparison.collections]). The checker accepted it and `operation` keeps its typed form. A backend compiles a stop at this point that reports `rule` and `span` like a defect: a program that never reaches it runs normally; one that reaches it stops instead of choosing a meaning. `Program.undecided` lists the same uses so a tool can show them before running. When the owner answers, lowering stops wrapping and nothing else changes.
+
+### 6.10 Machines (M3)
+
+Every machine callback takes the machine's evidence (`Machine.evidence`, bound by the `With` that ran `M.run()`, [machines.work.handlers]) as its evidence parameters, and these value parameters, in this order:
+
+| Function kind | Parameters | Result |
+|---|---|---|
+| `MachineInitial` | `parameters` | `context` |
+| `MachineOnEvent { state }` | `parameters`, `context`, state fields, `event` | `outcome` |
+| `MachineTimerDuration { state, timer }` | `parameters`, `context`, state fields | `Duration` |
+| `MachineTimerOutcome { state, timer }` | `parameters`, `context`, state fields | `outcome` |
+| `MachineWorkStart { state }` | `parameters`, `context`, state fields | `Result<T, E>` (runs the work call) |
+| `MachineWorkOutcome { state }` | `parameters`, `context`, state fields, `Result<T, E>` | `outcome` |
+
+- `Machine.parameters` is a record of the machine's parameters; `MachineState.fields` a record of the state's fields (empty for a state without fields).
+- `Machine.outcome` is a sum type with variants, in this order: `Stay { context }`, then one `Enter<State> { context, fields }` per state in declaration order, then `Reject { rejection }`. `context` is the whole context with `set` already applied ([machines.set.form]). `Stay` keeps work and timers ([machines.stay.keeps]); `Enter` of the current state restarts them ([machines.leave.reenter]).
+- The runtime counts state entries and drops a work result or timer from an earlier entry ([machines.leave.cancel]); results queue behind events ([machines.work.ordering]); reaching a final state drops the queue and fails pending `wait`s ([machines.ops.final_queued]).
+
+### 6.11 Tests
+
+In a test build, `Program.tests` lists every `test` (`integration` ones only when asked) and `Program.suites` every suite; `Expr::Check` runs a suite's cases with the handlers in place ([host.test.check_suite]).
 
 ## 7. Tests
 
@@ -2642,7 +2695,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 0 pass, 399 fail, 27 exclu
 | [types.map.duplicate] | R/O | Literal-equal keys or items in one map or set value are rejected. Computed duplicates: the last entry wins at run time, as a temporary policy (question 13). |
 | [types.nonzero.args] | R | `NonZero<T>` with `T` other than `Int`, `Float` or `Decimal` is rejected. |
 | [expressions.arithmetic.nonzero] | R | Arithmetic with a `NonZero` operand is rejected, except the divisor of `/`, which must be `NonZero<T>` ([expressions.arithmetic.divisor]). A literal divisor is checked against the expected `NonZero<T>` first ([types.nonzero.literal]). |
-| [expressions.comparison.collections] | A/O | The checker accepts `==` and `!=` on every type with no function inside ([expressions.comparison.equality]). Core keeps the typed `PrimOp::Equal`. Each use on a type that holds an Array, Map or Set is listed in `Program.undecided`, and a backend refuses to run such a program until the owner answers (question 1). |
+| [expressions.comparison.collections] | A/O | The checker accepts `==` and `!=` on every type with no function inside ([expressions.comparison.equality]). Core keeps the typed `PrimOp::Equal` inside `Expr::Undecided`, which stops the program if it is reached; each use is also listed in `Program.undecided` (6.9, question 1). |
 | [expressions.field.sum] | R | A field read on a sum type is rejected. |
 | [expressions.function.inference_fails] | R | A function value whose parameter types nothing determines is rejected with this rule. |
 | [bindings.block.empty] | R | A block with no statements is rejected (parser). |
@@ -2852,7 +2905,7 @@ fn same_amounts(first: Array<Int>, second: Array<Int>) -> Bool {
 }
 ```
 
-You were asked and haven't answered yet. The checker accepts `==` and `!=` on every type that holds no function ([expressions.comparison.equality] approves equality for all data). Core keeps the typed `PrimOp::Equal(ty)`, and the use is listed in `Program.undecided`, so a backend refuses to run the program. The question is only the run-time meaning: arrays item by item in order, and maps and sets by content whatever the order?
+You were asked and haven't answered yet. The checker accepts `==` and `!=` on every type that holds no function ([expressions.comparison.equality] approves equality for all data). Core keeps the typed `PrimOp::Equal(ty)` inside `Expr::Undecided`, so a program that reaches it stops with the rule instead of choosing a meaning. The question is only the run-time meaning: arrays item by item in order, and maps and sets by content whatever the order?
 
 ### 2. Tail calls through `try … else`
 

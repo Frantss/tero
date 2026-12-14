@@ -81,8 +81,8 @@ impl BlockBuilder {
         local
     }
 
-    pub fn run(&mut self, value: Expr) {
-        self.statements.push(Stmt::Do(value));
+    pub fn run(&mut self, value: Expr, span: Span) {
+        self.statements.push(Stmt::Do { value, span });
     }
 
     pub fn finish(self, end: BlockEnd) -> Block {
