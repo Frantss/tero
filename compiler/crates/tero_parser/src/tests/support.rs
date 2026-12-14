@@ -1,6 +1,6 @@
 use tero_ast::{FileAst, Item, NodeIdGen};
 use tero_base::{
-    Code, Decimal, Diagnostic, Diagnostics, FileId, FileKind, Origin, SourceMap, Span,
+    Code, Decimal, Diagnostic, Diagnostics, FileId, FileKind, Origin, PathSegment, SourceMap, Span,
     StringLiteral, StringPart,
 };
 use tero_lexer::{Keyword, LexMode, Punct, Token, TokenKind};
@@ -118,13 +118,20 @@ fn string_literal(inner: &str) -> StringLiteral {
         if !text.is_empty() {
             parts.push(StringPart::Text(std::mem::take(&mut text)));
         }
+        let mut offset = open as u32 + 1;
+        let mut path = Vec::new();
+        for segment in rest[open + 1..close].split('.') {
+            path.push(PathSegment {
+                text: segment.to_string(),
+                start: offset,
+                end: offset + segment.len() as u32,
+            });
+            offset += segment.len() as u32 + 1;
+        }
         parts.push(StringPart::Interpolation {
-            path: rest[open + 1..close]
-                .split('.')
-                .map(str::to_string)
-                .collect(),
-            start: 0,
-            end: 0,
+            path,
+            start: open as u32,
+            end: close as u32 + 1,
         });
         rest = &rest[close + 1..];
     }
@@ -238,6 +245,7 @@ impl Parsed {
             .map(|diagnostic| match diagnostic.code {
                 Code::Rule(rule) => rule.as_str().to_string(),
                 Code::Undecided(rule) => format!("{} undecided", rule.as_str()),
+                Code::Unsupported(rule) => format!("{} unsupported", rule.as_str()),
                 Code::NotImplemented(_) => "not implemented".to_string(),
             })
             .collect()

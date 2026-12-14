@@ -2,7 +2,7 @@ use tero_ast::{FieldPattern, FieldPatterns, Literal, Name, Pattern, PatternKind}
 use tero_base::{Span, StringLiteral, StringPart};
 use tero_lexer::{Keyword, Punct, Token, TokenKind};
 
-use crate::parser::{PResult, Parser, Trailing};
+use crate::parser::{PResult, Parser, Trailing, keyword_rule};
 
 enum FieldItem {
     Field(FieldPattern),
@@ -81,7 +81,7 @@ impl<'a> Parser<'a> {
             }
             TokenKind::Time(value) => {
                 self.bump();
-                Ok(self.literal_pattern(Literal::Time(*value), false, token.span))
+                Ok(self.literal_pattern(Literal::Time(value.clone()), false, token.span))
             }
             TokenKind::Int { .. } | TokenKind::Float { .. } | TokenKind::Decimal(_) => {
                 self.parse_number_pattern(false, token)
@@ -130,7 +130,7 @@ impl<'a> Parser<'a> {
             TokenKind::Punct(Punct::LBracket) => self.parse_array_pattern(),
             TokenKind::PascalName(text) => self.parse_pascal_pattern(token, text),
             TokenKind::Keyword(keyword) => Err(self.error(
-                tero_rules::names::keyword::RESERVED,
+                keyword_rule(*keyword),
                 token.span,
                 format!("the keyword `{}` can't be used as a name", keyword.text()),
             )),
@@ -148,9 +148,11 @@ impl<'a> Parser<'a> {
             .iter()
             .any(|part| matches!(part, StringPart::Interpolation { .. }));
         if has_placeholder {
-            self.make_pattern(PatternKind::Template(literal.clone()), span)
+            let template = self.template_from(literal, span);
+            self.make_pattern(PatternKind::Template(template), span)
         } else {
-            self.literal_pattern(Literal::String(literal.clone()), false, span)
+            let text = self.text_from(literal, span);
+            self.literal_pattern(Literal::String(text), false, span)
         }
     }
 
@@ -298,7 +300,8 @@ impl<'a> Parser<'a> {
             if parser.eat_punct(Punct::Ellipsis).is_some() {
                 return Ok(FieldItem::Rest);
             }
-            let name = parser.expect_name("a field name", tero_rules::matching::record::FIELDS)?;
+            let name =
+                parser.expect_field_name("a field name", tero_rules::matching::record::FIELDS)?;
             let pattern = if parser.eat_punct(Punct::Colon).is_some() {
                 Some(parser.parse_pattern()?)
             } else {

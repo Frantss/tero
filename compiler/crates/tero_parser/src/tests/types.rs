@@ -153,3 +153,15 @@ fn a_type_declaration_in_a_source_file_needs_a_body() {
     let parsed = parse_source("type Money ;");
     assert_eq!(parsed.rules(), vec!["types.decl.form".to_string()]);
 }
+
+#[test]
+fn a_keyword_as_a_field_name_is_undecided_in_a_declaration() {
+    rejects(
+        "type T = { match : Int } ;",
+        "names.keyword.after_dot undecided",
+    );
+    rejects(
+        "type T = | A { match : Int } ;",
+        "names.keyword.after_dot undecided",
+    );
+}

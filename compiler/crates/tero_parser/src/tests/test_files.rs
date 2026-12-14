@@ -125,7 +125,7 @@ fn test_words_are_reserved_names_in_test_files() {
     rejects_as(
         "fn test ( ) -> Unit { }",
         FileKind::Test,
-        "names.keyword.reserved",
+        "names.keyword.test_files",
     );
 }
 
@@ -133,4 +133,18 @@ fn test_words_are_reserved_names_in_test_files() {
 fn a_test_file_also_holds_ordinary_declarations() {
     let ast = accepts_test("fn fake ( ) -> Unit { }\ntest \"t\" { }");
     assert_eq!(ast.items.len(), 2);
+}
+
+#[test]
+fn test_and_case_names_are_plain_strings_with_a_span() {
+    let ast = accepts_test("suite S { \"case_one\" { check C ; } }\ntest \"named\" { check C ; }");
+    let Item::Suite(suite) = &ast.items[0] else {
+        panic!("a suite");
+    };
+    assert_eq!(suite.cases[0].name, "case_one");
+    assert!(suite.cases[0].name_span.start < suite.cases[0].name_span.end);
+    let Item::Test(test) = &ast.items[1] else {
+        panic!("a test");
+    };
+    assert_eq!(test.name, "named");
 }

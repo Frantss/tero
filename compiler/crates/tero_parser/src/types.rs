@@ -162,7 +162,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_field_decl(&mut self) -> PResult<FieldDecl> {
-        let name = self.expect_name("a field name", tero_rules::types::record::FIELDS)?;
+        let name = self.expect_field_name("a field name", tero_rules::types::record::FIELDS)?;
         self.expect_punct(
             Punct::Colon,
             tero_rules::types::record::FIELDS,

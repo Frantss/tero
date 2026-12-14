@@ -91,6 +91,13 @@ impl<'a> Parser<'a> {
         let expression = self.parse_expression()?;
         if self.at_punct(Punct::Eq) {
             let span = self.peek().span;
+            if matches!(expression.kind, ExprKind::Field { .. }) {
+                return Err(self.error(
+                    tero_rules::types::value::IMMUTABLE,
+                    span,
+                    "a value can't change in place: there is no assignment to a field",
+                ));
+            }
             return Err(self.error(
                 tero_rules::bindings::r#let::IMMUTABLE,
                 span,

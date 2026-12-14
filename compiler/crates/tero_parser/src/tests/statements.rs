@@ -219,3 +219,8 @@ fn the_parser_keeps_node_ids_unique_across_the_file() {
     let parsed = parse_source("fn f ( ) -> Unit { let a = 1i ; let b = a + 1i ; return b ; }");
     assert!(parsed.diagnostics.is_empty());
 }
+
+#[test]
+fn assigning_to_a_field_breaks_the_immutable_value_rule() {
+    rejects_statements("invoice . amount = 150.0d ;", "types.value.immutable");
+}

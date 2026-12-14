@@ -1,5 +1,5 @@
 use tero_ast::{
-    ArrayItem, BinaryOp, Binder, Body, ExprKind, FieldInit, Item, Literal, Stmt, UnaryOp,
+    ArrayItem, BinaryOp, Binder, Body, ExprKind, FieldInit, Item, Literal, Stmt, TextPart, UnaryOp,
 };
 
 use super::support::{accepts, parse_source, rejects};
@@ -668,4 +668,51 @@ fn a_negative_literal_is_a_unary_minus() {
 fn the_result_parses_in_parse_source_without_diagnostics() {
     let parsed = parse_source("fn f ( ) -> Unit { return ( ) ; }");
     assert!(parsed.diagnostics.is_empty());
+}
+
+#[test]
+fn a_string_with_interpolations_keeps_named_paths() {
+    let ExprKind::Literal(Literal::String(text)) = returned("\"{invoice.id}_is_{days}\"").kind
+    else {
+        panic!("a string");
+    };
+    assert_eq!(text.parts.len(), 3);
+    let TextPart::Interpolation { root, fields, span } = &text.parts[0] else {
+        panic!("an interpolation");
+    };
+    assert_eq!(root.text, "invoice");
+    assert_eq!(fields.len(), 1);
+    assert_eq!(fields[0].text, "id");
+    assert!(span.start < root.span.start);
+    assert!(root.span.end < fields[0].span.start);
+    assert!(matches!(&text.parts[1], TextPart::Text(text) if text == "_is_"));
+    let TextPart::Interpolation { root, fields, .. } = &text.parts[2] else {
+        panic!("an interpolation");
+    };
+    assert_eq!(root.text, "days");
+    assert!(fields.is_empty());
+}
+
+#[test]
+fn every_name_in_an_interpolation_has_its_own_node_id() {
+    let ExprKind::Literal(Literal::String(text)) = returned("\"{a.b}\"").kind else {
+        panic!("a string");
+    };
+    let TextPart::Interpolation { root, fields, .. } = &text.parts[0] else {
+        panic!("an interpolation");
+    };
+    assert_ne!(root.id, fields[0].id);
+}
+
+#[test]
+fn a_keyword_as_a_field_name_is_undecided_in_a_record_value() {
+    rejects_expression(
+        "Invoice { match : 1i }",
+        "names.keyword.after_dot undecided",
+    );
+}
+
+#[test]
+fn a_dot_call_with_a_keyword_name_on_a_value_is_undecided() {
+    rejects_expression("value . from", "names.keyword.after_dot undecided");
 }

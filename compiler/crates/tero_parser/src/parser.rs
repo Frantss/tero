@@ -1,5 +1,5 @@
-use tero_ast::{Name, NodeId, NodeIdGen};
-use tero_base::{Diagnostic, FileKind, Span};
+use tero_ast::{Name, NodeId, NodeIdGen, Template, TemplatePart, Text, TextPart};
+use tero_base::{Diagnostic, FileKind, PathSegment, Span, StringLiteral, StringPart};
 use tero_lexer::{Keyword, Punct, Token, TokenKind};
 use tero_rules::RuleId;
 
@@ -43,6 +43,16 @@ pub(crate) const CONTEXTUAL_WORDS: [&str; 11] = [
 
 pub(crate) fn is_contextual_word(text: &str) -> bool {
     CONTEXTUAL_WORDS.contains(&text)
+}
+
+pub(crate) fn keyword_rule(keyword: Keyword) -> RuleId {
+    match keyword {
+        Keyword::Test | Keyword::Integration | Keyword::Suite | Keyword::Check | Keyword::Any => {
+            tero_rules::names::keyword::TEST_FILES
+        }
+        Keyword::Project | Keyword::Module => tero_rules::names::keyword::BUILD_FILES,
+        _ => tero_rules::names::keyword::RESERVED,
+    }
 }
 
 pub(crate) fn describe(token: &Token) -> String {
@@ -217,7 +227,17 @@ impl<'a> Parser<'a> {
     }
 
     pub(crate) fn soft(&mut self, rule: RuleId, span: Span, message: impl Into<String>) {
-        self.diagnostics.push(Diagnostic::rule(rule, span, message));
+        let diagnostic = if rule == tero_rules::notation::GRAMMAR {
+            Diagnostic::syntax(None, span, message)
+        } else {
+            Diagnostic::rule(rule, span, message)
+        };
+        self.diagnostics.push(diagnostic);
+    }
+
+    pub(crate) fn soft_syntax(&mut self, form: RuleId, span: Span, message: impl Into<String>) {
+        self.diagnostics
+            .push(Diagnostic::syntax(Some(form), span, message));
     }
 
     pub(crate) fn error(&mut self, rule: RuleId, span: Span, message: impl Into<String>) -> Abort {
@@ -243,7 +263,8 @@ impl<'a> Parser<'a> {
         } else {
             token.span
         };
-        self.error(rule, span, message)
+        self.soft_syntax(rule, span, message);
+        Abort
     }
 
     pub(crate) fn expect_punct(
@@ -291,7 +312,7 @@ impl<'a> Parser<'a> {
                 Ok(self.name_from(token, text))
             }
             TokenKind::Keyword(keyword) => Err(self.error(
-                tero_rules::names::keyword::RESERVED,
+                keyword_rule(*keyword),
                 token.span,
                 format!("the keyword `{}` can't be used as a name", keyword.text()),
             )),
@@ -302,6 +323,89 @@ impl<'a> Parser<'a> {
             )),
             _ => Err(self.unexpected(rule, expected)),
         }
+    }
+
+    fn segment_name(&mut self, file: tero_base::FileId, segment: &PathSegment) -> Name {
+        Name {
+            id: self.fresh(),
+            text: segment.text.clone(),
+            span: Span::new(file, segment.start, segment.end),
+        }
+    }
+
+    pub(crate) fn text_from(&mut self, literal: &StringLiteral, span: Span) -> Text {
+        let mut parts = Vec::new();
+        for part in &literal.parts {
+            match part {
+                StringPart::Text(text) => parts.push(TextPart::Text(text.clone())),
+                StringPart::Interpolation { path, start, end } => {
+                    let root = self.segment_name(span.file, &path[0]);
+                    let fields = path[1..]
+                        .iter()
+                        .map(|segment| self.segment_name(span.file, segment))
+                        .collect();
+                    parts.push(TextPart::Interpolation {
+                        root,
+                        fields,
+                        span: Span::new(span.file, *start, *end),
+                    });
+                }
+            }
+        }
+        Text {
+            parts,
+            multi_line: literal.multi_line,
+            span,
+        }
+    }
+
+    pub(crate) fn template_from(&mut self, literal: &StringLiteral, span: Span) -> Template {
+        let mut parts = Vec::new();
+        let mut after_placeholder = false;
+        for part in &literal.parts {
+            match part {
+                StringPart::Text(text) => {
+                    parts.push(TemplatePart::Text(text.clone()));
+                    after_placeholder = false;
+                }
+                StringPart::Interpolation { path, start, end } => {
+                    let placeholder_span = Span::new(span.file, *start, *end);
+                    if path.len() != 1 {
+                        self.soft(
+                            tero_rules::matching::template::BINDS,
+                            placeholder_span,
+                            "a placeholder in a string pattern binds one name, not a field path",
+                        );
+                    }
+                    if after_placeholder {
+                        self.soft(
+                            tero_rules::matching::template::SEPARATED,
+                            placeholder_span,
+                            "two placeholders in a string pattern need literal text between them",
+                        );
+                    }
+                    let name = self.segment_name(span.file, &path[0]);
+                    parts.push(TemplatePart::Placeholder(name));
+                    after_placeholder = true;
+                }
+            }
+        }
+        Template { parts, span }
+    }
+
+    pub(crate) fn expect_field_name(&mut self, expected: &str, rule: RuleId) -> PResult<Name> {
+        let token = self.peek();
+        if let TokenKind::Keyword(keyword) = &token.kind {
+            return Err(self.error_undecided(
+                tero_rules::names::keyword::AFTER_DOT,
+                token.span,
+                &format!(
+                    "the keyword `{}` as a field or operation name",
+                    keyword.text()
+                ),
+            ));
+        }
+        self.expect_name(expected, rule)
     }
 
     pub(crate) fn check_binder(&mut self, name: &Name) {

@@ -1,4 +1,4 @@
-use tero_ast::{ExprKind, Item, Literal, Pattern, PatternKind, Stmt};
+use tero_ast::{ExprKind, Item, Literal, Pattern, PatternKind, Stmt, TemplatePart, TextPart};
 
 use super::support::{accepts, rejects};
 
@@ -290,4 +290,44 @@ fn a_keyword_as_a_pattern_name_breaks_the_reserved_rule() {
 #[test]
 fn a_let_pattern_takes_a_record_pattern() {
     accepts("fn f ( ) -> Unit { let Invoice { id , amount , ... } = invoice ; return id ; }");
+}
+
+#[test]
+fn template_placeholders_are_binders_with_spans() {
+    let PatternKind::Template(template) = one_pattern("\"inv_{number}_end\"").kind else {
+        panic!("a template");
+    };
+    assert_eq!(template.parts.len(), 3);
+    let TemplatePart::Placeholder(name) = &template.parts[1] else {
+        panic!("a placeholder");
+    };
+    assert_eq!(name.text, "number");
+    assert!(name.span.start < name.span.end);
+}
+
+#[test]
+fn a_string_pattern_without_placeholders_is_a_text_literal() {
+    let PatternKind::Literal {
+        value: Literal::String(text),
+        ..
+    } = one_pattern("\"EUR\"").kind
+    else {
+        panic!("a literal");
+    };
+    assert!(matches!(&text.parts[..], [TextPart::Text(text)] if text == "EUR"));
+}
+
+#[test]
+fn adjacent_placeholders_break_the_separated_rule() {
+    rejects_pattern("\"{prefix}{number}\"", "matching.template.separated");
+}
+
+#[test]
+fn a_placeholder_with_a_field_path_breaks_the_binds_rule() {
+    rejects_pattern("\"x_{a.b}\"", "matching.template.binds");
+}
+
+#[test]
+fn a_keyword_as_a_field_pattern_name_is_undecided() {
+    rejects_pattern("Invoice { match }", "names.keyword.after_dot undecided");
 }

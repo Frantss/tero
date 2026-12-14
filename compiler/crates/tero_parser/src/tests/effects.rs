@@ -172,3 +172,11 @@ fn a_handler_group_with_another_statement_breaks_the_group_form_rule() {
 fn a_handler_without_an_arrow_or_a_body_breaks_the_handler_form_rule() {
     rejects("handler h ( ) ;", "capabilities.handler.form");
 }
+
+#[test]
+fn a_keyword_as_an_operation_name_is_undecided() {
+    rejects(
+        "effect E { match ( ) -> Unit ; }",
+        "names.keyword.after_dot undecided",
+    );
+}

@@ -1,6 +1,6 @@
 use tero_ast::{
-    AfterItem, Expr, ExprKind, Item, MachineDecl, OnItem, Outcome, SignatureLines, StateDecl,
-    StateItem, StateKind, Transition, TransitionTarget, TypeExpr, TypeExprKind, WorkItem,
+    AfterItem, Expr, ExprKind, Item, MachineDecl, OnItem, SignatureLines, StateDecl, StateItem,
+    StateKind, Transition, TransitionTarget, TypeExpr, TypeExprKind, WorkItem,
 };
 use tero_base::Span;
 use tero_lexer::{Keyword, Punct, TokenKind};
@@ -268,7 +268,7 @@ impl<'a> Parser<'a> {
                 tero_rules::machines::after::START,
                 "`=>` and the outcome of the timer",
             )?;
-            let outcome = self.parse_outcome()?;
+            let outcome = self.parse_outcome(true)?;
             self.expect_terminator(tero_rules::machines::after::START, "the `after` line")?;
             return Ok(StateItem::After(AfterItem {
                 duration,
@@ -295,7 +295,7 @@ impl<'a> Parser<'a> {
                 tero_rules::machines::on::FORM,
                 "`=>` and the outcome of the `on` line",
             )?;
-            let outcome = self.parse_outcome()?;
+            let outcome = self.parse_outcome(true)?;
             self.expect_terminator(tero_rules::machines::on::FORM, "the `on` line")?;
             return Ok(StateItem::On(OnItem {
                 pattern,
@@ -307,7 +307,7 @@ impl<'a> Parser<'a> {
         Err(self.unexpected(tero_rules::machines::on::FORM, "`on`, `after` or `work`"))
     }
 
-    pub(crate) fn parse_outcome(&mut self) -> PResult<Outcome> {
+    pub(crate) fn parse_outcome(&mut self, strict: bool) -> PResult<Expr> {
         let token = self.peek();
         match &token.kind {
             TokenKind::SnakeName(text) if text == "reject" => {
@@ -321,15 +321,27 @@ impl<'a> Parser<'a> {
                         "`reject` takes no `set`: the machine stays where it was",
                     ));
                 }
-                Ok(Outcome::Reject(value))
+                let span = self.span_from(token.span);
+                Ok(self.make_expr(ExprKind::Reject(Box::new(value)), span))
             }
-            TokenKind::Keyword(Keyword::Match) => Ok(Outcome::Match(self.parse_match(true)?)),
+            TokenKind::Keyword(Keyword::Match) => {
+                let matched = self.parse_match(true)?;
+                let span = matched.span;
+                Ok(self.make_expr(ExprKind::Match(matched), span))
+            }
             TokenKind::Keyword(Keyword::Fail | Keyword::Try) => Err(self.error(
                 tero_rules::machines::transition::NO_FAIL,
                 token.span,
                 "a machine can't fail: `try` and `fail` aren't allowed in a machine",
             )),
-            _ => Ok(Outcome::Transition(self.parse_transition()?)),
+            _ if !strict && !self.at_word("stay") && !self.pascal_target_ahead() => {
+                self.parse_expression()
+            }
+            _ => {
+                let transition = self.parse_transition()?;
+                let span = transition.span;
+                Ok(self.make_expr(ExprKind::Transition(transition), span))
+            }
         }
     }
 
@@ -366,28 +378,6 @@ impl<'a> Parser<'a> {
             set,
             span: self.span_from(token.span),
         })
-    }
-
-    pub(crate) fn parse_outcome_value(&mut self) -> PResult<Expr> {
-        let token = self.peek();
-        if self.at_word("stay") || self.pascal_target_ahead() {
-            let transition = self.parse_transition()?;
-            let span = transition.span;
-            return Ok(self.make_expr(ExprKind::Transition(transition), span));
-        }
-        if self.at_keyword(Keyword::Match) {
-            let matched = self.parse_match(true)?;
-            let span = matched.span;
-            return Ok(self.make_expr(ExprKind::Match(matched), span));
-        }
-        if self.at_word("reject") {
-            return Err(self.error(
-                tero_rules::machines::reject::EVENTS_ONLY,
-                token.span,
-                "`reject` can appear only on an `on` line",
-            ));
-        }
-        self.parse_expression()
     }
 
     fn pascal_target_ahead(&self) -> bool {

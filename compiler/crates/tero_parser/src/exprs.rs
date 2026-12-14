@@ -5,7 +5,7 @@ use tero_ast::{
 use tero_base::Span;
 use tero_lexer::{Keyword, Punct, TokenKind};
 
-use crate::parser::{Flags, PResult, Parser, Trailing, describe, is_contextual_word};
+use crate::parser::{Flags, PResult, Parser, Trailing, describe, is_contextual_word, keyword_rule};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SpreadPolicy {
@@ -259,14 +259,12 @@ impl<'a> Parser<'a> {
             }
             TokenKind::String(literal) => {
                 self.bump();
-                Ok(self.make_expr(
-                    ExprKind::Literal(Literal::String(literal.clone())),
-                    token.span,
-                ))
+                let text = self.text_from(literal, token.span);
+                Ok(self.make_expr(ExprKind::Literal(Literal::String(text)), token.span))
             }
             TokenKind::Time(value) => {
                 self.bump();
-                Ok(self.make_expr(ExprKind::Literal(Literal::Time(*value)), token.span))
+                Ok(self.make_expr(ExprKind::Literal(Literal::Time(value.clone())), token.span))
             }
             TokenKind::Keyword(Keyword::True) => {
                 self.bump();
@@ -303,7 +301,7 @@ impl<'a> Parser<'a> {
                 "`_` is not a name: it can't be read",
             )),
             TokenKind::Keyword(keyword) => Err(self.error(
-                tero_rules::names::keyword::RESERVED,
+                keyword_rule(*keyword),
                 token.span,
                 format!("the keyword `{}` can't be used as a name", keyword.text()),
             )),
@@ -702,7 +700,7 @@ impl<'a> Parser<'a> {
             let span = ellipsis.span.to(value.span);
             return Ok(FieldInit::Spread { value, span });
         }
-        let name = self.expect_name("a field name", tero_rules::types::record::BUILD)?;
+        let name = self.expect_field_name("a field name", tero_rules::types::record::BUILD)?;
         let value = if self.eat_punct(Punct::Colon).is_some() {
             Some(self.parse_expression()?)
         } else {
@@ -842,7 +840,7 @@ impl<'a> Parser<'a> {
             "`=>` and the value of the arm",
         )?;
         let body = if outcome && !self.at_punct(Punct::LBrace) {
-            Body::Expr(Box::new(self.parse_outcome_value()?))
+            Body::Expr(Box::new(self.parse_outcome(false)?))
         } else {
             self.parse_body()?
         };

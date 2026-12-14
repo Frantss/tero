@@ -261,7 +261,7 @@ fn project_and_module_stay_reserved_names_in_build_files() {
     rejects_as(
         "let project = 1i ;",
         FileKind::Project,
-        "names.keyword.reserved",
+        "names.keyword.build_files",
     );
 }
 
@@ -277,4 +277,16 @@ fn declarations_of_every_kind_parse_in_one_file() {
     assert!(matches!(&parsed.ast.items[1], Item::Effect(_)));
     assert!(matches!(&parsed.ast.items[2], Item::Handler(_)));
     assert!(matches!(&parsed.ast.items[3], Item::Function(_)));
+}
+
+#[test]
+fn a_semicolon_after_a_signature_line_breaks_the_signature_lines_rule() {
+    rejects(
+        "needs Clock ;\nfn f ( ) -> Unit { }",
+        "lexical.end.signature_lines",
+    );
+    rejects(
+        "fails MailFailure ;\nfn f ( ) -> Unit { }",
+        "lexical.end.signature_lines",
+    );
 }

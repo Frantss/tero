@@ -48,6 +48,7 @@ impl<'a> Parser<'a> {
                     );
                 }
                 lines.needs = Some(self.parse_needs_list()?);
+                self.reject_line_terminator()?;
             } else if self.at_keyword(Keyword::Fails) {
                 let keyword = self.bump();
                 if lines.fails.is_some() {
@@ -58,10 +59,23 @@ impl<'a> Parser<'a> {
                     );
                 }
                 lines.fails = Some(self.parse_fails_list()?);
+                self.reject_line_terminator()?;
             } else {
                 return Ok(lines);
             }
         }
+    }
+
+    fn reject_line_terminator(&mut self) -> PResult<()> {
+        if self.at_punct(Punct::Semicolon) {
+            let span = self.peek().span;
+            return Err(self.error(
+                tero_rules::lexical::end::SIGNATURE_LINES,
+                span,
+                "a `needs` line and a `fails` line have no terminator",
+            ));
+        }
+        Ok(())
     }
 
     pub(crate) fn parse_needs_list(&mut self) -> PResult<Vec<CapabilityRef>> {
@@ -302,7 +316,7 @@ impl<'a> Parser<'a> {
         } else {
             None
         };
-        let name = self.expect_name(
+        let name = self.expect_field_name(
             "an operation name",
             tero_rules::capabilities::effect::OPERATION,
         )?;

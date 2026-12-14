@@ -1,4 +1,4 @@
-use tero_ast::{ExprKind, Item, MachineDecl, Outcome, StateItem, StateKind, TransitionTarget};
+use tero_ast::{ExprKind, Item, MachineDecl, StateItem, StateKind, TransitionTarget};
 
 use super::support::{accepts, rejects};
 
@@ -41,7 +41,7 @@ fn on_lines_hold_transitions_stay_and_set() {
     let StateItem::On(first) = &machine.states[0].items[0] else {
         panic!("an on line");
     };
-    let Outcome::Transition(transition) = &first.outcome else {
+    let ExprKind::Transition(transition) = &first.outcome.kind else {
         panic!("a transition");
     };
     assert!(matches!(
@@ -51,7 +51,7 @@ fn on_lines_hold_transitions_stay_and_set() {
     let StateItem::On(last) = &machine.states[1].items[1] else {
         panic!("an on line");
     };
-    let Outcome::Transition(transition) = &last.outcome else {
+    let ExprKind::Transition(transition) = &last.outcome.kind else {
         panic!("a transition");
     };
     assert_eq!(transition.set.as_ref().expect("set").len(), 1);
@@ -117,7 +117,7 @@ fn a_state_has_fields_work_after_and_on_items() {
     let StateItem::On(reject) = &paying.items[2] else {
         panic!("an on line");
     };
-    assert!(matches!(reject.outcome, Outcome::Reject(_)));
+    assert!(matches!(reject.outcome.kind, ExprKind::Reject(_)));
 }
 
 #[test]
@@ -181,12 +181,30 @@ fn an_on_line_outcome_may_be_a_match() {
 }
 
 #[test]
-fn reject_inside_an_outcome_match_arm_is_rejected_until_the_tree_can_express_it() {
-    rejects(
+fn reject_is_an_outcome_inside_a_match_arm_of_an_outcome() {
+    let machine = machine(
         "machine M ( ) -> Machine<Unit , E , R> {
   start state S { on E . X => match context . n { true => reject R . A , false => stay } ; }
 }",
-        "machines.reject.events_only",
+    );
+    let StateItem::On(line) = &machine.states[0].items[0] else {
+        panic!("an on line");
+    };
+    let ExprKind::Match(matched) = &line.outcome.kind else {
+        panic!("a match");
+    };
+    let tero_ast::Body::Expr(first) = &matched.arms[0].body else {
+        panic!("an expression arm");
+    };
+    assert!(matches!(first.kind, ExprKind::Reject(_)));
+}
+
+#[test]
+fn reject_in_a_work_arm_parses_and_the_checker_enforces_the_events_only_rule() {
+    accepts(
+        "machine M ( ) -> Machine<Unit , E , R> {
+  start state S { work catch P . go ( ) { Result . Ok { ... } => reject R . A } }
+}",
     );
 }
 

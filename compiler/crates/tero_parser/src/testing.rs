@@ -2,7 +2,7 @@ use tero_ast::{
     CheckArg, CheckStmt, Item, PatternKind, SignatureLines, SuiteCase, SuiteDecl, TestBody,
     TestDecl, TestStmt,
 };
-use tero_base::Span;
+use tero_base::{Span, StringPart};
 use tero_lexer::{Keyword, Punct, TokenKind};
 
 use crate::parser::{PResult, Parser, Trailing};
@@ -15,18 +15,16 @@ impl<'a> Parser<'a> {
             tero_rules::host::test::FORM,
             "`test` after `integration`",
         )?;
-        let token = self.peek();
-        let TokenKind::String(name) = &token.kind else {
-            return Err(self.unexpected(
-                tero_rules::host::test::FORM,
-                "the name of the test as a string",
-            ));
-        };
-        self.bump();
+        let name_span = self.peek().span;
+        let name = self.parse_case_name(
+            tero_rules::host::test::FORM,
+            "the name of the test as a string",
+        )?;
         let body = self.parse_test_body()?;
         Ok(Item::Test(TestDecl {
             integration,
-            name: name.clone(),
+            name,
+            name_span,
             body,
             span: self.span_from(start),
         }))
@@ -82,20 +80,39 @@ impl<'a> Parser<'a> {
 
     fn parse_suite_case(&mut self) -> PResult<SuiteCase> {
         let start = self.peek().span;
-        let token = self.peek();
-        let TokenKind::String(name) = &token.kind else {
-            return Err(self.unexpected(
-                tero_rules::host::test::SUITE,
-                "the name of a suite case as a string",
-            ));
-        };
-        self.bump();
+        let name = self.parse_case_name(
+            tero_rules::host::test::SUITE,
+            "the name of a suite case as a string",
+        )?;
         let body = self.parse_test_body()?;
         Ok(SuiteCase {
-            name: name.clone(),
+            name,
+            name_span: start,
             body,
             span: self.span_from(start),
         })
+    }
+
+    fn parse_case_name(&mut self, rule: tero_rules::RuleId, expected: &str) -> PResult<String> {
+        let token = self.peek();
+        let TokenKind::String(literal) = &token.kind else {
+            return Err(self.unexpected(rule, expected));
+        };
+        self.bump();
+        let mut name = String::new();
+        for part in &literal.parts {
+            match part {
+                StringPart::Text(text) => name.push_str(text),
+                StringPart::Interpolation { .. } => {
+                    return Err(self.error(
+                        tero_rules::host::test::FORM,
+                        token.span,
+                        "the name of a test has no interpolation",
+                    ));
+                }
+            }
+        }
+        Ok(name)
     }
 
     fn parse_test_body(&mut self) -> PResult<TestBody> {
