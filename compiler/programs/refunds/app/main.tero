@@ -1,0 +1,38 @@
+from "@tero/host" import { Console, native_console };
+
+type RefundFailure =
+  | TooLarge { limit: Int }
+  | Negative;
+
+fails RefundFailure
+fn refund(amount: Int) -> Int {
+  return match amount {
+    ..=-1i => fail RefundFailure.Negative,
+    0i..=100i => amount,
+    _ => fail RefundFailure.TooLarge { limit: 100i },
+  };
+}
+
+fails RefundFailure
+fn refund_twice(amount: Int) -> Int {
+  let first = try refund(amount);
+  let second = try refund(first);
+  return first + second;
+}
+
+fn describe(amount: Int) -> String {
+  let result = catch refund_twice(amount);
+  return match result {
+    Result.Ok { value } => "refunded {value}",
+    Result.Err { error: RefundFailure.Negative } => "negative amount",
+    Result.Err { error: RefundFailure.TooLarge { limit } } => "above {limit}",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  Console.print(describe(40i));
+  Console.print(describe(-5i));
+  Console.print(describe(500i));
+  return ExitCode.Success;
+}

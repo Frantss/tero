@@ -1,0 +1,23 @@
+from "@tero/host" import { Console, native_console };
+
+effect Greeter {
+  greeting(name: String) -> String;
+}
+
+handler polite_greeter() -> Greeter {
+  greeting(name) {
+    return "Dear {name}";
+  }
+}
+
+needs Greeter
+fn welcome(name: String) -> String {
+  return Greeter.greeting(name);
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with polite_greeter();
+  Console.print(welcome("Ana"));
+  return ExitCode.Success;
+}

@@ -1,0 +1,31 @@
+from "@tero/host" import { Console, native_console };
+
+type Stage =
+  | NotDue
+  | Gentle
+  | Firm
+  | Final { days: Int };
+
+fn Stage.for_days(days: Int) -> Stage {
+  return match days {
+    ..=0i => Stage.NotDue,
+    1i..=13i => Stage.Gentle,
+    14i..=29i => Stage.Firm,
+    30i.. => Stage.Final { days },
+  };
+}
+
+fn Stage.label(stage: Stage) -> String {
+  return match stage {
+    Stage.NotDue => "not due",
+    Stage.Gentle | Stage.Firm => "reminded",
+    Stage.Final { days } => "final after {days} days",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let labels = Array.map([0i, 5i, 20i, 45i], (days) => Stage.label(Stage.for_days(days)));
+  Console.print(String.join(labels, ", "));
+  return ExitCode.Success;
+}

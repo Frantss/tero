@@ -1,0 +1,57 @@
+#![allow(dead_code)]
+
+use std::path::{Path, PathBuf};
+
+use tero_base::{BuildMode, Code, VirtualProject};
+use tero_driver::{Stop, compile};
+
+pub fn programs_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../programs")
+}
+
+pub fn program_names() -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(programs_root())
+        .expect("programs folder")
+        .map(|entry| entry.expect("entry").path())
+        .filter(|path| path.is_dir())
+        .map(|path| path.file_name().unwrap().to_string_lossy().to_string())
+        .collect();
+    names.sort();
+    names
+}
+
+fn read_tree(root: &Path, folder: &Path, project: &mut VirtualProject) {
+    for entry in std::fs::read_dir(folder).expect("folder") {
+        let path = entry.expect("entry").path();
+        if path.is_dir() {
+            read_tree(root, &path, project);
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "tero")
+        {
+            let relative = path
+                .strip_prefix(root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            project.insert(&relative, &std::fs::read_to_string(&path).expect("source"));
+        }
+    }
+}
+
+pub fn program(name: &str) -> VirtualProject {
+    let root = programs_root().join(name);
+    let mut project = VirtualProject::new();
+    read_tree(&root, &root, &mut project);
+    project
+}
+
+pub fn broken_rules(name: &str) -> Vec<String> {
+    let compilation = compile(&program(name), BuildMode::Program, Stop::AfterLower);
+    compilation
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| !matches!(diagnostic.code, Code::NotImplemented(_)))
+        .map(|diagnostic| diagnostic.render(&compilation.sources))
+        .collect()
+}

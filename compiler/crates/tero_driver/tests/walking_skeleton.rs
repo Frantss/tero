@@ -1,30 +1,22 @@
-use tero_base::{BuildMode, Code, VirtualProject};
-use tero_driver::{Stop, compile};
-
-pub fn hello_project() -> VirtualProject {
-    VirtualProject::new()
-        .with_file(
-            "project.tero",
-            include_str!("../../../programs/hello/project.tero"),
-        )
-        .with_file(
-            "app/mod.tero",
-            include_str!("../../../programs/hello/app/mod.tero"),
-        )
-        .with_file(
-            "app/main.tero",
-            include_str!("../../../programs/hello/app/main.tero"),
-        )
-}
+mod common;
 
 #[test]
 fn hello_breaks_no_rule() {
-    let compilation = compile(&hello_project(), BuildMode::Program, Stop::AfterLower);
-    let broken: Vec<String> = compilation
-        .diagnostics
-        .iter()
-        .filter(|diagnostic| !matches!(diagnostic.code, Code::NotImplemented(_)))
-        .map(|diagnostic| diagnostic.render(&compilation.sources))
-        .collect();
+    let broken = common::broken_rules("hello");
     assert!(broken.is_empty(), "{}", broken.join("\n"));
+}
+
+#[test]
+fn hello_has_exactly_the_three_files_of_the_walking_skeleton() {
+    let files: Vec<String> = common::program("hello").files.into_keys().collect();
+    assert_eq!(files, ["app/main.tero", "app/mod.tero", "project.tero"]);
+}
+
+#[test]
+fn hello_prints_an_int_and_a_string_by_interpolation() {
+    let main = &common::program("hello").files["app/main.tero"];
+    assert!(main.contains("with native_console();"));
+    assert!(main.contains("Console.print(\"{name} has {count} users\");"));
+    assert!(main.contains("let count = 3i;"));
+    assert!(main.contains("let name = \"Tero\";"));
 }

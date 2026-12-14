@@ -1,0 +1,76 @@
+mod common;
+
+use tero_base::{BuildMode, Code};
+use tero_driver::{Stop, compile};
+
+#[test]
+fn every_program_breaks_no_rule() {
+    let mut problems = Vec::new();
+    for name in common::program_names() {
+        for broken in common::broken_rules(&name) {
+            problems.push(format!("{name}: {broken}"));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn every_program_has_the_project_a_milestone_needs() {
+    for name in common::program_names() {
+        let files = common::program(&name).files;
+        for path in ["project.tero", "app/mod.tero", "app/main.tero"] {
+            assert!(files.contains_key(path), "{name} lacks {path}");
+        }
+        let mains = files
+            .values()
+            .map(|text| text.matches("fn main() -> ExitCode").count())
+            .sum::<usize>();
+        assert_eq!(mains, 1, "{name} must have exactly one main");
+    }
+}
+
+#[test]
+fn every_program_states_its_output_and_exit_code() {
+    for name in common::program_names() {
+        let folder = common::programs_root().join(&name);
+        let stdout = std::fs::read_to_string(folder.join("expected.stdout"))
+            .unwrap_or_else(|_| panic!("{name} lacks expected.stdout"));
+        assert!(stdout.ends_with('\n') && !stdout.is_empty(), "{name}");
+        let exit = std::fs::read_to_string(folder.join("expected.exit"))
+            .unwrap_or_else(|_| panic!("{name} lacks expected.exit"));
+        let code: u8 = exit
+            .trim()
+            .parse()
+            .unwrap_or_else(|_| panic!("{name}: exit code"));
+        assert_eq!(exit, format!("{code}\n"), "{name}");
+        let main = &common::program(&name).files["app/main.tero"];
+        let prints = main.matches("Console.print(").count();
+        assert_eq!(
+            stdout.lines().count(),
+            prints,
+            "{name} prints once per Console.print call and has no loop"
+        );
+    }
+}
+
+#[test]
+fn a_program_without_main_reports_only_the_entry_count_rule_once_the_checks_exist() {
+    let mut project = common::program("hello");
+    project.insert("app/main.tero", "fn helper() -> Int {\n  return 1i;\n}\n");
+    let compilation = compile(&project, BuildMode::Program, Stop::AfterCheck);
+    assert!(
+        !compilation.diagnostics.is_empty(),
+        "a program without main must not check clean"
+    );
+    let entry_count = tero_rules::RuleId::find("host.entry.count");
+    assert!(
+        compilation
+            .diagnostics
+            .iter()
+            .all(|diagnostic| match diagnostic.code {
+                Code::NotImplemented(_) => true,
+                Code::Rule(rule) => Some(rule) == entry_count,
+                _ => false,
+            })
+    );
+}
