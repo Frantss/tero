@@ -382,25 +382,14 @@ fn a_handler_reached_only_through_a_handler_group_is_reachable() {
     }
 }
 #[test]
-fn an_operator_a_field_read_or_an_interpolation_in_a_constant_breaks_the_value_rule_once() {
-    for (source, line) in [
-        ("let total = 1i + 2i + 3i;\n", 1),
-        ("let low = -1i;\n", 1),
-        ("let flag = not true;\n", 1),
-        (
-            "type Pair = { left: Int };\nlet pair = Pair { left: 1i };\nlet left = pair.left;\n",
-            3,
-        ),
-        ("let name = \"a\";\nlet greeting = \"hello {name}\";\n", 2),
-        ("let size = Int.abs(1i + 2i);\n", 1),
-    ] {
-        rejects(
-            source,
-            &[&format!("[bindings.constant.value] app/case.tero:{line}")],
-        );
-    }
+fn a_field_read_in_a_constant_breaks_the_value_rule_once_and_an_operator_or_an_interpolation_does_not()
+ {
+    rejects(
+        "type Pair = { left: Int };\nlet pair = Pair { left: 1i };\nlet left = pair.left;\n",
+        &["[bindings.constant.value] app/case.tero:3"],
+    );
     accepts(
-        "type Pair = { left: Int };\nlet pair = Pair { left: 1i };\nlet size = [1i] |> Array.length(%) |> Int.abs(%);\nlet text = \"plain\";\n",
+        "type Pair = { left: Int };\nlet pair = Pair { left: 1i };\nlet size = [1i] |> Array.length(%) |> Int.abs(%);\nlet text = \"plain\";\nlet total = 1i + 2i + 3i;\nlet low = -1i;\nlet flag = not true;\nlet name = \"a\";\nlet greeting = \"hello {name}\";\nlet sized = Int.abs(1i + 2i);\n",
     );
 }
 

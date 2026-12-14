@@ -822,3 +822,143 @@ fn a_float_inside_a_shared_compound_constant_keeps_its_value_and_its_text() {
     assert_eq!(only(source, "shown"), text("0.001"));
     assert_eq!(only(source, "whole"), text("2.0"));
 }
+
+#[test]
+fn a_constant_folds_unary_and_binary_arithmetic_with_the_run_time_results() {
+    let source = "let low = -1i;\nlet seconds_per_hour = 60i * 60i;\nlet sum = 7i + 5i;\nlet gap = 7i - 12i;\nlet toward_zero = -7i / 2i;\nlet negative_divisor = 7i / -2i;\nlet both = -7i / -2i;\nlet ratio = 7.5f / 2.5f;\nlet product = 1.5f * 4.0f;\nlet exact = 1.25d + 2.5d;\nlet scaled = 2.50d * 2.0d;\nlet minus = -2.5d;\nlet chain = 1i + 2i * 3i;\n";
+    assert_eq!(only(source, "low"), Value::Int(-1));
+    assert_eq!(only(source, "seconds_per_hour"), Value::Int(3600));
+    assert_eq!(only(source, "sum"), Value::Int(12));
+    assert_eq!(only(source, "gap"), Value::Int(-5));
+    assert_eq!(only(source, "toward_zero"), Value::Int(-3));
+    assert_eq!(only(source, "negative_divisor"), Value::Int(-3));
+    assert_eq!(only(source, "both"), Value::Int(3));
+    assert_eq!(only(source, "ratio"), Value::Float(3.0));
+    assert_eq!(only(source, "product"), Value::Float(6.0));
+    assert_eq!(only(source, "exact"), decimal(false, 375, 2));
+    assert_eq!(only(source, "scaled"), decimal(false, 5000, 3));
+    assert_eq!(only(source, "minus"), decimal(true, 25, 1));
+    assert_eq!(only(source, "chain"), Value::Int(7));
+}
+
+#[test]
+fn a_constant_folds_comparison_and_logic_operators() {
+    let source = "let less = 1i < 2i;\nlet text_order = \"a\" < \"b\";\nlet decimals = 2.5d == 2.50d;\nlet zeros = 0.0f == -0.0f;\nlet not_a_number = 0.0f / 1.0f != 0.0f / 1.0f;\nlet days = @2026-12-14 < @2026-12-15;\nlet arrays = [1i, 2i] == [1i, 2i];\nlet reordered = [1i, 2i] == [2i, 1i];\nlet sets = #[2i, 1i] == #[1i, 2i];\nlet maps = #{ \"a\": 1i, \"b\": 2i } == #{ \"b\": 2i, \"a\": 1i };\nlet both = true and not false;\nlet either = false or false;\nlet grouped = (1i < 2i) and (2i < 1i);\n";
+    for (name, expected) in [
+        ("less", true),
+        ("text_order", true),
+        ("decimals", true),
+        ("zeros", true),
+        ("not_a_number", false),
+        ("days", true),
+        ("arrays", true),
+        ("reordered", false),
+        ("sets", true),
+        ("maps", true),
+        ("both", true),
+        ("either", false),
+        ("grouped", false),
+    ] {
+        assert_eq!(only(source, name), Value::Bool(expected), "{name}");
+    }
+}
+
+#[test]
+fn a_constant_interpolates_every_printable_type_with_the_run_time_text() {
+    let source = "type Meters = brand Int;\nlet count = 42i;\nlet ratio = 0.001f;\nlet whole = 1_000.0f;\nlet huge = 1_000_000_000_000_000_000_000.0f;\nlet price = 2.50d;\nlet flag = true;\nlet name = \"Ada\";\nlet length = Meters { value: 5i };\nlet day = @2026-12-14;\nlet span = Duration.hours(2i);\nlet greeting = \"Hello, {name}\";\nlet line = \"{count} {ratio} {whole} {huge} {price} {flag} {name} {day} {span}\";\nlet shown = \"{length}\";\n";
+    assert_eq!(only(source, "greeting"), text("Hello, Ada"));
+    assert_eq!(
+        only(source, "line"),
+        text("42 0.001 1000.0 1.0e21 2.50 true Ada 2026-12-14 PT2H")
+    );
+    assert_eq!(only(source, "shown"), text("5"));
+}
+
+#[test]
+fn a_constant_value_that_would_stop_at_run_time_is_a_compile_error_at_the_operator() {
+    for (source, rule, start) in [
+        (
+            "let bad = 9_223_372_036_854_775_807i + 1i;\n",
+            "memory.defect.overflow",
+            10,
+        ),
+        (
+            "let bad = -9_223_372_036_854_775_807i - 2i;\n",
+            "memory.defect.overflow",
+            10,
+        ),
+        (
+            "let bad = 4_611_686_018_427_387_904i * 2i;\n",
+            "memory.defect.overflow",
+            10,
+        ),
+        (
+            "let low = -9_223_372_036_854_775_807i - 1i;\nlet bad = low / -1i;\n",
+            "memory.defect.overflow",
+            54,
+        ),
+        (
+            "let low = -9_223_372_036_854_775_807i - 1i;\nlet bad = -low;\n",
+            "memory.defect.overflow",
+            54,
+        ),
+        (
+            "let bad = 99_999_999_999_999_999_999_999_999.9d * 10.0d;\n",
+            "types.decimal.precision",
+            10,
+        ),
+    ] {
+        let outcome = check_source(source);
+        assert_eq!(
+            outcome.rules(),
+            [COMPILE_TIME],
+            "{source}\n{}",
+            outcome.render()
+        );
+        let diagnostic = &outcome.diagnostics[0];
+        assert!(
+            diagnostic.message.contains(rule),
+            "{source}: {}",
+            diagnostic.message
+        );
+        assert_eq!(diagnostic.span.start, start, "{source}");
+    }
+}
+
+#[test]
+fn a_constant_operand_that_is_not_a_constant_still_breaks_the_value_rule() {
+    rejects(
+        "fn base() -> Int {\n  return 1i;\n}\nlet bad = base() + 1i;\n",
+        &[VALUE],
+    );
+}
+
+fn constant_chain(size: usize) -> String {
+    let mut source = String::from("let c0 = 1i;\n");
+    for index in 1..=size {
+        source.push_str(&format!(
+            "let c{index} = c{} + 1i;\nlet t{index} = \"{{c{index}}}\";\n",
+            index - 1
+        ));
+    }
+    source
+}
+
+#[test]
+fn a_chain_of_constants_with_operators_takes_work_that_grows_with_its_length() {
+    let mut steps = Vec::new();
+    for size in [1_000usize, 10_000] {
+        let source = constant_chain(size);
+        tero_check::work_counters::take_constant_steps();
+        assert_eq!(
+            only(&source, &format!("c{size}")),
+            Value::Int(size as i64 + 1)
+        );
+        steps.push(tero_check::work_counters::take_constant_steps());
+    }
+    assert_eq!(
+        steps,
+        [4 * 1_000 + 1, 4 * 10_000 + 1],
+        "[bindings.constant.compile_time]"
+    );
+}

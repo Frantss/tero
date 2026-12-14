@@ -211,3 +211,90 @@ fn map_and_set_constants_with_an_index_find_every_key_whatever_the_key_type() {
     assert_eq!(run.stderr, "");
     assert_eq!(run.end, exit_line(0));
 }
+
+const FOLDED: &str = r#"from "@tero/host" import { Console, native_console };
+
+type Meters = brand Int;
+
+let low = -1i;
+let hour = 60i * 60i;
+let quotient = -7i / 2i;
+let negative_divisor = 7i / -2i;
+let ratio = 7.5f / 2.5f;
+let tiny = 0.001f * 1.0f;
+let huge = 500_000_000_000_000_000_000.0f * 2.0f;
+let scaled = 2.50d * 2.0d;
+let exact = 1.25d + 2.5d;
+let negated = -2.50d;
+let decimals = 2.5d == 2.50d;
+let order = "a" < "b";
+let sets = #[2i, 1i] == #[1i, 2i];
+let arrays = [1i, 2i] == [2i, 1i];
+let both = true and not false;
+let count = 42i;
+let name = "Ada";
+let day = @2026-12-14;
+let length = Meters { value: 5i };
+let line = "{count} {tiny} {huge} {scaled} {decimals} {name} {day} {length}";
+
+fn same<T>(value: T) -> T {
+  return value;
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  Console.print("{low} {hour} {quotient} {negative_divisor} {ratio} {tiny} {huge}");
+  Console.print("{scaled} {exact} {negated} {decimals} {order} {sets} {arrays} {both}");
+  Console.print(line);
+  let low_run = -same(1i);
+  let hour_run = same(60i) * same(60i);
+  let quotient_run = -same(7i) / 2i;
+  let negative_divisor_run = same(7i) / -2i;
+  let ratio_run = same(7.5f) / 2.5f;
+  let tiny_run = same(0.001f) * 1.0f;
+  let huge_run = same(500_000_000_000_000_000_000.0f) * 2.0f;
+  Console.print("{low_run} {hour_run} {quotient_run} {negative_divisor_run} {ratio_run} {tiny_run} {huge_run}");
+  let scaled_run = same(2.50d) * 2.0d;
+  let exact_run = same(1.25d) + 2.5d;
+  let negated_run = -same(2.50d);
+  let decimals_run = same(2.5d) == 2.50d;
+  let order_run = same("a") < "b";
+  let sets_run = same(#[2i, 1i]) == #[1i, 2i];
+  let arrays_run = same([1i, 2i]) == [2i, 1i];
+  let both_run = same(true) and not false;
+  Console.print("{scaled_run} {exact_run} {negated_run} {decimals_run} {order_run} {sets_run} {arrays_run} {both_run}");
+  let count_run = same(42i);
+  let tiny_text = same(0.001f) * 1.0f;
+  let scaled_text = same(2.50d) * 2.0d;
+  let name_run = same("Ada");
+  let day_run = same(@2026-12-14);
+  let length_run = same(Meters { value: 5i });
+  Console.print("{count_run} {tiny_text} {huge_run} {scaled_text} {decimals_run} {name_run} {day_run} {length_run}");
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn a_constant_with_operators_and_interpolation_has_the_value_and_text_of_the_same_work_at_run_time()
+{
+    let run = run_everywhere("constants-folded", &compile_valid(&project_of(FOLDED)));
+    let lines: Vec<&str> = run.stdout.lines().collect();
+    assert_eq!(lines.len(), 6, "{}", run.stdout);
+    assert_eq!(
+        lines[0], "-1 3600 -3 -3 3.0 0.001 1.0e21",
+        "[bindings.constant.compile_time]"
+    );
+    assert_eq!(lines[3], lines[0], "[bindings.constant.compile_time]");
+    assert_eq!(
+        lines[1], "5.000 3.75 -2.50 true true true false true",
+        "[bindings.constant.compile_time]"
+    );
+    assert_eq!(lines[4], lines[1], "[bindings.constant.compile_time]");
+    assert_eq!(
+        lines[2], "42 0.001 1.0e21 5.000 true Ada 2026-12-14 5",
+        "[lexical.interpolation.text]"
+    );
+    assert_eq!(lines[5], lines[2], "[lexical.interpolation.text]");
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+}

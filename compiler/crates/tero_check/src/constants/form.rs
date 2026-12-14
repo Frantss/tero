@@ -25,16 +25,7 @@ struct UnlistedFinder<'f> {
 impl Visit for UnlistedFinder<'_> {
     fn expr(&mut self, expr: &Expr) {
         let what = match &expr.kind {
-            ExprKind::Unary { .. } | ExprKind::Binary { .. } => "an operator",
             ExprKind::Field { .. } => "a field read",
-            ExprKind::Literal(Literal::String(text))
-                if text
-                    .parts
-                    .iter()
-                    .any(|part| matches!(part, TextPart::Interpolation { .. })) =>
-            {
-                "an interpolation"
-            }
             _ => return,
         };
         if self
@@ -47,7 +38,7 @@ impl Visit for UnlistedFinder<'_> {
         self.found.push((
             expr.span,
             format!(
-                "{what} is not allowed in a constant: its value is built only from literals, constructors, other constants and calls to pure prelude functions"
+                "{what} is not allowed in a constant: its value is built only from literals, constructors, operators, interpolations, other constants and calls to pure prelude functions"
             ),
         ));
     }
