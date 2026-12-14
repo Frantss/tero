@@ -667,7 +667,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "machines.done.final_required", status: Status::Approved, kind: Kind::CompileError, section: "13.12 start, send, wait, snapshot and done" },
     RuleInfo { id: "machines.done.no_fail", status: Status::Approved, kind: Kind::CompileError, section: "13.12 start, send, wait, snapshot and done" },
     RuleInfo { id: "machines.done.type", status: Status::Open, kind: Kind::Uncatalogued, section: "13.12 start, send, wait, snapshot and done" },
-    RuleInfo { id: "machines.done.already_ended", status: Status::Open, kind: Kind::Uncatalogued, section: "13.12 start, send, wait, snapshot and done" },
+    RuleInfo { id: "machines.done.already_ended", status: Status::Provisional, kind: Kind::Uncatalogued, section: "13.12 start, send, wait, snapshot and done" },
     RuleInfo { id: "machines.address.value", status: Status::Approved, kind: Kind::Uncatalogued, section: "13.13 Address and Snapshot" },
     RuleInfo { id: "machines.address.equality", status: Status::Open, kind: Kind::Uncatalogued, section: "13.13 Address and Snapshot" },
     RuleInfo { id: "machines.snapshot.form", status: Status::Approved, kind: Kind::Uncatalogued, section: "13.13 Address and Snapshot" },

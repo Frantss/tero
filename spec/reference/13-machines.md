@@ -910,7 +910,7 @@ Status: Open.
 
 [machines.done.type] **Open.** What is the name of the type of a snapshot whose state can only be a final state?
 
-[machines.done.already_ended] **Open.** What does `done` do when the machine has already ended, in a final state or by the end of its region?
+[machines.done.already_ended] **Provisional.** When the machine is already in a final state, `done` returns the final snapshot at once, every time it is called, for as long as the region of the machine's `run()` lasts. A machine that ended because its region ended can't be reached by `done`, except through [machines.capability.other_region], which is still open.
 
 ```tero
 // Valid
@@ -977,6 +977,52 @@ fn drained(outbox: Address<Outbox>) -> Snapshot<Outbox> {
 // Invalid: [machines.capability.needs]
 fn place_order(order_id: OrderId) -> Address<OrderWorkflow> {
   return OrderWorkflow.start(order_id, Duration.seconds(5i));
+}
+```
+
+```tero
+// Valid
+// main prints "short short"
+from "@tero/host" import { Clock, Console, native_clock, native_console };
+
+type RaceEvent =
+  | Go;
+
+type RaceContext = {
+  delay: Duration,
+};
+
+needs Clock
+machine Race(delay: Duration) -> Machine<RaceContext, RaceEvent, Never> {
+  initial {
+    return RaceContext { delay };
+  }
+
+  start state Racing {
+    after context.delay => Short;
+    on RaceEvent.Go => stay;
+  }
+
+  final state Short;
+}
+
+needs Race
+fn finish(race: Address<Race>) -> String {
+  let snapshot = Race.done(race);
+  return match snapshot.state {
+    Race.Short => "short",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  with Race.run();
+  let race = Race.start(Duration.seconds(1i));
+  let first = finish(race);
+  let second = finish(race);
+  Console.print("{first} {second}");
+  return ExitCode.Success;
 }
 ```
 

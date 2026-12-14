@@ -1024,7 +1024,7 @@ Run worker (`run-worker.ts`), one per run:
 | [tasks.limit.below_one] | Provisional | Defect, raised by the runtime with the call's site. |
 | [machines.after.same_moment] | Provisional | Timers of one state fire in the order of their `after` lines (equal deadlines keep the order they were scheduled in); the first outcome changes the state and the later ones are stale. |
 | [machines.after.not_positive] | Provisional | A zero or negative duration completes the job while the state is entered: its node goes to the back of the machine's queue, so it follows the events already queued, and no timer is set. |
-| [machines.done.already_ended] | Open | Stop as undecided if the call arrives after the machine ends. |
+| [machines.done.already_ended] | Provisional | The final state and context stay in the machine's region until the `run()` region ends (about 570 bytes for each ended machine), so a `done` on a final machine answers at once with a fresh snapshot. [memory.machine.free] stays Open: the region is kept at least that long. |
 | [machines.capability.other_region] | Open | Stop as undecided before reading an address from another region. |
 | [machines.wait_event.never] | Draft | Followed. |
 | [machines.capability.region_end] | Draft | Followed (section 7). |
