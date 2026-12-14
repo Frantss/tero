@@ -1,0 +1,214 @@
+# 15. Memory and execution
+
+Status: Open.
+
+This chapter states how values live in memory, how a program runs, and what a defect is. A program has no form that manages memory: every rule about memory binds the implementation or states what a program can't observe.
+
+## 15.1 Values
+
+Status: Approved.
+
+See [types.value.immutable].
+
+[memory.value.semantics] **Approved.** Values have value semantics. The language has no references. Whether a value is shared or copied is the implementation's choice. An implementation must not let a program observe it.
+
+[memory.value.mutable] **Approved.** The only mutable state in a program is the state of a machine (chapter 13). Data declared in functions is immutable.
+
+```tero
+// Valid
+fn raise(invoice: Invoice, amount: Decimal) -> Invoice {
+  return Invoice { ...invoice, amount };
+}
+```
+
+```tero
+// Invalid: [types.value.immutable]
+invoice.amount = 150.0d;
+```
+
+## 15.2 Allocation and scopes
+
+Status: Open.
+
+[memory.alloc.none] **Approved.** A program has no form that allocates or frees memory. An implementation allocates and frees all memory.
+
+[memory.alloc.model] **Approved.** An implementation must manage memory without a heap allocator, a garbage collector or reference counting. Values live on data stacks that the implementation manages. Growing a value moves a pointer forward.
+
+[memory.scope.free] **Approved.** A value lives until the scope that holds it ends. An implementation must then free its memory at once, with no pauses.
+
+[memory.scope.return] **Approved.** An implementation must build a returned value directly in the caller's memory.
+
+[memory.scope.lifetime] **Approved.** A program has no lifetime annotations and no lifetime errors. An implementation must accept every program that is valid by the other rules, whatever the way values flow between scopes. It borrows where it can and copies where it must ([memory.copy.invisible]).
+
+[memory.scope.extent] **Open.** Which forms make a scope for [memory.scope.free]: blocks, function bodies, match arms, function-value bodies, `with` regions, handler setup.
+
+[memory.scope.captured] **Open.** How long a value captured by a function value lives when the function value is stored in data or kept in a machine.
+
+*Note:* The forms that [memory.alloc.none] excludes don't exist, so this section has no invalid example.
+
+```tero
+// Valid
+let stage = {
+  let days = Invoice.days_overdue(invoice, today);
+  return Stage.for_days(days);
+};
+```
+
+## 15.3 Reuse and copies
+
+Status: Open.
+
+[memory.reuse.in_place] **Approved.** When a value is never used again, an implementation may reuse its memory in place for a new value. A program can't observe this.
+
+[memory.copy.invisible] **Approved.** Copies that the implementation makes are invisible to the program.
+
+[memory.copy.cost] **Open.** Whether an implementation has a limit on the copies it makes, so that a reader can tell what a line costs (principle 8).
+
+```tero
+// Valid
+let overdue_ids = invoices
+  |> Array.filter(%, (invoice) => Invoice.days_overdue(invoice, today) > 30i)
+  |> Array.map(%, (invoice) => invoice.id);
+```
+
+*Note:* If `invoices` isn't used after the pipe, the implementation may reuse its memory for the filtered array.
+
+## 15.4 Machine memory
+
+Status: Open.
+
+[memory.machine.region] **Approved.** Each machine has its own memory region. The machine's state and context live there. The region outlives the code that started the machine.
+
+[memory.machine.transition] **Approved.** A transition builds the new state in the machine's region and drops the old state.
+
+[memory.machine.copy] **Approved.** An event sent to a machine is copied into the machine's region. An answer is a snapshot of the state and the context, copied back to the code that asked.
+
+[memory.machine.count] **Approved.** Machines start at run time. A program has no fixed limit on how many machines run.
+
+[memory.machine.free] **Open.** When an implementation frees the region of a machine that has reached a final state, given that code holding its address can still call `done` or `snapshot` (chapter 13).
+
+```tero
+// Valid
+type CounterContext = {
+  total: Int,
+};
+
+type CounterEvent =
+  | Add { amount: Int };
+
+machine Counter() -> Machine<CounterContext, CounterEvent, Never> {
+  initial {
+    return CounterContext { total: 0i };
+  }
+
+  start state Counting {
+    on CounterEvent.Add { amount } => stay set { total: context.total + amount };
+  }
+}
+```
+
+## 15.5 Task memory
+
+Status: Approved.
+
+See [tasks.memory.separate] and [tasks.parallel].
+
+```tero
+// Valid
+needs Tasks, Suppliers
+fn price_all(product: ProductId, suppliers: Array<SupplierId>) -> Array<Result<Decimal, SupplierFailure>> {
+  return Tasks.all(suppliers, 3i, (supplier) => catch Suppliers.price(product, supplier));
+}
+```
+
+*Note:* Each task gets its own copy of `product`.
+
+## 15.6 Calls and recursion
+
+Status: Open.
+
+See [functions.recursion.stack], [functions.tail.guaranteed], [functions.tail.position], [functions.tail.marked], [functions.tail.handlers] and [functions.tail.function_values].
+
+```tero
+// Valid
+fn sum_to(remaining: Int, total: Int) -> Int {
+  return match remaining {
+    ..=0i => total,
+    _ => sum_to(remaining - 1i, total + remaining),
+  };
+}
+```
+
+```tero
+// Valid
+fn factorial(count: Int) -> Int {
+  return match count {
+    ..=1i => 1i,
+    _ => count * factorial(count - 1i),
+  };
+}
+```
+
+*Note:* `sum_to` runs in constant stack space. `factorial` isn't tail recursive and uses stack space for each call.
+
+## 15.7 Evaluation
+
+Status: Draft.
+
+[memory.eval.statements] **Draft.** The statements of a block run top to bottom. Each one finishes before the next one starts. Forced by: `with handler();` covers the rest of the enclosing block (chapter 11).
+
+See [expressions.order.pipe], [matching.arm.order], [expressions.order.operands], [expressions.logic.short_circuit] and [matching.guard.effects].
+
+```tero
+// Valid
+needs Clock, Tasks, Suppliers
+fn fetch_prices(requests: Array<QuoteRequest>) -> PriceReport {
+  return requests
+    |> Tasks.all(%, 5i, (request) => quote(request))
+    |> PriceReport.from(%);
+}
+```
+
+*Note:* `PriceReport.from` runs after every task that `Tasks.all` started has ended.
+
+## 15.8 Defects
+
+Status: Open.
+
+[memory.defect.definition] **Approved.** A defect is a bug or exhausted resources, such as integer overflow, running out of memory or running out of stack. A defect stops the whole program, including a defect in a task or in a machine transition, except as [host.defect.request] states. A defect isn't listed in signatures.
+
+[memory.defect.unhandled] **Approved.** Ordinary code can't handle or contain a defect. A program has no form that catches one.
+
+[memory.defect.overflow] **Approved.** An operation on Int whose exact result is outside the 64-bit signed range is a defect. This includes `+`, `-`, `*`, `/` and unary `-`.
+
+[memory.defect.memory] **Approved.** Running out of memory is a defect.
+
+See [functions.recursion.stack].
+
+[memory.defect.proven] **Open.** Whether an overflow that the implementation can prove at compile time is a compile error.
+
+See [expressions.arithmetic.float], [types.decimal.precision] and [expressions.arithmetic.int_division].
+
+[memory.defect.report] **Open.** What an implementation reports when a defect stops the program, and the exit status the program gives.
+
+See [capabilities.cleanup.defect].
+
+[memory.defect.explicit] **Open.** Whether a program has a form to stop itself with a defect, for a state it knows is impossible.
+
+```tero
+// Valid
+fn safe_factorial() -> Int {
+  return factorial(20i);
+}
+```
+
+```tero
+// Invalid: [memory.defect.overflow]
+fn too_large_factorial() -> Int {
+  return factorial(21i);
+}
+```
+
+*Note:* The second example compiles. It stops the program at run time, because 21! is larger than the largest Int. `factorial` is defined in 15.6.
+
+*Note:* The reference compiler outputs C and guarantees tail calls with clang's `musttail`. This is not normative.
