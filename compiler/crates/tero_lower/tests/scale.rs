@@ -1,6 +1,5 @@
 mod support;
 
-use std::time::Instant;
 use support::*;
 
 fn int(value: usize) -> String {
@@ -55,6 +54,17 @@ fn shape(name: &str, n: usize) -> String {
                 "  let result = match add(1i, 2i) {{\n{arms}    _ => 0i,\n  }};"
             ))
         }
+        "live_arms" => {
+            let defs: String = (0..n).map(|i| format!("let v{i} = 1i;\n")).collect();
+            let arms: String = (0..n).map(|i| format!("{} => v{i},\n", int(i))).collect();
+            let suffix = (0..n)
+                .map(|i| format!("v{i}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            main_with(&format!(
+                "{defs}let picked = match add(1i, 2i) {{ {arms} _ => 0i }};\nlet result = picked + Array.length([{suffix}]);"
+            ))
+        }
         "parts" => {
             let mut text = String::from("  let word = \"a\";\n  let text = \"");
             for _ in 0..n {
@@ -63,40 +73,141 @@ fn shape(name: &str, n: usize) -> String {
             text.push_str("\";\n  let result = String.length(text);");
             main_with(&text)
         }
+        "pattern" => {
+            let items = (0..n).map(int).collect::<Vec<_>>().join(", ");
+            format!(
+                "fn pick(x: Array<Int>) -> Int {{ return match x {{ [{items}] => 1i, _ => 0i }}; }}\nfn main() -> ExitCode {{ return ExitCode.Failure {{ code: pick([1i]) }}; }}"
+            )
+        }
+        "guards" => {
+            let arms: String = (0..n)
+                .map(|i| format!("_ when x == {} => 1i,\n", int(i)))
+                .collect();
+            format!(
+                "fn pick(x: Int) -> Int {{ return match x {{ {arms} _ => 0i }}; }}\nfn main() -> ExitCode {{ return ExitCode.Failure {{ code: pick(1i) }}; }}"
+            )
+        }
+        "fields" | "arguments" => {
+            let defs = (0..n)
+                .map(|i| format!("x{i}: Int"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let last = n - 1;
+            if name == "fields" {
+                let values = (0..n)
+                    .map(|i| format!("x{i}: 1i"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!(
+                    "type Wide = {{ {defs} }};\nfn main() -> ExitCode {{ let rec = Wide {{ {values} }}; return ExitCode.Failure {{ code: rec.x{last} }}; }}"
+                )
+            } else {
+                let values = vec!["1i"; n].join(", ");
+                format!(
+                    "fn pick({defs}) -> Int {{ return x{last}; }}\nfn main() -> ExitCode {{ return ExitCode.Failure {{ code: pick({values}) }}; }}"
+                )
+            }
+        }
+        "captures" => {
+            let defs: String = (0..n)
+                .map(|i| format!("let x{i} = add(1i, 2i);\n"))
+                .collect();
+            let values = (0..n)
+                .map(|i| format!("x{i}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            main_with(&format!(
+                "{defs}let f = () => Array.length([{values}]); let result = f();"
+            ))
+        }
+        "scopes" => main_with(&format!(
+            "let result = {}1i{};",
+            (0..n)
+                .map(|i| format!("{{ let v{i} = "))
+                .collect::<String>(),
+            (0..n)
+                .rev()
+                .map(|i| format!("; return v{i}; }}"))
+                .collect::<String>()
+        )),
+        "rotate" => {
+            let params = (0..n)
+                .map(|i| format!("a{i}: Array<Int>"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let args = (1..n).map(|i| format!("a{i}, ")).collect::<String>();
+            let start = vec!["[1i]"; n].join(", ");
+            format!(
+                "fn rotate({params}, n: Int) -> Int {{ return match n >= 1i {{ true => Array.length(a0), false => rotate({args}[...a0, n], n + 1i) }}; }}\nfn main() -> ExitCode {{ return ExitCode.Failure {{code: rotate({start}, 0i)}}; }}"
+            )
+        }
+        "suffixes" => {
+            let defs: String = (0..n)
+                .map(|i| format!("let a{i} = \"number {{x}}\";\n"))
+                .collect();
+            let parts: String = (0..n).map(|i| format!("{{a{i}}}")).collect();
+            main_with(&format!(
+                "let x = 1i;\n{defs}let text = \"{parts}z\"; let result = String.length(text);"
+            ))
+        }
+        "variants" => {
+            let variants: String = (0..n).map(|i| format!("| V{i} ")).collect();
+            let arms: String = (0..n).map(|i| format!("Tag.V{i} => 1i,\n")).collect();
+            format!(
+                "type Tag = {variants};\nfn pick(x: Tag) -> Int {{return match x {{ {arms} }};}}\nfn main() -> ExitCode {{return ExitCode.Failure {{ code: pick(Tag.V0) }};}}"
+            )
+        }
         _ => unreachable!(),
     }
 }
 
-fn lowering_seconds(name: &str, n: usize) -> f64 {
-    let fixture = fixture(&shape(name, n));
-    (0..5)
-        .map(|_| {
-            let start = Instant::now();
-            fixture.lower().expect("the program lowers");
-            start.elapsed().as_secs_f64()
-        })
-        .fold(f64::MAX, f64::min)
+fn measure(name: &str, n: usize) -> [usize; 2] {
+    let input = fixture(&shape(name, n));
+    tero_core::work::take();
+    input.lower().expect("the program lowers");
+    let counts = tero_core::work::take();
+    eprintln!("{name} {n} {counts:?}");
+    counts
 }
 
 #[test]
-fn lowering_and_validating_a_long_flat_shape_takes_time_in_proportion_to_its_length() {
+fn ownership_work_scales_with_the_program() {
     std::thread::Builder::new()
-        .stack_size(1 << 30)
+        .stack_size(16 << 20)
         .spawn(|| {
-            for (name, small, large) in [
-                ("pipe", 2_000, 16_000),
-                ("statements", 2_000, 16_000),
-                ("array", 8_000, 64_000),
-                ("parts", 8_000, 64_000),
-                ("match", 500, 4_000),
+            for name in [
+                "array",
+                "statements",
+                "pipe",
+                "match",
+                "live_arms",
+                "parts",
+                "fields",
+                "arguments",
+                "captures",
+                "scopes",
+                "pattern",
+                "guards",
+                "rotate",
+                "suffixes",
+                "variants",
             ] {
-                let growth = (large / small) as f64;
-                let ratio = lowering_seconds(name, large) / lowering_seconds(name, small);
-                assert!(
-                    ratio < growth * 2.5,
-                    "{name}: {large} items took {ratio:.1} times as long as {small}; a length-proportional pass takes about {growth}, a quadratic one about {}",
-                    growth * growth
-                );
+                let [small, large] = if name == "scopes" {
+                    [16, tero_parser::NESTING_LIMIT - 2]
+                } else {
+                    [1_000, 4_000]
+                };
+                let before = measure(name, small);
+                let after = measure(name, large);
+                for (pass, (a, b)) in ["analysis", "validation"]
+                    .into_iter()
+                    .zip(before.into_iter().zip(after))
+                {
+                    assert!(
+                        a >= small && b > a && b <= 6 * a,
+                        "{name} {pass}: {a} -> {b}"
+                    );
+                }
             }
         })
         .unwrap()

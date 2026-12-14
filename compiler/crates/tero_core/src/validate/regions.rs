@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use super::{Checked, fail};
 use crate::*;
 
-pub(super) fn carriers(program: &Program) -> Vec<bool> {
+pub(super) fn carriers(program: &Program, include_addresses: bool) -> Vec<bool> {
     let mut holds = vec![false; program.types.len()];
     let mut parents = vec![Vec::new(); holds.len()];
     let mut work = Vec::new();
@@ -11,6 +11,7 @@ pub(super) fn carriers(program: &Program) -> Vec<bool> {
         let mut edge = |child: TypeId| parents[child.0 as usize].push(i);
         match &ty.kind {
             TypeKind::Function { .. } => work.push(i),
+            TypeKind::Address(_) if include_addresses => work.push(i),
             TypeKind::Array(t) | TypeKind::Set(t) => edge(*t),
             TypeKind::Map(k, v) => {
                 edge(*k);
@@ -26,6 +27,7 @@ pub(super) fn carriers(program: &Program) -> Vec<bool> {
         }
     }
     while let Some(i) = work.pop() {
+        work!(VALIDATION, 1);
         if !holds[i] {
             holds[i] = true;
             work.extend(&parents[i]);
@@ -39,7 +41,7 @@ pub(super) fn check(function: &Function, carriers: &[bool]) -> Checked {
         function,
         carriers,
         values: vec![0; function.locals.len()],
-        installed: Vec::new(),
+        installed: HashMap::new(),
         caught: HashMap::new(),
     }
     .block(&function.body)?;
@@ -50,15 +52,16 @@ struct Regions<'a> {
     function: &'a Function,
     carriers: &'a [bool],
     values: Vec<usize>,
-    installed: Vec<RegionId>,
+    installed: HashMap<RegionId, usize>,
     caught: HashMap<RegionId, usize>,
 }
 
 impl Regions<'_> {
     fn depth(&self, reference: &EvidenceRef) -> usize {
+        work!(VALIDATION, 1);
         match reference {
             EvidenceRef::Param(_) => 0,
-            EvidenceRef::Installed(id) => self.installed.iter().position(|r| r == id).unwrap() + 1,
+            EvidenceRef::Installed(id) => self.installed[id],
         }
     }
 
@@ -67,6 +70,7 @@ impl Regions<'_> {
     }
 
     fn value(&self, op: &Operand) -> usize {
+        work!(VALIDATION, 1);
         match op {
             Operand::Local { local, .. } => self.values[local.0 as usize],
             _ => 0,
@@ -137,6 +141,7 @@ impl Regions<'_> {
     }
 
     fn block(&mut self, block: &Block) -> Checked<usize> {
+        work!(VALIDATION, block.statements.len() + 1);
         for statement in &block.statements {
             match statement {
                 Stmt::Let { local, value, .. } => {
@@ -188,9 +193,9 @@ impl Regions<'_> {
                     &w.setup_failure,
                     self.inputs(&w.args).max(self.evidence(&w.evidence)),
                 )?;
-                self.installed.push(w.region);
+                self.installed.insert(w.region, self.installed.len() + 1);
                 let body = self.block(&w.body)?;
-                self.installed.pop();
+                self.installed.remove(&w.region);
                 let result = self.filter(w.result, body);
                 self.escape(result)?;
                 result

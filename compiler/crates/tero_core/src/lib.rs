@@ -1,3 +1,24 @@
+#[cfg(any(test, feature = "test-support"))]
+pub mod work {
+    use std::cell::Cell;
+
+    thread_local! {
+        pub(crate) static ANALYSIS: Cell<usize> = const {Cell::new(0)};
+        pub(crate) static VALIDATION: Cell<usize> = const {Cell::new(0)};
+    }
+
+    pub fn take() -> [usize; 2] {
+        [ANALYSIS.replace(0), VALIDATION.replace(0)]
+    }
+}
+
+macro_rules! work {
+    ($pass:ident, $count:expr) => {
+        #[cfg(any(test, feature = "test-support"))]
+        crate::work::$pass.set(crate::work::$pass.get() + $count);
+    };
+}
+
 mod analysis;
 mod print;
 mod validate;
@@ -17,6 +38,10 @@ pub use validate::validate;
 
 #[cfg(feature = "test-support")]
 pub fn assert_ownership_predicates_agree(program: &Program) {
+    let properties = analysis::Properties::new(&program.types);
+    let scalars: Vec<_> = (0..program.types.len())
+        .map(|i| validate::scalar(program, TypeId(i as u32)))
+        .collect();
     for (index, definition) in program.types.iter().enumerate() {
         let id = TypeId(index as u32);
         assert_eq!(
@@ -25,8 +50,8 @@ pub fn assert_ownership_predicates_agree(program: &Program) {
             "scalar: {definition:?}"
         );
         assert_eq!(
-            analysis::flat(&program.types, id),
-            validate::flat(program, id),
+            properties.flat(id),
+            validate::flat(program, id, &scalars),
             "flat: {definition:?}"
         );
     }

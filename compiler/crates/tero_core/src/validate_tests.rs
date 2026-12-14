@@ -770,20 +770,89 @@ fn straight_line(count: u32) -> Program {
 }
 
 #[test]
-fn validating_a_long_straight_line_function_takes_time_in_proportion_to_its_length() {
-    let seconds = |count: u32| {
-        let program = straight_line(count);
-        (0..5)
-            .map(|_| {
-                let start = std::time::Instant::now();
-                validate(&program).unwrap();
-                start.elapsed().as_secs_f64()
-            })
-            .fold(f64::MAX, f64::min)
+fn validation_work_is_linear_in_straight_line_statements() {
+    let count = |size| {
+        let program = straight_line(size);
+        work::take();
+        validate(&program).unwrap();
+        work::take()[1]
     };
-    let ratio = seconds(32_000) / seconds(4_000);
+    let small = count(4_000);
+    let large = count(32_000);
     assert!(
-        ratio < 20.0,
-        "eight times the statements took {ratio:.1} times as long; a linear pass takes about 8 and a quadratic one about 64"
+        small >= 4_000 && large > small && large <= 9 * small,
+        "{small} -> {large}"
     );
+}
+
+#[test]
+fn an_early_last_use_in_either_failure_arm_reaches_the_catch_continuation() {
+    let arm = |value| {
+        block(
+            vec![Stmt::Do {
+                value: Expr::Operand(value),
+                span: span(),
+            }],
+            BlockEnd::Fail {
+                value: last(1),
+                failure: OOPS,
+                exit: FailExit::Catch(RegionId(0)),
+                span: span(),
+            },
+        )
+    };
+    let build = |a, b| {
+        main_with(
+            vec![
+                owned("items", INTS),
+                scalar("error", OOPS),
+                scalar("n", INT),
+            ],
+            vec![
+                let_(
+                    0,
+                    Expr::Array {
+                        ty: INTS,
+                        items: vec![],
+                    },
+                ),
+                let_(
+                    1,
+                    Expr::Variant {
+                        ty: OOPS,
+                        variant: 0,
+                        fields: vec![],
+                    },
+                ),
+                let_(
+                    2,
+                    Expr::Catch(Catch {
+                        region: RegionId(0),
+                        handled: vec![OOPS],
+                        error: OOPS,
+                        result: INT,
+                        body: block(
+                            vec![],
+                            yield_(Expr::If {
+                                condition: Operand::Literal(Literal::Bool(false)),
+                                then: arm(a),
+                                otherwise: arm(b),
+                                result: INT,
+                            }),
+                        ),
+                    }),
+                ),
+                Stmt::Do {
+                    value: Expr::Operand(last(0)),
+                    span: span(),
+                },
+            ],
+        )
+    };
+    let mut program = build(last(0), last(0));
+    recompute_last_use(&mut program.functions[0], &program.types);
+    validate(&program).unwrap();
+    validate(&build(read(0), read(0))).unwrap();
+    refused(&build(last(0), read(0)), "after last_use");
+    refused(&build(read(0), last(0)), "after last_use");
 }

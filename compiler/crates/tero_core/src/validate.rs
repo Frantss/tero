@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use tero_library::{Intrinsic, host_defects};
 
@@ -12,8 +12,59 @@ use crate::{
 };
 
 pub fn validate(program: &Program) -> Result<(), String> {
-    let validator = Validator { program };
-    validator.program()
+    let mut primitive = Vec::new();
+    let mut signatures = HashMap::new();
+    let mut scalars = Vec::with_capacity(program.types.len());
+    for (i, definition) in program.types.iter().enumerate() {
+        let id = TypeId(i as u32);
+        scalars.push(scalar(program, id));
+        match &definition.kind {
+            TypeKind::Function { params, result } => {
+                signatures.entry((params.as_slice(), *result)).or_insert(id);
+            }
+            kind @ (TypeKind::Int
+            | TypeKind::Float
+            | TypeKind::Decimal
+            | TypeKind::Bool
+            | TypeKind::Unit
+            | TypeKind::String
+            | TypeKind::Time(_))
+                if !primitive.iter().any(|&(_, k)| k == kind) =>
+            {
+                primitive.push((id, kind));
+            }
+            _ => {}
+        }
+    }
+    let mut closure_types = Vec::with_capacity(program.functions.len());
+    for function in &program.functions {
+        for id in function.params.iter().chain(&function.captures) {
+            if id.0 as usize >= function.locals.len() {
+                return fail("parameter or capture is out of range");
+            }
+        }
+        let signature = if function.kind == FunctionKind::FunctionValue {
+            let params: Vec<_> = function
+                .params
+                .iter()
+                .map(|p| function.locals[p.0 as usize].ty)
+                .collect();
+            signatures
+                .get(&(params.as_slice(), function.result))
+                .copied()
+        } else {
+            None
+        };
+        closure_types.push(signature);
+    }
+    Validator {
+        program,
+        primitive,
+        closure_types,
+        suspending: HashSet::new(),
+        scalars,
+    }
+    .program()
 }
 
 pub(crate) fn scalar(program: &Program, ty: TypeId) -> bool {
@@ -30,8 +81,8 @@ pub(crate) fn scalar(program: &Program, ty: TypeId) -> bool {
     }
 }
 
-pub(crate) fn flat(program: &Program, ty: TypeId) -> bool {
-    let scalar = |t| scalar(program, t);
+pub(crate) fn flat(program: &Program, ty: TypeId, scalars: &[bool]) -> bool {
+    let scalar = |t: TypeId| scalars[t.0 as usize];
     match &program.types[ty.0 as usize].kind {
         TypeKind::Array(t) | TypeKind::Set(t) => scalar(*t),
         TypeKind::Map(k, v) => scalar(*k) && scalar(*v),
@@ -43,6 +94,10 @@ pub(crate) fn flat(program: &Program, ty: TypeId) -> bool {
 
 struct Validator<'a> {
     program: &'a Program,
+    primitive: Vec<(TypeId, &'a TypeKind)>,
+    closure_types: Vec<Option<TypeId>>,
+    suspending: HashSet<(CapabilityId, u32)>,
+    scalars: Vec<bool>,
 }
 
 type Checked<T = ()> = Result<T, String>;
@@ -57,11 +112,10 @@ impl Validator<'_> {
     }
 
     fn find_type(&self, wanted: impl Fn(&TypeKind) -> bool) -> Option<TypeId> {
-        self.program
-            .types
-            .iter()
-            .position(|definition| wanted(&definition.kind))
-            .map(|index| TypeId(index as u32))
+        self.primitive.iter().find_map(|(id, kind)| {
+            work!(VALIDATION, 1);
+            wanted(kind).then_some(*id)
+        })
     }
 
     fn type_in_range(&self, ty: TypeId, what: &str) -> Checked {
@@ -84,7 +138,7 @@ impl Validator<'_> {
         }
     }
 
-    fn program(&self) -> Checked {
+    fn program(mut self) -> Checked {
         let program = self.program;
         self.function_in_range(program.entry, "entry")?;
         if program.function(program.entry).kind != FunctionKind::Entry {
@@ -181,11 +235,15 @@ impl Validator<'_> {
         if undecided != declared {
             return fail("Program.undecided does not list the Expr::Undecided nodes");
         }
-        let carriers = regions::carriers(program);
+        let carriers = regions::carriers(program, false);
+        let effects = regions::carriers(program, true);
+        let flat: Vec<_> = (0..program.types.len())
+            .map(|i| flat(program, TypeId(i as u32), &self.scalars))
+            .collect();
         for (index, function) in program.functions.iter().enumerate() {
             regions::check(function, &carriers)
                 .map_err(|message| format!("f{index} {}: {message}", function.name))?;
-            ownership::check(program, function)
+            ownership::check(program, function, &self.scalars, &flat, &effects)
                 .map_err(|message| format!("f{index} {}: {message}", function.name))?;
         }
         Ok(())
@@ -234,7 +292,7 @@ impl Validator<'_> {
         Ok(())
     }
 
-    fn handler(&self, index: usize, handler: &crate::Handler) -> Checked {
+    fn handler(&mut self, index: usize, handler: &crate::Handler) -> Checked {
         let program = self.program;
         let Some(capability) = program.capabilities.get(handler.capability.0 as usize) else {
             return fail(format!("handler {index}: capability is out of range"));
@@ -262,6 +320,9 @@ impl Validator<'_> {
                 }
                 for (slot, function) in operations.iter().enumerate() {
                     self.function_in_range(*function, "handler operation")?;
+                    if program.function(*function).suspends {
+                        self.suspending.insert((handler.capability, slot as u32));
+                    }
                     let expected = FunctionKind::Operation {
                         handler: crate::HandlerId(index as u32),
                         slot: slot as u32,
@@ -298,6 +359,7 @@ impl Validator<'_> {
     }
 
     fn tail_groups(&self, edges: &[Vec<usize>]) -> Checked {
+        work!(VALIDATION, edges.len());
         let mut groups = vec![None; edges.len()];
         let mut next = 0;
         for root in 0..edges.len() {
@@ -308,6 +370,7 @@ impl Validator<'_> {
             groups[root] = Some(next);
             while let Some(i) = pending.pop() {
                 for &neighbor in &edges[i] {
+                    work!(VALIDATION, 1);
                     if groups[neighbor].is_none() {
                         groups[neighbor] = Some(next);
                         pending.push(neighbor);
@@ -365,8 +428,9 @@ impl Validator<'_> {
             }
         }
         for (index, decl) in function.locals.iter().enumerate() {
+            work!(VALIDATION, 1);
             self.type_in_range(decl.ty, &format!("local l{index}"))?;
-            let scalar = scalar(self.program, decl.ty);
+            let scalar = self.scalars[decl.ty.0 as usize];
             if scalar != (decl.ownership == Ownership::Scalar) {
                 return fail(format!(
                     "local l{index} {} has ownership {:?} for a {} type",
@@ -397,9 +461,6 @@ impl Validator<'_> {
             ));
         }
         for local in function.params.iter().chain(&function.captures) {
-            if local.0 as usize >= function.locals.len() {
-                return fail("parameter or capture is out of range");
-            }
             if !context.define(*local) {
                 return fail(format!("local l{} is defined twice", local.0));
             }
@@ -420,6 +481,7 @@ impl Validator<'_> {
     }
 
     fn operand_type(&self, context: &FunctionContext, operand: &Operand) -> Checked<TypeId> {
+        work!(VALIDATION, 1);
         match operand {
             Operand::Local { local, .. } => {
                 if !context.is_defined(*local) {
@@ -468,9 +530,8 @@ impl Validator<'_> {
                 .ok_or_else(|| format!("evidence parameter {index} does not exist")),
             EvidenceRef::Installed(region) => context
                 .installed
-                .iter()
-                .find(|(candidate, _)| candidate == region)
-                .map(|(_, capability)| *capability)
+                .get(region)
+                .copied()
                 .ok_or_else(|| format!("region {} is not installed here", region.0)),
         }
     }
@@ -481,6 +542,7 @@ impl Validator<'_> {
         block: &Block,
         tail_ok: bool,
     ) -> Checked<Option<TypeId>> {
+        work!(VALIDATION, block.statements.len() + 1);
         let mark = context.scope_mark();
         for statement in &block.statements {
             match statement {
@@ -537,7 +599,7 @@ impl Validator<'_> {
     fn exit_accepts(&self, context: &FunctionContext, exit: &FailExit, failure: TypeId) -> Checked {
         match exit {
             FailExit::Function => {
-                if context.function.fails.contains(&failure) {
+                if context.failures.contains(&failure) {
                     Ok(())
                 } else {
                     fail(format!(
@@ -546,12 +608,8 @@ impl Validator<'_> {
                     ))
                 }
             }
-            FailExit::Catch(region) => match context
-                .catches
-                .iter()
-                .find(|(candidate, _)| candidate == region)
-            {
-                Some((_, handled)) if handled.contains(&failure) => Ok(()),
+            FailExit::Catch(region) => match context.catches.get(region) {
+                Some(handled) if handled.contains(&failure) => Ok(()),
                 Some(_) => fail(format!(
                     "failure t{} is not handled by catch region {}",
                     failure.0, region.0
@@ -800,19 +858,10 @@ impl Validator<'_> {
                         signature.name
                     ));
                 }
-                for handler in &self.program.handlers {
-                    if handler.capability != *capability {
-                        continue;
-                    }
-                    if let HandlerKind::Defined { operations, .. } = &handler.kind
-                        && let Some(function) = operations.get(*operation as usize)
-                        && self.program.function(*function).suspends
-                        && !call.suspends
-                    {
-                        return fail(
-                            "operation call: a handler's operation suspends but the call does not",
-                        );
-                    }
+                if !call.suspends && self.suspending.contains(&(*capability, *operation)) {
+                    return fail(
+                        "operation call: a handler's operation suspends but the call does not",
+                    );
                 }
             }
             Callee::Machine {
@@ -839,9 +888,9 @@ impl Validator<'_> {
     ) -> Checked<Option<TypeId>> {
         self.operand_is(context, &switch.on, switch.on_type, "switch")?;
         self.type_in_range(switch.result, "switch")?;
-        let kind = self.kind_of(switch.on_type).clone();
+        let kind = self.kind_of(switch.on_type);
         for Case { test, body } in &switch.cases {
-            match (test, &kind) {
+            match (test, kind) {
                 (CaseTest::Bool(_), TypeKind::Bool) => {}
                 (CaseTest::Variant(index), TypeKind::Sum { variants }) => {
                     if *index as usize >= variants.len() {
@@ -876,7 +925,7 @@ impl Validator<'_> {
             {
                 return fail("switch default: yields a type other than the result");
             }
-        } else if !self.exhaustive(&kind, &switch.cases) {
+        } else if !self.exhaustive(kind, &switch.cases) {
             return fail("a switch with no default does not cover its type");
         }
         Ok(Some(switch.result))
@@ -888,10 +937,21 @@ impl Validator<'_> {
                 cases.iter().any(|c| c.test == CaseTest::Bool(true))
                     && cases.iter().any(|c| c.test == CaseTest::Bool(false))
             }
-            TypeKind::Sum { variants } => (0..variants.len() as u32)
-                .all(|index| cases.iter().any(|c| c.test == CaseTest::Variant(index))),
-            TypeKind::Union { members } => (0..members.len() as u32)
-                .all(|index| cases.iter().any(|c| c.test == CaseTest::UnionMember(index))),
+            TypeKind::Sum { .. } | TypeKind::Union { .. } => {
+                let size = match kind {
+                    TypeKind::Sum { variants } => variants.len(),
+                    TypeKind::Union { members } => members.len(),
+                    _ => unreachable!(),
+                };
+                let covered: HashSet<_> = cases
+                    .iter()
+                    .filter_map(|case| match case.test {
+                        CaseTest::Variant(i) | CaseTest::UnionMember(i) => Some(i),
+                        _ => None,
+                    })
+                    .collect();
+                covered.len() == size
+            }
             TypeKind::Int => {
                 let mut ranges: Vec<(i64, i64)> = cases
                     .iter()
@@ -937,14 +997,13 @@ impl Validator<'_> {
             return fail("with: handler is out of range");
         };
         self.type_in_range(with.result, "with")?;
-        if context.regions.contains(&with.region) {
+        if !context.regions.insert(with.region) {
             return fail(format!("region {} is used twice", with.region.0));
         }
-        context.regions.push(with.region);
         for evidence in &with.evidence {
             self.evidence(context, evidence)?;
         }
-        let setup_failures: Vec<TypeId>;
+        let setup_failures: &[TypeId];
         match &handler.kind {
             HandlerKind::Defined { setup, .. } => {
                 let setup = self.program.function(*setup);
@@ -967,7 +1026,7 @@ impl Validator<'_> {
                         return fail("with: setup evidence is for another capability");
                     }
                 }
-                setup_failures = setup.fails.clone();
+                setup_failures = &setup.fails;
                 if let HandlerKind::Defined { cleanup, .. } = &handler.kind {
                     let waits = setup.suspends
                         || cleanup.is_some_and(|c| self.program.function(c).suspends);
@@ -982,20 +1041,20 @@ impl Validator<'_> {
                 for argument in &with.args {
                     self.operand_type(context, argument)?;
                 }
-                setup_failures = Vec::new();
+                setup_failures = &[];
                 if matches!(handler.kind, HandlerKind::MachineRun(_)) && !with.suspends {
                     return fail("with: the end of a machine region always suspends");
                 }
             }
         }
-        self.routes(context, &with.setup_failure, &setup_failures)?;
+        self.routes(context, &with.setup_failure, setup_failures)?;
         context.needs_suspension |= with.suspends;
         if with.body.scope != crate::ScopeKind::Source {
             return fail("a with body is a source scope");
         }
-        context.installed.push((with.region, handler.capability));
+        context.installed.insert(with.region, handler.capability);
         let yielded = self.block(context, &with.body, false)?;
-        context.installed.pop();
+        context.installed.remove(&with.region);
         if let Some(yielded) = yielded
             && !self.compatible(yielded, with.result)
         {
@@ -1005,10 +1064,9 @@ impl Validator<'_> {
     }
 
     fn catch(&self, context: &mut FunctionContext, catch: &Catch) -> Checked<Option<TypeId>> {
-        if context.regions.contains(&catch.region) {
+        if !context.regions.insert(catch.region) {
             return fail(format!("region {} is used twice", catch.region.0));
         }
-        context.regions.push(catch.region);
         self.type_in_range(catch.error, "catch")?;
         self.type_in_range(catch.result, "catch")?;
         for ty in &catch.handled {
@@ -1017,9 +1075,11 @@ impl Validator<'_> {
         if catch.body.scope != crate::ScopeKind::Source {
             return fail("a catch body is a source scope");
         }
-        context.catches.push((catch.region, catch.handled.clone()));
+        context
+            .catches
+            .insert(catch.region, catch.handled.iter().copied().collect());
         self.block(context, &catch.body, false)?;
-        context.catches.pop();
+        context.catches.remove(&catch.region);
         Ok(Some(catch.result))
     }
 
@@ -1029,7 +1089,6 @@ impl Validator<'_> {
         expr: &Expr,
         tail_ok: bool,
     ) -> Checked<Option<TypeId>> {
-        let types = &self.program.types;
         match expr {
             Expr::Operand(operand) => Ok(Some(self.operand_type(context, operand)?)),
             Expr::Prim { op, args, .. } => {
@@ -1291,15 +1350,7 @@ impl Validator<'_> {
                         return fail("closure: evidence is for another capability");
                     }
                 }
-                let params: Vec<TypeId> = target
-                    .params
-                    .iter()
-                    .map(|p| target.locals[p.0 as usize].ty)
-                    .collect();
-                Ok(types
-                    .iter()
-                    .position(|d| matches!(&d.kind, TypeKind::Function { params: p, result } if *p == params && *result == target.result))
-                    .map(|index| TypeId(index as u32)))
+                Ok(self.closure_types[function.0 as usize])
             }
             Expr::Call(call) => {
                 self.call(context, call)?;
@@ -1357,9 +1408,10 @@ struct FunctionContext<'a> {
     in_scope: HashSet<LocalId>,
     ever_defined: HashSet<LocalId>,
     tail_targets: Vec<usize>,
-    regions: Vec<RegionId>,
-    installed: Vec<(RegionId, CapabilityId)>,
-    catches: Vec<(RegionId, Vec<TypeId>)>,
+    regions: HashSet<RegionId>,
+    installed: HashMap<RegionId, CapabilityId>,
+    catches: HashMap<RegionId, HashSet<TypeId>>,
+    failures: HashSet<TypeId>,
     needs_suspension: bool,
     undecided: Vec<(usize, u32, u32)>,
 }
@@ -1372,9 +1424,10 @@ impl<'a> FunctionContext<'a> {
             in_scope: HashSet::new(),
             ever_defined: HashSet::new(),
             tail_targets: Vec::new(),
-            regions: Vec::new(),
-            installed: Vec::new(),
-            catches: Vec::new(),
+            regions: HashSet::new(),
+            installed: HashMap::new(),
+            catches: HashMap::new(),
+            failures: function.fails.iter().copied().collect(),
             needs_suspension: false,
             undecided: Vec::new(),
         }

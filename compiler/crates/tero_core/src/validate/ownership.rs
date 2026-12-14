@@ -11,32 +11,63 @@ enum Storage {
     Diverges,
 }
 
-#[derive(Default, Clone)]
+#[derive(Clone, Copy, Hash, Eq, PartialEq)]
+enum Fact {
+    Ended(LocalId),
+    Shared(LocalId),
+}
+
+#[derive(Default)]
 struct Path {
-    ended: HashSet<LocalId>,
-    shared: HashSet<LocalId>,
+    facts: HashSet<Fact>,
+    changes: Vec<Fact>,
 }
 
 impl Path {
-    fn merge(&mut self, other: Self) {
-        self.ended.extend(other.ended);
-        self.shared.extend(other.shared);
+    fn add(&mut self, fact: Fact) {
+        if self.facts.insert(fact) {
+            self.changes.push(fact);
+        }
     }
+
+    fn merge(&mut self, changes: Vec<Fact>) {
+        work!(VALIDATION, changes.len());
+        for fact in changes {
+            self.add(fact);
+        }
+    }
+}
+
+struct CatchJoin {
+    through: usize,
+    changes: Vec<Fact>,
 }
 
 struct Proof<'a> {
     program: &'a Program,
+    scalars: &'a [bool],
+    flat: &'a [bool],
+    effects: &'a [bool],
     function: &'a Function,
     storage: Vec<Storage>,
     path: Path,
-    catches: HashMap<RegionId, Path>,
+    catches: HashMap<RegionId, CatchJoin>,
     unfinished: HashSet<LocalId>,
     deep_copies: HashSet<LocalId>,
 }
 
-pub(super) fn check(program: &Program, function: &Function) -> Checked {
+pub(super) fn check(
+    program: &Program,
+    function: &Function,
+    scalars: &[bool],
+    flat: &[bool],
+    effects: &[bool],
+) -> Checked {
     let mut proof = Proof {
         program,
+        scalars,
+        flat,
+        effects,
         function,
         storage: vec![Storage::Uncertain; function.locals.len()],
         path: Path::default(),
@@ -82,51 +113,35 @@ pub(super) fn check(program: &Program, function: &Function) -> Checked {
     Ok(())
 }
 
-fn holds_effects(program: &Program, ty: TypeId, seen: &mut HashSet<TypeId>) -> bool {
-    if !seen.insert(ty) {
-        return false;
-    }
-    let again = |inner: &TypeId, seen: &mut HashSet<TypeId>| holds_effects(program, *inner, seen);
-    match &program.types[ty.0 as usize].kind {
-        TypeKind::Function { .. } | TypeKind::Address(_) => true,
-        TypeKind::Record { fields } => fields.iter().any(|f| again(&f.ty, seen)),
-        TypeKind::Sum { variants } => variants
-            .iter()
-            .any(|v| v.fields.iter().any(|f| again(&f.ty, seen))),
-        TypeKind::Union { members } => members.iter().any(|m| again(m, seen)),
-        TypeKind::Array(item) | TypeKind::Set(item) => again(item, seen),
-        TypeKind::Map(key, value) => again(key, seen) || again(value, seen),
-        _ => false,
-    }
-}
-
 impl Proof<'_> {
     fn keeps_nothing(&self, call: &Call) -> bool {
         matches!(call.callee, Callee::Function(_) | Callee::Intrinsic(_))
             && call.evidence.is_empty()
             && call.on_failure.is_empty()
-            && super::scalar(self.program, call.result)
+            && self.scalars[call.result.0 as usize]
             && call.args.iter().all(|arg| match arg {
                 Operand::Local { local, .. } => {
                     let ty = self.function.locals[local.0 as usize].ty;
-                    !holds_effects(self.program, ty, &mut HashSet::new())
+                    !self.effects[ty.0 as usize]
                 }
                 _ => true,
             })
     }
 
     fn read(&mut self, operand: &Operand, retain: bool) -> Checked<Storage> {
+        work!(VALIDATION, 1);
         let Operand::Local { local, last_use } = operand else {
             return Ok(Storage::Outside);
         };
-        if self.path.ended.contains(local) {
+        if self.path.facts.contains(&Fact::Ended(*local)) {
             return fail(format!("read of l{} after last_use", local.0));
         }
         let decl = &self.function.locals[local.0 as usize];
         if *last_use {
-            self.path.ended.insert(*local);
+            self.path.add(Fact::Ended(*local));
             self.unfinished.remove(local);
-            if decl.ownership == Ownership::Owned && self.path.shared.contains(local) {
+            if decl.ownership == Ownership::Owned && self.path.facts.contains(&Fact::Shared(*local))
+            {
                 return fail(format!("last_use of shared l{}", local.0));
             }
         } else if decl.ownership == Ownership::Scalar {
@@ -136,7 +151,7 @@ impl Proof<'_> {
             return Ok(Storage::Outside);
         }
         if retain {
-            self.path.shared.insert(*local);
+            self.path.add(Fact::Shared(*local));
         }
         Ok(self.storage[local.0 as usize])
     }
@@ -149,13 +164,17 @@ impl Proof<'_> {
         Ok(separate)
     }
 
-    fn exit(&mut self, exit: FailExit) {
+    fn exit(&mut self, exit: FailExit) -> Checked {
         if let FailExit::Catch(region) = exit {
-            self.catches
-                .entry(region)
-                .or_default()
-                .merge(self.path.clone());
+            let Some(catch) = self.catches.get_mut(&region) else {
+                return fail("failure targets an inactive catch");
+            };
+            let delta = &self.path.changes[catch.through..];
+            work!(VALIDATION, delta.len());
+            catch.changes.extend_from_slice(delta);
+            catch.through = self.path.changes.len();
         }
+        Ok(())
     }
 
     fn routes(&mut self, routes: &[FailRoute]) -> Checked {
@@ -163,9 +182,9 @@ impl Proof<'_> {
             match &route.action {
                 FailAction::Map { captures, exit, .. } => {
                     self.store(captures)?;
-                    self.exit(*exit);
+                    self.exit(*exit)?;
                 }
-                FailAction::Exit(exit) => self.exit(*exit),
+                FailAction::Exit(exit) => self.exit(*exit)?,
             }
         }
         Ok(())
@@ -240,7 +259,7 @@ impl Proof<'_> {
                     }
                     if !*last_use
                         || !self.deep_copies.contains(local)
-                        || self.path.shared.contains(local)
+                        || self.path.facts.contains(&Fact::Shared(*local))
                     {
                         return fail(
                             "a tail mapper capture must be outside the activation or an independent $copy",
@@ -253,6 +272,7 @@ impl Proof<'_> {
     }
 
     fn block(&mut self, block: &Block, retain: bool) -> Checked<Storage> {
+        work!(VALIDATION, block.statements.len() + 1);
         for stmt in &block.statements {
             match stmt {
                 Stmt::Do { value, .. } => {
@@ -291,12 +311,11 @@ impl Proof<'_> {
             }
             BlockEnd::Fail { value, exit, .. } => {
                 self.read(value, true)?;
-                self.exit(*exit);
+                self.exit(*exit)?;
             }
             BlockEnd::TailCall(tail) => self.tail(tail)?,
             BlockEnd::Unreachable(_) => {}
         }
-        self.path = Path::default();
         Ok(Storage::Diverges)
     }
 
@@ -305,13 +324,21 @@ impl Proof<'_> {
         blocks: impl Iterator<Item = &'a Block>,
         retain: bool,
     ) -> Checked<Storage> {
-        let start = self.path.clone();
-        let mut joined = Path::default();
+        let mark = self.path.changes.len();
+        let mut joined = Vec::new();
         let mut result = Storage::Diverges;
         for block in blocks {
-            self.path = start.clone();
             let value = self.block(block, retain)?;
-            joined.merge(std::mem::take(&mut self.path));
+            for catch in self.catches.values_mut() {
+                catch.through = catch.through.min(mark);
+            }
+            work!(VALIDATION, self.path.changes.len() - mark);
+            for fact in self.path.changes.drain(mark..) {
+                self.path.facts.remove(&fact);
+                if value != Storage::Diverges {
+                    joined.push(fact);
+                }
+            }
             result = match (result, value) {
                 (Storage::Diverges, x) | (x, Storage::Diverges) => x,
                 (Storage::Outside, Storage::Outside) => Storage::Outside,
@@ -319,7 +346,7 @@ impl Proof<'_> {
                 _ => Storage::Uncertain,
             };
         }
-        self.path = joined;
+        self.path.merge(joined);
         Ok(result)
     }
 
@@ -338,9 +365,9 @@ impl Proof<'_> {
         if let Some(local) = reuse {
             return Ok(Storage::Private(ArgMode::Reuses(local)));
         }
-        if !super::flat(self.program, ty) && source != Storage::Outside {
+        if !self.flat[ty.0 as usize] && source != Storage::Outside {
             if let Operand::Local { local, .. } = base {
-                self.path.shared.insert(*local);
+                self.path.add(Fact::Shared(*local));
             }
             return Ok(Storage::Uncertain);
         }
@@ -450,10 +477,16 @@ impl Proof<'_> {
                 return self.block(&w.body, retain);
             }
             Expr::Catch(c) => {
+                self.catches.insert(
+                    c.region,
+                    CatchJoin {
+                        through: self.path.changes.len(),
+                        changes: Vec::new(),
+                    },
+                );
                 self.block(&c.body, true)?;
-                if let Some(exits) = self.catches.remove(&c.region) {
-                    self.path.merge(exits);
-                }
+                let exits = self.catches.remove(&c.region).unwrap();
+                self.path.merge(exits.changes);
                 false
             }
             Expr::Undecided { operation, .. } => return self.expr(operation, retain),
