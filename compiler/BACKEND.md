@@ -26,8 +26,9 @@ Sources of the decisions here:
 | Crate or folder | Single responsibility | May depend on |
 |---|---|---|
 | `tero_abi` | Every constant, name, status, signature and `#[repr(C)]` record that the emitter, the runtime and the host share. `no_std`, no logic. | nothing |
+| `tero_num` | `Decimal`, Decimal arithmetic and the text of Int, Float and Decimal, written once and used by the compiler (through `tero_base`) and by the runtime, so a result at compile time and at run time cannot differ. `no_std`, no dependencies. | nothing |
 | `tero_wasm` | Core IR to one program module: layouts, the module builder, function emission, generated per-type functions, the link section. | abi, base, core, library (`HostCapability`, intrinsic tables), rules, `wasm-encoder` |
-| `tero_rt` | The runtime, written in Rust, compiled once to `tero_rt.wasm`: segment pool, data-stack slow paths, scheduler, timers, text and number formatting, collections, Decimal, time. `no_std` on wasm32. | abi |
+| `tero_rt` | The runtime, written in Rust, compiled once to `tero_rt.wasm`: segment pool, data-stack slow paths, scheduler, timers, text and number formatting, collections, Decimal, time. `no_std` on wasm32. | abi, num |
 | `tero_web` | The compiler for the browser: the raw C-ABI exports of `tero_compiler.wasm`, the wire format, `compile_project`, and the renderer of `web/src/abi.ts`. | abi, base, driver, wasm |
 | `compiler/web/` | The TypeScript package `@tero/web` that the site imports: compile worker, run worker, host, protocol types. | nothing at run time |
 
@@ -36,6 +37,7 @@ Outside dependencies:
 | Crate | Where | Why | wasm32 |
 |---|---|---|---|
 | `wasm-encoder` 0.263 | `tero_wasm` | A typed encoder with no IR and no optimiser. The compiler keeps its own IR, which it needs for specialisation and state machines. Writing an encoder by hand gains nothing. | yes, no imports |
+| `libm` 0.2 | `tero_rt` | `exp`, `ln`, `power` and `round` of Float, which `core` does not have. No allocation, no imports. | yes |
 | `wasmparser` 0.263 | `tero_wasm` dev-dependency only | Validates every module a test emits, with the exact feature set of section 2.12. | not shipped |
 
 A runtime track that wants another crate (`ryu`, `temporal_rs`, a Unicode table) adds it in its own commit with one line in this table. The crate must build for `wasm32-unknown-unknown` with no imports, and must follow section 6.5 (allocation).

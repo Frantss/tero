@@ -1,5 +1,8 @@
 #![cfg_attr(target_arch = "wasm32", no_std)]
 
+mod decimal;
+mod float;
+mod int;
 mod int_text;
 mod map;
 mod platform;
@@ -17,6 +20,8 @@ mod testing;
 mod wasm;
 #[cfg(target_arch = "wasm32")]
 mod wasm_collections;
+#[cfg(target_arch = "wasm32")]
+mod wasm_numbers;
 
 pub use int_text::{IntText, MAX_INT_TEXT_LEN};
 pub use map::Callbacks;
