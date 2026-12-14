@@ -156,79 +156,40 @@ fn float_parse_accepts(text: &str) -> Option<f64> {
     text.parse::<f64>().ok().filter(|value| value.is_finite())
 }
 
-fn shortest_accepted_length(value: f64) -> usize {
-    let magnitude = value.abs();
-    let sign = usize::from(value.is_sign_negative());
-    let shortest = shortest_digits(value).unwrap();
-    let digits: String = shortest
-        .digits()
-        .iter()
-        .map(|digit| char::from(b'0' + digit))
-        .collect();
-    let count = digits.len() as i32;
-    let mut best = usize::MAX;
-    for before in 0..=count {
-        let whole = if before == 0 {
-            "0".to_string()
-        } else {
-            digits[..before as usize].to_string()
-        };
-        let fraction = &digits[before as usize..];
-        let shift = shortest.exponent + 1 - before;
-        let mut candidates = Vec::new();
-        let mut scientific = whole.clone();
-        if !fraction.is_empty() {
-            scientific.push('.');
-            scientific.push_str(fraction);
-        }
-        if shift != 0 {
-            scientific.push_str(&format!("e{shift}"));
-        }
-        candidates.push(scientific);
-        if fraction.is_empty() && shift > 0 {
-            candidates.push(format!("{whole}{}", "0".repeat(shift as usize)));
-        }
-        if before == 0 && shift < 0 {
-            candidates.push(format!("0.{}{fraction}", "0".repeat((-shift) as usize)));
-        }
-        for candidate in candidates {
-            if float_parse_accepts(&candidate)
-                .is_some_and(|read| read.to_bits() == magnitude.to_bits())
-            {
-                best = best.min(candidate.len());
-            }
-        }
-    }
-    best + sign
-}
-
 #[test]
-fn float_text_gives_the_shortest_text_that_float_parse_reads_back() {
+fn float_text_is_plain_decimal_with_an_exponent_only_at_the_extremes() {
     for (value, expected) in [
-        (0.0, "0"),
-        (-0.0, "-0"),
-        (1.0, "1"),
-        (-3.0, "-3"),
-        (100.0, "100"),
-        (1000.0, "1e3"),
-        (1e6, "1e6"),
-        (12345678.0, "12345678"),
-        (1200000.0, "12e5"),
+        (0.0, "0.0"),
+        (-0.0, "-0.0"),
+        (1.0, "1.0"),
+        (-3.0, "-3.0"),
+        (100.0, "100.0"),
+        (1000.0, "1000.0"),
+        (1e6, "1000000.0"),
+        (12345678.0, "12345678.0"),
+        (1200000.0, "1200000.0"),
         (0.1, "0.1"),
         (2.5, "2.5"),
         (-2.5, "-2.5"),
         (0.01, "0.01"),
-        (0.001, "1e-3"),
-        (0.0001, "1e-4"),
+        (0.001, "0.001"),
+        (0.0001, "0.0001"),
+        (0.000001, "0.000001"),
+        (1e-7, "1.0e-7"),
         (1234567.5, "1234567.5"),
         (3.25159, "3.25159"),
         (0.1 + 0.2, "0.30000000000000004"),
         (-0.0625, "-0.0625"),
-        (1.5e-10, "15e-11"),
-        (1.5e300, "15e299"),
-        (5e-324, "5e-324"),
-        (f64::MAX, "17976931348623157e292"),
-        (f64::MIN_POSITIVE, "22250738585072014e-324"),
+        (1.5e-10, "1.5e-10"),
+        (123456789012345680.0, "123456789012345680.0"),
+        (1e20, "100000000000000000000.0"),
+        (1e21, "1.0e21"),
+        (-1e21, "-1.0e21"),
+        (1.5e21, "1.5e21"),
+        (1.5e300, "1.5e300"),
+        (5e-324, "5.0e-324"),
+        (f64::MAX, "1.7976931348623157e308"),
+        (f64::MIN_POSITIVE, "2.2250738585072014e-308"),
     ] {
         assert_eq!(float_text(value).unwrap().as_str(), expected, "{value:e}");
     }
@@ -240,8 +201,29 @@ fn float_text_gives_the_shortest_text_that_float_parse_reads_back() {
     );
 }
 
+fn expected_float_text(value: f64) -> String {
+    let magnitude = value.abs();
+    if magnitude != 0.0 && !(1e-6..1e21).contains(&magnitude) {
+        let text = format!("{value:e}");
+        let (mantissa, exponent) = text.split_once('e').unwrap();
+        let mantissa = if mantissa.contains('.') {
+            mantissa.to_string()
+        } else {
+            format!("{mantissa}.0")
+        };
+        format!("{mantissa}e{exponent}")
+    } else {
+        let text = format!("{value}");
+        if text.contains('.') {
+            text
+        } else {
+            format!("{text}.0")
+        }
+    }
+}
+
 #[test]
-fn written_float_text_reads_back_as_the_same_value_and_no_accepted_text_is_shorter() {
+fn written_float_text_reads_back_as_the_same_value_with_the_shortest_digits() {
     let mut rng = Rng(0xA076_1D64_78BD_642F);
     let mut values = vec![
         0.0,
@@ -257,6 +239,8 @@ fn written_float_text_reads_back_as_the_same_value_and_no_accepted_text_is_short
         1e21,
         1e22,
         1e23,
+        1e-6,
+        1e-7,
         123456789012345680.0,
     ];
     for exponent in -330..=310 {
@@ -279,12 +263,8 @@ fn written_float_text_reads_back_as_the_same_value_and_no_accepted_text_is_short
         let read = float_parse_accepts(text.as_str())
             .unwrap_or_else(|| panic!("Float.parse rejects {}", text.as_str()));
         assert_eq!(read.to_bits(), value.to_bits(), "{}", text.as_str());
-        assert_eq!(
-            text.as_str().len(),
-            shortest_accepted_length(value),
-            "{value:e}: {}",
-            text.as_str()
-        );
+        assert_eq!(text.as_str(), expected_float_text(value), "{value:e}");
+        assert!(text.as_str().len() < FLOAT_TEXT_CAPACITY);
         written += 1;
     }
     assert!(written > 200_000);
@@ -442,7 +422,7 @@ fn interpolation_text_follows_the_reference_for_each_printable_value() {
         Ok("2.50".to_string())
     );
     assert_eq!(text(Value::Float(1.5)), Ok("1.5".to_string()));
-    assert_eq!(text(Value::Float(2.0)), Ok("2".to_string()));
+    assert_eq!(text(Value::Float(2.0)), Ok("2.0".to_string()));
     assert_eq!(
         text(Value::Float(f64::NAN)),
         Err(TextError::Float(UndecidedFloatText::NotANumber))

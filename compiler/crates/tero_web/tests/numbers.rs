@@ -277,7 +277,7 @@ fn float_arithmetic_is_ieee_and_prints_the_shortest_text() {
             ("quarter(1.0f)", "0.25"),
             ("negate(2.5f)", "-2.5"),
             ("negate(-0.125f)", "0.125"),
-            ("multiply(0.5f, 0.0078125f)", "390625e-8"),
+            ("multiply(0.5f, 0.0078125f)", "0.00390625"),
         ],
     );
 }
@@ -355,22 +355,30 @@ fn reads_back(a: Float) -> Bool {
 ";
 
 #[test]
-fn float_text_is_the_shortest_text_float_parse_reads_back() {
+fn float_text_is_plain_decimal_and_float_parse_reads_it_back() {
     let functions = format!("{FLOAT_FUNCTIONS}{FLOAT_TEXT_FUNCTIONS}");
     assert_prints(
         &functions,
         &[
-            ("text_of(3.0f)", "3"),
-            ("text_of(zero())", "0"),
-            ("text_of(negate(zero()))", "-0"),
-            ("text_of(100.0f)", "100"),
-            ("text_of(1_000.0f)", "1e3"),
-            ("text_of(0.001f)", "1e-3"),
+            ("text_of(3.0f)", "3.0"),
+            ("text_of(zero())", "0.0"),
+            ("text_of(negate(zero()))", "-0.0"),
+            ("text_of(100.0f)", "100.0"),
+            ("text_of(1_000.0f)", "1000.0"),
+            ("text_of(0.001f)", "0.001"),
             ("text_of(0.01f)", "0.01"),
             ("text_of(1.5f)", "1.5"),
-            ("text_of(multiply(1.5f, 1_000_000.0f))", "15e5"),
+            ("text_of(multiply(1.5f, 1_000_000.0f))", "1500000.0"),
             ("text_of(negate(0.5f))", "-0.5"),
-            ("text_of(0.000000000000000000000000000000001f)", "1e-33"),
+            ("text_of(0.000000000000000000000000000000001f)", "1.0e-33"),
+            ("text_of(0.0000001f)", "1.0e-7"),
+            ("text_of(0.000001f)", "0.000001"),
+            (
+                "text_of(100_000_000_000_000_000_000.0f)",
+                "100000000000000000000.0",
+            ),
+            ("text_of(1_000_000_000_000_000_000_000.0f)", "1.0e21"),
+            ("text_of(0.00000000015f)", "1.5e-10"),
         ],
     );
 }
@@ -845,8 +853,8 @@ fn int_abs_of_the_smallest_int_is_the_int_defect_at_the_call() {
 }
 
 #[test]
-fn float_to_string_of_a_whole_number_gives_its_digits_and_of_nan_stops_with_the_text_rule() {
-    assert_prints(INT_LIBRARY, &[("float_text(3.0f)", "3")]);
+fn float_to_string_of_a_whole_number_keeps_the_point_and_of_nan_stops_with_the_text_rule() {
+    assert_prints(INT_LIBRARY, &[("float_text(3.0f)", "3.0")]);
     assert_defect_at(
         &format!("{INT_LIBRARY}\nfn not_a_number() -> Float {{\n  return Float.sqrt(-1.0f);\n}}\n"),
         "  let r = float_text(not_a_number());\n  Console.print(r);\n",
@@ -1865,7 +1873,7 @@ fn a_float_in_a_shared_constant_is_printed_and_reported_in_the_same_forms() {
             "fn main() -> ExitCode {\n  with native_console();\n",
         ),
     );
-    assert_eq!(run.stdout, "2\n1e-3\n");
+    assert_eq!(run.stdout, "2.0\n0.001\n");
     assert_eq!(
         run.stderr,
         "Bad.Over { reading: Reading { ratio: 2.0f, samples: [0.001f, 1_000.0f] } }\n"

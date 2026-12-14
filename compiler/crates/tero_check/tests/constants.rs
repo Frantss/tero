@@ -265,14 +265,15 @@ fn a_float_prints_the_shortest_text_where_the_form_is_not_in_question() {
 }
 
 #[test]
-fn a_float_prints_the_shortest_text_float_parse_reads_back() {
-    let source = "let whole = Float.to_string(2.0f);\nlet hundred = Float.to_string(100.0f);\nlet thousand = Float.to_string(1_000.0f);\nlet small = Float.to_string(0.001f);\nlet tiny = Float.to_string(0.000000015f);\nlet zero = Float.to_string(0.0f);\n";
-    assert_eq!(only(source, "whole"), text("2"));
-    assert_eq!(only(source, "hundred"), text("100"));
-    assert_eq!(only(source, "thousand"), text("1e3"));
-    assert_eq!(only(source, "small"), text("1e-3"));
-    assert_eq!(only(source, "tiny"), text("15e-9"));
-    assert_eq!(only(source, "zero"), text("0"));
+fn a_float_prints_plain_decimal_text_with_an_exponent_only_at_the_extremes() {
+    let source = "let whole = Float.to_string(2.0f);\nlet hundred = Float.to_string(100.0f);\nlet thousand = Float.to_string(1_000.0f);\nlet small = Float.to_string(0.001f);\nlet tiny = Float.to_string(0.000000015f);\nlet zero = Float.to_string(0.0f);\nlet huge = Float.to_string(1_000_000_000_000_000_000_000.0f);\n";
+    assert_eq!(only(source, "whole"), text("2.0"));
+    assert_eq!(only(source, "hundred"), text("100.0"));
+    assert_eq!(only(source, "thousand"), text("1000.0"));
+    assert_eq!(only(source, "small"), text("0.001"));
+    assert_eq!(only(source, "tiny"), text("1.5e-8"));
+    assert_eq!(only(source, "zero"), text("0.0"));
+    assert_eq!(only(source, "huge"), text("1.0e21"));
 }
 
 fn plain_literal(value: f64) -> String {
@@ -818,6 +819,6 @@ fn a_float_inside_a_shared_compound_constant_keeps_its_value_and_its_text() {
             fields: Arc::new(vec![Value::Float(0.001)])
         }
     );
-    assert_eq!(only(source, "shown"), text("1e-3"));
-    assert_eq!(only(source, "whole"), text("2"));
+    assert_eq!(only(source, "shown"), text("0.001"));
+    assert_eq!(only(source, "whole"), text("2.0"));
 }

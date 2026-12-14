@@ -48,14 +48,8 @@ pub fn shortest_digits(value: f64) -> Option<ShortestDigits> {
     })
 }
 
-fn decimal_length(mut number: u32) -> usize {
-    let mut length = 1;
-    while number >= 10 {
-        number /= 10;
-        length += 1;
-    }
-    length
-}
+const EXPONENT_FROM: i32 = 21;
+const EXPONENT_BELOW: i32 = -6;
 
 pub fn float_text(value: f64) -> Result<Fixed<FLOAT_TEXT_CAPACITY>, UndecidedFloatText> {
     if value.is_nan() {
@@ -65,12 +59,7 @@ pub fn float_text(value: f64) -> Result<Fixed<FLOAT_TEXT_CAPACITY>, UndecidedFlo
         return Err(UndecidedFloatText::Infinity);
     };
     let digits = shortest.digits();
-    let count = digits.len() as i32;
     let exponent = shortest.exponent;
-    let scaled = exponent - (count - 1);
-    let scientific_length = |shift: i32| {
-        count as usize + 1 + usize::from(shift < 0) + decimal_length(shift.unsigned_abs())
-    };
     let mut out = Fixed::new();
     if shortest.negative {
         out.push(b'-');
@@ -80,38 +69,40 @@ pub fn float_text(value: f64) -> Result<Fixed<FLOAT_TEXT_CAPACITY>, UndecidedFlo
             out.push(b'0' + digit);
         }
     };
-    if scaled >= 0 {
-        let plain_length = exponent as usize + 1;
-        if scaled == 0 || plain_length <= scientific_length(scaled) {
-            push_digits(&mut out, digits);
-            for _ in 0..scaled {
-                out.push(b'0');
-            }
+    if !(EXPONENT_BELOW..EXPONENT_FROM).contains(&exponent) {
+        push_digits(&mut out, &digits[..1]);
+        out.push(b'.');
+        if digits.len() > 1 {
+            push_digits(&mut out, &digits[1..]);
         } else {
-            push_digits(&mut out, digits);
-            out.push(b'e');
-            push_number(&mut out, scaled as u32);
+            out.push(b'0');
         }
+        out.push(b'e');
+        if exponent < 0 {
+            out.push(b'-');
+        }
+        push_number(&mut out, exponent.unsigned_abs());
     } else if exponent >= 0 {
         let whole = exponent as usize + 1;
-        push_digits(&mut out, &digits[..whole]);
-        out.push(b'.');
-        push_digits(&mut out, &digits[whole..]);
-    } else {
-        let plain_length = count as usize + (-exponent) as usize + 1;
-        if plain_length <= scientific_length(scaled) {
-            out.push(b'0');
-            out.push(b'.');
-            for _ in 0..(-exponent - 1) {
+        if digits.len() <= whole {
+            push_digits(&mut out, digits);
+            for _ in digits.len()..whole {
                 out.push(b'0');
             }
-            push_digits(&mut out, digits);
+            out.push(b'.');
+            out.push(b'0');
         } else {
-            push_digits(&mut out, digits);
-            out.push(b'e');
-            out.push(b'-');
-            push_number(&mut out, scaled.unsigned_abs());
+            push_digits(&mut out, &digits[..whole]);
+            out.push(b'.');
+            push_digits(&mut out, &digits[whole..]);
         }
+    } else {
+        out.push(b'0');
+        out.push(b'.');
+        for _ in 0..(-exponent - 1) {
+            out.push(b'0');
+        }
+        push_digits(&mut out, digits);
     }
     Ok(out)
 }

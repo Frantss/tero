@@ -161,10 +161,12 @@ mod tests {
         assert_eq!(text(-0.125).expect("plain").as_str(), "-0.125");
         assert_eq!(text(f64::NAN), Err(UndecidedFloatText::NotANumber));
         assert_eq!(text(f64::INFINITY), Err(UndecidedFloatText::Infinity));
-        assert_eq!(text(3.0).unwrap().as_str(), "3");
-        assert_eq!(text(-0.0).unwrap().as_str(), "-0");
-        assert_eq!(text(1.5e-10).unwrap().as_str(), "15e-11");
-        assert_eq!(text(1.5e300).unwrap().as_str(), "15e299");
+        assert_eq!(text(3.0).unwrap().as_str(), "3.0");
+        assert_eq!(text(-0.0).unwrap().as_str(), "-0.0");
+        assert_eq!(text(1000.0).unwrap().as_str(), "1000.0");
+        assert_eq!(text(1e21).unwrap().as_str(), "1.0e21");
+        assert_eq!(text(1.5e-10).unwrap().as_str(), "1.5e-10");
+        assert_eq!(text(1.5e300).unwrap().as_str(), "1.5e300");
     }
 
     #[test]
