@@ -114,13 +114,6 @@ impl Checker<'_> {
             Body::Expr(value) => self.expr(value, None),
             Body::Block(block) => self.block(block, None, Ctx::Default),
         };
-        if self.certainly_refutable(&binding.pattern) {
-            self.report(
-                tero_rules::bindings::r#let::PATTERN,
-                binding.pattern.span,
-                "this pattern can fail: a `let` pattern must match every value",
-            );
-        }
         self.pattern(&binding.pattern, &ty);
     }
 

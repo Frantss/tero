@@ -293,3 +293,24 @@ fn a_duration_constant_that_does_not_fit_its_fields_is_a_compile_time_failure() 
         "let one = Duration.add(Duration.nanoseconds(4_000_000_000_000_000_000i), Duration.nanoseconds(4_000_000_000_000_000_000i));\nlet opposite = Duration.negated(one);\n",
     );
 }
+#[test]
+fn a_let_pattern_is_judged_by_the_matching_pass_not_by_its_syntax() {
+    accepts(
+        "fn pick(n: Int) -> Int {\n  let -9_223_372_036_854_775_808i..=9_223_372_036_854_775_807i = n;\n  return 0i;\n}\n",
+    );
+    accepts(
+        "fn pick(r: Result<Int, Never>) -> Int {\n  let Result.Ok { value } = r;\n  return value;\n}\n",
+    );
+    rejects(
+        "fn pick(o: Option<Int>) -> Int {\n  let Option.Some { value } = o;\n  return value;\n}\n",
+        &["[bindings.let.pattern] app/case.tero:2"],
+    );
+    rejects(
+        "fn pick(n: Int) -> Int {\n  let 0i..=9i = n;\n  return 0i;\n}\n",
+        &["[bindings.let.pattern] app/case.tero:2"],
+    );
+    rejects(
+        "fn pick(flag: Bool) -> Int {\n  let true = flag;\n  return 0i;\n}\n",
+        &["[bindings.let.pattern] app/case.tero:2"],
+    );
+}
