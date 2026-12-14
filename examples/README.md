@@ -1,4 +1,4 @@
-# Tero benchmark programs
+# Tero example programs
 
 Six programs, described by behaviour only. The language design is checked against them. Each folder holds one program and its tests, written from the Tero Reference version 0.1 before its clean-up pass, with a `gaps.md` that records what the writer couldn't find in the Reference. Some names in the programs predate later decisions, such as `ask` (now `wait`) and `Decimal.from_int` (now `Int.to_decimal`). Each program lists what it exercises and the mistakes Tero must make impossible to write or a compile error (principle 1).
 
