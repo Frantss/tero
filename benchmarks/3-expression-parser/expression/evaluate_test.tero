@@ -1,0 +1,36 @@
+from "@tero/test" import { Expect };
+
+suite NegatingTwice(number: Decimal) {
+  "gives the number back" {
+    let twice = Expr.Negate { operand: Expr.Negate { operand: Expr.Variable { name: "x", at: Position.at(1i, 3i) } } };
+    let result = catch Expr.evaluate(twice, #{ "x": number });
+    try Expect.equal(result, Result.Ok { value: number });
+  }
+}
+
+test "negating twice gives any number back" {
+  check NegatingTwice(any Decimal);
+}
+
+test "an unknown variable is an error, not zero" {
+  let tree = Expr.Binary {
+    operator: Operator.Multiply,
+    left: Expr.Variable { name: "price", at: Position.at(1i, 1i) },
+    right: Expr.Variable { name: "qty", at: Position.at(1i, 9i) },
+    at: Position.at(1i, 7i),
+  };
+  let result = catch Expr.evaluate(tree, #{ "price": 10.0d });
+  try Expect.equal(result, Result.Err { error: EvalError.UnknownVariable { name: "qty", at: Position.at(1i, 9i) } });
+}
+
+test "dividing by zero is an error at the operator" {
+  let zero = Expr.Binary {
+    operator: Operator.Subtract,
+    left: Expr.Variable { name: "a", at: Position.at(1i, 6i) },
+    right: Expr.Variable { name: "a", at: Position.at(1i, 10i) },
+    at: Position.at(1i, 8i),
+  };
+  let tree = Expr.Binary { operator: Operator.Divide, left: Expr.Number { value: 1.0d }, right: zero, at: Position.at(1i, 3i) };
+  let result = catch Expr.evaluate(tree, #{ "a": 3.0d });
+  try Expect.equal(result, Result.Err { error: EvalError.DivisionByZero { at: Position.at(1i, 3i) } });
+}

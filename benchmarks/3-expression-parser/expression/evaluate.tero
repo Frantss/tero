@@ -1,0 +1,43 @@
+type EvalError =
+  | UnknownVariable { name: String, at: Position }
+  | DivisionByZero { at: Position };
+
+fails EvalError
+fn Expr.evaluate(expr: Expr, values: Map<String, Decimal>) -> Decimal {
+  return match expr {
+    Expr.Number { value } => value,
+    Expr.Variable { name, at } => match Map.get(values, name) {
+      Option.Some { value } => value,
+      Option.None => fail EvalError.UnknownVariable { name, at },
+    },
+    Expr.Negate { operand } => {
+      let inner = try Expr.evaluate(operand, values);
+      return -inner;
+    },
+    Expr.Binary { operator, left, right, at } => {
+      let left_value = try Expr.evaluate(left, values);
+      let right_value = try Expr.evaluate(right, values);
+      return try Operator.apply(operator, left_value, right_value, at);
+    },
+  };
+}
+
+fails EvalError
+fn Operator.apply(operator: Operator, left: Decimal, right: Decimal, at: Position) -> Decimal {
+  return match operator {
+    Operator.Add => left + right,
+    Operator.Subtract => left - right,
+    Operator.Multiply => left * right,
+    Operator.Divide => match NonZero.from(right) {
+      Option.Some { value } => left / value,
+      Option.None => fail EvalError.DivisionByZero { at },
+    },
+  };
+}
+
+fn EvalError.message(error: EvalError) -> String {
+  return match error {
+    EvalError.UnknownVariable { name, at } => Position.label(at, "{name} has no value"),
+    EvalError.DivisionByZero { at } => Position.label(at, "division by zero"),
+  };
+}

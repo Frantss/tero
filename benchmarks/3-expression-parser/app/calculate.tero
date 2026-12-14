@@ -1,0 +1,78 @@
+from "expression" import { Expr, ParseError, EvalError };
+from "@tero/host" import { Args, Console };
+
+type Binding = {
+  name: String,
+  value: Decimal,
+};
+
+type ValueError =
+  | NotAssignment { text: String };
+
+type Answer =
+  | Value { value: Decimal }
+  | Problem { message: String };
+
+needs Args, Console
+fn run() -> ExitCode {
+  return match calculate(Args.list()) {
+    Answer.Value { value } => {
+      Console.print("{value}");
+      return ExitCode.Success;
+    },
+    Answer.Problem { message } => {
+      Console.print_error(message);
+      return ExitCode.Failure { code: 1i };
+    },
+  };
+}
+
+fn calculate(arguments: Array<String>) -> Answer {
+  return match arguments {
+    [source, ...assignments] => Answer.with_values(source, assignments),
+    [] => Answer.Problem { message: "usage: calc \"expression\" name=value ..." },
+  };
+}
+
+fn Answer.with_values(source: String, assignments: Array<String>) -> Answer {
+  return match catch read_values(assignments, Map.empty<String, Decimal>()) {
+    Result.Ok { value } => Answer.parsed(source, value),
+    Result.Err { error: ValueError.NotAssignment { text } } => Answer.Problem { message: "{text} is not of the form name=number" },
+  };
+}
+
+fn Answer.parsed(source: String, values: Map<String, Decimal>) -> Answer {
+  return match catch Expr.parse(source) {
+    Result.Ok { value } => Answer.evaluated(value, values),
+    Result.Err { error } => Answer.Problem { message: ParseError.message(error) },
+  };
+}
+
+fn Answer.evaluated(tree: Expr, values: Map<String, Decimal>) -> Answer {
+  return match catch Expr.evaluate(tree, values) {
+    Result.Ok { value } => Answer.Value { value },
+    Result.Err { error } => Answer.Problem { message: EvalError.message(error) },
+  };
+}
+
+fails ValueError
+fn read_values(assignments: Array<String>, values: Map<String, Decimal>) -> Map<String, Decimal> {
+  return match assignments {
+    [] => values,
+    [first, ...rest] => {
+      let binding = try read_value(first);
+      return try read_values(rest, Map.insert(values, binding.name, binding.value));
+    },
+  };
+}
+
+fails ValueError
+fn read_value(text: String) -> Binding {
+  return match text {
+    "{name}={number}" => match Decimal.parse(number) {
+      Option.Some { value } => Binding { name, value },
+      Option.None => fail ValueError.NotAssignment { text },
+    },
+    _ => fail ValueError.NotAssignment { text },
+  };
+}

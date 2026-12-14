@@ -1,0 +1,61 @@
+from "@tero/test" import { Expect };
+
+fn Position.at(line: Int, column: Int) -> Position {
+  return Position { line, column };
+}
+
+suite FailsAt(source: String, expected: ParseError) {
+  "reports the error and where it is" {
+    let parsed = catch Expr.parse(source);
+    try Expect.equal(parsed, Result.Err { error: expected });
+  }
+}
+
+test "a group binds tighter than the multiplication around it" {
+  let parsed = catch Expr.parse("price * (1.5 + tax)");
+  let expected = Expr.Binary {
+    operator: Operator.Multiply,
+    left: Expr.Variable { name: "price", at: Position.at(1i, 1i) },
+    right: Expr.Binary {
+      operator: Operator.Add,
+      left: Expr.Number { value: 1.5d },
+      right: Expr.Variable { name: "tax", at: Position.at(1i, 16i) },
+      at: Position.at(1i, 14i),
+    },
+    at: Position.at(1i, 7i),
+  };
+  try Expect.equal(parsed, Result.Ok { value: expected });
+}
+
+test "subtraction groups from the left" {
+  let parsed = catch Expr.parse("a - b - c");
+  let first = Expr.Binary {
+    operator: Operator.Subtract,
+    left: Expr.Variable { name: "a", at: Position.at(1i, 1i) },
+    right: Expr.Variable { name: "b", at: Position.at(1i, 5i) },
+    at: Position.at(1i, 3i),
+  };
+  let expected = Expr.Binary {
+    operator: Operator.Subtract,
+    left: first,
+    right: Expr.Variable { name: "c", at: Position.at(1i, 9i) },
+    at: Position.at(1i, 7i),
+  };
+  try Expect.equal(parsed, Result.Ok { value: expected });
+}
+
+test "each kind of error gives its line and column" {
+  check FailsAt("1 +", ParseError.MissingOperand { found: "the end", at: Position.at(1i, 4i) });
+  check FailsAt("1 $ 2", ParseError.UnexpectedText { found: "$", at: Position.at(1i, 3i) });
+  check FailsAt("1.2.3", ParseError.BadNumber { text: "1.2.3", at: Position.at(1i, 1i) });
+  check FailsAt("(1 + 2", ParseError.UnclosedGroup { opened_at: Position.at(1i, 1i), at: Position.at(1i, 7i) });
+}
+
+test "a new line starts the column again at 1" {
+  check FailsAt("a +\n  * b", ParseError.MissingOperand { found: "*", at: Position.at(2i, 3i) });
+}
+
+test "columns count code points, not bytes" {
+  check FailsAt("été + 💶", ParseError.MissingOperand { found: "💶", at: Position.at(1i, 7i) });
+  check FailsAt("prix_été × 2", ParseError.UnexpectedText { found: "×", at: Position.at(1i, 10i) });
+}

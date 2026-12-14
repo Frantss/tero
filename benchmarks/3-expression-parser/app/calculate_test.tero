@@ -1,0 +1,33 @@
+from "@tero/test" import { Expect, fake_args, fake_console };
+
+test "the value of the expression is worked out with the given values" {
+  let answer = calculate(["price * (1.0 + tax)", "price=10.0", "tax=0.2"]);
+  try Expect.equal(answer, Answer.Value { value: 12.00d });
+}
+
+test "a parse error names its line and column" {
+  let answer = calculate(["(price +", "price=1.0"]);
+  try Expect.equal(answer, Answer.Problem { message: "line 1, column 9: expected a number, a name or ( but found the end" });
+}
+
+test "a variable without a value stops the calculation" {
+  let answer = calculate(["price * qty", "price=10.0"]);
+  try Expect.equal(answer, Answer.Problem { message: "line 1, column 9: qty has no value" });
+}
+
+test "a value that is not a number is refused" {
+  let answer = calculate(["x", "x=ten"]);
+  try Expect.equal(answer, Answer.Problem { message: "x=ten is not of the form name=number" });
+}
+
+test "a wrong expression ends the program with exit code 1" {
+  with fake_args(["1 +"]);
+  with fake_console("");
+  try Expect.equal(run(), ExitCode.Failure { code: 1i });
+}
+
+test "a valid expression ends the program with success" {
+  with fake_args(["2.0 * x", "x=3.0"]);
+  with fake_console("");
+  try Expect.equal(run(), ExitCode.Success);
+}

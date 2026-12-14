@@ -1,0 +1,190 @@
+type Position = {
+  line: Int,
+  column: Int,
+};
+
+type Cursor = {
+  rest: Array<String>,
+  at: Position,
+};
+
+type Operator =
+  | Add
+  | Subtract
+  | Multiply
+  | Divide;
+
+type Expr =
+  | Number { value: Decimal }
+  | Variable { name: String, at: Position }
+  | Negate { operand: Expr }
+  | Binary { operator: Operator, left: Expr, right: Expr, at: Position };
+
+type Level =
+  | Sum
+  | Product;
+
+type Parsed = {
+  expr: Expr,
+  after: Cursor,
+};
+
+type ParseError =
+  | MissingOperand { found: String, at: Position }
+  | BadNumber { text: String, at: Position }
+  | UnclosedGroup { opened_at: Position, at: Position }
+  | UnexpectedText { found: String, at: Position };
+
+fails ParseError
+fn Expr.parse(source: String) -> Expr {
+  let start = Cursor { rest: String.code_points(source), at: Position { line: 1i, column: 1i } };
+  let parsed = try Expr.level(Level.Sum, start);
+  let end = Cursor.skip_space(parsed.after);
+  return match Cursor.next(end) {
+    Option.None => parsed.expr,
+    Option.Some { value } => fail ParseError.UnexpectedText { found: value, at: end.at },
+  };
+}
+
+fails ParseError
+fn Expr.level(level: Level, cursor: Cursor) -> Parsed {
+  let first = try Expr.operand(level, cursor);
+  return try Expr.more(level, first);
+}
+
+fails ParseError
+fn Expr.operand(level: Level, cursor: Cursor) -> Parsed {
+  return match level {
+    Level.Sum => {
+      return try Expr.level(Level.Product, cursor);
+    },
+    Level.Product => {
+      return try Expr.unary(cursor);
+    },
+  };
+}
+
+fails ParseError
+fn Expr.more(level: Level, parsed: Parsed) -> Parsed {
+  let cursor = Cursor.skip_space(parsed.after);
+  return match Level.operator(level, Cursor.next(cursor)) {
+    Option.Some { value } => {
+      let right = try Expr.operand(level, Cursor.advance(cursor, 1i));
+      let joined = Parsed {
+        expr: Expr.Binary { operator: value, left: parsed.expr, right: right.expr, at: cursor.at },
+        after: right.after,
+      };
+      return try Expr.more(level, joined);
+    },
+    Option.None => parsed,
+  };
+}
+
+fails ParseError
+fn Expr.unary(start: Cursor) -> Parsed {
+  let cursor = Cursor.skip_space(start);
+  let after = Cursor.advance(cursor, 1i);
+  return match Cursor.next(cursor) {
+    Option.Some { value: "-" } => {
+      let operand = try Expr.unary(after);
+      return Parsed { expr: Expr.Negate { operand: operand.expr }, after: operand.after };
+    },
+    Option.Some { value: "(" } => {
+      return try Expr.group(cursor.at, after);
+    },
+    Option.Some { value } when is_digit(value) => {
+      return try Expr.number(cursor);
+    },
+    Option.Some { value } when is_name_part(value) => Expr.name(cursor),
+    Option.Some { value } => fail ParseError.MissingOperand { found: value, at: cursor.at },
+    Option.None => fail ParseError.MissingOperand { found: "the end", at: cursor.at },
+  };
+}
+
+fails ParseError
+fn Expr.group(opened_at: Position, start: Cursor) -> Parsed {
+  let inner = try Expr.level(Level.Sum, start);
+  let cursor = Cursor.skip_space(inner.after);
+  return match Cursor.next(cursor) {
+    Option.Some { value: ")" } => Parsed { expr: inner.expr, after: Cursor.advance(cursor, 1i) },
+    Option.Some { ... } | Option.None => fail ParseError.UnclosedGroup { opened_at, at: cursor.at },
+  };
+}
+
+fails ParseError
+fn Expr.number(cursor: Cursor) -> Parsed {
+  let taken = take_while(cursor.rest, (code_point) => is_digit(code_point) or code_point == ".", Array.empty<String>());
+  let text = String.join(taken, "");
+  let after = Cursor.advance(cursor, Array.length(taken));
+  return match Decimal.parse(text) {
+    Option.Some { value } => Parsed { expr: Expr.Number { value }, after },
+    Option.None => fail ParseError.BadNumber { text, at: cursor.at },
+  };
+}
+
+fn Expr.name(cursor: Cursor) -> Parsed {
+  let taken = take_while(cursor.rest, (code_point) => is_name_part(code_point), Array.empty<String>());
+  let after = Cursor.advance(cursor, Array.length(taken));
+  return Parsed { expr: Expr.Variable { name: String.join(taken, ""), at: cursor.at }, after };
+}
+
+fn Level.operator(level: Level, next: Option<String>) -> Option<Operator> {
+  return match level, next {
+    Level.Sum, Option.Some { value: "+" } => Option.Some { value: Operator.Add },
+    Level.Sum, Option.Some { value: "-" } => Option.Some { value: Operator.Subtract },
+    Level.Product, Option.Some { value: "*" } => Option.Some { value: Operator.Multiply },
+    Level.Product, Option.Some { value: "/" } => Option.Some { value: Operator.Divide },
+    Level.Sum | Level.Product, Option.Some { ... } | Option.None => Option.None,
+  };
+}
+
+fn Cursor.next(cursor: Cursor) -> Option<String> {
+  return Array.get(cursor.rest, 0i);
+}
+
+fn Cursor.advance(cursor: Cursor, count: Int) -> Cursor {
+  let at = Position { ...cursor.at, column: cursor.at.column + count };
+  return Cursor { rest: Array.drop(cursor.rest, count), at };
+}
+
+fn Cursor.skip_space(cursor: Cursor) -> Cursor {
+  return match Cursor.next(cursor) {
+    Option.Some { value: " " | "\t" } => Cursor.skip_space(Cursor.advance(cursor, 1i)),
+    Option.Some { value: "\n" } => {
+      let below = Position { line: cursor.at.line + 1i, column: 1i };
+      return Cursor.skip_space(Cursor { rest: Array.drop(cursor.rest, 1i), at: below });
+    },
+    Option.Some { ... } | Option.None => cursor,
+  };
+}
+
+fn take_while(code_points: Array<String>, keep: (String) => Bool, taken: Array<String>) -> Array<String> {
+  return match code_points {
+    [first, ...rest] when keep(first) => take_while(rest, keep, [...taken, first]),
+    _ => taken,
+  };
+}
+
+fn is_digit(code_point: String) -> Bool {
+  return match code_point {
+    "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" => true,
+    _ => false,
+  };
+}
+
+fn is_name_part(code_point: String) -> Bool {
+  return String.is_letter(code_point) or is_digit(code_point) or code_point == "_";
+}
+
+fn Position.label(at: Position, detail: String) -> String {
+  return "line {at.line}, column {at.column}: {detail}";
+}
+
+fn ParseError.message(error: ParseError) -> String {
+  return match error {
+    ParseError.MissingOperand { found, at } => Position.label(at, "expected a number, a name or ( but found {found}"),
+    ParseError.BadNumber { text, at } => Position.label(at, "{text} is not a number"),
+    ParseError.UnclosedGroup { opened_at, at } => Position.label(at, "missing ) for the ( at line {opened_at.line}, column {opened_at.column}"),
+    ParseError.UnexpectedText { found, at } => Position.label(at, "unexpected {found} after the expression"),
+  };
+}
