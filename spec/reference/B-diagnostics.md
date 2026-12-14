@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 417 rules that a program can break, so that each one gets a diagnostic: 382 compile errors and 35 defects at run time. By status, 255 are Approved, 85 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 418 rules that a program can break, so that each one gets a diagnostic: 383 compile errors and 35 defects at run time. By status, 255 are Approved, 86 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -371,6 +371,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [machines.state.fields] | Approved | compile error | State fields are set by the entering transition and must not change while in that state; changing data goes in the context |
 | [machines.state.final] | Approved | compile error | A final state is `final state Name;` and must have no fields, no block, and take no events |
 | [machines.state.unreachable] | Provisional | compile error | A state that can't be reached from the start state through on, after and work targets is an error at that state |
+| [machines.state.item_order] | Provisional | compile error | The items of a state come in the order work, after, on; an item out of place is an error |
 | [machines.state.unique] | Draft | compile error | State names within a machine must be unique |
 | [machines.on.form] | Approved | compile error | Event handlers must be written `on Pattern => Outcome;`, with `\ |
 | [machines.on.cover] | Approved | compile error | Every non-final state must handle every event with an on line that has no `when`; lines with `when` don't count toward coverage |

@@ -330,8 +330,7 @@ StartState  = "start" "state" type_name StateBody .
 PlainState  = "state" type_name [ StateFields ] StateBody .
 FinalState  = "final" "state" type_name ";" .
 StateFields = "{" FieldDecl { "," FieldDecl } [ "," ] "}" .
-StateBody   = "{" { StateItem } "}" .
-StateItem   = Work | After | On .
+StateBody   = "{" { Work } { After } { On } "}" .
 ```
 
 `FieldDecl` is defined in chapter 6. `Work` is in 13.7, `After` in 13.8 and `On` in 13.4.
@@ -354,7 +353,7 @@ See [names.scope.state_field].
 
 [machines.state.unreachable] **Provisional.** A state that can't be reached from the start state is a compile error at that state, and the message names it. A state is reached when the target of an `on` line, an `after` line or a work arm of a reached state names it. A final state is a state like any other: one that no reached state names is unreachable. A state that only unreachable states name is unreachable. `stay` and `reject` reach no new state.
 
-[machines.state.item_order] **Open.** Must the `work`, `after` and `on` items of a state come in a fixed order?
+[machines.state.item_order] **Provisional.** The items of a state come in a fixed order: the `work` items first, then the `after` lines, then the `on` lines. Any other order is a compile error at the first item that is out of place, and the message says where the item must go. The order of several `on` lines among themselves, and of several `after` lines, is as written.
 
 ```tero
 // Valid
@@ -407,6 +406,27 @@ machine Timer(limit: Duration) -> Machine<TimerContext, TimerEvent, Never> {
 
   state Paused {
     on TimerEvent.Begin => Running;
+    on TimerEvent.Halt => Idle;
+  }
+}
+```
+
+```tero
+// Invalid: [machines.state.item_order]
+needs Clock
+machine Timer(limit: Duration) -> Machine<TimerContext, TimerEvent, Never> {
+  initial {
+    return TimerContext { limit };
+  }
+
+  start state Idle {
+    on TimerEvent.Begin => Running;
+    on TimerEvent.Halt => stay;
+  }
+
+  state Running {
+    on TimerEvent.Begin => stay;
+    after context.limit => Idle;
     on TimerEvent.Halt => Idle;
   }
 }

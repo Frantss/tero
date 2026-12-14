@@ -218,8 +218,7 @@ StartState  = "start" "state" type_name StateBody .
 PlainState  = "state" type_name [ StateFields ] StateBody .
 FinalState  = "final" "state" type_name ";" .
 StateFields = "{" FieldDecl { "," FieldDecl } [ "," ] "}" .
-StateBody   = "{" { StateItem } "}" .
-StateItem   = Work | After | On .
+StateBody   = "{" { Work } { After } { On } "}" .
 On = "on" Pattern [ "when" Expression ] "=>" Outcome ";" .
 Outcome    = Transition | Rejection | MatchExpr .
 Transition = ( Target | "stay" ) [ SetClause ] .
@@ -231,7 +230,7 @@ After = "after" Expression "=>" Outcome ";" .
 MachineRun = type_name "." "run" "(" ")" .
 ```
 
-From: `MachineDecl` 13.1, `MachineType` 13.1, `MachineBody` 13.1, `Initial` 13.2, `State` 13.3, `StartState` 13.3, `PlainState` 13.3, `FinalState` 13.3, `StateFields` 13.3, `StateBody` 13.3, `StateItem` 13.3, `On` 13.4, `Outcome` 13.5, `Transition` 13.5, `Target` 13.5, `SetClause` 13.5, `Rejection` 13.5, `Work` 13.7, `After` 13.8, `MachineRun` 13.11.
+From: `MachineDecl` 13.1, `MachineType` 13.1, `MachineBody` 13.1, `Initial` 13.2, `State` 13.3, `StartState` 13.3, `PlainState` 13.3, `FinalState` 13.3, `StateFields` 13.3, `StateBody` 13.3, `On` 13.4, `Outcome` 13.5, `Transition` 13.5, `Target` 13.5, `SetClause` 13.5, `Rejection` 13.5, `Work` 13.7, `After` 13.8, `MachineRun` 13.11.
 
 The words of 5.8 are keywords only inside a `machine` block ([names.keyword.contextual]).
 

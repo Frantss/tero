@@ -189,6 +189,8 @@ impl<'a> Parser<'a> {
         )?;
         let _ = open;
         let mut items = Vec::new();
+        let mut latest = 0;
+        let mut misplaced = false;
         loop {
             if self.at_punct(Punct::RBrace) {
                 break;
@@ -200,7 +202,34 @@ impl<'a> Parser<'a> {
             }
             let begin = self.pos;
             match self.parse_state_item() {
-                Ok(item) => items.push(item),
+                Ok(item) => {
+                    let (rank, span, name, belongs) = match &item {
+                        StateItem::Work(work) => {
+                            (0, work.span, "`work`", "before every `after` and `on` line")
+                        }
+                        StateItem::After(after) => (
+                            1,
+                            after.span,
+                            "`after`",
+                            "after the `work` items and before every `on` line",
+                        ),
+                        StateItem::On(on) => {
+                            (2, on.span, "`on`", "after the `work` and `after` items")
+                        }
+                    };
+                    if rank < latest && !misplaced {
+                        misplaced = true;
+                        self.soft(
+                            tero_rules::machines::state::ITEM_ORDER,
+                            span,
+                            format!(
+                                "the items of a state come in this order: `work`, then `after`, then `on`; this {name} item goes {belongs}"
+                            ),
+                        );
+                    }
+                    latest = latest.max(rank);
+                    items.push(item);
+                }
                 Err(_) => {
                     let is_work =
                         self.token_at(begin).kind == TokenKind::SnakeName("work".to_string());
