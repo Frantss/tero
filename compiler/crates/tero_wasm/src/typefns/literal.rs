@@ -11,6 +11,8 @@ use crate::program::memory_argument;
 const LARGEST_ALLOCATION: i64 = i32::MAX as i64;
 const INT_BOUND: i64 = 21;
 const BOOL_BOUND: i64 = 5;
+const FLOAT_BOUND: i64 = tero_abi::FLOAT_TEXT_MAX_BYTES as i64 + 1;
+const DECIMAL_BOUND: i64 = tero_abi::DECIMAL_TEXT_MAX_BYTES as i64 + 1;
 
 enum Part {
     Text(String),
@@ -133,6 +135,40 @@ impl<'a, 'p> Gen<'a, 'p> {
         Ok(())
     }
 
+    fn put_float(&mut self, value: u32) -> Result<(), EmitError> {
+        let write_float = self
+            .emitter
+            .module
+            .import_runtime(RuntimeImport::WriteFloat)?;
+        self.sync_out();
+        self.ins()
+            .local_get(value)
+            .i32_const(NO_SITE)
+            .call(write_float);
+        self.sync_in();
+        self.ins().if_(BlockType::Empty);
+        self.defect(tero_rules::lexical::interpolation::TEXT, NO_SITE)?;
+        self.ins().end();
+        self.put_byte(b'f');
+        Ok(())
+    }
+
+    fn put_decimal(&mut self, value: u32) -> Result<(), EmitError> {
+        let write_decimal = self
+            .emitter
+            .module
+            .import_runtime(RuntimeImport::WriteDecimal)?;
+        self.sync_out();
+        self.ins()
+            .local_get(value)
+            .local_get(value + 1)
+            .i32_const(NO_SITE)
+            .call(write_decimal);
+        self.sync_in();
+        self.put_byte(b'd');
+        Ok(())
+    }
+
     fn put_escaped(&mut self, value: u32) {
         let length = self.local(ValType::I32);
         let address = self.local(ValType::I32);
@@ -249,9 +285,8 @@ impl<'a, 'p> Gen<'a, 'p> {
                 self.ins().end();
             }
             (Repr::Int, _) => self.put_int(value)?,
-            (Repr::Float | Repr::Decimal, _) => {
-                return Err(self.unsupported("the literal text of Float and Decimal (track B7)"));
-            }
+            (Repr::Float, _) => self.put_float(value)?,
+            (Repr::Decimal, _) => self.put_decimal(value)?,
             (Repr::Tag, Shape::Sum { variants }) => {
                 let plans = self.variant_plans(ty, variants);
                 let indices: Vec<usize> = (0..plans.len()).collect();
@@ -394,9 +429,8 @@ impl<'a, 'p> Gen<'a, 'p> {
             (Repr::Empty, _) => self.add_to(total, 2),
             (Repr::Bool, _) => self.add_to(total, BOOL_BOUND),
             (Repr::Int, _) => self.add_to(total, INT_BOUND),
-            (Repr::Float | Repr::Decimal, _) => {
-                return Err(self.unsupported("the literal text of Float and Decimal (track B7)"));
-            }
+            (Repr::Float, _) => self.add_to(total, FLOAT_BOUND),
+            (Repr::Decimal, _) => self.add_to(total, DECIMAL_BOUND),
             (Repr::Tag, Shape::Sum { variants }) => {
                 let longest = self
                     .variant_plans(ty, variants)

@@ -27,7 +27,10 @@ impl<'a, 'p> Gen<'a, 'p> {
             (Repr::Float, _) => {
                 self.ins().local_get(first).local_get(second).f64_eq();
             }
-            (Repr::Decimal, _) => return Err(self.unsupported("Decimal equality (track B7)")),
+            (Repr::Decimal, _) => {
+                self.decimal_order(first, second)?;
+                self.ins().i32_eqz();
+            }
             (_, Shape::String) => self.equal_text(first, second),
             (_, Shape::Record(record)) => self.equal_record(record, first, second)?,
             (_, Shape::Sum { variants }) => self.equal_sum(variants, first, second)?,
@@ -46,6 +49,20 @@ impl<'a, 'p> Gen<'a, 'p> {
                 )));
             }
         }
+        Ok(())
+    }
+
+    fn decimal_order(&mut self, first: u32, second: u32) -> Result<(), EmitError> {
+        let compare = self
+            .emitter
+            .module
+            .import_runtime(tero_abi::RuntimeImport::DecimalCompare)?;
+        self.ins()
+            .local_get(first)
+            .local_get(first + 1)
+            .local_get(second)
+            .local_get(second + 1)
+            .call(compare);
         Ok(())
     }
 
@@ -245,7 +262,7 @@ impl<'a, 'p> Gen<'a, 'p> {
                     .i64_lt_s()
                     .i32_sub();
             }
-            (Repr::Decimal, _) => return Err(self.unsupported("Decimal ordering (track B7)")),
+            (Repr::Decimal, _) => self.decimal_order(first, second)?,
             (_, Shape::String) => self.compare_text(first, second),
             (_, Shape::Time(_)) => {
                 return Err(self.unsupported("ordering of time values (track B8)"));
@@ -375,7 +392,28 @@ impl<'a, 'p> Gen<'a, 'p> {
                     .end();
                 self.mix(hash);
             }
-            (Repr::Decimal, _) => return Err(self.unsupported("Decimal hashing (track B7)")),
+            (Repr::Decimal, _) => {
+                let normalize = self
+                    .emitter
+                    .module
+                    .import_runtime(tero_abi::RuntimeImport::Decimal)?;
+                let record = self.local(ValType::I32);
+                self.ins()
+                    .i32_const(tero_abi::DecimalOp::Normalize as i32)
+                    .local_get(value)
+                    .local_get(value + 1)
+                    .i64_const(0)
+                    .i64_const(0)
+                    .call(normalize)
+                    .local_set(record)
+                    .local_get(record)
+                    .i64_load(memory_argument(tero_abi::offset::NUMBER_RESULT_LOW, 3));
+                self.mix(hash);
+                self.ins()
+                    .local_get(record)
+                    .i64_load(memory_argument(tero_abi::offset::NUMBER_RESULT_HIGH, 3));
+                self.mix(hash);
+            }
             (_, Shape::String) => {
                 let length = self.local(ValType::I32);
                 let address = self.local(ValType::I32);
