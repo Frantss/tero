@@ -174,7 +174,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [types.collection.empty.literal] | Provisional | compile error | [], #{} and #[] are allowed only where the context fixes the type |
 | [types.map.key] | Provisional | compile error | A map key or set item must be of a type that == applies to |
 | [types.nonzero.form] | Approved | compile error | A NonZero value must be made with NonZero.from(n), which gives an Option (None when n is zero), so the result must be handled as an Option |
-| [types.nonzero.literal] | Provisional | compile error | A zero literal must not stand where NonZero<T> is expected |
+| [types.nonzero.literal] | Provisional | compile error | A zero literal, `-0i` included, must not stand where NonZero<T> is expected; a `-` directly before a non-zero literal is part of the literal |
 | [types.ordering.sort] | Approved | compile error | Sorting values of types other than Int, Float, Decimal or String requires passing a compare function |
 | [types.equality.hook.none] | Approved | compile error | A program must not define its own equality or ordering; there is no operator overloading or lookup by name |
 

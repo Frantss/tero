@@ -29,9 +29,9 @@
 06-types#38
 06-types#39
 06-types#41
-06-types#42
 06-types#43
 06-types#44
+06-types#45
 07-expressions#2
 07-expressions#4
 07-expressions#6

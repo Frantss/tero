@@ -41,6 +41,7 @@
 06-types#42
 06-types#43
 06-types#44
+06-types#45
 07-expressions#2
 07-expressions#3
 07-expressions#4

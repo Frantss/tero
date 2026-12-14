@@ -710,7 +710,7 @@ See [expressions.arithmetic.divisor].
 
 [types.nonzero.args] **Open.** Which types can `T` be: `Int`, `Float`, `Decimal`, brands?
 
-[types.nonzero.literal] **Provisional.** A number literal that isn't zero is accepted where `NonZero<T>` is expected: `total / 2i`. A zero literal there is a compile error.
+[types.nonzero.literal] **Provisional.** A number literal that isn't zero is accepted where `NonZero<T>` is expected: `total / 2i`. A `-` written directly before a non-zero number literal, with no white space between them, also counts as a literal here: `total / -2i`. A zero literal there, `-0i` included, is a compile error. `- 2i`, with white space, isn't a literal and is rejected.
 
 [types.nonzero.read] **Provisional.** A program reads the `T` inside a `NonZero<T>` with `NonZero.value` ([prelude.nonzero.value]).
 
@@ -728,6 +728,13 @@ fn average(total: Int, count: Int) -> Option<Int> {
 // Invalid: [expressions.arithmetic.divisor]
 fn average(total: Int, count: Int) -> Int {
   return total / count;
+}
+```
+
+```tero
+// Valid
+fn negative_divisors() -> Array<Int> {
+  return [7i / -2i, Int.remainder(-7i, -2i)];
 }
 ```
 
