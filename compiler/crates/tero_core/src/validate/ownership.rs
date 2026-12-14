@@ -31,6 +31,7 @@ struct Proof<'a> {
     path: Path,
     catches: HashMap<RegionId, Path>,
     unfinished: HashSet<LocalId>,
+    deep_copies: HashSet<LocalId>,
 }
 
 pub(super) fn check(program: &Program, function: &Function) -> Checked {
@@ -41,6 +42,7 @@ pub(super) fn check(program: &Program, function: &Function) -> Checked {
         path: Path::default(),
         catches: HashMap::new(),
         unfinished: HashSet::new(),
+        deep_copies: HashSet::new(),
     };
     for id in function.params.iter().chain(&function.captures) {
         proof.storage[id.0 as usize] = match function.locals[id.0 as usize].ownership {
@@ -173,6 +175,28 @@ impl Proof<'_> {
                 _ => return fail(format!("argument does not fit the borrowed parameter {i}")),
             }
         }
+        for route in &tail.call.on_failure {
+            if let FailAction::Map { captures, .. } = &route.action {
+                for capture in captures {
+                    let Operand::Local { local, last_use } = capture else {
+                        continue;
+                    };
+                    if self.function.locals[local.0 as usize].ownership == Ownership::Scalar
+                        || self.storage[local.0 as usize] == Storage::Outside
+                    {
+                        continue;
+                    }
+                    if !*last_use
+                        || !self.deep_copies.contains(local)
+                        || self.path.shared.contains(local)
+                    {
+                        return fail(
+                            "a tail mapper capture must be outside the activation or an independent $copy",
+                        );
+                    }
+                }
+            }
+        }
         self.routes(&tail.call.on_failure)
     }
 
@@ -183,6 +207,14 @@ impl Proof<'_> {
                     self.expr(value, false)?;
                 }
                 Stmt::Let { local, value, .. } => {
+                    if let Expr::Call(Call {
+                        callee: Callee::Function(id),
+                        ..
+                    }) = value
+                        && self.program.function(*id).instance.source == "$copy"
+                    {
+                        self.deep_copies.insert(*local);
+                    }
                     let decl = &self.function.locals[local.0 as usize];
                     let origin = self.expr(value, decl.ownership != Ownership::Scalar)?;
                     if decl.ownership == Ownership::Owned && !matches!(origin, Storage::Private(_))

@@ -169,3 +169,49 @@ fn collections_and_nested_blocks_retain_their_inputs() {
         refuses_overwrite(straight(before, "a", after), "main");
     }
 }
+
+#[test]
+fn pending_mapper_needs_an_independent_copy_of_local_storage() {
+    let mut p = project(
+        r#"type Low = | Failed;
+type Wrapped = | Around { code: Int };
+fails Low
+fn inner() -> Int { fail Low.Failed; }
+fails Wrapped
+fn outer(n: Int, borrowed: Array<Int>) -> Int {
+  let local = [n, n];
+  return try inner() else (_) => Wrapped.Around { code: Array.length(local) + Array.length(borrowed) + n };
+}
+fn main() -> ExitCode {
+  let _ = catch outer(4i, [1i]);
+  return ExitCode.Success;
+}"#,
+    );
+    let text = print_program(&p);
+    let outer = p.functions.iter_mut().find(|f| f.name == "outer").unwrap();
+    let BlockEnd::TailCall(tail) = &mut outer.body.end else {
+        panic!("{text}")
+    };
+    let FailAction::Map { captures, .. } = &mut tail.call.on_failure[0].action else {
+        panic!("{text}")
+    };
+    assert_eq!(
+        outer.body.statements.len(),
+        2,
+        "[memory.scope.free]\n{text}"
+    );
+    let Stmt::Let {
+        local,
+        value: Expr::Call(copy),
+        ..
+    } = outer.body.statements.pop().unwrap()
+    else {
+        panic!("{text}")
+    };
+    let copied = captures
+        .iter_mut()
+        .find(|v| matches!(v, Operand::Local { local: l, .. } if *l == local))
+        .unwrap();
+    *copied = copy.args[0].clone();
+    assert!(validate(&p).unwrap_err().contains("mapper capture"));
+}

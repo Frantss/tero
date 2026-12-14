@@ -560,6 +560,7 @@ fn consumes_expr(locals: &[LocalDecl], expr: &mut Expr) {
 enum Origin {
     Parameter,
     Consuming(LocalId),
+    Call(FunctionId),
     Other,
 }
 
@@ -583,6 +584,10 @@ fn origins(function: &Function) -> HashMap<LocalId, Origin> {
                             consumes: true,
                             ..
                         } => Origin::Consuming(*local),
+                        Expr::Call(Call {
+                            callee: Callee::Function(id),
+                            ..
+                        }) => Origin::Call(*id),
                         _ => Origin::Other,
                     };
                     map.insert(*local, origin);
@@ -813,7 +818,29 @@ fn constant_scalars(types: &[TypeDef], constants: &[Constant]) -> Vec<bool> {
         .collect()
 }
 
+#[derive(Clone, Copy)]
+enum CopySite {
+    Argument(usize),
+    Capture(usize, usize),
+}
+
+impl CopySite {
+    fn operand(self, tail: &mut TailCall) -> &mut Operand {
+        match self {
+            Self::Argument(i) => &mut tail.call.args[i],
+            Self::Capture(route, i) => {
+                let FailAction::Map { captures, .. } = &mut tail.call.on_failure[route].action
+                else {
+                    unreachable!()
+                };
+                &mut captures[i]
+            }
+        }
+    }
+}
+
 struct TailArguments {
+    capture_copies: Vec<CopySite>,
     target: FunctionId,
     modes: Vec<Option<ArgMode>>,
 }
@@ -842,7 +869,26 @@ fn tail_arguments(
             .collect::<Option<_>>()
             .unwrap_or_default();
         if let Callee::Function(target) = &tail.call.callee {
+            let mut capture_copies = Vec::new();
+            for (route, failure) in tail.call.on_failure.iter().enumerate() {
+                let FailAction::Map { captures, .. } = &failure.action else {
+                    continue;
+                };
+                for (i, capture) in captures.iter().enumerate() {
+                    let Operand::Local { local, last_use } = capture else {
+                        continue;
+                    };
+                    let outside = snapshot.locals[local.0 as usize].ownership == Ownership::Scalar
+                        || prov[local.0 as usize] == Prov::Static;
+                    let copied = *last_use
+                        && matches!(origins_of.get(local), Some(Origin::Call(id)) if copies.contains(id));
+                    if !outside && !copied {
+                        capture_copies.push(CopySite::Capture(route, i));
+                    }
+                }
+            }
             found.push(TailArguments {
+                capture_copies,
                 target: *target,
                 modes,
             });
@@ -879,7 +925,7 @@ pub fn finalize_ownership(
                 };
             }
         }
-        let mut needs_copy: Vec<Vec<Vec<usize>>> = Vec::new();
+        let mut needs_copy: Vec<Vec<Vec<CopySite>>> = Vec::new();
         loop {
             let mut flips: Vec<(usize, LocalId)> = Vec::new();
             needs_copy.clear();
@@ -888,7 +934,7 @@ pub fn finalize_ownership(
                 let mut per_call = Vec::new();
                 for call in found {
                     let target = &functions[call.target.0 as usize];
-                    let mut copies = Vec::new();
+                    let mut copies = call.capture_copies;
                     for (position, mode) in call.modes.iter().enumerate() {
                         let Some(param) = target.params.get(position) else {
                             continue;
@@ -904,9 +950,11 @@ pub fn finalize_ownership(
                                 if can_own && !owned {
                                     flips.push((call.target.0 as usize, *param));
                                 }
-                                copies.push(position);
+                                copies.push(CopySite::Argument(position));
                             }
-                            Some(ArgMode::Borrowed) if owned => copies.push(position),
+                            Some(ArgMode::Borrowed) if owned => {
+                                copies.push(CopySite::Argument(position))
+                            }
                             Some(
                                 ArgMode::OwnedPassThrough | ArgMode::Fresh | ArgMode::Reuses(_),
                             ) if !owned && can_own => {
@@ -1012,7 +1060,7 @@ fn insert_copies(
     functions: &mut Vec<Function>,
     types: &[TypeDef],
     constants: &[Constant],
-    plans: &[Vec<Vec<usize>>],
+    plans: &[Vec<Vec<CopySite>>],
 ) {
     let mut copy_ids: HashMap<TypeId, FunctionId> = HashMap::new();
     for (index, function) in functions.iter().enumerate() {
@@ -1028,12 +1076,9 @@ fn insert_copies(
         each_tail_call(&mut probe.body, &mut |tail| {
             if let Some(copies) = per_call.get(position) {
                 for argument in copies {
-                    if let Some(ty) = operand_type(
-                        &function.locals,
-                        types,
-                        constants,
-                        &tail.call.args[*argument],
-                    ) {
+                    if let Some(ty) =
+                        operand_type(&function.locals, types, constants, argument.operand(tail))
+                    {
                         wanted.push((ty, tail.call.span));
                     }
                 }
@@ -1051,7 +1096,7 @@ fn insert_copies(
         let function = &mut functions[index];
         let Function { locals, body, .. } = function;
         let reference = locals.clone();
-        let mut queue: std::collections::VecDeque<&Vec<usize>> = per_call.iter().collect();
+        let mut queue: std::collections::VecDeque<&Vec<CopySite>> = per_call.iter().collect();
         copy_in_block(
             body, locals, &reference, types, constants, &copy_ids, &mut queue,
         );
@@ -1065,7 +1110,7 @@ fn copy_in_block(
     types: &[TypeDef],
     constants: &[Constant],
     copy_ids: &HashMap<TypeId, FunctionId>,
-    queue: &mut std::collections::VecDeque<&Vec<usize>>,
+    queue: &mut std::collections::VecDeque<&Vec<CopySite>>,
 ) {
     for statement in &mut block.statements {
         match statement {
@@ -1081,7 +1126,7 @@ fn copy_in_block(
         BlockEnd::TailCall(tail) => {
             let copies = queue.pop_front().cloned().unwrap_or_default();
             for position in copies {
-                let argument = tail.call.args[position].clone();
+                let argument = position.operand(tail).clone();
                 let Some(ty) = operand_type(reference, types, constants, &argument) else {
                     continue;
                 };
@@ -1109,7 +1154,7 @@ fn copy_in_block(
                     }),
                     span: tail.call.span,
                 });
-                tail.call.args[position] = Operand::Local {
+                *position.operand(tail) = Operand::Local {
                     local,
                     last_use: false,
                 };
@@ -1126,7 +1171,7 @@ fn copy_in_expr(
     types: &[TypeDef],
     constants: &[Constant],
     copy_ids: &HashMap<TypeId, FunctionId>,
-    queue: &mut std::collections::VecDeque<&Vec<usize>>,
+    queue: &mut std::collections::VecDeque<&Vec<CopySite>>,
 ) {
     match expr {
         Expr::Switch(switch) => {
@@ -1189,7 +1234,7 @@ pub fn rederive(function: &mut Function, types: &[TypeDef], constants: &[Constan
     let found = tail_arguments(function, &scalars, types, &HashSet::new());
     let mut problems = Vec::new();
     for call in found {
-        if call.modes.iter().any(|mode| mode.is_none()) {
+        if !call.capture_copies.is_empty() || call.modes.iter().any(|mode| mode.is_none()) {
             problems.push(
                 "a tail call passes a value whose ownership cannot be proven (a join of owned and borrowed, a view of a live value, or an owned local read twice)"
                     .to_string(),
