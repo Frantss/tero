@@ -2,7 +2,7 @@ use crate::function::FunctionEmitter;
 use crate::program::memory_argument;
 use crate::{EmitError, Mutation};
 use std::mem::offset_of;
-use tero_abi::{ClosureDescriptor, MapperFrame, Route, RouteTable, RuntimeImport, offset, status};
+use tero_abi::{MapperFrame, Route, RouteTable, RuntimeImport, offset, status};
 use tero_core::{BlockEnd, Call, Expr, FailAction, FailExit, Function, Operand, TypeId};
 use wasm_encoder::{BlockType, ValType};
 
@@ -286,10 +286,7 @@ impl FunctionEmitter<'_, '_> {
         let closure = self.new_local(ValType::I32);
         let g = self.emitter.globals;
         let table = size_of::<RouteTable>() as u32;
-        let copy = self
-            .emitter
-            .module
-            .signature(&[ValType::I32; 4], &[ValType::I32]);
+        let copy = self.emitter.mapper_copy(self.here())?;
         let invoke = self
             .emitter
             .module
@@ -320,13 +317,7 @@ impl FunctionEmitter<'_, '_> {
             .global_get(g.pool)
             .i32_const(-1)
             .i32_const(0)
-            .local_get(closure)
-            .i32_load(memory_argument(offset::CLOSURE_DESCRIPTOR, 2))
-            .i32_load(memory_argument(
-                offset_of!(ClosureDescriptor, copy) as u32,
-                2,
-            ))
-            .call_indirect(0, copy)
+            .call(copy)
             .local_set(closure);
         self.call_runtime(RuntimeImport::CopyEnd)?;
         self.ins()

@@ -13,6 +13,12 @@ const end = await runProgram({
   output(_, text) { out += text; },
   shouldStop: () => false, pause: async () => {},
 });
+if (pages === "64") {
+  if (end.kind !== "defect" || end.defect.rule !== "memory.defect.memory" ||
+      !end.defect.site?.path.endsWith("main.tero")) throw Error(JSON.stringify(end));
+  console.log("positioned");
+  process.exit(0);
+}
 if (end.kind !== "exit") throw Error(JSON.stringify(end));
 if (report === "true") {
   if (end.code !== 1) throw Error(JSON.stringify(end));

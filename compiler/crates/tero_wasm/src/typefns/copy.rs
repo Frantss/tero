@@ -4,7 +4,7 @@ use tero_abi::{MAP_HEADER_SIZE, MapHeader, RuntimeImport, STORAGE_HEADER_SIZE, o
 use tero_core::TypeId;
 use wasm_encoder::{BlockType, ValType};
 
-use super::Gen;
+use super::{Gen, Kind};
 use crate::EmitError;
 use crate::function::Size;
 use crate::layout::{BlockLayout, Repr, Shape};
@@ -16,6 +16,15 @@ const LARGEST_ALLOCATION: i64 = i32::MAX as i64;
 pub(super) enum Movement {
     Copy,
     Relocate,
+}
+
+impl Movement {
+    fn kind(self) -> Kind {
+        match self {
+            Self::Copy => Kind::Copy,
+            Self::Relocate => Kind::Relocate,
+        }
+    }
 }
 
 pub(super) struct Arguments {
@@ -109,6 +118,9 @@ impl<'a, 'p> Gen<'a, 'p> {
         movement: Movement,
         arguments: &Arguments,
     ) -> Result<(), EmitError> {
+        if self.emitter.compound(ty) {
+            return self.defer(movement.kind(), ty, block, offset, None);
+        }
         let temp = self.temps(repr);
         self.load(block, offset, repr, temp);
         self.move_part(ty, temp, repr, movement, arguments)?;
@@ -124,19 +136,18 @@ impl<'a, 'p> Gen<'a, 'p> {
         movement: Movement,
         arguments: &Arguments,
     ) -> Result<(), EmitError> {
-        let span = self.span;
-        let function = match movement {
-            Movement::Copy => self.emitter.copy_function(ty, span),
-            Movement::Relocate => self.emitter.relocate_function(ty, span),
-        };
-        let function = function.ok_or_else(|| {
-            EmitError::Internal(format!("type {} holds no address to move", ty.0))
-        })?;
+        let function = self.emitter.step(movement.kind(), ty, self.span);
         if matches!(movement, Movement::Copy)
             && repr != Repr::Union
             && self.emitter.mutation != Some(crate::Mutation::CopySharing)
         {
-            return self.shared_part(temp, repr, function, arguments);
+            return self.shared_part(
+                temp,
+                repr,
+                function,
+                arguments,
+                self.emitter.compound(ty) && repr != Repr::Tag,
+            );
         }
         self.push(temp, repr);
         self.ins()
@@ -148,19 +159,23 @@ impl<'a, 'p> Gen<'a, 'p> {
         Ok(())
     }
 
-    pub(crate) fn copy_capture(
+    pub(crate) fn move_capture(
         &mut self,
         block: u32,
-        at: u32,
-        ty: TypeId,
-        repr: Repr,
+        capture: &crate::closures::CaptureSlot,
+        relocate: bool,
     ) -> Result<(), EmitError> {
+        let movement = if relocate {
+            Movement::Relocate
+        } else {
+            Movement::Copy
+        };
         self.move_field(
             block,
-            at,
-            ty,
-            repr,
-            Movement::Copy,
+            capture.offset,
+            capture.ty,
+            capture.repr,
+            movement,
             &Arguments {
                 value: 0,
                 low: 1,
@@ -170,12 +185,38 @@ impl<'a, 'p> Gen<'a, 'p> {
         )
     }
 
+    pub(super) fn move_slot(&mut self, kind: Kind, ty: TypeId) -> Result<(), EmitError> {
+        let repr = self.emitter.layouts.repr(ty);
+        let temp = self.temps(repr);
+        self.load(0, 0, repr, temp);
+        let movement = if kind == Kind::Copy {
+            Movement::Copy
+        } else {
+            Movement::Relocate
+        };
+        self.move_part(
+            ty,
+            temp,
+            repr,
+            movement,
+            &Arguments {
+                value: temp,
+                low: 1,
+                high: 2,
+                delta: 3,
+            },
+        )?;
+        self.store(0, 0, repr, temp);
+        Ok(())
+    }
+
     fn shared_part(
         &mut self,
         temp: u32,
         repr: Repr,
         function: u32,
         arguments: &Arguments,
+        queued: bool,
     ) -> Result<(), EmitError> {
         let lookup = self
             .emitter
@@ -218,22 +259,30 @@ impl<'a, 'p> Gen<'a, 'p> {
         } else {
             self.ins().local_get(found);
         }
+        self.ins().local_set(temp).else_();
+        let siblings = if queued { Some(self.floor()?) } else { None };
         self.ins()
-            .local_set(temp)
-            .else_()
             .local_get(temp)
             .local_get(arguments.low)
             .local_get(arguments.high)
             .local_get(arguments.delta)
             .call(function)
-            .local_set(temp)
+            .local_set(temp);
+        if let Some(siblings) = siblings {
+            self.ins().local_get(siblings).if_(BlockType::Empty);
+        }
+        self.ins()
             .local_get(source)
             .local_get(length)
             .local_get(temp);
         if repr == Repr::View {
             self.ins().i32_wrap_i64();
         }
-        self.ins().i32_const(site).call(record).end().end();
+        self.ins().i32_const(site).call(record);
+        if queued {
+            self.ins().end();
+        }
+        self.ins().end().end();
         Ok(())
     }
 
@@ -244,7 +293,7 @@ impl<'a, 'p> Gen<'a, 'p> {
         movement: Movement,
         arguments: &Arguments,
     ) -> Result<(), EmitError> {
-        for field in &layout.fields {
+        for field in layout.fields.iter().rev() {
             if self.emitter.holds_addresses(field.ty) {
                 self.move_field(
                     block,
@@ -436,11 +485,15 @@ impl<'a, 'p> Gen<'a, 'p> {
                     .local_get(arguments.delta)
                     .i32_add()
                     .local_set(moved);
-                if let Some((item, repr)) = items {
-                    self.counted_loop(length, &mut |generator, index| {
-                        let slot = generator.item_address(moved, index, stride);
-                        generator.move_field(slot, 0, item, repr, Movement::Relocate, arguments)
-                    })?;
+                if let Some((item, _)) = items {
+                    self.move_column(
+                        moved,
+                        length,
+                        stride,
+                        (item, 0),
+                        Movement::Relocate,
+                        arguments,
+                    )?;
                 }
                 self.view_over(moved, arguments);
                 Ok(())
@@ -508,15 +561,8 @@ impl<'a, 'p> Gen<'a, 'p> {
             .copied()
             .filter(|(ty, _)| self.emitter.holds_addresses(*ty))
             .collect();
-        if !children.is_empty() {
-            self.counted_loop(length, &mut |generator, index| {
-                let slot = generator.item_address(moved, index, stride);
-                for &(ty, at) in &children {
-                    let repr = generator.emitter.layouts.repr(ty);
-                    generator.move_field(slot, at, ty, repr, movement, arguments)?;
-                }
-                Ok(())
-            })?;
+        for child in children {
+            self.move_column(moved, length, stride, child, movement, arguments)?;
         }
         if matches!(movement, Movement::Copy) {
             self.ins()
@@ -527,6 +573,25 @@ impl<'a, 'p> Gen<'a, 'p> {
         }
         self.view_over(moved, arguments);
         Ok(())
+    }
+
+    fn move_column(
+        &mut self,
+        block: u32,
+        length: u32,
+        stride: u32,
+        (ty, offset): (TypeId, u32),
+        movement: Movement,
+        arguments: &Arguments,
+    ) -> Result<(), EmitError> {
+        if self.emitter.compound(ty) {
+            return self.defer(movement.kind(), ty, block, offset, Some((length, stride)));
+        }
+        let repr = self.emitter.layouts.repr(ty);
+        self.counted_loop(length, &mut |g, index| {
+            let slot = g.item_address(block, index, stride);
+            g.move_field(slot, offset, ty, repr, movement, arguments)
+        })
     }
 
     fn item_address(&mut self, start: u32, index: u32, stride: u32) -> u32 {
@@ -622,11 +687,8 @@ impl<'a, 'p> Gen<'a, 'p> {
             .i32_const(stride as i32)
             .i32_mul()
             .memory_copy(0, 0);
-        if let Some((item, repr)) = items {
-            self.counted_loop(length, &mut |generator, index| {
-                let slot = generator.item_address(start, index, stride);
-                generator.move_field(slot, 0, item, repr, Movement::Copy, arguments)
-            })?;
+        if let Some((item, _)) = items {
+            self.move_column(start, length, stride, (item, 0), Movement::Copy, arguments)?;
         }
         self.ins()
             .local_get(start)

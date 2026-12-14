@@ -144,3 +144,41 @@ fn walks_cover_nested_lists_and_full_literal_reports() {
         assert_eq!(report, "reported", "[failures.try.passes_on]");
     }
 }
+
+#[test]
+fn deep_tail_argument_captures_and_failure_releases() {
+    let (prelude, _) = LIST.split_once("fn main").unwrap();
+    let (helpers, _) = OPERATIONS.split_once("fn main").unwrap();
+    let source = format!(
+        "{prelude}{helpers}{}",
+        r#"
+fn probe_relocate(x: L) -> L { return x; }
+fn main() -> ExitCode {
+    with native_console();
+    let n = DEPTH;
+    let list = copy(n);
+    let a = len(probe_relocate(list), 0i);
+    let read = capture(n);
+    let b = len(read(), 0i);
+    let c = match catch bubble(4i, n) {
+        Result.Err { error: Bad.Deep { list: deep } } => len(deep, 0i),
+        Result.Ok { value } => value,
+    };
+    Console.print("{a} {b} {c}");
+    return ExitCode.Success;
+}
+"#
+    );
+    assert_eq!(
+        exercise(&source, 100_000, false, 64),
+        "positioned",
+        "[memory.defect.memory]"
+    );
+    for n in [100_000, 1_000_000] {
+        assert_eq!(
+            exercise(&source, n, false, 4096),
+            format!("{n} {n} {n}"),
+            "[memory.scope.free]"
+        );
+    }
+}

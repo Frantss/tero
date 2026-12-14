@@ -152,7 +152,7 @@ impl Emitter<'_> {
             .memory_copy(0, 0);
         for capture in &layout.captures {
             if generator.emitter.holds_addresses(capture.ty) {
-                generator.copy_capture(block, capture.offset, capture.ty, capture.repr)?;
+                generator.move_capture(block, capture, false)?;
             }
         }
         generator.ins().local_get(block).local_get(3).i32_add();
@@ -168,25 +168,11 @@ impl Emitter<'_> {
     ) -> Result<u32, EmitError> {
         let signature = self.module.signature(&[ValType::I32; 4], &[ValType::I32]);
         let index = self.module.declare_function(signature);
-        let mut moves = Vec::new();
-        for capture in &layout.captures {
-            if let Some(relocate) = self.relocate_function(capture.ty, span) {
-                moves.push((capture.clone(), relocate));
-            }
-        }
         let mut generator = Gen::begin(self, 4, span);
-        for (capture, relocate) in moves {
-            let temp = generator.temps(capture.repr);
-            generator.load(0, capture.offset, capture.repr, temp);
-            generator.push(temp, capture.repr);
-            generator
-                .ins()
-                .local_get(1)
-                .local_get(2)
-                .local_get(3)
-                .call(relocate);
-            generator.pop_into(temp, capture.repr);
-            generator.store(0, capture.offset, capture.repr, temp);
+        for capture in &layout.captures {
+            if generator.emitter.holds_addresses(capture.ty) {
+                generator.move_capture(0, capture, true)?;
+            }
         }
         generator.ins().local_get(0);
         let body = generator.finish();

@@ -2,6 +2,7 @@ mod copy;
 mod equality;
 mod literal;
 mod time;
+mod walk;
 
 use std::collections::HashMap;
 
@@ -29,6 +30,7 @@ pub(crate) enum Kind {
 }
 
 struct Pending {
+    walk: bool,
     kind: Kind,
     ty: TypeId,
     index: u32,
@@ -37,7 +39,8 @@ struct Pending {
 
 #[derive(Default)]
 pub(crate) struct TypeFns {
-    declared: HashMap<(Kind, TypeId), u32>,
+    walks: walk::Walks,
+    declared: HashMap<(Kind, TypeId, bool), u32>,
     pending: Vec<Pending>,
     empty_block: Option<u32>,
 }
@@ -67,6 +70,7 @@ impl<'p> Emitter<'p> {
             .then(|| self.request(Kind::Copy, ty, span))
     }
 
+    #[cfg(feature = "probes")]
     pub(crate) fn relocate_function(&mut self, ty: TypeId, span: Span) -> Option<u32> {
         self.holds_addresses(ty)
             .then(|| self.request(Kind::Relocate, ty, span))
@@ -98,14 +102,25 @@ impl<'p> Emitter<'p> {
     }
 
     fn request(&mut self, kind: Kind, ty: TypeId, span: Span) -> u32 {
-        if let Some(&index) = self.typefns.declared.get(&(kind, ty)) {
+        let walk = matches!(kind, Kind::Copy | Kind::Relocate) && self.compound(ty);
+        self.declare_typefn(kind, ty, span, walk)
+    }
+
+    fn step(&mut self, kind: Kind, ty: TypeId, span: Span) -> u32 {
+        self.declare_typefn(kind, ty, span, false)
+    }
+
+    fn declare_typefn(&mut self, kind: Kind, ty: TypeId, span: Span, walk: bool) -> u32 {
+        let key = (kind, ty, walk);
+        if let Some(&index) = self.typefns.declared.get(&key) {
             return index;
         }
         let (params, results) = self.typefn_signature(kind, ty);
         let signature = self.module.signature(&params, &results);
         let index = self.module.declare_function(signature);
-        self.typefns.declared.insert((kind, ty), index);
+        self.typefns.declared.insert(key, index);
         self.typefns.pending.push(Pending {
+            walk,
             kind,
             ty,
             index,
@@ -144,7 +159,12 @@ impl<'p> Emitter<'p> {
                 body: Body::new(params.len() as u32),
                 span: pending.span,
             };
-            generator.generate(pending.kind, pending.ty)?;
+            if pending.walk {
+                generator.walk(pending.kind, pending.ty)?;
+                generator.ins().end();
+            } else {
+                generator.generate(pending.kind, pending.ty)?;
+            }
             let function = generator.body.finish();
             self.module.define_function(pending.index, function)?;
         }

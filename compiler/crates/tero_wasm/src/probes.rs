@@ -130,6 +130,18 @@ impl FunctionEmitter<'_, '_> {
                 self.ins().call(compare).i64_extend_i32_s();
                 Ok(Some(Repr::Int))
             }
+            "probe_relocate" => {
+                self.push_arguments(call)?;
+                if let Some(relocate) = self.emitter.relocate_function(ty, span) {
+                    let pool = self.emitter.globals.pool;
+                    self.ins()
+                        .global_get(pool)
+                        .i32_const(-1)
+                        .i32_const(0)
+                        .call(relocate);
+                }
+                Ok(Some(self.emitter.layouts.repr(ty)))
+            }
             "probe_roundtrip" => self.probe_roundtrip(call, ty).map(Some),
             name if name.starts_with("probe_storage_address") => {
                 self.push_arguments(call)?;
