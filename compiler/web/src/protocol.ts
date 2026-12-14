@@ -11,7 +11,7 @@ export interface Label {
   message: string;
 }
 
-export type DiagnosticKind = "rule" | "undecided" | "not_implemented" | "internal";
+export type DiagnosticKind = "rule" | "undecided" | "unsupported" | "not_implemented" | "internal";
 
 export interface Diagnostic {
   kind: DiagnosticKind;
