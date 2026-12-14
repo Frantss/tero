@@ -4,7 +4,21 @@ import { homedir } from "node:os";
 import { chromium } from "playwright-core";
 import { createServer, preview } from "vite";
 import { fixture } from "./fixtures.ts";
-import { errors as sourceErrors, expected, forever, programFiles, variant } from "./programs.ts";
+import {
+  deep, errors as sourceErrors, expected, expectedRun, forever, hoard, largeSource, manyArms, programFiles, programNames, variant, withMain,
+} from "./programs.ts";
+import type { RunEnd } from "../src/index.ts";
+
+function ending(end: RunEnd): string {
+  switch (end.kind) {
+    case "exit": return `exit ${end.code}`;
+    case "defect": {
+      const { rule, site } = end.defect;
+      return `defect [${rule}]${site ? ` at ${site.path}:${site.line}:${site.column}` : ""}`;
+    }
+    default: return end.kind;
+  }
+}
 
 function installedBrowser(): string | undefined {
   if (process.env.TERO_BROWSER && existsSync(process.env.TERO_BROWSER)) return process.env.TERO_BROWSER;
@@ -63,6 +77,43 @@ test.skipIf(!executablePath)("Vite example: real source, diagnostics, stdout, de
     }, hello);
     expect(await outputText()).toBe(`${expected("hello").stdout}exit ${expected("hello").exit}\n`);
 
+    const compileAndRun = async (files: Record<string, string>) => page.evaluate(async (values) => {
+      const path = "/main.ts";
+      const app = await import(path) as { compileAndRun(files: Record<string, string>): Promise<number> };
+      return await app.compileAndRun(values);
+    }, files);
+    const compileTimes: Record<string, number> = {};
+    for (const name of programNames()) {
+      compileTimes[name] = await compileAndRun(programFiles(name));
+      const wanted = expectedRun(name);
+      expect({ name, output: await outputText() }).toEqual({ name, output: `${wanted.stdout}${wanted.stderr}${ending(wanted.end)}\n` });
+    }
+
+    await compileAndRun(withMain(deep));
+    expect(await outputText()).toBe("diving\ndefect [functions.recursion.stack]\n");
+    await compileAndRun(withMain(hoard));
+    expect(await outputText()).toMatch(/^hoarding\ndefect \[memory\.defect\.memory\] at app\/main\.tero:\d+:\d+\n$/);
+    const largeStarted = Date.now();
+    await compileAndRun(withMain(largeSource(2 * 1024 * 1024)));
+    const largeMilliseconds = Date.now() - largeStarted;
+    expect(await outputText()).toBe("11\nexit 0\n");
+    const limited = await page.evaluate(async ({ slow, quick }) => {
+      const path = "/main.ts";
+      const app = await import(path) as { compileTwiceWithLimit(slow: Record<string, string>, quick: Record<string, string>, timeoutMs: number): Promise<unknown> };
+      return await app.compileTwiceWithLimit(slow, quick, 200);
+    }, { slow: withMain(largeSource(2 * 1024 * 1024)), quick: programFiles("hello") }) as [
+      { ok: boolean; diagnostics?: { kind: string; message: string }[] }, { ok: boolean },
+    ];
+    expect(limited[0].ok).toBe(false);
+    expect(limited[0].diagnostics).toHaveLength(1);
+    expect(limited[0].diagnostics?.[0].kind).toBe("internal");
+    expect(limited[0].diagnostics?.[0].message).toContain("did not answer within 200 ms");
+    expect(limited[1].ok).toBe(true);
+    await compileAndRun(withMain(manyArms(3000)));
+    const arms = await outputText();
+    await compileAndRun(programFiles("hello"));
+    expect(await outputText()).toBe("Tero has 3 users\nexit 0\n");
+
     await runSource(hello["app/main.tero"], "exit");
     expect(await outputText()).toBe("Tero has 3 users\nexit 0\n");
 
@@ -71,7 +122,9 @@ test.skipIf(!executablePath)("Vite example: real source, diagnostics, stdout, de
 
     for (const error of sourceErrors) {
       await runSource(error.main, error.rule);
-      expect(await outputText()).toStartWith(`app/main.tero:${error.line}:${error.column}: [${error.rule}] `);
+      const text = await outputText() ?? "";
+      expect(text).toStartWith(`app/main.tero:${error.line}:${error.column}: [${error.rule}] `);
+      expect(text.split("\n")).toHaveLength(1);
     }
 
     await runSource(forever, "spinning");
@@ -136,10 +189,12 @@ test.skipIf(!executablePath)("Vite example: real source, diagnostics, stdout, de
     expect(productionRun).toEqual({ output: ["Hello, Tero\n"], end: { kind: "exit", code: 0 } });
     expect(errors).toEqual([]);
     console.log(`Browser: hello compiled from source in ${compileMilliseconds.toFixed(1)} ms`);
-    console.log("Browser: real compiler diagnostics; real hello, variant, three source errors and Stop on a never-ending source program; hand-emitted Hello, Tero + exit 0; positioned defect; infinite tail recursion stopped; keyboard/mobile; production workers and wasm loaded");
+    console.log(`Browser: compile times ${JSON.stringify(Object.fromEntries(Object.entries(compileTimes).map(([name, ms]) => [name, Math.round(ms)])))}`);
+    console.log(`Browser: a 2 MB source compiled and ran in ${largeMilliseconds} ms; 3000 arms gave: ${arms?.slice(0, 200)}`);
+    console.log("Browser: real compiler diagnostics; every program under compiler/programs, ten source errors, stack and memory defects, a 2 MB source, a compile time limit and Stop on a never-ending source program; hand-emitted Hello, Tero + exit 0; positioned defect; infinite tail recursion stopped; keyboard/mobile; production workers and wasm loaded");
   } finally {
     await browser.close();
     await server.close();
     await production?.close();
   }
-}, 30_000);
+}, 600_000);

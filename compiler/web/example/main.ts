@@ -1,5 +1,5 @@
 import { createCompiler, runModule } from "@tero/web";
-import type { RunEnd, RunHandle } from "@tero/web";
+import type { CompileResult, RunEnd, RunHandle } from "@tero/web";
 
 const source = document.querySelector<HTMLTextAreaElement>("#source")!;
 const run = document.querySelector<HTMLButtonElement>("#run")!;
@@ -59,6 +59,19 @@ export async function start(program: Uint8Array): Promise<void> {
   active = null;
   run.disabled = false;
   stop.disabled = true;
+}
+
+export async function compileTwiceWithLimit(
+  slow: Record<string, string>,
+  quick: Record<string, string>,
+  timeoutMs: number,
+): Promise<[CompileResult, CompileResult]> {
+  const limited = createCompiler({ timeoutMs });
+  try {
+    return [await limited.compile(slow), await limited.compile(quick)];
+  } finally {
+    limited.dispose();
+  }
 }
 
 export async function compileAndRun(files: Record<string, string>): Promise<number> {

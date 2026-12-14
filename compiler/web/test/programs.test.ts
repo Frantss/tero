@@ -1,7 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { createCompiler, runModule } from "../src/index.ts";
-import type { CompileResult } from "../src/index.ts";
-import { errors, expected, forever, programFiles, variant, withMain } from "./programs.ts";
+import type { CompileResult, RunEnd } from "../src/index.ts";
+import {
+  deep, errors, expectedRun, forever, hoard, largeSource, manyArms, programFiles, programNames, variant, withMain,
+} from "./programs.ts";
 
 const compiler = createCompiler();
 afterAll(() => compiler.dispose());
@@ -12,7 +14,7 @@ async function compiled(files: Record<string, string>): Promise<Uint8Array> {
   return result.module;
 }
 
-async function run(module: Uint8Array): Promise<{ stdout: string; stderr: string; end: unknown }> {
+async function run(module: Uint8Array): Promise<{ stdout: string; stderr: string; end: RunEnd }> {
   let stdout = "";
   let stderr = "";
   const end = await runModule(module, (stream, text) => {
@@ -22,15 +24,18 @@ async function run(module: Uint8Array): Promise<{ stdout: string; stderr: string
   return { stdout, stderr, end };
 }
 
-describe("real Tero source through the browser path", () => {
-  test("[host.entry.exit_code] programs/hello compiles from its files and prints its expected stdout", async () => {
-    const started = performance.now();
-    const module = await compiled(programFiles("hello"));
-    console.log(`hello compiled in ${(performance.now() - started).toFixed(1)} ms to ${module.byteLength} bytes`);
-    const { stdout, exit } = expected("hello");
-    expect(await run(module)).toEqual({ stdout, stderr: "", end: { kind: "exit", code: exit } });
-  });
+describe("every program under compiler/programs through the browser path", () => {
+  for (const name of programNames()) {
+    test(`[host.entry.exit_code] ${name} prints and ends as its expected files say`, async () => {
+      const started = performance.now();
+      const module = await compiled(programFiles(name));
+      console.log(`${name} compiled in ${(performance.now() - started).toFixed(1)} ms to ${module.byteLength} bytes`);
+      expect(await run(module)).toEqual(expectedRun(name));
+    }, 60_000);
+  }
+});
 
+describe("real Tero source through the browser path", () => {
   test("[lexical.interpolation.printable] an Int then a String interpolated print", async () => {
     expect(await run(await compiled(withMain(variant)))).toEqual({
       stdout: "42 items for Ada\n", stderr: "", end: { kind: "exit", code: 0 },
@@ -38,19 +43,21 @@ describe("real Tero source through the browser path", () => {
   });
 
   for (const error of errors) {
-    test(`[${error.rule}] the diagnostic has its rule, message, path, line and column`, async () => {
+    test(`[${error.rule}] a ${error.phase} error is one diagnostic with its rule, message, path, line and column`, async () => {
       const result = await compiler.compile(withMain(error.main));
       if (result.ok) throw new Error("expected diagnostics");
       expect(result.diagnostics).toHaveLength(1);
       const [diagnostic] = result.diagnostics;
       expect(diagnostic).toMatchObject({
-        kind: "rule", rule: error.rule, path: "app/main.tero",
+        kind: error.kind, rule: error.rule, path: "app/main.tero",
         start: { line: error.line, column: error.column },
       });
       expect(diagnostic.message.length).toBeGreaterThan(0);
     });
   }
+});
 
+describe("hostile programs end cleanly", () => {
   test("[functions.tail.guaranteed] [host.cancel.signal] Stop ends a program from source that never returns", async () => {
     const module = await compiled(withMain(forever));
     let printed: () => void = () => {};
@@ -67,4 +74,49 @@ describe("real Tero source through the browser path", () => {
     expect(await handle.done).toEqual({ kind: "stopped" });
     expect(performance.now() - before).toBeLessThan(500);
   });
+
+  test("[functions.recursion.stack] endless non-tail recursion ends in the stack defect", async () => {
+    expect(await run(await compiled(withMain(deep)))).toEqual({
+      stdout: "diving\n", stderr: "",
+      end: { kind: "defect", defect: { rule: "functions.recursion.stack", site: null } },
+    });
+  }, 60_000);
+
+  test("[memory.defect.memory] allocation up to the memory maximum ends in the memory defect", async () => {
+    const result = await run(await compiled(withMain(hoard)));
+    expect(result.stdout).toBe("hoarding\n");
+    expect(result.end).toMatchObject({ kind: "defect", defect: { rule: "memory.defect.memory", site: { path: "app/main.tero" } } });
+  }, 120_000);
+
+  test("a 2 MB source file compiles and runs", async () => {
+    const main = largeSource(2 * 1024 * 1024);
+    expect(main.length).toBeGreaterThanOrEqual(2 * 1024 * 1024);
+    const started = performance.now();
+    const module = await compiled(withMain(main));
+    console.log(`a ${(main.length / 1048576).toFixed(1)} MB source compiled in ${(performance.now() - started).toFixed(0)} ms`);
+    expect(await run(module)).toEqual({ stdout: "11\n", stderr: "", end: { kind: "exit", code: 0 } });
+  }, 60_000);
+
+  test("a compile that runs past its time limit is a diagnostic, and a fresh worker compiles next", async () => {
+    const impatient = createCompiler({ timeoutMs: 200 });
+    try {
+      const slow = await impatient.compile(withMain(largeSource(2 * 1024 * 1024)));
+      expect(slow.ok).toBe(false);
+      if (slow.ok) throw new Error("expected a diagnostic");
+      expect(slow.diagnostics).toHaveLength(1);
+      expect(slow.diagnostics[0]).toMatchObject({ kind: "internal" });
+      expect(slow.diagnostics[0].message).toContain("did not answer within 200 ms");
+      const next = await impatient.compile(programFiles("hello"));
+      expect(next.ok).toBe(true);
+    } finally {
+      impatient.dispose();
+    }
+  }, 60_000);
+
+  test("a match with thousands of arms gives a module or a diagnostic, never a dead worker", async () => {
+    const result = await compiler.compile(withMain(manyArms(3000)));
+    console.log(`3000 arms: ${result.ok ? "module" : JSON.stringify(result.diagnostics[0]).slice(0, 300)}`);
+    const next = await compiler.compile(programFiles("hello"));
+    expect(next.ok).toBe(true);
+  }, 120_000);
 });
