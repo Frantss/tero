@@ -1,3 +1,6 @@
+#[path = "frame.rs"]
+mod frame;
+
 use tero_abi::{offset, status};
 use tero_core::{
     Call, Catch, FailAction, FailExit, FailRoute, FunctionId, Operand, RegionId, TypeId, TypeKind,
@@ -189,6 +192,7 @@ impl FunctionEmitter<'_, '_> {
             FailExit::Function => {
                 let code = self.own_failure_status(failure)?;
                 self.run_cleanups_from(0);
+                self.release_failure(failure, value)?;
                 let registers = self.emitter.globals.registers;
                 self.ins()
                     .global_get(registers)
