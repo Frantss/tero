@@ -35,6 +35,8 @@ fn empty_module(id: ModuleId, path: String, kind: ModuleKind) -> ModuleInfo {
 
 pub(crate) fn discover(sources: &SourceMap, diagnostics: &mut Diagnostics) -> ProjectGraph {
     let mut paths: BTreeMap<&str, Vec<FileId>> = BTreeMap::new();
+    let mut reserved_folders = BTreeSet::new();
+    let mut misspelled_folders = BTreeSet::new();
     for file in sources.files() {
         if matches!(file.origin, Origin::Library | Origin::Missing)
             || file.kind == FileKind::Project
@@ -53,14 +55,26 @@ pub(crate) fn discover(sources: &SourceMap, diagnostics: &mut Diagnostics) -> Pr
             ));
             continue;
         }
-        if folder.split('/').next() == Some("project") {
+        if folder.split('/').next() == Some("project") && reserved_folders.insert("project") {
             diagnostics.push(Diagnostic::rule(
                 rules::path::PROJECT_RESERVED,
                 Span::start_of(file.id),
                 "The top-level module name project is reserved for the project file",
             ));
         }
-        if !folder.split('/').all(snake) {
+        let misspelled = folder
+            .split('/')
+            .position(|segment| !snake(segment))
+            .map(|position| {
+                folder
+                    .split('/')
+                    .take(position + 1)
+                    .collect::<Vec<_>>()
+                    .join("/")
+            });
+        if let Some(prefix) = misspelled
+            && misspelled_folders.insert(prefix)
+        {
             diagnostics.push(Diagnostic::rule(
                 rules::path::FOLDER_CASE,
                 Span::start_of(file.id),

@@ -178,3 +178,119 @@ fn a_layer_variant_that_is_not_pascal_case_breaks_the_layer_case_rule_once() {
         rendered(&compilation)
     );
 }
+
+fn uses(list: &str) -> String {
+    MODULE.replace("[\"@tero/host\"]", list)
+}
+
+#[test]
+fn a_cycle_of_modules_breaks_the_cycle_rule_once() {
+    let two = compile_owned(&[
+        ("a/mod.tero", uses("[\"b\"]")),
+        ("b/mod.tero", uses("[\"a\"]")),
+        (
+            "a/x.tero",
+            "from \"b\" import { Y };\ntype X = {};\n".to_string(),
+        ),
+        (
+            "b/y.tero",
+            "from \"a\" import { X };\ntype Y = {};\n".to_string(),
+        ),
+    ]);
+    assert_eq!(
+        rule_names(&two),
+        [rule(tero_rules::modules::cycle::NONE)],
+        "{:?}",
+        rendered(&two)
+    );
+    let three = compile_owned(&[
+        ("a/mod.tero", uses("[\"b\"]")),
+        ("b/mod.tero", uses("[\"c\"]")),
+        ("c/mod.tero", uses("[\"a\"]")),
+        (
+            "a/x.tero",
+            "from \"b\" import { Y };\ntype X = {};\n".to_string(),
+        ),
+        (
+            "b/y.tero",
+            "from \"c\" import { Z };\ntype Y = {};\n".to_string(),
+        ),
+        (
+            "c/z.tero",
+            "from \"a\" import { X };\ntype Z = {};\n".to_string(),
+        ),
+    ]);
+    assert_eq!(
+        rule_names(&three),
+        [rule(tero_rules::modules::cycle::NONE)],
+        "{:?}",
+        rendered(&three)
+    );
+}
+
+#[test]
+fn two_separate_cycles_are_two_faults() {
+    let compilation = compile_owned(&[
+        ("a/mod.tero", uses("[\"b\"]")),
+        ("b/mod.tero", uses("[\"a\"]")),
+        ("c/mod.tero", uses("[\"d\"]")),
+        ("d/mod.tero", uses("[\"c\"]")),
+        (
+            "a/x.tero",
+            "from \"b\" import { Y };\ntype X = {};\n".to_string(),
+        ),
+        (
+            "b/y.tero",
+            "from \"a\" import { X };\ntype Y = {};\n".to_string(),
+        ),
+        (
+            "c/z.tero",
+            "from \"d\" import { W };\ntype Z = {};\n".to_string(),
+        ),
+        (
+            "d/w.tero",
+            "from \"c\" import { Z };\ntype W = {};\n".to_string(),
+        ),
+    ]);
+    assert_eq!(
+        rule_names(&compilation),
+        [
+            rule(tero_rules::modules::cycle::NONE),
+            rule(tero_rules::modules::cycle::NONE)
+        ],
+        "{:?}",
+        rendered(&compilation)
+    );
+}
+
+#[test]
+fn a_reserved_folder_with_several_files_breaks_the_reserved_rule_once() {
+    let compilation = compile_owned(&[
+        ("project/mod.tero", MODULE.to_string()),
+        ("project/a.tero", "type A = {};\n".to_string()),
+        ("project/b.tero", "type B = {};\n".to_string()),
+        ("project/deeper/c.tero", "type C = {};\n".to_string()),
+    ]);
+    assert_eq!(
+        rule_names(&compilation),
+        [rule(tero_rules::modules::path::PROJECT_RESERVED)],
+        "{:?}",
+        rendered(&compilation)
+    );
+}
+
+#[test]
+fn a_misspelled_folder_with_several_files_breaks_the_folder_case_rule_once() {
+    let compilation = compile_owned(&[
+        ("Billing/mod.tero", MODULE.to_string()),
+        ("Billing/a.tero", "type A = {};\n".to_string()),
+        ("Billing/b.tero", "type B = {};\n".to_string()),
+        ("Billing/sub/c.tero", "type C = {};\n".to_string()),
+    ]);
+    assert_eq!(
+        rule_names(&compilation),
+        [rule(tero_rules::modules::path::FOLDER_CASE)],
+        "{:?}",
+        rendered(&compilation)
+    );
+}

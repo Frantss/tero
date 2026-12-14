@@ -459,6 +459,61 @@ pub(crate) fn resolve(
     cycles(graph, program, diagnostics);
 }
 
+fn strongly_connected(edges: &[Vec<ModuleId>]) -> Vec<usize> {
+    const UNVISITED: usize = usize::MAX;
+    let count = edges.len();
+    let mut index = vec![UNVISITED; count];
+    let mut lowest = vec![0; count];
+    let mut on_stack = vec![false; count];
+    let mut component = vec![UNVISITED; count];
+    let mut stack = Vec::new();
+    let mut counter = 0;
+    let mut components = 0;
+    for root in 0..count {
+        if index[root] != UNVISITED {
+            continue;
+        }
+        let mut walk = vec![(root, 0)];
+        index[root] = counter;
+        lowest[root] = counter;
+        counter += 1;
+        stack.push(root);
+        on_stack[root] = true;
+        while let Some(&mut (node, ref mut next)) = walk.last_mut() {
+            if let Some(&target) = edges[node].get(*next) {
+                *next += 1;
+                let target = target.0 as usize;
+                if index[target] == UNVISITED {
+                    index[target] = counter;
+                    lowest[target] = counter;
+                    counter += 1;
+                    stack.push(target);
+                    on_stack[target] = true;
+                    walk.push((target, 0));
+                } else if on_stack[target] {
+                    lowest[node] = lowest[node].min(index[target]);
+                }
+                continue;
+            }
+            walk.pop();
+            if let Some(&(parent, _)) = walk.last() {
+                lowest[parent] = lowest[parent].min(lowest[node]);
+            }
+            if lowest[node] == index[node] {
+                while let Some(member) = stack.pop() {
+                    on_stack[member] = false;
+                    component[member] = components;
+                    if member == node {
+                        break;
+                    }
+                }
+                components += 1;
+            }
+        }
+    }
+    component
+}
+
 fn cycles(graph: &ProjectGraph, program: &Program, diagnostics: &mut Diagnostics) {
     let mut edges = vec![Vec::new(); graph.modules.len()];
     for import in &graph.imports {
@@ -466,27 +521,34 @@ fn cycles(graph: &ProjectGraph, program: &Program, diagnostics: &mut Diagnostics
             edges[from.0 as usize].push(import.module);
         }
     }
+    let component = strongly_connected(&edges);
+    let mut cycles: Vec<(usize, Vec<Span>)> = Vec::new();
     for import in &graph.imports {
         let Some(from) = graph.module_of_file(import.file) else {
             continue;
         };
-        let mut pending = vec![import.module];
-        let mut seen = BTreeSet::new();
-        while let Some(next) = pending.pop() {
-            if next == from {
-                if let Some(file) = program.files.iter().find(|file| file.file == import.file) {
-                    reject(
-                        diagnostics,
-                        rules::cycle::NONE,
-                        file.imports[import.import_index as usize].path_span,
-                        "This import is part of a cycle between modules",
-                    );
-                }
-                break;
-            }
-            if seen.insert(next) {
-                pending.extend(&edges[next.0 as usize]);
-            }
+        let group = component[from.0 as usize];
+        if group != component[import.module.0 as usize] {
+            continue;
         }
+        let Some(file) = program.files.iter().find(|file| file.file == import.file) else {
+            continue;
+        };
+        let span = file.imports[import.import_index as usize].path_span;
+        match cycles.iter_mut().find(|(candidate, _)| *candidate == group) {
+            Some((_, spans)) => spans.push(span),
+            None => cycles.push((group, vec![span])),
+        }
+    }
+    for (_, spans) in cycles {
+        let mut diagnostic = Diagnostic::rule(
+            rules::cycle::NONE,
+            spans[0],
+            "This import is part of a cycle between modules",
+        );
+        for span in &spans[1..] {
+            diagnostic = diagnostic.with_label(*span, "another import of the same cycle");
+        }
+        diagnostics.push(diagnostic);
     }
 }

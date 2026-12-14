@@ -769,7 +769,7 @@ fn modules_import_free_and_by_name_references() {
 }
 
 #[test]
-fn modules_cycles_at_every_participating_import() {
+fn modules_cycles_are_one_diagnostic_that_labels_the_other_imports() {
     let mut fixture = Fixture::base();
     fixture.import(
         "billing/invoices/invoice.tero",
@@ -783,13 +783,12 @@ fn modules_cycles_at_every_participating_import() {
         &[("Invoice", None)],
     );
     let diagnostics = fixture.rejects(rules::cycle::NONE);
-    assert_eq!(
-        diagnostics
-            .iter()
-            .filter(|diagnostic| diagnostic.rule_id() == Some(rules::cycle::NONE))
-            .count(),
-        2
-    );
+    let cycle: Vec<_> = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule_id() == Some(rules::cycle::NONE))
+        .collect();
+    assert_eq!(cycle.len(), 1);
+    assert_eq!(cycle[0].labels.len(), 1);
 }
 
 #[test]
@@ -1243,13 +1242,12 @@ fn modules_cycles_longer_than_two_and_acyclic_diamond() {
     );
     fixture.import("billing/invoices/invoice.tero", "app", &[("App", None)]);
     let diagnostics = fixture.rejects(rules::cycle::NONE);
-    assert_eq!(
-        diagnostics
-            .iter()
-            .filter(|diagnostic| diagnostic.rule_id() == Some(rules::cycle::NONE))
-            .count(),
-        4
-    );
+    let cycle: Vec<_> = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule_id() == Some(rules::cycle::NONE))
+        .collect();
+    assert_eq!(cycle.len(), 1);
+    assert_eq!(cycle[0].labels.len(), 3);
 }
 
 #[test]
@@ -1331,7 +1329,7 @@ fn every_owned_rule_has_accepted_and_rejected_projects() {
         (rules::path::PACKAGE_ROOT, modules_paths_and_uses),
         (
             rules::cycle::NONE,
-            modules_cycles_at_every_participating_import,
+            modules_cycles_are_one_diagnostic_that_labels_the_other_imports,
         ),
         (
             rules::visible::INTERNAL,
