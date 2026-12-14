@@ -1,0 +1,200 @@
+use tero_base::{CalendarDate, TimeOfDay, TimeValue};
+use tero_rules::lexical;
+
+use super::{covered, kinds, rejected_with, single_kind};
+use crate::{Punct, TokenKind};
+
+fn date(year: i32, month: u8, day: u8) -> CalendarDate {
+    CalendarDate { year, month, day }
+}
+
+fn clock(hour: u8, minute: u8, second: u8, nanosecond: u32) -> TimeOfDay {
+    TimeOfDay {
+        hour,
+        minute,
+        second,
+        nanosecond,
+    }
+}
+
+#[test]
+fn a_date_literal_is_a_date() {
+    assert_eq!(
+        single_kind("@2026-12-14"),
+        TokenKind::Time(TimeValue::Date(date(2026, 12, 14)))
+    );
+}
+
+#[test]
+fn a_clock_literal_is_a_time() {
+    assert_eq!(
+        single_kind("@09:00"),
+        TokenKind::Time(TimeValue::Time(clock(9, 0, 0, 0)))
+    );
+    assert_eq!(
+        single_kind("@09:00:30"),
+        TokenKind::Time(TimeValue::Time(clock(9, 0, 30, 0)))
+    );
+    assert_eq!(
+        single_kind("@09:00:30.250"),
+        TokenKind::Time(TimeValue::Time(clock(9, 0, 30, 250_000_000)))
+    );
+    assert_eq!(
+        single_kind("@23:59:59.999999999"),
+        TokenKind::Time(TimeValue::Time(clock(23, 59, 59, 999_999_999)))
+    );
+    assert_eq!(
+        single_kind("@00:00:00.000000001"),
+        TokenKind::Time(TimeValue::Time(clock(0, 0, 0, 1)))
+    );
+}
+
+#[test]
+fn a_date_and_clock_literal_is_a_date_time() {
+    assert_eq!(
+        single_kind("@2026-12-14T09:00"),
+        TokenKind::Time(TimeValue::DateTime(date(2026, 12, 14), clock(9, 0, 0, 0)))
+    );
+    assert_eq!(
+        single_kind("@2026-12-14T09:00:30.5"),
+        TokenKind::Time(TimeValue::DateTime(
+            date(2026, 12, 14),
+            clock(9, 0, 30, 500_000_000)
+        ))
+    );
+}
+
+#[test]
+fn a_literal_with_an_offset_is_an_instant() {
+    let instant = |hour, minute, offset_minutes| {
+        TokenKind::Time(TimeValue::Instant {
+            date: date(2026, 12, 14),
+            time: clock(hour, minute, 0, 0),
+            offset_minutes,
+        })
+    };
+    assert_eq!(single_kind("@2026-12-14T08:00:00Z"), instant(8, 0, 0));
+    assert_eq!(single_kind("@2026-12-14T09:00:00+01:00"), instant(9, 0, 60));
+    assert_eq!(single_kind("@2026-12-14T09:00-05:30"), instant(9, 0, -330));
+    assert_eq!(single_kind("@2026-12-14T09:00+23:59"), instant(9, 0, 1439));
+}
+
+#[test]
+fn a_leap_day_exists_only_in_a_leap_year() {
+    for text in ["@2024-02-29", "@2000-02-29", "@2026-02-28"] {
+        assert!(matches!(single_kind(text), TokenKind::Time(_)));
+    }
+    for text in ["@2026-02-29", "@1900-02-29", "@2100-02-29"] {
+        rejected_with(text, lexical::time::CHECKED);
+    }
+}
+
+#[test]
+fn a_time_that_does_not_exist_breaks_time_checked() {
+    for text in [
+        "@2026-02-30",
+        "@2026-13-01",
+        "@2026-00-10",
+        "@2026-04-31",
+        "@2026-12-00",
+        "@25:00",
+        "@24:00",
+        "@09:60",
+        "@09:00:60",
+        "@2026-12-14T24:00",
+        "@2026-12-14T09:00:00+24:00",
+        "@2026-12-14T09:00:00+01:60",
+    ] {
+        let diagnostic = rejected_with(text, lexical::time::CHECKED);
+        assert_eq!(covered(text, &diagnostic), text);
+    }
+}
+
+#[test]
+fn a_time_zone_in_brackets_breaks_time_no_zoned() {
+    for text in [
+        "@2026-12-14T09:00[Europe/Madrid]",
+        "@2026-12-14T09:00:00+01:00[Europe/Madrid]",
+        "@2026-12-14[UTC]",
+    ] {
+        let diagnostic = rejected_with(text, lexical::time::NO_ZONED);
+        assert!(covered(text, &diagnostic).starts_with('['));
+        assert!(covered(text, &diagnostic).ends_with(']'));
+    }
+}
+
+#[test]
+fn a_fraction_has_one_to_nine_digits() {
+    rejected_with("@09:00:30.1234567890", lexical::time::FRACTION);
+    rejected_with("@2026-12-14T09:00:30.0000000000Z", lexical::time::FRACTION);
+    assert!(matches!(single_kind("@09:00:30.1"), TokenKind::Time(_)));
+}
+
+#[test]
+fn other_iso_forms_break_time_forms_only() {
+    for text in [
+        "@20261214",
+        "@2026-12-14 09:00",
+        "@2026-12-14t09:00",
+        "@2026-12-14Z",
+        "@09:00Z",
+        "@09:00.5",
+        "@09:00:30.",
+        "@2026-1-5",
+        "@2026-12",
+        "@2026-12-14T0900",
+        "@2026-12-14T09:00+0100",
+        "@+002026-12-14T09:00",
+        "@12",
+        "@2026-12-14T09:00:30x",
+    ] {
+        let diagnostic = super::lex_text(text).1;
+        assert_eq!(diagnostic.len(), 1, "{text}: {diagnostic:?}");
+        assert_eq!(
+            diagnostic[0].code,
+            tero_base::Code::Rule(lexical::time::FORMS_ONLY),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn an_at_sign_without_a_digit_breaks_time_at_digit() {
+    for text in ["@", "@ ", "@foo", "@-", "@\"x\"", "@T09:00"] {
+        rejected_with(text, lexical::time::AT_DIGIT);
+    }
+}
+
+#[test]
+fn a_date_range_lexes_as_two_dates_and_a_range() {
+    assert_eq!(
+        kinds("@2026-12-14..@2026-12-31"),
+        vec![
+            TokenKind::Time(TimeValue::Date(date(2026, 12, 14))),
+            TokenKind::Punct(Punct::DotDot),
+            TokenKind::Time(TimeValue::Date(date(2026, 12, 31))),
+        ]
+    );
+}
+
+#[test]
+fn a_time_literal_ends_where_the_next_token_starts() {
+    assert_eq!(
+        kinds("(@09:00,@10:00)").len(),
+        5,
+        "parentheses and comma end the literal"
+    );
+    assert_eq!(
+        kinds("@2026-12-14 - 1i").len(),
+        3,
+        "a spaced minus is an operator"
+    );
+}
+
+#[test]
+fn an_at_sign_inside_a_string_is_text() {
+    assert!(matches!(
+        single_kind("\"@stripe/charges\""),
+        TokenKind::String(_)
+    ));
+}

@@ -1,0 +1,403 @@
+use tero_base::{CalendarDate, TimeOfDay, TimeValue};
+use tero_rules::lexical;
+
+use crate::scan::{Rejection, Scanned, skip_while, word_byte_at};
+use crate::token::TokenKind;
+
+const MONTH_NAMES: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+const MAX_FRACTION_DIGITS: usize = 9;
+
+struct Failure {
+    rejection: Rejection,
+    end: usize,
+}
+
+struct RawClock {
+    hour: u32,
+    minute: u32,
+    second: u32,
+    nanosecond: u32,
+}
+
+struct Offset {
+    negative: bool,
+    hour: u32,
+    minute: u32,
+}
+
+fn is_leap_year(year: u32) -> bool {
+    year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
+}
+
+fn days_in_month(year: u32, month: u32) -> u32 {
+    match month {
+        2 if is_leap_year(year) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+fn digits_at(bytes: &[u8], at: usize, count: usize) -> Option<u32> {
+    let slice = bytes.get(at..at + count)?;
+    slice.iter().all(u8::is_ascii_digit).then(|| {
+        slice
+            .iter()
+            .fold(0, |value, digit| value * 10 + u32::from(digit - b'0'))
+    })
+}
+
+fn literal_run_end(bytes: &[u8], from: usize) -> usize {
+    let mut end = from;
+    while let Some(byte) = bytes.get(end) {
+        let continues = byte.is_ascii_alphanumeric()
+            || *byte == b':'
+            || (matches!(byte, b'.' | b'+' | b'-')
+                && bytes.get(end + 1).is_some_and(u8::is_ascii_digit));
+        if !continues {
+            break;
+        }
+        end += 1;
+    }
+    end
+}
+
+struct Reader<'a> {
+    text: &'a str,
+    start: usize,
+    run_end: usize,
+}
+
+impl Reader<'_> {
+    fn bytes(&self) -> &[u8] {
+        self.text.as_bytes()
+    }
+
+    fn only_forms(&self, message: &str) -> Failure {
+        Failure {
+            rejection: Rejection::broken(
+                lexical::time::FORMS_ONLY,
+                self.start,
+                self.run_end,
+                format!("`{}` {message}", &self.text[self.start..self.run_end]),
+            ),
+            end: self.run_end,
+        }
+    }
+
+    fn clock(&self, at: usize) -> Result<(RawClock, usize), Failure> {
+        let bytes = self.bytes();
+        let malformed = || {
+            self.only_forms(
+                "isn't a time literal form: a clock is `hh:mm`, `hh:mm:ss` or `hh:mm:ss.fraction`",
+            )
+        };
+        let (Some(hour), Some(b':'), Some(minute)) = (
+            digits_at(bytes, at, 2),
+            bytes.get(at + 2).copied(),
+            digits_at(bytes, at + 3, 2),
+        ) else {
+            return Err(malformed());
+        };
+        let mut cursor = at + 5;
+        let mut second = 0;
+        let mut nanosecond = 0;
+        if bytes.get(cursor) == Some(&b':') {
+            let Some(value) = digits_at(bytes, cursor + 1, 2) else {
+                return Err(malformed());
+            };
+            second = value;
+            cursor += 3;
+            if bytes.get(cursor) == Some(&b'.') {
+                let digits_end = skip_while(bytes, cursor + 1, |byte| byte.is_ascii_digit());
+                let digit_count = digits_end - (cursor + 1);
+                if digit_count == 0 {
+                    return Err(malformed());
+                }
+                if digit_count > MAX_FRACTION_DIGITS {
+                    return Err(Failure {
+                        rejection: Rejection::broken(
+                            lexical::time::FRACTION,
+                            cursor,
+                            digits_end,
+                            format!(
+                                "the fraction of a second has {digit_count} digits: a time literal allows 1 to {MAX_FRACTION_DIGITS}"
+                            ),
+                        ),
+                        end: digits_end,
+                    });
+                }
+                let digits = &self.text[cursor + 1..digits_end];
+                nanosecond = format!("{digits:0<9}").parse().unwrap_or(0);
+                cursor = digits_end;
+            }
+        }
+        Ok((
+            RawClock {
+                hour,
+                minute,
+                second,
+                nanosecond,
+            },
+            cursor,
+        ))
+    }
+
+    fn offset(&self, at: usize) -> Result<Option<(Offset, usize)>, Failure> {
+        let bytes = self.bytes();
+        match bytes.get(at) {
+            Some(b'Z') => Ok(Some((
+                Offset {
+                    negative: false,
+                    hour: 0,
+                    minute: 0,
+                },
+                at + 1,
+            ))),
+            Some(sign @ (b'+' | b'-')) if bytes.get(at + 1).is_some_and(u8::is_ascii_digit) => {
+                match (
+                    digits_at(bytes, at + 1, 2),
+                    bytes.get(at + 3).copied(),
+                    digits_at(bytes, at + 4, 2),
+                ) {
+                    (Some(hour), Some(b':'), Some(minute)) => Ok(Some((
+                        Offset {
+                            negative: *sign == b'-',
+                            hour,
+                            minute,
+                        },
+                        at + 6,
+                    ))),
+                    _ => Err(self.only_forms(
+                        "isn't a time literal form: a UTC offset is `Z`, `+hh:mm` or `-hh:mm`",
+                    )),
+                }
+            }
+            _ => Ok(None),
+        }
+    }
+}
+
+fn checked_date(year: u32, month: u32, day: u32) -> Result<CalendarDate, String> {
+    if !(1..=12).contains(&month) {
+        return Err(format!(
+            "month {month:02} doesn't exist: months go from 01 to 12"
+        ));
+    }
+    let length = days_in_month(year, month);
+    if day < 1 || day > length {
+        return Err(format!(
+            "{} {year:04} has no day {day:02}: it has {length} days",
+            MONTH_NAMES[month as usize - 1]
+        ));
+    }
+    Ok(CalendarDate {
+        year: year as i32,
+        month: month as u8,
+        day: day as u8,
+    })
+}
+
+fn checked_clock(clock: &RawClock) -> Result<TimeOfDay, String> {
+    if clock.hour > 23 {
+        return Err(format!(
+            "hour {:02} doesn't exist: hours go from 00 to 23",
+            clock.hour
+        ));
+    }
+    if clock.minute > 59 {
+        return Err(format!(
+            "minute {:02} doesn't exist: minutes go from 00 to 59",
+            clock.minute
+        ));
+    }
+    if clock.second > 59 {
+        return Err(format!(
+            "second {:02} doesn't exist: seconds go from 00 to 59",
+            clock.second
+        ));
+    }
+    Ok(TimeOfDay {
+        hour: clock.hour as u8,
+        minute: clock.minute as u8,
+        second: clock.second as u8,
+        nanosecond: clock.nanosecond,
+    })
+}
+
+fn checked_offset(offset: &Offset) -> Result<i16, String> {
+    if offset.hour > 23 || offset.minute > 59 {
+        return Err(format!(
+            "the UTC offset {:02}:{:02} doesn't exist: it goes up to 23:59",
+            offset.hour, offset.minute
+        ));
+    }
+    let minutes = (offset.hour * 60 + offset.minute) as i16;
+    Ok(if offset.negative { -minutes } else { minutes })
+}
+
+fn parse_time(text: &str, start: usize) -> Result<(TimeValue, usize), Failure> {
+    let bytes = text.as_bytes();
+    let body = start + 1;
+    let reader = Reader {
+        text,
+        start,
+        run_end: literal_run_end(bytes, body),
+    };
+    let mut date = None;
+    let mut clock = None;
+    let mut offset = None;
+    let mut cursor;
+    if digits_at(bytes, body, 4).is_some() && bytes.get(body + 4) == Some(&b'-') {
+        let (Some(year), Some(month), Some(day), Some(b'-')) = (
+            digits_at(bytes, body, 4),
+            digits_at(bytes, body + 5, 2),
+            digits_at(bytes, body + 8, 2),
+            bytes.get(body + 7).copied(),
+        ) else {
+            return Err(reader.only_forms("isn't a time literal form: a date is `yyyy-mm-dd`"));
+        };
+        date = Some((year, month, day));
+        cursor = body + 10;
+        match bytes.get(cursor) {
+            Some(b'T') => {
+                let (value, after_clock) = reader.clock(cursor + 1)?;
+                clock = Some(value);
+                cursor = after_clock;
+                if let Some((value, after_offset)) = reader.offset(cursor)? {
+                    offset = Some(value);
+                    cursor = after_offset;
+                }
+            }
+            Some(b' ')
+                if digits_at(bytes, cursor + 1, 2).is_some()
+                    && bytes.get(cursor + 3) == Some(&b':') =>
+            {
+                let end = literal_run_end(bytes, cursor + 1);
+                let reader = Reader {
+                    run_end: end,
+                    ..reader
+                };
+                return Err(reader.only_forms("isn't a time literal form: a space doesn't separate the date and the clock, write `T`"));
+            }
+            _ => {}
+        }
+    } else if digits_at(bytes, body, 2).is_some() && bytes.get(body + 2) == Some(&b':') {
+        let (value, after_clock) = reader.clock(body)?;
+        clock = Some(value);
+        cursor = after_clock;
+    } else {
+        return Err(reader.only_forms("isn't a time literal form"));
+    }
+    if word_byte_at(text, cursor)
+        || (bytes.get(cursor) == Some(&b'.')
+            && bytes.get(cursor + 1).is_some_and(u8::is_ascii_digit))
+    {
+        return Err(reader.only_forms("isn't a time literal form: extra characters follow it"));
+    }
+    if bytes.get(cursor) == Some(&b'[') {
+        let end = match text[cursor..].find([']', '\n']) {
+            Some(offset) if bytes[cursor + offset] == b']' => cursor + offset + 1,
+            Some(offset) => cursor + offset,
+            None => text.len(),
+        };
+        return Err(Failure {
+            rejection: Rejection::broken(
+                lexical::time::NO_ZONED,
+                cursor,
+                end,
+                "a time literal can't have a time zone in brackets: ZonedDateTime has no literal",
+            ),
+            end,
+        });
+    }
+    let unchecked = |message: String| Failure {
+        rejection: Rejection::broken(
+            lexical::time::CHECKED,
+            start,
+            cursor,
+            format!(
+                "`{}` names a time that doesn't exist: {message}",
+                &text[start..cursor]
+            ),
+        ),
+        end: cursor,
+    };
+    let date = match date {
+        Some((year, month, day)) => Some(checked_date(year, month, day).map_err(unchecked)?),
+        None => None,
+    };
+    let time = match &clock {
+        Some(clock) => Some(checked_clock(clock).map_err(unchecked)?),
+        None => None,
+    };
+    let value = match (date, time, offset) {
+        (Some(date), Some(time), Some(offset)) => TimeValue::Instant {
+            date,
+            time,
+            offset_minutes: checked_offset(&offset).map_err(unchecked)?,
+        },
+        (Some(date), Some(time), None) => TimeValue::DateTime(date, time),
+        (Some(date), None, _) => TimeValue::Date(date),
+        (None, Some(time), _) => TimeValue::Time(time),
+        (None, None, _) => unreachable!("a time literal has a date or a clock"),
+    };
+    Ok((value, cursor))
+}
+
+pub(crate) fn scan_time(text: &str, start: usize) -> Scanned {
+    let bytes = text.as_bytes();
+    let body = start + 1;
+    let signed_year = matches!(bytes.get(body), Some(b'+' | b'-'))
+        && bytes.get(body + 1).is_some_and(u8::is_ascii_digit);
+    if signed_year {
+        let end = literal_run_end(bytes, body + 1);
+        return Scanned {
+            end,
+            outcome: Err(Rejection::broken(
+                lexical::time::FORMS_ONLY,
+                start,
+                end,
+                format!(
+                    "`{}` isn't a time literal form: a year has four digits and no sign",
+                    &text[start..end]
+                ),
+            )),
+        };
+    }
+    if !bytes.get(body).is_some_and(u8::is_ascii_digit) {
+        return Scanned {
+            end: literal_run_end(bytes, body),
+            outcome: Err(Rejection::broken(
+                lexical::time::AT_DIGIT,
+                start,
+                body,
+                "`@` starts a time literal, so a digit must follow it directly",
+            )),
+        };
+    }
+    match parse_time(text, start) {
+        Ok((value, end)) => Scanned {
+            end,
+            outcome: Ok(TokenKind::Time(value)),
+        },
+        Err(failure) => Scanned {
+            end: failure.end,
+            outcome: Err(failure.rejection),
+        },
+    }
+}

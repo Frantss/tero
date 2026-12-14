@@ -1,22 +1,20 @@
+mod lexer;
+mod number;
+mod scan;
+mod string;
+mod time;
 mod token;
+mod word;
+
+#[cfg(test)]
+mod tests;
 
 pub use token::{Keyword, LexMode, Punct, Token, TokenKind};
 
-use tero_base::{Diagnostic, Diagnostics, FileKind, Pass, SourceFile, Span};
+use tero_base::{Diagnostics, FileKind, SourceFile};
 
 pub fn lex(file: &SourceFile, diagnostics: &mut Diagnostics) -> Vec<Token> {
-    let _mode = LexMode::of(file.kind);
-    diagnostics.push(Diagnostic::not_implemented(
-        Pass::Lex,
-        Span::start_of(file.id),
-    ));
-    vec![Token {
-        kind: TokenKind::Eof,
-        span: Span::new(file.id, file.text.len() as u32, file.text.len() as u32),
-        space_before: false,
-        line: 0,
-        end_line: 0,
-    }]
+    lexer::Lexer::new(file, LexMode::of(file.kind), diagnostics).run()
 }
 
 impl LexMode {
