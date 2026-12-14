@@ -431,7 +431,7 @@ impl<'r, 'a> Walker<'r, 'a> {
     }
 
     pub(crate) fn top_name(&mut self, name: &Name, usage: Usage) -> Option<DefId> {
-        if usage == Usage::TypeName
+        if matches!(usage, Usage::TypeName | Usage::Qualifier)
             && let Some(generic) = self.generics.iter().rev().find(|g| g.name == name.text)
         {
             let res = Res::TypeParam {

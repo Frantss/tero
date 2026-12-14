@@ -131,7 +131,7 @@ impl Walker<'_, '_> {
                 }
                 true
             }
-            PatternKind::Type(name) => self.top_name(name, Usage::TypeName).is_some(),
+            PatternKind::Type(name) => self.top_name(name, Usage::RecordType).is_some(),
             PatternKind::Or(alternatives) => self.or_pattern(alternatives, kinds),
             PatternKind::As { pattern, name } => {
                 let ok = self.pattern(pattern, kinds, false);

@@ -323,3 +323,49 @@ fn names_bound_in_a_pattern_are_pattern_bindings() {
         .unwrap();
     assert_eq!(value.kind, LocalKind::PatternBinding);
 }
+
+#[test]
+fn an_unqualified_variant_in_a_pattern_asks_for_its_type() {
+    let outcome = World::new().app(|k| {
+        vec![k.function(
+            "unwrap",
+            &[("found", "Option")],
+            "Int",
+            k.block(vec![k.ret(k.matched(
+                k.var("found"),
+                vec![
+                    k.arm(k.p_type("None"), None, k.int(0)),
+                    k.arm(k.p_wild(), None, k.int(1)),
+                ],
+            ))]),
+        )]
+    });
+    assert_eq!(outcome.only_rule(), types::variant::QUALIFIED);
+}
+
+#[test]
+fn a_type_parameter_used_as_a_namespace_resolves_as_a_type_parameter() {
+    let mut namespace_id = None;
+    let outcome = World::new().app(|k| {
+        let call = k.qcall("T", "label", vec![k.var("item")]);
+        if let ExprKind::Call(inner) = &call.kind {
+            namespace_id = Some(inner.namespace.as_ref().unwrap().name.id);
+        }
+        vec![tero_ast::Item::Function(k.function_decl(
+            None,
+            "label",
+            &["T"],
+            &[("item", "T")],
+            "String",
+            Some(k.block(vec![k.ret(call)])),
+        ))]
+    });
+    outcome.assert_clean();
+    assert_eq!(
+        outcome.res(namespace_id.unwrap()),
+        Some(Res::TypeParam {
+            owner: outcome.def("label"),
+            index: 0
+        })
+    );
+}

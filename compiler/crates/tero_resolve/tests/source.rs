@@ -543,3 +543,50 @@ test \"doubles\" {
         .unwrap();
     assert_eq!(suite.kind, DefKind::Suite);
 }
+
+#[test]
+fn an_unqualified_none_pattern_asks_for_its_type_in_source() {
+    let compiled = app("fn first_amount(amounts: Option<Int>) -> Int {
+  return match amounts {
+    Some { value } => value,
+    None => 0i,
+  };
+}");
+    assert_eq!(
+        compiled.rules(),
+        vec!["types.variant.qualified", "types.variant.qualified"],
+        "{}",
+        compiled.rendered()
+    );
+}
+
+#[test]
+fn a_type_parameter_as_a_namespace_is_left_to_the_checker_in_source() {
+    app("fn label<T>(item: T) -> String {\n  return T.label(item);\n}").clean();
+}
+
+#[test]
+fn importing_a_name_a_library_module_does_not_declare_is_rejected_in_source() {
+    let compiled = app(
+        "from \"@tero/test\" import { NotInTheLibrary };\nfn first() -> Int {\n  return 1i;\n}",
+    );
+    assert_eq!(compiled.only(), "modules.visible.declarations");
+    assert!(
+        compiled
+            .rendered()
+            .contains("declares no `NotInTheLibrary`")
+    );
+}
+
+#[test]
+fn a_rename_without_a_collision_is_rejected_in_source() {
+    let first = (
+        "billing/invoices/base.tero",
+        "type Invoice = { id: Int };\n",
+    );
+    let example = (
+        "app/example.tero",
+        "from \"billing/invoices\" import { Invoice as BillingInvoice };\n",
+    );
+    assert_eq!(compile(&[first, example]).only(), "modules.import.rename");
+}
