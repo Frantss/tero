@@ -10,8 +10,7 @@ pub(crate) mod tests;
 mod validate_tests;
 
 pub use analysis::{
-    assign_tail_groups, derive_consumes, derive_ownership, finalize_ownership, is_scalar_type,
-    recompute_last_use, rederive,
+    assign_tail_groups, finalize_ownership, is_scalar_type, mode_fits, recompute_last_use, rederive,
 };
 pub use print::print_program;
 pub use validate::validate;

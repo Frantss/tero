@@ -1,0 +1,67 @@
+types
+  t0 Int
+  t1 sum ExitCode = Success | Failure { code: Int }
+  t2 Array<Int>
+  t3 Bool
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _array: Array<Int> owned
+  local l1 _array: Array<Int> owned
+  local l2 items: Array<Int> owned
+  local l3 _variant: ExitCode owned
+  body source {
+    let l0 = array Array<Int> []
+    let l1 = array Array<Int> []
+    let l2 = call f1(l0!, l1!, 0i) -> Array<Int>
+    let l3 = variant ExitCode#0 ()
+    yield l3!
+  }
+fn f1 mixed(l0: Array<Int>, l1: Array<Int>, l2: Int) -> Array<Int>
+  kind Declared; suspends false; tail_group 0
+  instance mixed <> []
+  evidence []; captures []; fails []
+  local l0 acc: Array<Int> owned
+  local l1 fixed: Array<Int> borrowed
+  local l2 i: Int scalar
+  local l3 _value: Bool scalar
+  local l4 _value: Bool scalar
+  local l5 _value: Int scalar
+  local l6 _call: Array<Int> owned
+  local l7 _value: Int scalar
+  local l8 _copy: Array<Int> owned
+  body source {
+    let l3 = ge<Int> l2, 3i
+    yield switch l3!: Bool -> Array<Int> {
+      case true source {
+        yield l0!
+      }
+      case false source {
+        let l4 = ge<Int> l2, 1i
+        yield switch l4!: Bool -> Array<Int> {
+          case true source {
+            let l5 = intadd l2!, 1i defect memory.defect.overflow
+            let l8 = call f2(l1) -> Array<Int>
+            tailcall call f1(l8!, l1!, l5!) -> Array<Int> modes [fresh, borrowed, scalar]
+          }
+          case false source {
+            let l6 = grow append Array<Int> base l0! args [l2] consumes true
+            let l7 = intadd l2!, 1i defect memory.defect.overflow
+            tailcall call f1(l6!, l1!, l7!) -> Array<Int> modes [reuses l0, borrowed, scalar]
+          }
+        }
+      }
+    }
+  }
+fn f2 copy<Array>(l0: Array<Int>) -> Array<Int>
+  kind Declared; suspends false; tail_group -
+  instance $copy <Array<Int>> []
+  evidence []; captures []; fails []
+  local l0 value: Array<Int> borrowed
+  body source {
+    yield l0!
+  }

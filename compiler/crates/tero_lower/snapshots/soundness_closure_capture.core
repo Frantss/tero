@@ -1,0 +1,61 @@
+types
+  t0 Int
+  t1 sum ExitCode = Success | Failure { code: Int }
+  t2 Array<Int>
+  t3 (Int) => Int
+  t4 Bool
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _array: Array<Int> owned
+  local l1 items: Array<Int> owned
+  local l2 _variant: ExitCode owned
+  body source {
+    let l0 = array Array<Int> []
+    let l1 = call f1(l0!, 0i) -> Array<Int>
+    let l2 = variant ExitCode#0 ()
+    yield l2!
+  }
+fn f1 build(l0: Array<Int>, l1: Int) -> Array<Int>
+  kind Declared; suspends false; tail_group 0
+  instance build <> []
+  evidence []; captures []; fails []
+  local l0 acc: Array<Int> owned
+  local l1 i: Int scalar
+  local l2 measure: (Int) => Int owned
+  local l3 next: Array<Int> owned
+  local l4 later: Int scalar
+  local l5 _value: Bool scalar
+  local l6 _value: Int scalar
+  body source {
+    let l2 = closure f2 captures [l0] evidence []
+    let l3 = grow append Array<Int> base l0 args [l1] consumes false
+    let l4 = call closure l2!(1i) -> Int
+    let l5 = ge<Int> l1, 3i
+    yield switch l5!: Bool -> Array<Int> {
+      case true source {
+        yield l3!
+      }
+      case false source {
+        let l6 = intadd l1!, l4! defect memory.defect.overflow
+        tailcall call f1(l3!, l6!) -> Array<Int> modes [fresh, scalar]
+      }
+    }
+  }
+fn f2 build.closure0(l0: Int) -> Int
+  kind FunctionValue; suspends false; tail_group -
+  instance build#1.closure0 <> []
+  evidence []; captures [l1]; fails []
+  local l0 x: Int scalar
+  local l1 acc: Array<Int> borrowed
+  local l2 _call: Int scalar
+  local l3 _value: Int scalar
+  body source {
+    let l2 = call intrinsic ArrayLength(l1!) -> Int
+    let l3 = intadd l2!, l0! defect memory.defect.overflow
+    yield l3!
+  }

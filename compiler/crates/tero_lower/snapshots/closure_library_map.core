@@ -44,7 +44,7 @@ fn f2 map<Int, Int>(l0: Array<Int>, l1: (Int) => Int) -> Array<Int>
   local l3 _closure: (Array<Int>, Int) => Array<Int> owned
   body source {
     let l2 = array Array<Int> []
-    let l3 = closure f3 captures [l1!] evidence []
+    let l3 = closure f3 captures [l1] evidence []
     tailcall call f4(l0!, l2!, l3!) -> Array<Int> modes [borrowed, fresh, fresh]
   }
 fn f3 map.closure0(l0: Array<Int>, l1: Int) -> Array<Int>

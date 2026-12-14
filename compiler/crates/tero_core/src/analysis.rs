@@ -1,9 +1,9 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::{
-    ArgMode, Block, BlockEnd, Callee, Element, Expr, FailAction, FailExit, Function, FunctionId,
-    LocalDecl, LocalId, Operand, Ownership, RegionId, Stmt, TailCall, TextPart, TimeKind, TypeDef,
-    TypeId, TypeKind,
+    ArgMode, Block, BlockEnd, Call, Callee, Constant, Element, Expr, FailAction, FailExit,
+    Function, FunctionId, FunctionKind, InstanceKey, Literal, LocalDecl, LocalId, Operand,
+    Ownership, RegionId, ScopeKind, Stmt, TailCall, TextPart, TimeKind, TypeDef, TypeId, TypeKind,
 };
 
 pub fn is_scalar_type(types: &[TypeDef], ty: TypeId) -> bool {
@@ -20,22 +20,77 @@ pub fn is_scalar_type(types: &[TypeDef], ty: TypeId) -> bool {
     }
 }
 
-fn view_parents(function: &Function, types: &[TypeDef]) -> HashMap<LocalId, LocalId> {
-    let mut parents = HashMap::new();
-    for (local, origin) in origins(function) {
-        if let Origin::View(base) = origin
-            && !is_scalar_type(types, function.locals[local.0 as usize].ty)
-        {
-            parents.insert(local, base);
+fn walk_lets(block: &Block, visit: &mut dyn FnMut(LocalId, &Expr)) {
+    fn nested(expr: &Expr, visit: &mut dyn FnMut(LocalId, &Expr)) {
+        match expr {
+            Expr::Switch(switch) => {
+                for case in &switch.cases {
+                    walk_lets(&case.body, visit);
+                }
+                if let Some(default) = &switch.default {
+                    walk_lets(default, visit);
+                }
+            }
+            Expr::If {
+                then, otherwise, ..
+            } => {
+                walk_lets(then, visit);
+                walk_lets(otherwise, visit);
+            }
+            Expr::Block(block) => walk_lets(block, visit),
+            Expr::With(with) => walk_lets(&with.body, visit),
+            Expr::Catch(catch) => walk_lets(&catch.body, visit),
+            Expr::Undecided { operation, .. } => nested(operation, visit),
+            _ => {}
         }
     }
+    for statement in &block.statements {
+        match statement {
+            Stmt::Let { local, value, .. } => {
+                visit(*local, value);
+                nested(value, visit);
+            }
+            Stmt::Do { value, .. } => nested(value, visit),
+        }
+    }
+    if let BlockEnd::Yield(expr) = &block.end {
+        nested(expr, visit);
+    }
+}
+
+fn alias_parents(function: &Function, types: &[TypeDef]) -> HashMap<LocalId, Vec<LocalId>> {
+    let mut parents: HashMap<LocalId, Vec<LocalId>> = HashMap::new();
+    let mut note = |local: LocalId, base: &Operand| {
+        if let Operand::Local { local: base, .. } = base
+            && !is_scalar_type(types, function.locals[local.0 as usize].ty)
+        {
+            parents.entry(local).or_default().push(*base);
+        }
+    };
+    walk_lets(&function.body, &mut |local, value| match value {
+        Expr::Field { value, .. }
+        | Expr::VariantField { value, .. }
+        | Expr::UnionMember { value, .. }
+        | Expr::ArrayItem { value, .. }
+        | Expr::ArraySlice { value, .. } => note(local, value),
+        Expr::Closure { captures, .. } => {
+            for capture in captures {
+                if let Operand::Local { local: base, .. } = capture
+                    && !is_scalar_type(types, function.locals[base.0 as usize].ty)
+                {
+                    note(local, capture);
+                }
+            }
+        }
+        _ => {}
+    });
     parents
 }
 
 pub fn recompute_last_use(function: &mut Function, types: &[TypeDef]) {
     let mut analysis = LastUse {
         region_live_out: HashMap::new(),
-        parents: view_parents(function, types),
+        parents: alias_parents(function, types),
     };
     let mut live = HashSet::new();
     analysis.block(&mut function.body, &mut live);
@@ -43,17 +98,21 @@ pub fn recompute_last_use(function: &mut Function, types: &[TypeDef]) {
 
 struct LastUse {
     region_live_out: HashMap<RegionId, HashSet<LocalId>>,
-    parents: HashMap<LocalId, LocalId>,
+    parents: HashMap<LocalId, Vec<LocalId>>,
 }
 
 impl LastUse {
     fn read(&self, operand: &mut Operand, live: &mut HashSet<LocalId>) {
         if let Operand::Local { local, last_use } = operand {
             *last_use = live.insert(*local);
-            let mut current = *local;
-            while let Some(parent) = self.parents.get(&current) {
-                live.insert(*parent);
-                current = *parent;
+            let mut pending = vec![*local];
+            while let Some(current) = pending.pop() {
+                if let Some(parents) = self.parents.get(&current) {
+                    for parent in parents {
+                        live.insert(*parent);
+                        pending.push(*parent);
+                    }
+                }
             }
         }
     }
@@ -239,24 +298,26 @@ impl LastUse {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Provenance {
-    Owned,
-    Borrowed,
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Prov {
+    Static,
+    Fresh,
+    Unknown,
     Never,
 }
 
-impl Provenance {
-    fn join(self, other: Provenance) -> Provenance {
+impl Prov {
+    fn join(self, other: Prov) -> Prov {
         match (self, other) {
-            (Provenance::Never, other) | (other, Provenance::Never) => other,
-            (Provenance::Owned, Provenance::Owned) => Provenance::Owned,
-            _ => Provenance::Borrowed,
+            (Prov::Never, other) | (other, Prov::Never) => other,
+            (Prov::Static, Prov::Static) => Prov::Static,
+            (Prov::Fresh, Prov::Fresh) => Prov::Fresh,
+            _ => Prov::Unknown,
         }
     }
 }
 
-pub fn derive_ownership(function: &mut Function, types: &[TypeDef]) {
+pub(crate) fn derive_ownership(function: &mut Function, types: &[TypeDef]) -> Vec<Prov> {
     let Function {
         params,
         captures,
@@ -264,6 +325,7 @@ pub fn derive_ownership(function: &mut Function, types: &[TypeDef]) {
         body,
         ..
     } = function;
+    let mut prov = vec![Prov::Static; locals.len()];
     for capture in captures.iter() {
         let decl = &mut locals[capture.0 as usize];
         decl.ownership = if is_scalar_type(types, decl.ty) {
@@ -276,42 +338,51 @@ pub fn derive_ownership(function: &mut Function, types: &[TypeDef]) {
         let decl = &mut locals[param.0 as usize];
         if is_scalar_type(types, decl.ty) {
             decl.ownership = Ownership::Scalar;
-        } else if decl.ownership == Ownership::Scalar {
+        } else if decl.ownership == Ownership::Owned {
+            prov[param.0 as usize] = Prov::Fresh;
+        } else {
             decl.ownership = Ownership::Borrowed;
         }
     }
-    let mut deriver = Deriver { locals, types };
+    let mut deriver = Deriver {
+        locals,
+        prov: &mut prov,
+        types,
+    };
     deriver.block(body);
+    prov
 }
 
 struct Deriver<'a> {
     locals: &'a mut Vec<LocalDecl>,
+    prov: &'a mut Vec<Prov>,
     types: &'a [TypeDef],
 }
 
-impl Deriver<'_> {
-    fn operand(&self, operand: &Operand) -> Provenance {
-        match operand {
-            Operand::Local { local, last_use } => match self.locals[local.0 as usize].ownership {
-                Ownership::Owned if *last_use => Provenance::Owned,
-                _ => Provenance::Borrowed,
-            },
-            Operand::Literal(_) | Operand::Constant(_) => Provenance::Borrowed,
-        }
+fn operand_prov(prov: &[Prov], operand: &Operand) -> Prov {
+    match operand {
+        Operand::Literal(_) | Operand::Constant(_) => Prov::Static,
+        Operand::Local { local, last_use } => match prov[local.0 as usize] {
+            Prov::Fresh if !*last_use => Prov::Unknown,
+            other => other,
+        },
     }
+}
 
-    fn block(&mut self, block: &Block) -> Provenance {
+impl Deriver<'_> {
+    fn block(&mut self, block: &Block) -> Prov {
         for statement in &block.statements {
             match statement {
                 Stmt::Let { local, value, .. } => {
                     let provenance = self.expr(value);
+                    self.prov[local.0 as usize] = provenance;
                     let decl = &mut self.locals[local.0 as usize];
                     decl.ownership = if is_scalar_type(self.types, decl.ty) {
                         Ownership::Scalar
-                    } else if provenance == Provenance::Borrowed {
-                        Ownership::Borrowed
-                    } else {
+                    } else if provenance == Prov::Fresh || provenance == Prov::Never {
                         Ownership::Owned
+                    } else {
+                        Ownership::Borrowed
                     };
                 }
                 Stmt::Do { value, .. } => {
@@ -321,20 +392,26 @@ impl Deriver<'_> {
         }
         match &block.end {
             BlockEnd::Yield(expr) => self.expr(expr),
-            _ => Provenance::Never,
+            _ => Prov::Never,
         }
     }
 
-    fn expr(&mut self, expr: &Expr) -> Provenance {
+    fn expr(&mut self, expr: &Expr) -> Prov {
         match expr {
-            Expr::Operand(operand) => self.operand(operand),
-            Expr::Field { .. }
-            | Expr::VariantField { .. }
-            | Expr::UnionMember { .. }
-            | Expr::ArrayItem { .. }
-            | Expr::ArraySlice { .. } => Provenance::Borrowed,
+            Expr::Operand(operand) => operand_prov(self.prov, operand),
+            Expr::Field { value, .. }
+            | Expr::VariantField { value, .. }
+            | Expr::UnionMember { value, .. }
+            | Expr::ArrayItem { value, .. }
+            | Expr::ArraySlice { value, .. } => {
+                if operand_prov(self.prov, value) == Prov::Static {
+                    Prov::Static
+                } else {
+                    Prov::Unknown
+                }
+            }
             Expr::Switch(switch) => {
-                let mut result = Provenance::Never;
+                let mut result = Prov::Never;
                 for case in &switch.cases {
                     result = result.join(self.block(&case.body));
                 }
@@ -353,10 +430,10 @@ impl Deriver<'_> {
             Expr::With(with) => self.block(&with.body),
             Expr::Catch(catch) => {
                 self.block(&catch.body);
-                Provenance::Owned
+                Prov::Fresh
             }
             Expr::Undecided { operation, .. } => self.expr(operation),
-            _ => Provenance::Owned,
+            _ => Prov::Fresh,
         }
     }
 }
@@ -416,7 +493,6 @@ fn consumes_expr(locals: &[LocalDecl], expr: &mut Expr) {
 #[derive(Clone, Copy)]
 enum Origin {
     Parameter,
-    View(LocalId),
     Consuming(LocalId),
     Other,
 }
@@ -431,14 +507,6 @@ fn origins(function: &Function) -> HashMap<LocalId, Origin> {
             match statement {
                 Stmt::Let { local, value, .. } => {
                     let origin = match value {
-                        Expr::Field { value, .. }
-                        | Expr::VariantField { value, .. }
-                        | Expr::UnionMember { value, .. }
-                        | Expr::ArrayItem { value, .. }
-                        | Expr::ArraySlice { value, .. } => match value {
-                            Operand::Local { local, .. } => Origin::View(*local),
-                            _ => Origin::Other,
-                        },
                         Expr::Grow {
                             base: Operand::Local { local, .. },
                             consumes: true,
@@ -486,84 +554,6 @@ fn origins(function: &Function) -> HashMap<LocalId, Origin> {
     }
     walk(&function.body, &mut map);
     map
-}
-
-fn view_root(origins: &HashMap<LocalId, Origin>, local: LocalId) -> LocalId {
-    let mut current = local;
-    while let Some(Origin::View(base)) = origins.get(&current) {
-        current = *base;
-    }
-    current
-}
-
-struct ArgumentModes {
-    pub modes: Vec<ArgMode>,
-    pub demote_parameters: Vec<LocalId>,
-    pub aliased_owned: bool,
-}
-
-fn argument_modes(
-    locals: &[LocalDecl],
-    constant_scalars: &[bool],
-    origins_of: &HashMap<LocalId, Origin>,
-    tail: &TailCall,
-) -> ArgumentModes {
-    let mut result = ArgumentModes {
-        modes: Vec::new(),
-        demote_parameters: Vec::new(),
-        aliased_owned: false,
-    };
-    let mut seen_owned: HashSet<LocalId> = HashSet::new();
-    for argument in &tail.call.args {
-        let mode = match argument {
-            Operand::Literal(literal) => {
-                if literal_is_scalar(literal) {
-                    ArgMode::Scalar
-                } else {
-                    ArgMode::Borrowed
-                }
-            }
-            Operand::Constant(constant) => {
-                if constant_scalars[constant.0 as usize] {
-                    ArgMode::Scalar
-                } else {
-                    ArgMode::Borrowed
-                }
-            }
-            Operand::Local { local, last_use } => {
-                let decl = &locals[local.0 as usize];
-                match decl.ownership {
-                    Ownership::Scalar => ArgMode::Scalar,
-                    Ownership::Borrowed => {
-                        let root = view_root(origins_of, *local);
-                        let root_decl = &locals[root.0 as usize];
-                        match origins_of.get(&root) {
-                            Some(Origin::Parameter) if root_decl.ownership == Ownership::Owned => {
-                                result.demote_parameters.push(root);
-                                ArgMode::Borrowed
-                            }
-                            _ if root != *local && root_decl.ownership == Ownership::Owned => {
-                                ArgMode::Fresh
-                            }
-                            _ => ArgMode::Borrowed,
-                        }
-                    }
-                    Ownership::Owned => {
-                        if !*last_use || !seen_owned.insert(*local) {
-                            result.aliased_owned = true;
-                        }
-                        match origins_of.get(local) {
-                            Some(Origin::Parameter) => ArgMode::OwnedPassThrough,
-                            Some(Origin::Consuming(base)) => ArgMode::Reuses(*base),
-                            _ => ArgMode::Fresh,
-                        }
-                    }
-                }
-            }
-        };
-        result.modes.push(mode);
-    }
-    result
 }
 
 fn literal_is_scalar(literal: &crate::Literal) -> bool {
@@ -618,51 +608,6 @@ fn each_tail_call_expr(expr: &mut Expr, visit: &mut dyn FnMut(&mut TailCall)) {
     }
 }
 
-fn demote_tail_calls(block: &mut Block, wanted: &mut dyn FnMut(&TailCall) -> bool) {
-    for statement in &mut block.statements {
-        match statement {
-            Stmt::Let { value, .. } | Stmt::Do { value, .. } => demote_expr(value, wanted),
-        }
-    }
-    if let BlockEnd::Yield(expr) = &mut block.end {
-        demote_expr(expr, wanted);
-    }
-    if let BlockEnd::TailCall(tail) = &block.end
-        && wanted(tail)
-    {
-        let BlockEnd::TailCall(tail) =
-            std::mem::replace(&mut block.end, BlockEnd::Unreachable(block.span))
-        else {
-            unreachable!()
-        };
-        block.end = BlockEnd::Yield(Box::new(Expr::Call(tail.call)));
-    }
-}
-
-fn demote_expr(expr: &mut Expr, wanted: &mut dyn FnMut(&TailCall) -> bool) {
-    match expr {
-        Expr::Switch(switch) => {
-            for case in &mut switch.cases {
-                demote_tail_calls(&mut case.body, wanted);
-            }
-            if let Some(default) = &mut switch.default {
-                demote_tail_calls(default, wanted);
-            }
-        }
-        Expr::If {
-            then, otherwise, ..
-        } => {
-            demote_tail_calls(then, wanted);
-            demote_tail_calls(otherwise, wanted);
-        }
-        Expr::Block(block) => demote_tail_calls(block, wanted),
-        Expr::With(with) => demote_tail_calls(&mut with.body, wanted),
-        Expr::Catch(catch) => demote_tail_calls(&mut catch.body, wanted),
-        Expr::Undecided { operation, .. } => demote_expr(operation, wanted),
-        _ => {}
-    }
-}
-
 pub fn assign_tail_groups(functions: &mut [Function]) {
     let count = functions.len();
     let mut parent: Vec<usize> = (0..count).collect();
@@ -710,149 +655,6 @@ pub fn assign_tail_groups(functions: &mut [Function]) {
     }
 }
 
-fn accepts_tail_calls(function: &Function) -> bool {
-    matches!(function.kind, crate::FunctionKind::Declared)
-}
-
-pub fn finalize_ownership(
-    functions: &mut [Function],
-    types: &[TypeDef],
-    constants: &[crate::Constant],
-) {
-    let constant_scalars: Vec<bool> = constants
-        .iter()
-        .map(|constant| is_scalar_type(types, constant.ty))
-        .collect();
-    loop {
-        for function in functions.iter_mut() {
-            recompute_last_use(function, types);
-        }
-        assign_tail_groups(functions);
-        let mut has_incoming = vec![false; functions.len()];
-        for function in functions.iter_mut() {
-            each_tail_call(&mut function.body, &mut |tail| {
-                if let Callee::Function(target) = &tail.call.callee {
-                    has_incoming[target.0 as usize] = true;
-                }
-            });
-        }
-        for (index, function) in functions.iter_mut().enumerate() {
-            let owned_allowed = has_incoming[index] && accepts_tail_calls(function);
-            let params = function.params.clone();
-            for param in params {
-                let decl = &mut function.locals[param.0 as usize];
-                decl.ownership = if is_scalar_type(types, decl.ty) {
-                    Ownership::Scalar
-                } else if owned_allowed {
-                    Ownership::Owned
-                } else {
-                    Ownership::Borrowed
-                };
-            }
-        }
-        loop {
-            let mut demotions: Vec<(usize, LocalId)> = Vec::new();
-            for index in 0..functions.len() {
-                derive_ownership(&mut functions[index], types);
-                derive_consumes(&mut functions[index]);
-                let origins_of = origins(&functions[index]);
-                let mut found: Vec<(FunctionId, Vec<ArgMode>, Vec<LocalId>)> = Vec::new();
-                {
-                    let Function { locals, body, .. } = &mut functions[index];
-                    each_tail_call(body, &mut |tail| {
-                        let result = argument_modes(locals, &constant_scalars, &origins_of, tail);
-                        tail.arg_modes = result.modes.clone();
-                        if let Callee::Function(target) = &tail.call.callee {
-                            found.push((*target, result.modes, result.demote_parameters));
-                        }
-                    });
-                }
-                for (target, modes, roots) in found {
-                    for (position, mode) in modes.iter().enumerate() {
-                        let owned_mode = matches!(
-                            mode,
-                            ArgMode::OwnedPassThrough | ArgMode::Fresh | ArgMode::Reuses(_)
-                        );
-                        if let Some(parameter) = functions[target.0 as usize].params.get(position) {
-                            let decl = &functions[target.0 as usize].locals[parameter.0 as usize];
-                            if decl.ownership == Ownership::Owned && !owned_mode {
-                                demotions.push((target.0 as usize, *parameter));
-                            }
-                        }
-                    }
-                    for root in roots {
-                        demotions.push((index, root));
-                    }
-                }
-            }
-            let mut changed = false;
-            for (index, local) in demotions {
-                let decl = &mut functions[index].locals[local.0 as usize];
-                if decl.ownership == Ownership::Owned {
-                    decl.ownership = Ownership::Borrowed;
-                    changed = true;
-                }
-            }
-            if !changed {
-                break;
-            }
-        }
-        let mut demoted_any = false;
-        for function in functions.iter_mut() {
-            let origins_of = origins(function);
-            let mut aliased: Vec<bool> = Vec::new();
-            {
-                let Function { locals, body, .. } = &mut *function;
-                each_tail_call(body, &mut |tail| {
-                    aliased.push(
-                        argument_modes(locals, &constant_scalars, &origins_of, tail).aliased_owned,
-                    );
-                });
-            }
-            if aliased.iter().any(|flag| *flag) {
-                let mut position = 0;
-                demote_tail_calls(&mut function.body, &mut |_| {
-                    let flag = aliased.get(position).copied().unwrap_or(false);
-                    position += 1;
-                    flag
-                });
-                demoted_any = true;
-            }
-        }
-        if !demoted_any {
-            break;
-        }
-    }
-}
-
-pub fn rederive(
-    function: &mut Function,
-    types: &[TypeDef],
-    constants: &[crate::Constant],
-) -> Vec<String> {
-    let constant_scalars: Vec<bool> = constants
-        .iter()
-        .map(|constant| is_scalar_type(types, constant.ty))
-        .collect();
-    recompute_last_use(function, types);
-    derive_ownership(function, types);
-    derive_consumes(function);
-    let origins_of = origins(function);
-    let mut problems = Vec::new();
-    let Function { locals, body, .. } = function;
-    each_tail_call(body, &mut |tail| {
-        let result = argument_modes(locals, &constant_scalars, &origins_of, tail);
-        if result.aliased_owned {
-            problems.push("a tail call passes one owned local more than once".to_string());
-        }
-        if !result.demote_parameters.is_empty() {
-            problems.push("a tail call passes a view of an owned parameter".to_string());
-        }
-        tail.arg_modes = result.modes;
-    });
-    problems
-}
-
 pub fn for_each_call(block: &mut Block, visit: &mut dyn FnMut(&mut crate::Call)) {
     fn expr(expression: &mut Expr, visit: &mut dyn FnMut(&mut crate::Call)) {
         match expression {
@@ -888,4 +690,434 @@ pub fn for_each_call(block: &mut Block, visit: &mut dyn FnMut(&mut crate::Call))
         BlockEnd::TailCall(tail) => visit(&mut tail.call),
         BlockEnd::Fail { .. } | BlockEnd::Unreachable(_) => {}
     }
+}
+
+fn arg_mode(
+    function: &Function,
+    prov: &[Prov],
+    constant_scalars: &[bool],
+    origins_of: &HashMap<LocalId, Origin>,
+    argument: &Operand,
+) -> Option<ArgMode> {
+    match argument {
+        Operand::Literal(literal) => Some(if literal_is_scalar(literal) {
+            ArgMode::Scalar
+        } else {
+            ArgMode::Borrowed
+        }),
+        Operand::Constant(constant) => Some(if constant_scalars[constant.0 as usize] {
+            ArgMode::Scalar
+        } else {
+            ArgMode::Borrowed
+        }),
+        Operand::Local { local, .. } => {
+            let decl = &function.locals[local.0 as usize];
+            if decl.ownership == Ownership::Scalar {
+                return Some(ArgMode::Scalar);
+            }
+            match operand_prov(prov, argument) {
+                Prov::Static => Some(ArgMode::Borrowed),
+                Prov::Fresh | Prov::Never => Some(match origins_of.get(local) {
+                    Some(Origin::Parameter) => ArgMode::OwnedPassThrough,
+                    Some(Origin::Consuming(base)) => ArgMode::Reuses(*base),
+                    _ => ArgMode::Fresh,
+                }),
+                Prov::Unknown => None,
+            }
+        }
+    }
+}
+
+pub fn mode_fits(mode: ArgMode, owned_parameter: bool) -> bool {
+    match mode {
+        ArgMode::Scalar => true,
+        ArgMode::Borrowed => !owned_parameter,
+        ArgMode::OwnedPassThrough | ArgMode::Fresh | ArgMode::Reuses(_) => owned_parameter,
+    }
+}
+
+fn accepts_tail_calls(function: &Function) -> bool {
+    matches!(function.kind, FunctionKind::Declared)
+}
+
+fn constant_scalars(types: &[TypeDef], constants: &[Constant]) -> Vec<bool> {
+    constants
+        .iter()
+        .map(|constant| is_scalar_type(types, constant.ty))
+        .collect()
+}
+
+struct TailArguments {
+    target: FunctionId,
+    modes: Vec<Option<ArgMode>>,
+}
+
+fn tail_arguments(
+    function: &mut Function,
+    scalars: &[bool],
+    types: &[TypeDef],
+) -> Vec<TailArguments> {
+    let prov = derive_ownership(function, types);
+    derive_consumes(function);
+    let origins_of = origins(function);
+    let mut found = Vec::new();
+    let snapshot = function.clone();
+    each_tail_call(&mut function.body, &mut |tail| {
+        let modes: Vec<Option<ArgMode>> = tail
+            .call
+            .args
+            .iter()
+            .map(|argument| arg_mode(&snapshot, &prov, scalars, &origins_of, argument))
+            .collect();
+        tail.arg_modes = modes.iter().map(|m| m.unwrap_or(ArgMode::Fresh)).collect();
+        if let Callee::Function(target) = &tail.call.callee {
+            found.push(TailArguments {
+                target: *target,
+                modes,
+            });
+        }
+    });
+    found
+}
+
+pub fn finalize_ownership(
+    functions: &mut Vec<Function>,
+    types: &[TypeDef],
+    constants: &[Constant],
+) {
+    let scalars = constant_scalars(types, constants);
+    loop {
+        for function in functions.iter_mut() {
+            recompute_last_use(function, types);
+        }
+        assign_tail_groups(functions);
+        for function in functions.iter_mut() {
+            let params = function.params.clone();
+            for param in params {
+                let decl = &mut function.locals[param.0 as usize];
+                decl.ownership = if is_scalar_type(types, decl.ty) {
+                    Ownership::Scalar
+                } else {
+                    Ownership::Borrowed
+                };
+            }
+        }
+        let mut needs_copy: Vec<Vec<Vec<usize>>> = Vec::new();
+        loop {
+            let mut flips: Vec<(usize, LocalId)> = Vec::new();
+            needs_copy.clear();
+            for index in 0..functions.len() {
+                let found = tail_arguments(&mut functions[index], &scalars, types);
+                let mut per_call = Vec::new();
+                for call in found {
+                    let target = &functions[call.target.0 as usize];
+                    let mut copies = Vec::new();
+                    for (position, mode) in call.modes.iter().enumerate() {
+                        let Some(param) = target.params.get(position) else {
+                            continue;
+                        };
+                        let decl = &target.locals[param.0 as usize];
+                        if decl.ownership == Ownership::Scalar {
+                            continue;
+                        }
+                        let owned = decl.ownership == Ownership::Owned;
+                        let can_own = accepts_tail_calls(target);
+                        match mode {
+                            None => {
+                                if can_own && !owned {
+                                    flips.push((call.target.0 as usize, *param));
+                                }
+                                copies.push(position);
+                            }
+                            Some(ArgMode::Borrowed) if owned => copies.push(position),
+                            Some(
+                                ArgMode::OwnedPassThrough | ArgMode::Fresh | ArgMode::Reuses(_),
+                            ) if !owned && can_own => {
+                                flips.push((call.target.0 as usize, *param));
+                            }
+                            _ => {}
+                        }
+                    }
+                    per_call.push(copies);
+                }
+                needs_copy.push(per_call);
+            }
+            let mut changed = false;
+            for (index, local) in flips {
+                let decl = &mut functions[index].locals[local.0 as usize];
+                if decl.ownership != Ownership::Owned {
+                    decl.ownership = Ownership::Owned;
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        if needs_copy.iter().flatten().all(|copies| copies.is_empty()) {
+            break;
+        }
+        insert_copies(functions, types, constants, &needs_copy);
+    }
+}
+
+fn operand_type(
+    locals: &[LocalDecl],
+    types: &[TypeDef],
+    constants: &[Constant],
+    operand: &Operand,
+) -> Option<TypeId> {
+    match operand {
+        Operand::Local { local, .. } => Some(locals[local.0 as usize].ty),
+        Operand::Constant(constant) => Some(constants[constant.0 as usize].ty),
+        Operand::Literal(literal) => {
+            let wanted = |kind: &TypeKind| match (literal, kind) {
+                (Literal::String(_), TypeKind::String) => true,
+                (Literal::Time(value), TypeKind::Time(time)) => {
+                    matches!(
+                        (value, time),
+                        (
+                            tero_base::TimeValue::ZonedDateTime { .. },
+                            TimeKind::ZonedDateTime
+                        ) | (tero_base::TimeValue::TimeZone(_), TimeKind::TimeZone)
+                    )
+                }
+                _ => false,
+            };
+            types
+                .iter()
+                .position(|definition| wanted(&definition.kind))
+                .map(|index| TypeId(index as u32))
+        }
+    }
+}
+
+fn copy_function(ty: TypeId, types: &[TypeDef], span: tero_base::Span) -> Function {
+    let function_typed = usize::from(matches!(
+        types[ty.0 as usize].kind,
+        TypeKind::Function { .. }
+    ));
+    Function {
+        name: format!("copy<{}>", types[ty.0 as usize].name),
+        instance: InstanceKey {
+            source: "$copy".to_string(),
+            type_args: vec![ty],
+            callback_suspends: vec![true; function_typed],
+        },
+        kind: FunctionKind::Declared,
+        span,
+        params: vec![LocalId(0)],
+        captures: Vec::new(),
+        evidence: Vec::new(),
+        result: ty,
+        fails: Vec::new(),
+        suspends: false,
+        tail_group: None,
+        locals: vec![LocalDecl {
+            name: "value".to_string(),
+            ty,
+            ownership: Ownership::Borrowed,
+            span,
+        }],
+        body: Block {
+            scope: ScopeKind::Source,
+            statements: Vec::new(),
+            end: BlockEnd::Yield(Box::new(Expr::Operand(Operand::Local {
+                local: LocalId(0),
+                last_use: true,
+            }))),
+            span,
+        },
+    }
+}
+
+fn insert_copies(
+    functions: &mut Vec<Function>,
+    types: &[TypeDef],
+    constants: &[Constant],
+    plans: &[Vec<Vec<usize>>],
+) {
+    let mut copy_ids: HashMap<TypeId, FunctionId> = HashMap::new();
+    for (index, function) in functions.iter().enumerate() {
+        if function.instance.source == "$copy" {
+            copy_ids.insert(function.instance.type_args[0], FunctionId(index as u32));
+        }
+    }
+    for (index, per_call) in plans.iter().enumerate() {
+        let mut wanted: Vec<(TypeId, tero_base::Span)> = Vec::new();
+        let mut position = 0;
+        let function = functions[index].clone();
+        let mut probe = function.clone();
+        each_tail_call(&mut probe.body, &mut |tail| {
+            if let Some(copies) = per_call.get(position) {
+                for argument in copies {
+                    if let Some(ty) = operand_type(
+                        &function.locals,
+                        types,
+                        constants,
+                        &tail.call.args[*argument],
+                    ) {
+                        wanted.push((ty, tail.call.span));
+                    }
+                }
+            }
+            position += 1;
+        });
+        for (ty, span) in wanted {
+            if let std::collections::hash_map::Entry::Vacant(slot) = copy_ids.entry(ty) {
+                functions.push(copy_function(ty, types, span));
+                slot.insert(FunctionId((functions.len() - 1) as u32));
+            }
+        }
+    }
+    for (index, per_call) in plans.iter().enumerate() {
+        let function = &mut functions[index];
+        let Function { locals, body, .. } = function;
+        let reference = locals.clone();
+        let mut queue: std::collections::VecDeque<&Vec<usize>> = per_call.iter().collect();
+        copy_in_block(
+            body, locals, &reference, types, constants, &copy_ids, &mut queue,
+        );
+    }
+}
+
+fn copy_in_block(
+    block: &mut Block,
+    locals: &mut Vec<LocalDecl>,
+    reference: &[LocalDecl],
+    types: &[TypeDef],
+    constants: &[Constant],
+    copy_ids: &HashMap<TypeId, FunctionId>,
+    queue: &mut std::collections::VecDeque<&Vec<usize>>,
+) {
+    for statement in &mut block.statements {
+        match statement {
+            Stmt::Let { value, .. } | Stmt::Do { value, .. } => {
+                copy_in_expr(value, locals, reference, types, constants, copy_ids, queue)
+            }
+        }
+    }
+    match &mut block.end {
+        BlockEnd::Yield(expr) => {
+            copy_in_expr(expr, locals, reference, types, constants, copy_ids, queue)
+        }
+        BlockEnd::TailCall(tail) => {
+            let copies = queue.pop_front().cloned().unwrap_or_default();
+            for position in copies {
+                let argument = tail.call.args[position].clone();
+                let Some(ty) = operand_type(reference, types, constants, &argument) else {
+                    continue;
+                };
+                let Some(function) = copy_ids.get(&ty) else {
+                    continue;
+                };
+                let local = LocalId(locals.len() as u32);
+                locals.push(LocalDecl {
+                    name: "_copy".to_string(),
+                    ty,
+                    ownership: Ownership::Owned,
+                    span: tail.call.span,
+                });
+                block.statements.push(Stmt::Let {
+                    local,
+                    value: Expr::Call(Call {
+                        callee: Callee::Function(*function),
+                        args: vec![argument],
+                        evidence: Vec::new(),
+                        result: ty,
+                        on_failure: Vec::new(),
+                        suspends: false,
+                        defects: Vec::new(),
+                        span: tail.call.span,
+                    }),
+                    span: tail.call.span,
+                });
+                tail.call.args[position] = Operand::Local {
+                    local,
+                    last_use: false,
+                };
+            }
+        }
+        BlockEnd::Fail { .. } | BlockEnd::Unreachable(_) => {}
+    }
+}
+
+fn copy_in_expr(
+    expr: &mut Expr,
+    locals: &mut Vec<LocalDecl>,
+    reference: &[LocalDecl],
+    types: &[TypeDef],
+    constants: &[Constant],
+    copy_ids: &HashMap<TypeId, FunctionId>,
+    queue: &mut std::collections::VecDeque<&Vec<usize>>,
+) {
+    match expr {
+        Expr::Switch(switch) => {
+            for case in &mut switch.cases {
+                copy_in_block(
+                    &mut case.body,
+                    locals,
+                    reference,
+                    types,
+                    constants,
+                    copy_ids,
+                    queue,
+                );
+            }
+            if let Some(default) = &mut switch.default {
+                copy_in_block(
+                    default, locals, reference, types, constants, copy_ids, queue,
+                );
+            }
+        }
+        Expr::If {
+            then, otherwise, ..
+        } => {
+            copy_in_block(then, locals, reference, types, constants, copy_ids, queue);
+            copy_in_block(
+                otherwise, locals, reference, types, constants, copy_ids, queue,
+            );
+        }
+        Expr::Block(block) => {
+            copy_in_block(block, locals, reference, types, constants, copy_ids, queue)
+        }
+        Expr::With(with) => copy_in_block(
+            &mut with.body,
+            locals,
+            reference,
+            types,
+            constants,
+            copy_ids,
+            queue,
+        ),
+        Expr::Catch(catch) => copy_in_block(
+            &mut catch.body,
+            locals,
+            reference,
+            types,
+            constants,
+            copy_ids,
+            queue,
+        ),
+        Expr::Undecided { operation, .. } => copy_in_expr(
+            operation, locals, reference, types, constants, copy_ids, queue,
+        ),
+        _ => {}
+    }
+}
+
+pub fn rederive(function: &mut Function, types: &[TypeDef], constants: &[Constant]) -> Vec<String> {
+    recompute_last_use(function, types);
+    let scalars = constant_scalars(types, constants);
+    let found = tail_arguments(function, &scalars, types);
+    let mut problems = Vec::new();
+    for call in found {
+        if call.modes.iter().any(|mode| mode.is_none()) {
+            problems.push(
+                "a tail call passes a value whose ownership cannot be proven (a join of owned and borrowed, a view of a live value, or an owned local read twice)"
+                    .to_string(),
+            );
+        }
+    }
+    problems
 }

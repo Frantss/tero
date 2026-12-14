@@ -430,51 +430,6 @@ fn a_dead_temporary_between_the_accumulator_and_the_piece_does_not_stop_reuse() 
 }
 
 #[test]
-fn passing_an_owned_local_twice_makes_the_call_an_ordinary_call() {
-    let mut f = function(
-        "twice",
-        FunctionKind::Declared,
-        vec![("a", INTS), ("b", INTS), ("n", INT)],
-        INTS,
-        vec![
-            local("copy", INTS, Ownership::Owned),
-            local("m", INT, Ownership::Scalar),
-        ],
-        block(
-            vec![],
-            BlockEnd::Unreachable(tero_base::Span::start_of(tero_base::FileId(0))),
-        ),
-    );
-    f.body = block(
-        vec![
-            let_(
-                3,
-                Expr::Array {
-                    ty: INTS,
-                    items: vec![Element::Spread(read(0))],
-                },
-            ),
-            let_(
-                4,
-                Expr::Prim {
-                    op: PrimOp::IntSubtract,
-                    args: vec![read(2), int(1)],
-                    defect: None,
-                },
-            ),
-        ],
-        tail(1, vec![read(3), read(3), read(4)], INTS),
-    );
-    let program = finalized(vec![f]);
-    let twice = &program.functions[1];
-    assert_eq!(twice.tail_group, None);
-    assert!(
-        matches!(&twice.body.end, BlockEnd::Yield(expr) if matches!(expr.as_ref(), Expr::Call(_)))
-    );
-    validate(&program).unwrap();
-}
-
-#[test]
 fn a_function_value_never_owns_its_parameters() {
     let mut f = function(
         "closure",
@@ -550,4 +505,351 @@ fn a_local_is_not_consumed_while_a_view_of_it_is_still_read() {
     );
     assert!(text.contains("array_slice l0 skip 1..0"), "{text}");
     validate(&program).unwrap();
+}
+
+fn copies(program: &Program) -> Vec<&Function> {
+    program
+        .functions
+        .iter()
+        .filter(|f| f.instance.source == "$copy")
+        .collect()
+}
+
+fn unreachable_body() -> Block {
+    block(
+        vec![],
+        BlockEnd::Unreachable(tero_base::Span::start_of(tero_base::FileId(0))),
+    )
+}
+
+#[test]
+fn an_owned_local_passed_twice_is_copied_for_one_of_the_arguments() {
+    let mut f = function(
+        "twice",
+        FunctionKind::Declared,
+        vec![("a", INTS), ("b", INTS), ("n", INT)],
+        INTS,
+        vec![
+            local("fresh", INTS, Ownership::Owned),
+            local("m", INT, Ownership::Scalar),
+        ],
+        unreachable_body(),
+    );
+    f.body = block(
+        vec![
+            let_(
+                3,
+                Expr::Array {
+                    ty: INTS,
+                    items: vec![Element::Spread(read(0))],
+                },
+            ),
+            let_(
+                4,
+                Expr::Prim {
+                    op: PrimOp::IntSubtract,
+                    args: vec![read(2), int(1)],
+                    defect: None,
+                },
+            ),
+        ],
+        tail(1, vec![read(3), read(3), read(4)], INTS),
+    );
+    let program = finalized(vec![f]);
+    assert_eq!(program.functions[1].tail_group, Some(0));
+    assert_eq!(copies(&program).len(), 1);
+    assert_eq!(
+        modes_of(&program.functions[1]),
+        vec![ArgMode::Fresh, ArgMode::Fresh, ArgMode::Scalar]
+    );
+    validate(&program).unwrap();
+}
+
+#[test]
+fn a_join_of_a_fresh_and_a_borrowed_value_is_copied_before_a_tail_call() {
+    let mut f = function(
+        "joined",
+        FunctionKind::Declared,
+        vec![("acc", INTS), ("other", INTS), ("c", BOOL)],
+        INTS,
+        vec![
+            local("grown", INTS, Ownership::Owned),
+            local("pick", INTS, Ownership::Borrowed),
+        ],
+        unreachable_body(),
+    );
+    let grown = block(
+        vec![let_(
+            3,
+            Expr::Grow {
+                op: GrowOp::Append,
+                ty: INTS,
+                base: read(0),
+                args: vec![int(1)],
+                consumes: false,
+            },
+        )],
+        yield_(Expr::Operand(read(3))),
+    );
+    let other = block(vec![], yield_(Expr::Operand(read(1))));
+    f.body = block(
+        vec![let_(
+            4,
+            Expr::If {
+                condition: read(2),
+                then: grown,
+                otherwise: other,
+                result: INTS,
+            },
+        )],
+        tail(1, vec![read(4), read(1), read(2)], INTS),
+    );
+    let program = finalized(vec![f]);
+    let joined = &program.functions[1];
+    assert_eq!(copies(&program).len(), 1);
+    assert_eq!(ownership(joined, 4), Ownership::Borrowed);
+    assert_eq!(
+        modes_of(joined),
+        vec![ArgMode::Fresh, ArgMode::Borrowed, ArgMode::Scalar]
+    );
+    validate(&program).unwrap();
+}
+
+#[test]
+fn a_view_of_a_live_local_is_copied_before_a_tail_call() {
+    let mut f = function(
+        "viewing",
+        FunctionKind::Declared,
+        vec![("acc", INTS), ("n", INT)],
+        INTS,
+        vec![
+            local("built", INTS, Ownership::Owned),
+            local("rest", INTS, Ownership::Borrowed),
+        ],
+        unreachable_body(),
+    );
+    f.body = block(
+        vec![
+            let_(
+                2,
+                Expr::Array {
+                    ty: INTS,
+                    items: vec![Element::Item(read(1)), Element::Item(read(1))],
+                },
+            ),
+            let_(
+                3,
+                Expr::ArraySlice {
+                    value: read(2),
+                    ty: INTS,
+                    skip_front: 1,
+                    skip_back: 0,
+                },
+            ),
+        ],
+        tail(1, vec![read(3), read(1)], INTS),
+    );
+    let program = finalized(vec![f]);
+    assert_eq!(copies(&program).len(), 1);
+    assert_eq!(
+        modes_of(&program.functions[1]),
+        vec![ArgMode::Fresh, ArgMode::Scalar]
+    );
+    validate(&program).unwrap();
+}
+
+#[test]
+fn a_borrowed_argument_into_a_parameter_that_other_calls_own_is_copied() {
+    let mut f = function(
+        "mixed",
+        FunctionKind::Declared,
+        vec![("acc", INTS), ("fixed", INTS), ("n", INT)],
+        INTS,
+        vec![local("grown", INTS, Ownership::Owned)],
+        unreachable_body(),
+    );
+    let then = block(
+        vec![let_(
+            3,
+            Expr::Grow {
+                op: GrowOp::Append,
+                ty: INTS,
+                base: read(0),
+                args: vec![int(1)],
+                consumes: false,
+            },
+        )],
+        tail(1, vec![read(3), read(1), int(0)], INTS),
+    );
+    let otherwise = block(vec![], tail(1, vec![read(1), read(1), int(0)], INTS));
+    f.body = block(
+        vec![],
+        yield_(Expr::If {
+            condition: Operand::Literal(Literal::Bool(true)),
+            then,
+            otherwise,
+            result: INTS,
+        }),
+    );
+    let program = finalized(vec![f]);
+    let mixed = &program.functions[1];
+    assert_eq!(ownership(mixed, 0), Ownership::Owned);
+    assert_eq!(ownership(mixed, 1), Ownership::Borrowed);
+    let text = print_program(&program);
+    assert!(
+        text.contains("modes [reuses l0, borrowed, scalar]"),
+        "{text}"
+    );
+    assert!(text.contains("modes [fresh, borrowed, scalar]"), "{text}");
+    assert_eq!(copies(&program).len(), 1);
+    validate(&program).unwrap();
+}
+
+#[test]
+fn a_closure_keeps_what_it_captures_live() {
+    let mut f = function(
+        "capturing",
+        FunctionKind::Declared,
+        vec![("acc", INTS)],
+        INTS,
+        vec![
+            local("keep", TypeId(8), Ownership::Owned),
+            local("grown", INTS, Ownership::Owned),
+        ],
+        unreachable_body(),
+    );
+    f.body = block(
+        vec![
+            let_(
+                1,
+                Expr::Closure {
+                    function: FunctionId(0),
+                    captures: vec![read(0)],
+                    evidence: vec![],
+                },
+            ),
+            let_(
+                2,
+                Expr::Grow {
+                    op: GrowOp::Append,
+                    ty: INTS,
+                    base: read(0),
+                    args: vec![int(1)],
+                    consumes: false,
+                },
+            ),
+            Stmt::Do {
+                value: Expr::Operand(read(1)),
+                span: tero_base::Span::start_of(tero_base::FileId(0)),
+            },
+        ],
+        yield_(Expr::Operand(read(2))),
+    );
+    let mut parents_probe = f.clone();
+    recompute_last_use(&mut parents_probe, &program_with(vec![]).types);
+    let grow = parents_probe.body.statements.iter().find_map(|s| match s {
+        Stmt::Let {
+            value: Expr::Grow { base, .. },
+            ..
+        } => Some(base.clone()),
+        _ => None,
+    });
+    assert_eq!(grow, Some(read(0)));
+}
+
+fn refused_with(program: &Program, expected: &str) {
+    let message = validate(program).expect_err("a refusal");
+    assert!(message.contains(expected), "{message}");
+}
+
+#[test]
+fn the_validator_refuses_a_fresh_argument_for_a_borrowed_parameter() {
+    let mut f = function(
+        "loop_",
+        FunctionKind::Declared,
+        vec![("acc", INTS), ("n", INT)],
+        INTS,
+        vec![local("built", INTS, Ownership::Owned)],
+        unreachable_body(),
+    );
+    f.body = block(
+        vec![let_(
+            2,
+            Expr::Array {
+                ty: INTS,
+                items: vec![Element::Item(read(1))],
+            },
+        )],
+        tail(1, vec![read(2), read(1)], INTS),
+    );
+    let mut program = finalized(vec![f]);
+    validate(&program).unwrap();
+    program.functions[1].locals[0].ownership = Ownership::Borrowed;
+    refused_with(&program, "does not fit the borrowed parameter");
+}
+
+#[test]
+fn the_validator_refuses_a_borrowed_argument_for_an_owned_parameter() {
+    let mut f = function(
+        "loop_",
+        FunctionKind::Declared,
+        vec![("acc", INTS), ("fixed", INTS)],
+        INTS,
+        vec![],
+        unreachable_body(),
+    );
+    f.body = block(vec![], tail(1, vec![read(1), read(1)], INTS));
+    let mut program = finalized(vec![f]);
+    validate(&program).unwrap();
+    program.functions[1].locals[0].ownership = Ownership::Owned;
+    refused_with(&program, "does not fit the owned parameter");
+}
+
+#[test]
+fn the_validator_refuses_a_tail_argument_whose_ownership_cannot_be_proven() {
+    let mut f = function(
+        "joined",
+        FunctionKind::Declared,
+        vec![("acc", INTS), ("other", INTS), ("c", BOOL)],
+        INTS,
+        vec![
+            local("grown", INTS, Ownership::Owned),
+            local("pick", INTS, Ownership::Borrowed),
+        ],
+        unreachable_body(),
+    );
+    let grown = block(
+        vec![let_(
+            3,
+            Expr::Grow {
+                op: GrowOp::Append,
+                ty: INTS,
+                base: read(0),
+                args: vec![int(1)],
+                consumes: false,
+            },
+        )],
+        yield_(Expr::Operand(read(3))),
+    );
+    let other = block(vec![], yield_(Expr::Operand(read(1))));
+    f.body = block(
+        vec![let_(
+            4,
+            Expr::If {
+                condition: read(2),
+                then: grown,
+                otherwise: other,
+                result: INTS,
+            },
+        )],
+        tail(1, vec![read(4), read(1), read(2)], INTS),
+    );
+    let mut program = finalized(vec![f]);
+    validate(&program).unwrap();
+    let joined = &mut program.functions[1];
+    joined.body.statements.pop();
+    if let BlockEnd::TailCall(tail) = &mut joined.body.end {
+        tail.call.args[0] = read(4);
+    }
+    refused_with(&program, "cannot be proven");
 }

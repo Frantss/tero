@@ -1,0 +1,67 @@
+types
+  t0 Int
+  t1 sum ExitCode = Success | Failure { code: Int }
+  t2 Array<Int>
+  t3 Bool
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _array: Array<Int> owned
+  local l1 _array: Array<Int> owned
+  local l2 items: Array<Int> owned
+  local l3 _variant: ExitCode owned
+  body source {
+    let l0 = array Array<Int> []
+    let l1 = array Array<Int> []
+    let l2 = call f1(l0!, l1!, true, 0i, 3i) -> Array<Int>
+    let l3 = variant ExitCode#0 ()
+    yield l3!
+  }
+fn f1 pick(l0: Array<Int>, l1: Array<Int>, l2: Bool, l3: Int, l4: Int) -> Array<Int>
+  kind Declared; suspends false; tail_group 0
+  instance pick <> []
+  evidence []; captures []; fails []
+  local l0 acc: Array<Int> owned
+  local l1 other: Array<Int> borrowed
+  local l2 flag: Bool scalar
+  local l3 i: Int scalar
+  local l4 n: Int scalar
+  local l5 _call: Array<Int> owned
+  local l6 next: Array<Int> borrowed
+  local l7 _value: Bool scalar
+  local l8 _value: Int scalar
+  local l9 _copy: Array<Int> owned
+  body source {
+    let l6 = switch l2: Bool -> Array<Int> {
+      case true source {
+        let l5 = grow append Array<Int> base l0! args [l3] consumes true
+        yield l5!
+      }
+      case false source {
+        yield l1
+      }
+    }
+    let l7 = ge<Int> l3, l4
+    yield switch l7!: Bool -> Array<Int> {
+      case true source {
+        yield l6!
+      }
+      case false source {
+        let l8 = intadd l3!, 1i defect memory.defect.overflow
+        let l9 = call f2(l6!) -> Array<Int>
+        tailcall call f1(l9!, l1!, l2!, l8!, l4!) -> Array<Int> modes [fresh, borrowed, scalar, scalar, scalar]
+      }
+    }
+  }
+fn f2 copy<Array>(l0: Array<Int>) -> Array<Int>
+  kind Declared; suspends false; tail_group -
+  instance $copy <Array<Int>> []
+  evidence []; captures []; fails []
+  local l0 value: Array<Int> borrowed
+  body source {
+    yield l0!
+  }

@@ -9,6 +9,7 @@ use tero_base::{BuildMode, Code, Diagnostics, Origin, SourceMap, VirtualProject}
 use tero_lower::{LowerError, LowerInput};
 use tero_project::ProjectGraph;
 use tero_resolve::{DefId, LocalId, Resolved};
+#[allow(unused_imports)]
 pub use tero_types::{Binding, Constructor, Decision, DecisionPlan, Place, Projection, Test};
 use tero_types::{Ty, TyId, TypedProgram};
 

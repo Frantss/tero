@@ -2,12 +2,12 @@ use std::collections::HashSet;
 
 use tero_library::{Intrinsic, host_defects};
 
-use crate::analysis::{assign_tail_groups, is_scalar_type, rederive};
+use crate::analysis::{assign_tail_groups, is_scalar_type, mode_fits, rederive};
 use crate::{
-    ArgMode, ArrayIndex, Block, BlockEnd, Call, Callee, CapabilityId, Case, CaseTest, Catch,
-    Element, EvidenceRef, Expr, FailAction, FailExit, FailRoute, Function, FunctionId,
-    FunctionKind, GrowOp, HandlerKind, Literal, LocalId, Operand, Ownership, Program, RegionId,
-    Stmt, Switch, TimeKind, TypeId, TypeKind, With, host_operation_waits,
+    ArrayIndex, Block, BlockEnd, Call, Callee, CapabilityId, Case, CaseTest, Catch, Element,
+    EvidenceRef, Expr, FailAction, FailExit, FailRoute, Function, FunctionId, FunctionKind, GrowOp,
+    HandlerKind, Literal, LocalId, Operand, Ownership, Program, RegionId, Stmt, Switch, TimeKind,
+    TypeId, TypeKind, With, host_operation_waits,
 };
 
 pub fn validate(program: &Program) -> Result<(), String> {
@@ -299,10 +299,14 @@ impl Validator<'_> {
         }
         for (index, function) in self.program.functions.iter().enumerate() {
             for (position, param) in function.params.iter().enumerate() {
-                if function.locals[param.0 as usize].ownership != Ownership::Owned {
+                let decl = &function.locals[param.0 as usize];
+                if decl.ownership == Ownership::Scalar {
                     continue;
                 }
-                if function.tail_group.is_none() || function.kind != FunctionKind::Declared {
+                let owned = decl.ownership == Ownership::Owned;
+                if owned
+                    && (function.tail_group.is_none() || function.kind != FunctionKind::Declared)
+                {
                     return fail(format!(
                         "f{index} {}: an owned parameter needs a function in a tail group",
                         function.name
@@ -312,18 +316,17 @@ impl Validator<'_> {
                     let mut bad = false;
                     visit_tail_calls(&caller.body, &mut |tail| {
                         if tail.call.callee == Callee::Function(FunctionId(index as u32)) {
-                            bad |= !matches!(
-                                tail.arg_modes.get(position),
-                                Some(
-                                    ArgMode::OwnedPassThrough | ArgMode::Fresh | ArgMode::Reuses(_)
-                                )
-                            );
+                            bad |= !tail
+                                .arg_modes
+                                .get(position)
+                                .is_some_and(|mode| mode_fits(*mode, owned));
                         }
                     });
                     if bad {
                         return fail(format!(
-                            "f{caller_index} {}: a tail call passes a non-owned argument to the owned parameter {position} of f{index}",
-                            caller.name
+                            "f{caller_index} {}: a tail call passes an argument that does not fit the {} parameter {position} of f{index}",
+                            caller.name,
+                            if owned { "owned" } else { "borrowed" }
                         ));
                     }
                 }
