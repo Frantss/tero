@@ -72,8 +72,176 @@ fn layer_type(file: &FileAst, name: &Name, project: bool) -> bool {
     }
 }
 
+fn first_is(name: &str, test: fn(&u8) -> bool) -> bool {
+    name.as_bytes().first().is_some_and(test)
+}
+
+fn prelude_type_names(sources: &SourceMap, program: &Program) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    for file in &program.files {
+        let path = sources.get(file.file).path.as_str();
+        let in_prelude = tero_library::FILES.iter().any(|library| {
+            library.path == path && library.module == tero_library::StdModule::Prelude
+        });
+        if !in_prelude {
+            continue;
+        }
+        for item in &file.items {
+            if let Item::Type(decl) = item {
+                names.insert(decl.name.text.clone());
+            }
+        }
+    }
+    names
+}
+
+struct TypeScope<'a> {
+    names: BTreeSet<&'a str>,
+}
+
+fn check_type_name(scope: &TypeScope, name: &Name, diagnostics: &mut Diagnostics) -> bool {
+    if scope.names.contains(name.text.as_str()) {
+        return true;
+    }
+    error(
+        diagnostics,
+        tero_rules::prelude::NO_IMPORT,
+        name.span,
+        format!(
+            "`{}` is not declared in this file, not imported and not in the prelude",
+            name.text
+        ),
+    );
+    false
+}
+
+fn check_type_expr(scope: &TypeScope, expr: &TypeExpr, diagnostics: &mut Diagnostics) -> bool {
+    match &expr.kind {
+        TypeExprKind::Named { name, args } => {
+            let mut valid = check_type_name(scope, name, diagnostics);
+            for arg in args {
+                valid &= check_type_expr(scope, arg, diagnostics);
+            }
+            valid
+        }
+        TypeExprKind::Function { params, result } => {
+            let mut valid = check_type_expr(scope, result, diagnostics);
+            for param in params {
+                valid &= check_type_expr(scope, param, diagnostics);
+            }
+            valid
+        }
+        TypeExprKind::Union(members) => {
+            let mut valid = true;
+            for member in members {
+                valid &= check_type_expr(scope, member, diagnostics);
+            }
+            valid
+        }
+    }
+}
+
+fn check_field_names(
+    fields: &[FieldDecl],
+    scope: &TypeScope,
+    diagnostics: &mut Diagnostics,
+) -> bool {
+    let mut valid = true;
+    for field in fields {
+        if !first_is(&field.name.text, u8::is_ascii_lowercase) {
+            error(
+                diagnostics,
+                tero_rules::names::case::SNAKE,
+                field.name.span,
+                format!("the field name `{}` must be snake_case", field.name.text),
+            );
+            valid = false;
+        }
+        valid &= check_type_expr(scope, &field.ty, diagnostics);
+    }
+    valid
+}
+
+fn check_type_declarations(
+    file: &FileAst,
+    project: bool,
+    prelude: &BTreeSet<String>,
+    diagnostics: &mut Diagnostics,
+) -> bool {
+    let mut valid = true;
+    let mut names: BTreeSet<&str> = prelude.iter().map(String::as_str).collect();
+    for import in &file.imports {
+        for item in &import.items {
+            names.insert(item.alias.as_ref().unwrap_or(&item.name).text.as_str());
+        }
+    }
+    for item in &file.items {
+        if let Item::Type(decl) = item {
+            names.insert(decl.name.text.as_str());
+        }
+    }
+    for item in &file.items {
+        let Item::Type(decl) = item else { continue };
+        if !first_is(&decl.name.text, u8::is_ascii_uppercase) {
+            error(
+                diagnostics,
+                tero_rules::names::case::PASCAL,
+                decl.name.span,
+                format!("the type name `{}` must be PascalCase", decl.name.text),
+            );
+            valid = false;
+        }
+        let mut scope = TypeScope {
+            names: names.clone(),
+        };
+        for param in &decl.params {
+            if !first_is(&param.text, u8::is_ascii_uppercase) {
+                error(
+                    diagnostics,
+                    tero_rules::names::case::TYPE_PARAMETER,
+                    param.span,
+                    format!("the type parameter `{}` must be PascalCase", param.text),
+                );
+                valid = false;
+            }
+            scope.names.insert(param.text.as_str());
+        }
+        let layer = project && decl.name.text == "Layer";
+        match &decl.body {
+            Some(TypeBody::Record(fields)) => {
+                valid &= check_field_names(fields, &scope, diagnostics)
+            }
+            Some(TypeBody::Sum(variants)) => {
+                for variant in variants {
+                    if !first_is(&variant.name.text, u8::is_ascii_uppercase) {
+                        let (rule, kind) = if layer {
+                            (tero_rules::names::case::LAYER, "layer")
+                        } else {
+                            (tero_rules::names::case::PASCAL, "variant")
+                        };
+                        error(
+                            diagnostics,
+                            rule,
+                            variant.name.span,
+                            format!("the {kind} name `{}` must be PascalCase", variant.name.text),
+                        );
+                        valid = false;
+                    }
+                    if let Some(fields) = &variant.fields {
+                        valid &= check_field_names(fields, &scope, diagnostics);
+                    }
+                }
+            }
+            Some(TypeBody::Brand(inner)) => valid &= check_type_expr(&scope, inner, diagnostics),
+            None => {}
+        }
+    }
+    valid
+}
+
 fn function_value<'a>(
     sources: &SourceMap,
+    prelude: &BTreeSet<String>,
     file: &'a FileAst,
     diagnostics: &mut Diagnostics,
 ) -> Option<&'a Expr> {
@@ -107,6 +275,9 @@ fn function_value<'a>(
                 );
             }
         }
+    }
+    if !check_type_declarations(file, project, prelude, diagnostics) {
+        return None;
     }
     let mut function = None;
     for item in &file.items {
@@ -559,6 +730,7 @@ pub(crate) fn read(
     diagnostics: &mut Diagnostics,
 ) -> BTreeMap<FileId, ModuleBuild> {
     let mut builds = BTreeMap::new();
+    let prelude = prelude_type_names(sources, program);
     if sources.project_file().origin == Origin::Missing {
         error(
             diagnostics,
@@ -570,7 +742,7 @@ pub(crate) fn read(
     }
     for file in &program.files {
         if sources.get(file.file).kind == FileKind::Project
-            && let Some(value) = function_value(sources, file, diagnostics)
+            && let Some(value) = function_value(sources, &prelude, file, diagnostics)
         {
             project(file, value, graph, diagnostics);
         }
@@ -582,7 +754,7 @@ pub(crate) fn read(
         if sources.get(file.file).kind != FileKind::Module {
             continue;
         }
-        let Some(value) = function_value(sources, file, diagnostics) else {
+        let Some(value) = function_value(sources, &prelude, file, diagnostics) else {
             continue;
         };
         let Some(fields) = record(

@@ -118,3 +118,63 @@ fn a_carriage_return_in_a_comment_is_undecided_like_one_between_tokens() {
         tero_base::Code::Undecided(tero_rules::lexical::source::LINE_END)
     );
 }
+
+#[test]
+fn the_names_in_a_project_file_follow_the_case_rules() {
+    let project = format!("{PROJECT}\ntype extra_info = {{ Note: Nonsense }};\n");
+    let compilation = compile_files(&[("project.tero", project.as_str())]);
+    assert_eq!(
+        rule_names(&compilation),
+        [
+            rule(tero_rules::names::case::PASCAL),
+            rule(tero_rules::names::case::SNAKE),
+            rule(tero_rules::prelude::NO_IMPORT),
+        ],
+        "{:?}",
+        rendered(&compilation)
+    );
+}
+
+#[test]
+fn the_names_in_a_module_file_follow_the_case_and_scope_rules() {
+    let module =
+        format!("{MODULE}\ntype Junk = {{ a: Missing }};\ntype Page<t> = {{ item: t }};\n");
+    let compilation = compile_files(&[("app/mod.tero", module.as_str())]);
+    assert_eq!(
+        rule_names(&compilation),
+        [
+            rule(tero_rules::prelude::NO_IMPORT),
+            rule(tero_rules::names::case::TYPE_PARAMETER),
+        ],
+        "{:?}",
+        rendered(&compilation)
+    );
+}
+
+#[test]
+fn types_in_a_build_file_may_use_the_prelude_imports_and_their_own_parameters() {
+    let module = format!(
+        "{MODULE}\ntype Pair<A, B> = {{ first: A, second: Array<B> }};\ntype Wrapped = {{ pair: Pair<Int, Option<String>>, layer: Layer }};\n"
+    );
+    let compilation = compile_files(&[("app/mod.tero", module.as_str())]);
+    assert_eq!(
+        rule_names(&compilation),
+        Vec::<String>::new(),
+        "{:?}",
+        rendered(&compilation)
+    );
+}
+
+#[test]
+fn a_layer_variant_that_is_not_pascal_case_breaks_the_layer_case_rule_once() {
+    let project = PROJECT
+        .replace("| App;", "| App\n  | domain;")
+        .replace("[Layer.App]", "[Layer.App, Layer.domain]");
+    let compilation = compile_files(&[("project.tero", project.as_str())]);
+    assert_eq!(
+        rule_names(&compilation),
+        [rule(tero_rules::names::case::LAYER)],
+        "{:?}",
+        rendered(&compilation)
+    );
+}

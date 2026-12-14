@@ -1063,7 +1063,7 @@ fn modules_layer_variants_missing_wrong_and_duplicate() {
             }
             _ => {
                 if let Item::Type(ty) = &mut fixture.file("project.tero").items[0] {
-                    ty.body = Some(TypeBody::Brand(ast.ty("Int", Vec::new())));
+                    ty.body = Some(TypeBody::Brand(ast.ty("Package", Vec::new())));
                 }
             }
         }
