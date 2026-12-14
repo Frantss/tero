@@ -1,0 +1,3 @@
+fn example(subtotal: Decimal, tax: Decimal) -> Decimal {
+{{example}}  return total;
+}

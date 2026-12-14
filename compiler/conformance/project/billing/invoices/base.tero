@@ -1,0 +1,7 @@
+type InvoiceId = brand String;
+
+type Invoice = {
+  id: InvoiceId,
+  amount: Decimal,
+  due_date: Date,
+};

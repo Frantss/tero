@@ -1,0 +1,12 @@
+machine Turnstile() -> Machine<TurnstileContext, TurnstileEvent, Never> {
+  initial {
+    return TurnstileContext { passes: 0i };
+  }
+
+{{example}}
+
+  state Unlocked {
+    on TurnstileEvent.Coin => stay;
+    on TurnstileEvent.Push => Locked set { passes: context.passes + 1i };
+  }
+}

@@ -1,0 +1,47 @@
+needs Clock, Payments
+machine OrderWorkflow(order_id: OrderId, retry_delay: Duration) -> Machine<OrderContext, OrderEvent, OrderRejection> {
+  initial {
+    return OrderContext { order_id, retry_delay };
+  }
+
+  start state Created {
+    on OrderEvent.Pay => Paying { attempt: 1i };
+    on OrderEvent.Ship | OrderEvent.Deliver => reject OrderRejection.NotPaid;
+    on OrderEvent.Cancel => Cancelled;
+  }
+
+  state Paying { attempt: Int } {
+    work catch Payments.charge(context.order_id) {
+      Result.Ok { ... } => Paid,
+      Result.Err { error: PaymentFailure.Declined | PaymentFailure.Unreachable } when attempt <= 3i => WaitingToRetry { attempt },
+      Result.Err { error: PaymentFailure.Declined | PaymentFailure.Unreachable } => Cancelled,
+    }
+    on OrderEvent.Pay => stay;
+    on OrderEvent.Ship | OrderEvent.Deliver => reject OrderRejection.NotPaid;
+    on OrderEvent.Cancel => Cancelled;
+  }
+
+  state WaitingToRetry { attempt: Int } {
+    after context.retry_delay => Paying { attempt: attempt + 1i };
+    on OrderEvent.Pay when attempt <= 3i => Paying { attempt: attempt + 1i };
+    on OrderEvent.Pay => stay;
+    on OrderEvent.Ship | OrderEvent.Deliver => reject OrderRejection.NotPaid;
+    on OrderEvent.Cancel => Cancelled;
+  }
+
+  state Paid {
+    on OrderEvent.Pay => stay;
+    on OrderEvent.Ship => Shipped;
+    on OrderEvent.Deliver => reject OrderRejection.NotShipped;
+    on OrderEvent.Cancel => Cancelled;
+  }
+
+  state Shipped {
+    on OrderEvent.Pay | OrderEvent.Ship => stay;
+    on OrderEvent.Deliver => Delivered;
+    on OrderEvent.Cancel => reject OrderRejection.AlreadyShipped;
+  }
+
+{{example}}
+  final state Cancelled;
+}

@@ -1,0 +1,7 @@
+type Customer = {
+  name: String,
+};
+
+fn example(customer: Customer, invoice: Invoice, days: Int) -> String {
+{{example}}  return body;
+}

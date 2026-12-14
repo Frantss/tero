@@ -1,3 +1,5 @@
+from "@tero/host" import { Clock, Console };
+
 type InvoiceId = brand String;
 
 type Invoice = {
@@ -24,4 +26,209 @@ type MailFailure =
 effect Mailer {
   fails MailFailure
   send(email: Email) -> Unit;
+}
+
+type Reminder = {
+  invoice_id: InvoiceId,
+  stage: Stage,
+  sent_on: Date,
+};
+
+effect BusinessZone {
+  current() -> TimeZone;
+}
+
+fn Invoice.days_overdue(invoice: Invoice, today: Date) -> Int {
+  return match invoice.due_date < today {
+    true => 1i,
+    false => 0i,
+  };
+}
+
+fn Invoice.is_large(invoice: Invoice) -> Bool {
+  return invoice.amount > 1_000.0d;
+}
+
+fn Stage.for_days(days: Int) -> Stage {
+  return match days {
+    ..=0i => Stage.NotDue,
+    1i..=13i => Stage.Gentle,
+    14i.. => Stage.Firm,
+  };
+}
+
+fn Stage.label(stage: Stage) -> String {
+  return match stage {
+    Stage.NotDue => "not due",
+    Stage.Gentle | Stage.Firm => "reminded",
+    Stage.Final { ... } => "final",
+  };
+}
+
+fn Reminder.email(invoice: Invoice, stage: Stage) -> Email {
+  let body = match stage {
+    Stage.NotDue => "not due",
+    Stage.Gentle => "gentle reminder",
+    Stage.Firm => "firm reminder",
+    Stage.Final { ... } => "final notice",
+  };
+  return Email { to: invoice.id.value, body };
+}
+
+needs BusinessZone, Clock, Mailer
+fails MailFailure
+fn remind(invoice: Invoice) -> Reminder {
+  let today = Clock.date(BusinessZone.current());
+  let stage = Stage.for_days(Invoice.days_overdue(invoice, today));
+  try Mailer.send(Reminder.email(invoice, stage));
+  return Reminder { invoice_id: invoice.id, stage, sent_on: today };
+}
+
+fn run_reminders() -> ExitCode {
+  return ExitCode.Success;
+}
+
+fn amount_of(invoice: Invoice) -> Decimal {
+  return invoice.amount;
+}
+
+type Euros = brand Decimal;
+
+type Dollars = brand Decimal;
+
+type Limits = {
+  retries: Int,
+  ratio: Float,
+  fee: Decimal,
+};
+
+type Page<T> = {
+  items: Array<T>,
+  next: Option<String>,
+};
+
+type Prices = {
+  currencies: Set<String>,
+  rates: Map<String, Decimal>,
+  amounts: Array<Decimal>,
+};
+
+type Rule = {
+  name: String,
+  applies: (Invoice) => Bool,
+};
+
+type Check = {
+  applies: (Int) => Bool,
+};
+
+type SupplierFailure =
+  | Unavailable
+  | Refused { reason: String };
+
+type StockFailure =
+  | OutOfStock
+  | Discontinued;
+
+type ProductId = brand String;
+
+type SupplierId = brand String;
+
+type QuoteRequest = {
+  product: ProductId,
+  supplier: SupplierId,
+};
+
+type DbFailure =
+  | NotFound { id: InvoiceId }
+  | Unreachable;
+
+effect InvoiceStore {
+  fails DbFailure
+  find(id: InvoiceId) -> Invoice;
+}
+
+effect Db {
+  fails DbFailure
+  find(id: InvoiceId) -> Invoice;
+}
+
+type Primary = {};
+
+type Replica = {};
+
+type DbSession = brand Int;
+
+effect Postgres {
+  fails DbFailure
+  connect(url: String) -> DbSession;
+  fails DbFailure
+  find_invoice(session: DbSession, id: InvoiceId) -> Invoice;
+  fails DbFailure
+  flush(session: DbSession) -> Unit;
+  close(session: DbSession) -> Unit;
+}
+
+handler single_invoice_store(invoice: Invoice) -> InvoiceStore {
+  let stored = invoice;
+
+  find(id) {
+    return match id == stored.id {
+      true => stored,
+      false => fail DbFailure.NotFound { id },
+    };
+  }
+}
+
+needs InvoiceStore
+fails DbFailure
+fn invoice_total(id: InvoiceId) -> Decimal {
+  let invoice = try InvoiceStore.find(id);
+  return invoice.amount;
+}
+
+needs Postgres
+fails DbFailure
+handler postgres_store(url: String) -> InvoiceStore {
+  let session = try Postgres.connect(url);
+
+  find(id) {
+    return try Postgres.find_invoice(session, id);
+  }
+
+  cleanup {
+    Postgres.close(session);
+  }
+}
+
+handler fake_mailer() -> Mailer {
+  send(email) {
+    fail MailFailure.Rejected { reason: email.body };
+  }
+}
+
+type StoreFailure =
+  | Missing { id: InvoiceId }
+  | Locked;
+
+effect Archive {
+  fails StoreFailure
+  save(email: Email) -> Unit;
+}
+
+type Outcome =
+  | Sent
+  | Refused { reason: String }
+  | Retry;
+
+needs Mailer, Archive
+fails MailFailure, StoreFailure
+fn deliver(email: Email) -> Unit {
+  try Mailer.send(email);
+  try Archive.save(email);
+}
+
+needs Console
+fn greet() -> Unit {
+  Console.print("hello");
 }

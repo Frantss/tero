@@ -1,7 +1,10 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use tero_base::{BuildMode, Code};
-use tero_conformance::{Outcome, Suite, conformance_root, reference_root, render_report};
+use tero_conformance::{
+    Action, Expectation, Outcome, Suite, conformance_root, declarations, is_build_file,
+    reference_root, render_report, render_tracks,
+};
 use tero_driver::{Stop, compile};
 
 fn suite() -> Suite {
@@ -30,8 +33,202 @@ fn harvest_finds_every_marked_example() {
     let valid: usize = reports.iter().map(|report| report.valid).sum();
     let invalid: usize = reports.iter().map(|report| report.invalid).sum();
     println!("{}", render_report(&reports));
+    let (_, outcomes) = suite.report();
+    println!("{}", render_tracks(&suite.track_report(&outcomes)));
     assert_eq!(valid, 214);
     assert_eq!(invalid, 212);
+}
+
+fn cites(code: &str, words: &[&str]) -> bool {
+    words.iter().any(|word| code.contains(word))
+}
+
+#[test]
+fn every_marked_example_has_a_placement_or_a_reviewed_exclusion() {
+    let suite = suite();
+    let mut problems = Vec::new();
+    for (chapter, example) in suite.examples() {
+        let excluded = suite
+            .actions(&example.key)
+            .iter()
+            .any(|action| matches!(action, Action::Exclude { .. } | Action::ReferenceError(_)));
+        match example.expectation {
+            Expectation::Unmarked => {}
+            Expectation::InvalidUnknownRule(_) => {
+                problems.push(format!("{}: cites a rule the index lacks", example.key));
+            }
+            _ if excluded => {}
+            _ => {
+                if let Err(reason) = suite.place(chapter, example) {
+                    problems.push(format!("{}: {reason}", example.key));
+                }
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn every_region_holds_the_example_text() {
+    let suite = suite();
+    let mut problems = Vec::new();
+    for (chapter, example) in suite.examples() {
+        let Ok(placed) = suite.place(chapter, example) else {
+            continue;
+        };
+        for region in &placed.regions {
+            let text = &placed.project.files[&region.path][region.start..region.end];
+            if !example.segments.iter().any(|(_, code)| code == text) {
+                problems.push(format!("{}: {} holds other text", example.key, region.path));
+            }
+        }
+        if placed.regions.is_empty() {
+            problems.push(format!("{}: no region", example.key));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn every_exclusion_has_a_true_reason_tied_to_its_milestone() {
+    let suite = suite();
+    let machine_words = [
+        "machine ",
+        "Machine<",
+        "Address<",
+        "Outbox",
+        "OrderWorkflow",
+    ];
+    let tasks_words = ["Tasks"];
+    let mut problems = Vec::new();
+    for (_, example) in suite.examples() {
+        for action in suite.actions(&example.key) {
+            let Action::Exclude { milestone, reason } = action else {
+                continue;
+            };
+            let code = &example.code;
+            let true_reason = match (milestone.as_str(), reason.as_str()) {
+                ("M3", reason) if reason.contains("Tasks") => cites(code, &tasks_words),
+                ("M3", reason) if reason.contains("machine") => cites(code, &machine_words),
+                ("later", reason) if reason.contains("package") => {
+                    code.contains("from \"@") && !code.contains("from \"@tero/")
+                }
+                ("later", reason) if reason.contains("test") => {
+                    cites(code, &["test \"", "integration test", "suite "])
+                }
+                _ => false,
+            };
+            if !true_reason {
+                problems.push(format!("{}: {milestone} {reason}", example.key));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn no_exclusion_hides_an_example_that_could_run_now() {
+    let suite = suite();
+    let mut problems = Vec::new();
+    for (_, example) in suite.examples() {
+        let excluded = suite
+            .actions(&example.key)
+            .iter()
+            .any(|action| matches!(action, Action::Exclude { .. }));
+        if !excluded {
+            continue;
+        }
+        let words = [
+            "machine ",
+            "Machine<",
+            "Address<",
+            "Outbox",
+            "OrderWorkflow",
+            "Tasks",
+            "test \"",
+            "from \"@",
+        ];
+        if !cites(&example.code, &words) {
+            problems.push(format!(
+                "{}: nothing in it waits for M3 or later",
+                example.key
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn no_fixture_declaration_goes_unused() {
+    let suite = suite();
+    let mut used = BTreeSet::new();
+    for (chapter, example) in suite.examples() {
+        let Ok(placed) = suite.place(chapter, example) else {
+            continue;
+        };
+        for (path, text) in &placed.project.files {
+            if path.ends_with("fixtures.tero") {
+                for declaration in &suite.fixtures {
+                    if text.contains(&declaration.text) {
+                        used.insert(declaration.key.clone());
+                    }
+                }
+            }
+        }
+    }
+    let unused: Vec<&str> = suite
+        .fixtures
+        .iter()
+        .map(|declaration| declaration.key.as_str())
+        .filter(|key| !used.contains(*key))
+        .collect();
+    assert!(unused.is_empty(), "unused fixtures: {unused:?}");
+}
+
+#[test]
+fn a_placed_project_declares_each_name_once_per_module() {
+    let suite = suite();
+    let on_purpose = [
+        "functions.declaration.no_overloading",
+        "modules.module.unique",
+    ];
+    let mut problems = Vec::new();
+    for (chapter, example) in suite.examples() {
+        if matches!(example.expectation, Expectation::Invalid(rule) if on_purpose.contains(&rule.as_str()))
+        {
+            continue;
+        }
+        let Ok(placed) = suite.place(chapter, example) else {
+            continue;
+        };
+        let mut seen: BTreeMap<(String, String), String> = BTreeMap::new();
+        for (path, text) in &placed.project.files {
+            if is_build_file(path) {
+                continue;
+            }
+            let folder = path
+                .rsplit_once('/')
+                .map_or("", |(folder, _)| folder)
+                .to_string();
+            for declaration in declarations(text) {
+                if let Some(first) =
+                    seen.insert((folder.clone(), declaration.key.clone()), path.clone())
+                {
+                    problems.push(format!(
+                        "{}: {} is declared in {first} and {path}",
+                        example.key, declaration.key
+                    ));
+                }
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn every_wrapper_and_companion_is_used_and_metadata_is_current() {
+    let suite = suite();
+    assert_eq!(suite.stale_metadata(), Vec::<String>::new());
 }
 
 #[test]

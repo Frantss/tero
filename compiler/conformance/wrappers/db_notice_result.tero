@@ -1,0 +1,22 @@
+type CustomerId = brand String;
+
+type Customer = {
+  name: String,
+};
+
+type Notice = {
+  customer: Customer,
+  invoice: Invoice,
+};
+
+effect Db {
+  fails DbFailure
+  customer(id: CustomerId) -> Customer;
+  fails DbFailure
+  invoice(id: InvoiceId) -> Invoice;
+}
+
+needs Db
+fn example(customer_id: CustomerId, invoice_id: InvoiceId) -> Result<Notice, DbFailure> {
+{{example}}  return outcome;
+}

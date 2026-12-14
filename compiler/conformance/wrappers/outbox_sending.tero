@@ -1,0 +1,12 @@
+needs Mailer
+machine Outbox() -> Machine<OutboxContext, OutboxEvent, Never> {
+  initial {
+    return OutboxContext { waiting: [] };
+  }
+
+  start state Idle {
+    on OutboxEvent.Queue { email } => Sending { email };
+  }
+
+{{example}}
+}

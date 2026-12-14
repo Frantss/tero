@@ -1,0 +1,3 @@
+fn Invoice.is_large(invoice: Invoice) -> Bool {
+  return invoice.amount > 1_000.0d;
+}

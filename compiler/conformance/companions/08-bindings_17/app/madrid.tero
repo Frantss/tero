@@ -1,0 +1,1 @@
+let madrid = TimeZone.from("Europe/Madrid");

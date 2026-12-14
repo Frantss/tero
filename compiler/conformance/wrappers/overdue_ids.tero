@@ -1,0 +1,3 @@
+fn example(invoices: Array<Invoice>, today: Date) -> Array<InvoiceId> {
+{{example}}  return overdue_ids;
+}

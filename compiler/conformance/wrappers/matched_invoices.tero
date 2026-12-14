@@ -1,0 +1,3 @@
+fn example(invoices: Array<Invoice>) -> Array<Invoice> {
+{{example}}  return matched;
+}

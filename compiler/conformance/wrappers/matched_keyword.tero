@@ -1,0 +1,2 @@
+fn example(invoices: Array<Invoice>) -> Unit {
+{{example}}}

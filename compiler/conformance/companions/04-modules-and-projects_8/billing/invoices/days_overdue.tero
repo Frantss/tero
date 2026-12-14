@@ -1,0 +1,6 @@
+fn Invoice.days_overdue(invoice: Invoice, today: Date) -> Int {
+  return match invoice.due_date < today {
+    true => 1i,
+    false => 0i,
+  };
+}

@@ -1,0 +1,14 @@
+from "@tero/build" import { Project, Package };
+
+type Layer =
+  | App
+  | Adapters
+  | Domain;
+
+fn project() -> Project<Layer> {
+  return Project {
+    name: "reminders",
+    layers: [Layer.App, Layer.Adapters, Layer.Domain],
+    packages: [Package { name: "stripe", version: "2.4.1" }],
+  };
+}

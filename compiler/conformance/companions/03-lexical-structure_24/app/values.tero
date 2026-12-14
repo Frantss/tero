@@ -1,0 +1,3 @@
+let id = InvoiceId { value: "inv_1" };
+
+let due_date = @2026-12-14;

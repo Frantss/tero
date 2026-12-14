@@ -1,0 +1,2 @@
+fn example(invoice: Invoice) -> Unit {
+{{example}}}

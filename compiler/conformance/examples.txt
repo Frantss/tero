@@ -1,28 +1,93 @@
-05-names-and-scopes#18 4c3bb839 exclude M3 uses a machine; its static checks are M3 work
-05-names-and-scopes#19 0dbc89b5 exclude M3 uses a machine; its static checks are M3 work
+02-notation#1 06d69a27 wrap subtotal_tax
+03-lexical-structure#1 fa53cdff wrap overdue_ids
+03-lexical-structure#2 813698da place app/example.tero
+03-lexical-structure#4 dd27d7c1 place app/example.tero
+03-lexical-structure#6 8e04d77d place app/example.tero
+03-lexical-structure#7 1601aaef place app/example.tero
+03-lexical-structure#13 125ce7f3 place app/example.tero
+03-lexical-structure#16 a053851a wrap customer_note
+03-lexical-structure#18 2334dd63 wrap invoice_notice
+03-lexical-structure#24 f4ed6687 place app/example.tero
+03-lexical-structure#27 0e26be55 place app/example.tero
+04-modules-and-projects#1 bf9fa79d exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject
+04-modules-and-projects#2 555c5ccd exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject
+04-modules-and-projects#7 935e90cb exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject
+04-modules-and-projects#21 60406d8c exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject
+05-names-and-scopes#4 49d4cb99 wrap option_invoice
+05-names-and-scopes#5 a5894b70 wrap option_invoice
+05-names-and-scopes#11 20bf4803 reference-error reads the field customer, which no declaration of Invoice gives [expressions.field.record]
+05-names-and-scopes#13 55d8f905 reference-error reads the field customer, which no declaration of Invoice gives [expressions.field.record]
+05-names-and-scopes#16 9fe24f5f wrap matched_invoices
+05-names-and-scopes#17 7abd5efc wrap matched_keyword
+05-names-and-scopes#18 4c3bb839 exclude M3 uses a machine; machines and their checks are M3 work
+05-names-and-scopes#19 0dbc89b5 exclude M3 uses a machine; machines and their checks are M3 work
+07-expressions#4 0220d24c wrap due_flag
+07-expressions#5 3350494d wrap inside_range
 07-expressions#19 740ed151 import @tero/host Clock
-07-expressions#37 a7b7cb22 exclude M3 uses a machine; its static checks are M3 work
-07-expressions#38 a97e2b11 exclude M3 uses a machine; its static checks are M3 work
-09-matching#13 403916df exclude M3 uses a machine; its static checks are M3 work
-09-matching#14 137c1511 exclude M3 uses a machine; its static checks are M3 work
-09-matching#23 e99c12d4 exclude M3 uses a machine; its static checks are M3 work
-10-functions#5 6a0cbacd exclude M3 uses a machine; its static checks are M3 work
-10-functions#6 b37998fa exclude M3 uses a machine; its static checks are M3 work
-10-functions#16 a97e2b11 exclude M3 uses a machine; its static checks are M3 work
-11-capabilities-and-handlers#6 6a0cbacd exclude M3 uses a machine; its static checks are M3 work
-11-capabilities-and-handlers#21 d7906544 exclude M3 uses a machine; its static checks are M3 work
-11-capabilities-and-handlers#23 aea4b8cc exclude later uses tests or fakes; the test track starts after M3
-11-capabilities-and-handlers#25 a53fbd8b exclude M3 uses Tasks; its static checks are M3 work
-12-failures#3 a97e2b11 exclude M3 uses a machine; its static checks are M3 work
-12-failures#4 5597edda exclude M3 uses a machine; its static checks are M3 work
-12-failures#5 3c63ad05 exclude M3 uses a machine; its static checks are M3 work
-12-failures#12 b7e11f35 exclude M3 uses a machine; its static checks are M3 work
-12-failures#15 8b1ff04c exclude M3 uses a machine; its static checks are M3 work
-12-failures#16 aeb95aef exclude M3 uses a machine; its static checks are M3 work
-12-failures#17 aa082952 exclude M3 uses a machine; its static checks are M3 work
-12-failures#21 3ae95bdc exclude M3 uses a machine; its static checks are M3 work
-12-failures#22 9a90a655 exclude M3 uses a machine; its static checks are M3 work
-12-failures#28 923bf7d7 exclude M3 uses Tasks; its static checks are M3 work
-12-failures#29 24cf2123 exclude M3 uses Tasks; its static checks are M3 work
-12-failures#32 3779ade2 exclude M3 uses a machine; its static checks are M3 work
-12-failures#33 9f0e3382 exclude M3 uses a machine; its static checks are M3 work
+07-expressions#20 5317ef34 import @tero/host Clock
+07-expressions#32 a58443cf import @tero/host Clock
+07-expressions#36 bd9244ce import @tero/host Clock
+08-bindings#10 c3c045d6 reference-error Response is never declared, and a function in the namespace of a type from another module breaks [functions.namespace.owner_module]
+08-bindings#16 f7aa7e68 place app/example.tero
+08-bindings#17 7c62e17e place app/example.tero
+08-bindings#17 7c62e17e import @tero/host Clock
+10-functions#5 6a0cbacd import @tero/host Clock
+10-functions#6 b37998fa import @tero/host Clock
+10-functions#7 576f5570 import @tero/host Clock
+10-functions#8 fad3be11 import @tero/host Clock
+11-capabilities-and-handlers#6 6a0cbacd import @tero/host Clock
+11-capabilities-and-handlers#7 b27b9a4c import @tero/host Clock
+11-capabilities-and-handlers#8 b7b96dee import @tero/host Clock
+11-capabilities-and-handlers#23 aea4b8cc exclude later uses test declarations and fake_clock; the test track starts after M3
+11-capabilities-and-handlers#25 a53fbd8b exclude M3 uses Tasks; Tasks and its checks are M3 work
+11-capabilities-and-handlers#26 22c10371 import @tero/host Clock
+11-capabilities-and-handlers#29 09ae4f7b import @tero/host Console, native_console
+11-capabilities-and-handlers#30 4df889d5 import @tero/host native_console
+12-failures#8 8d80c334 wrap db_notice_fails
+12-failures#9 d5d89edd wrap db_notice_fails
+12-failures#10 e8cd6861 reference-error Sql, Row, Store and StoreFailure.from_sql are never declared, so fn Store.rows has no declared type namespace [functions.namespace.owner_module]
+12-failures#14 c87ceee3 wrap db_notice_result
+12-failures#25 a58443cf import @tero/host Clock
+12-failures#26 289c5da5 import @tero/host Clock
+12-failures#28 923bf7d7 exclude M3 uses Tasks; Tasks and its checks are M3 work
+12-failures#29 24cf2123 exclude M3 uses Tasks; Tasks and its checks are M3 work
+12-failures#32 3779ade2 exclude M3 uses the machine Outbox; machines and their checks are M3 work
+12-failures#33 9f0e3382 exclude M3 uses the machine Outbox; machines and their checks are M3 work
+13-machines#8 8bfa0ee7 wrap machine_13_8
+13-machines#8 8bfa0ee7 import @tero/host Clock
+13-machines#9 e30ea19f wrap machine_13_9
+13-machines#9 e30ea19f import @tero/host Clock
+13-machines#10 4f8d6920 wrap machine_13_10
+13-machines#10 4f8d6920 import @tero/host Clock
+13-machines#11 bf673726 wrap outbox_sending
+13-machines#12 c007fdf4 wrap turnstile_locked
+13-machines#13 0106186f wrap turnstile_locked
+13-machines#14 45bcfcba wrap outbox_sending
+13-machines#15 9908d3f9 wrap machine_13_15
+13-machines#15 9908d3f9 import @tero/host Clock
+13-machines#16 ee9f6ab9 wrap machine_13_16
+13-machines#17 221f4a94 wrap machine_13_17
+13-machines#17 221f4a94 import @tero/host Clock
+13-machines#18 5fd13b30 wrap turnstile_push_line
+13-machines#20 be9c5458 wrap machine_13_20
+13-machines#20 be9c5458 import @tero/host Clock
+13-machines#21 91bd81dd wrap turnstile_push_line
+13-machines#23 5d5bc6d5 wrap machine_13_23
+13-machines#23 5d5bc6d5 import @tero/host Clock
+13-machines#24 ed8e2ec8 wrap machine_13_8
+13-machines#24 ed8e2ec8 import @tero/host Clock
+13-machines#25 3e271333 wrap machine_13_25
+13-machines#25 3e271333 import @tero/host Clock
+13-machines#26 f559760b wrap machine_13_25
+13-machines#26 f559760b import @tero/host Clock
+13-machines#27 4f741220 wrap machine_13_27
+13-machines#27 4f741220 import @tero/host Clock
+13-machines#28 1d7f5a1b wrap machine_13_28
+13-machines#28 1d7f5a1b import @tero/host Clock
+13-machines#29 0b32a03a wrap machine_13_29
+13-machines#29 0b32a03a import @tero/host Clock
+13-machines#30 7451439b wrap machine_13_30
+13-machines#30 7451439b import @tero/host Clock
+15-memory-and-execution#2 fb285644 wrap invoice_unit
+15-memory-and-execution#3 f96b0251 wrap stage_of
+15-memory-and-execution#4 fa53cdff wrap overdue_ids

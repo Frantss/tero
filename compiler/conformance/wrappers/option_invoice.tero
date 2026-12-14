@@ -1,0 +1,3 @@
+fn example(invoice: Invoice) -> Option<Invoice> {
+{{example}}  return reminder;
+}

@@ -1,0 +1,20 @@
+needs Mailer
+machine Outbox() -> Machine<OutboxContext, OutboxEvent, Never> {
+  initial {
+    return OutboxContext { waiting: [] };
+  }
+
+  start state Idle {
+    on OutboxEvent.Queue { email } => Sending { email };
+  }
+
+  state Sending { email: Email } {
+    work catch Mailer.send(email) {
+      Result.Ok { ... } | Result.Err { error: MailFailure.Rejected { ... } | MailFailure.Unreachable } => match context.waiting {
+        [next, ...rest] => Sending { email: next } set { waiting: rest },
+        [] => Idle,
+      },
+    }
+{{example}}
+  }
+}
