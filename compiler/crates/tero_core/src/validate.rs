@@ -1166,6 +1166,27 @@ impl Validator<'_> {
                 self.operand_is(context, value, *ty, "field read")?;
                 Ok(Some(def.ty))
             }
+            Expr::TimeField { value, ty, field } => {
+                let TypeKind::Time(kind) = self.kind_of(*ty) else {
+                    return fail("time field read of a type that is not a time type");
+                };
+                let Some(def) = crate::time_kind_fields(*kind).get(*field as usize) else {
+                    return fail("time field read: field is out of range");
+                };
+                self.operand_is(context, value, *ty, "time field read")?;
+                Ok(match def.kind {
+                    tero_library::FieldKind::Int => self.find_type(|k| matches!(k, TypeKind::Int)),
+                    tero_library::FieldKind::Bool => {
+                        self.find_type(|k| matches!(k, TypeKind::Bool))
+                    }
+                    tero_library::FieldKind::String => {
+                        self.find_type(|k| matches!(k, TypeKind::String))
+                    }
+                    tero_library::FieldKind::TimeZone => {
+                        self.find_type(|k| matches!(k, TypeKind::Time(TimeKind::TimeZone)))
+                    }
+                })
+            }
             Expr::VariantField {
                 value,
                 ty,

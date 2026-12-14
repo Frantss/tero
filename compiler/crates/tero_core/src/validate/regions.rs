@@ -246,6 +246,7 @@ impl Regions<'_> {
                 .unwrap_or_default(),
             Expr::Undecided { operation, .. } => self.expr(operation)?,
             Expr::Prim { .. }
+            | Expr::TimeField { .. }
             | Expr::Interpolate { .. }
             | Expr::MatchTemplate { .. }
             | Expr::Check { .. } => 0,

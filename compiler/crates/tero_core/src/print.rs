@@ -554,6 +554,13 @@ impl Printer<'_> {
                     self.type_name(*ty)
                 )
             }
+            Expr::TimeField { value, ty, field } => {
+                format!(
+                    "time field {}.{field} of {}",
+                    operand(value),
+                    self.type_name(*ty)
+                )
+            }
             Expr::VariantField {
                 value,
                 ty,

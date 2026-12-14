@@ -856,3 +856,97 @@ fn an_early_last_use_in_either_failure_arm_reaches_the_catch_continuation() {
     refused(&build(last(0), read(0)), "after last_use");
     refused(&build(read(0), last(0)), "after last_use");
 }
+
+fn time_ids() -> [TypeId; 4] {
+    let first = program_with(vec![]).types.len() as u32;
+    [
+        TypeId(first),
+        TypeId(first + 1),
+        TypeId(first + 2),
+        TypeId(first + 3),
+    ]
+}
+
+fn time_read(receiver: TypeId, ty: TypeId, field: u32, result: TypeId) -> Program {
+    let scalar_type = |id: TypeId| !owned_time(id) && id != PAIR;
+    let mut probe = crate::tests::function(
+        "probe",
+        FunctionKind::Declared,
+        vec![],
+        UNIT,
+        vec![],
+        block(
+            vec![let_(
+                1,
+                Expr::TimeField {
+                    value: if scalar_type(receiver) {
+                        last(0)
+                    } else {
+                        read(0)
+                    },
+                    ty,
+                    field,
+                },
+            )],
+            yield_(Expr::Operand(Operand::Literal(Literal::Unit))),
+        ),
+    );
+    probe.locals = vec![
+        local(
+            "t",
+            receiver,
+            if scalar_type(receiver) {
+                Ownership::Scalar
+            } else {
+                Ownership::Borrowed
+            },
+        ),
+        local(
+            "x",
+            result,
+            if scalar_type(result) {
+                Ownership::Scalar
+            } else {
+                Ownership::Owned
+            },
+        ),
+    ];
+    probe.params = vec![LocalId(0)];
+    let mut program = program_with(vec![probe]);
+    for (name, kind) in [
+        ("Duration", TimeKind::Duration),
+        ("Date", TimeKind::Date),
+        ("TimeZone", TimeKind::TimeZone),
+        ("ZonedDateTime", TimeKind::ZonedDateTime),
+    ] {
+        program.types.push(TypeDef {
+            name: name.into(),
+            kind: TypeKind::Time(kind),
+        });
+    }
+    program
+}
+
+fn owned_time(ty: TypeId) -> bool {
+    let [_, _, zone, zoned] = time_ids();
+    ty == zone || ty == zoned
+}
+
+#[test]
+fn a_time_field_read_names_a_time_type_and_a_field_of_it() {
+    let [duration, date, _, _] = time_ids();
+    validate(&time_read(duration, duration, 4, INT)).unwrap();
+    refused(&time_read(duration, duration, 99, INT), "out of range");
+    refused(&time_read(PAIR, PAIR, 0, INT), "not a time type");
+    refused(&time_read(duration, date, 0, INT), "operand has type");
+}
+
+#[test]
+fn a_time_field_has_the_type_the_library_table_gives_it() {
+    let [_, date, zone, zoned] = time_ids();
+    validate(&time_read(date, date, 0, INT)).unwrap();
+    validate(&time_read(date, date, 11, BOOL)).unwrap();
+    validate(&time_read(zoned, zoned, 19, zone)).unwrap();
+    refused(&time_read(date, date, 0, BOOL), "type");
+    refused(&time_read(zoned, zoned, 19, INT), "type");
+}

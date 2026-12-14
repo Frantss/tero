@@ -393,6 +393,10 @@ impl Proof<'_> {
                 self.read(value, retain)?;
                 false
             }
+            Expr::TimeField { value, .. } => {
+                self.read(value, false)?;
+                true
+            }
             Expr::Prim { args, .. } | Expr::Check { args, .. } => {
                 for arg in args {
                     self.read(arg, false)?;

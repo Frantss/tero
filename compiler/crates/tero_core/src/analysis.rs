@@ -268,6 +268,7 @@ impl LastUse<'_> {
                     self.read(operand, live);
                 }
             }
+            Expr::TimeField { value, .. } => self.read(value, live),
             Expr::Record {
                 fields: operands, ..
             }
@@ -619,7 +620,7 @@ impl Deriver<'_> {
             } => {
                 Prov::allocation(evidence.is_empty() && captures.iter().all(|v| self.standalone(v)))
             }
-            Expr::Interpolate { .. } => Prov::Fresh,
+            Expr::Interpolate { .. } | Expr::TimeField { .. } => Prov::Fresh,
             Expr::InjectUnion { .. }
             | Expr::MatchTemplate { .. }
             | Expr::Prim { .. }

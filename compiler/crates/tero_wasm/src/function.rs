@@ -871,6 +871,7 @@ fn unsupported_name(expr: &Expr) -> &'static str {
         Expr::Field { .. } | Expr::VariantField { .. } | Expr::UnionMember { .. } => {
             "field and member reads"
         }
+        Expr::TimeField { .. } => "time field reads",
         Expr::ArrayItem { .. } | Expr::ArraySlice { .. } => "array reads",
         Expr::MatchTemplate { .. } => "template matching",
         Expr::Array { .. } => "array literals",

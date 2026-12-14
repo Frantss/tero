@@ -2196,6 +2196,11 @@ pub enum Expr {
         variant: u32,
         field: u32,
     },
+    TimeField {
+        value: Operand,
+        ty: TypeId,
+        field: u32,
+    },
     UnionMember {
         value: Operand,
         ty: TypeId,
@@ -2629,6 +2634,10 @@ Every machine callback takes the machine's evidence (`Machine.evidence`, bound b
 ### 6.11 Tests
 
 In a test build, `Program.tests` lists every `test` (`integration` ones only when asked) and `Program.suites` every suite; `Expr::Check` runs a suite's cases with the handlers in place ([host.test.check_suite]).
+
+### 6.12 Time fields
+
+`Expr::TimeField { value, ty, field }` reads one field of an intrinsic time value ([prelude.time.fields], [prelude.duration.fields], [prelude.instant.more]). `ty` must be `TypeKind::Time(kind)` and the type of `value`. `field` indexes `tero_core::time_kind_fields(kind)`, which is `tero_library::time_fields` for that kind. The result type is the one the entry names: `Int`, `Bool`, `String` or the `TimeZone` type. The validator refuses a `ty` that is not a time type, a `field` out of range and a receiver of another type. The read never fails and never defects. A `String` or `TimeZone` result is a new value, so it does not share storage with `value`.
 
 ## 7. Tests
 

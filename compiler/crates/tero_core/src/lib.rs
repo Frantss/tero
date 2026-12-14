@@ -149,6 +149,21 @@ pub enum TypeKind {
     Address(MachineId),
 }
 
+pub fn time_kind_fields(kind: TimeKind) -> &'static [tero_library::TimeField] {
+    use tero_library::IntrinsicType;
+    tero_library::time_fields(match kind {
+        TimeKind::Instant => IntrinsicType::Instant,
+        TimeKind::ZonedDateTime => IntrinsicType::ZonedDateTime,
+        TimeKind::DateTime => IntrinsicType::DateTime,
+        TimeKind::Date => IntrinsicType::Date,
+        TimeKind::Time => IntrinsicType::Time,
+        TimeKind::YearMonth => IntrinsicType::YearMonth,
+        TimeKind::MonthDay => IntrinsicType::MonthDay,
+        TimeKind::Duration => IntrinsicType::Duration,
+        TimeKind::TimeZone => IntrinsicType::TimeZone,
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TimeKind {
     Instant,
@@ -379,6 +394,11 @@ pub enum Expr {
         value: Operand,
         ty: TypeId,
         variant: u32,
+        field: u32,
+    },
+    TimeField {
+        value: Operand,
+        ty: TypeId,
         field: u32,
     },
     UnionMember {
