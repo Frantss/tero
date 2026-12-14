@@ -95,6 +95,7 @@ impl<P: Platform> Runtime<P> {
             .checked_add(1)
             .ok_or(Stop::out_of_memory(NO_SITE))?;
         self.machine_epoch.set(epoch);
+        self.region_opened(epoch, NO_SITE)?;
         p.store(scope + SCOPE_EPOCH, epoch);
         p.store(scope + SCOPE_HEAD, 0);
         p.store(scope + SCOPE_JOIN, 0);
@@ -170,11 +171,18 @@ impl<P: Platform> Runtime<P> {
     pub fn machine_ask(&self, r: MachineRequest) -> Result<i32, Stop> {
         let p = &self.platform;
         let m = r.address as u32;
-        if (r.address >> 32) as u32 != p.load(r.scope + SCOPE_EPOCH) {
-            return Err(Stop::Undecided {
-                rule: RuntimeRule::OtherRegion,
-                site: r.site,
-            });
+        // An address works through any region while its machine runs. Once the region that
+        // started the machine has ended, so has the machine ([machines.capability.other_region]).
+        let epoch = (r.address >> 32) as u32;
+        if !self.region_is_open(epoch) || p.load(p.load(m + SCOPE) + SCOPE_JOIN) != 0 {
+            if r.op == DONE {
+                return Err(Stop::Defect {
+                    rule: RuntimeRule::OtherRegion,
+                    site: r.site,
+                });
+            }
+            self.set_register(offset::REGISTERS_FAILURE, 0);
+            return Ok(r.ended as i32);
         }
         if p.load(self.machine_state(m) + FINAL) != 0 {
             if r.op == DONE {
@@ -405,6 +413,7 @@ impl<P: Platform> Runtime<P> {
 
     fn finish_scope(&self, scope: u32) -> Result<(), Stop> {
         let p = &self.platform;
+        self.region_closed(p.load(scope + SCOPE_EPOCH));
         let mut m = p.load(scope + SCOPE_HEAD);
         while m != 0 {
             for a in [m + LEFT, m + RIGHT, m + QUEUE] {

@@ -235,3 +235,77 @@ fn the_final_snapshots_of_ended_machines_cost_a_fixed_amount_for_each_machine_wh
         "[memory.machine.free] {kept} bytes for each ended machine, {bytes:?}"
     );
 }
+
+const STALE: &str = r#"from "@tero/host" import { Console, native_console };
+
+type PokeEvent =
+  | Poke;
+
+machine Pokeable() -> Machine<Unit, PokeEvent, Never> {
+  start state Quiet {
+    on PokeEvent.Poke => Poked;
+  }
+
+  state Poked {
+    on PokeEvent.Poke => stay;
+  }
+}
+
+needs Pokeable
+fn start_many(remaining: Int, found: Array<Address<Pokeable>>) -> Array<Address<Pokeable>> {
+  return match remaining == 0i {
+    true => found,
+    false => {
+      let one = with Pokeable.run() {
+        return Pokeable.start();
+      };
+      return start_many(remaining - 1i, Array.append(found, one));
+    },
+  };
+}
+
+needs Pokeable
+fn poke(address: Address<Pokeable>) -> Bool {
+  let sent = catch Pokeable.send(address, PokeEvent.Poke);
+  return sent == Result.Err { error: MachineEnded.Ended };
+}
+
+needs Pokeable
+fn name_of(address: Address<Pokeable>) -> String {
+  let seen = catch Pokeable.snapshot(address);
+  return match seen {
+    Result.Ok { value } => match value.state {
+      Pokeable.Quiet => "quiet",
+      Pokeable.Poked => "poked",
+    },
+    Result.Err { error: MachineEnded.Ended } => "ended",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with Pokeable.run();
+  let olds = start_many(COUNT, []);
+  let live = Pokeable.start();
+  let ended = Array.length(Array.filter(olds, (old) => poke(old)));
+  let first = name_of(Option.value_or(Array.first(olds), live));
+  let last = name_of(Option.value_or(Array.last(olds), live));
+  let now = name_of(live);
+  Console.print("{ended} {first} {last} {now}");
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn addresses_of_ended_regions_never_reach_a_machine_that_took_their_memory() {
+    let mut project = program("hello");
+    project.insert("app/main.tero", &STALE.replace("COUNT", "10_000i"));
+    let bytes = compile_valid(&project);
+    let run = run_everywhere("stale-addresses", &bytes);
+    assert_eq!(
+        run.stdout, "10000 ended ended quiet\n",
+        "[machines.capability.other_region]"
+    );
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+}

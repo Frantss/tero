@@ -29,6 +29,7 @@ impl Stop {
 
 pub struct Runtime<P: Platform> {
     pub(crate) machine_epoch: Cell<u32>,
+    pub(crate) regions: crate::regions::Regions,
     pub(crate) ready: crate::scheduler::Ready,
     pub(crate) timers: crate::timers::Timers,
     pub(crate) ops: crate::ops::Operations,
@@ -46,6 +47,7 @@ impl<P: Platform> Runtime<P> {
     pub const fn new(platform: P) -> Self {
         Runtime {
             machine_epoch: Cell::new(0),
+            regions: crate::regions::Regions::new(),
             ready: crate::scheduler::Ready::new(),
             timers: crate::timers::Timers::new(),
             ops: crate::ops::Operations::new(),
@@ -86,6 +88,7 @@ impl<P: Platform> Runtime<P> {
         self.ready.reset();
         self.timers.reset();
         self.machine_epoch.set(0);
+        self.regions.reset();
         self.ops.reset();
         self.work.set(0);
         self.peak.set((0, 0));

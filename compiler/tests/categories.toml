@@ -1952,6 +1952,9 @@ categories = ["web-host.runtime"]
 glob = "compiler/crates/tero_rt/src/run.rs"
 categories = ["web-host.runtime"]
 [[path]]
+glob = "compiler/crates/tero_rt/src/regions.rs"
+categories = ["machines", "tasks-clock.tasks"]
+[[path]]
 glob = "compiler/crates/tero_rt/src/runtime.rs"
 categories = ["web-host.runtime"]
 [[path]]

@@ -200,24 +200,111 @@ fn rejection_and_final_queue_reply_to_waiters() {
     );
 }
 
+const REGIONS: &str = r#"from "@tero/host" import { Clock, Console, native_clock, native_console };
+
+type TimerEvent =
+  | Begin
+  | Halt;
+
+type TimerContext = {
+  limit: Duration,
+};
+
+needs Clock
+machine Timer(limit: Duration) -> Machine<TimerContext, TimerEvent, Never> {
+  initial {
+    return TimerContext { limit };
+  }
+
+  start state Idle {
+    on TimerEvent.Begin => Running;
+    on TimerEvent.Halt => stay;
+  }
+
+  state Running {
+    after context.limit => Idle;
+    on TimerEvent.Begin => stay;
+    on TimerEvent.Halt => Idle;
+  }
+}
+
+fn state_name(snapshot: Snapshot<Timer>) -> String {
+  return match snapshot.state {
+    Timer.Idle => "idle",
+    Timer.Running => "running",
+  };
+}
+
+fn describe(result: Result<Snapshot<Timer>, MachineEnded>) -> String {
+  return match result {
+    Result.Ok { value } => state_name(value),
+    Result.Err { error: MachineEnded.Ended } => "ended",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  with Timer.run();
+  let old = with Timer.run() {
+    return Timer.start(Duration.seconds(5i));
+  };
+  let live = Timer.start(Duration.seconds(5i));
+  let first = describe(catch Timer.snapshot(old));
+  let second = describe(catch Timer.snapshot(live));
+  Console.print("{first} {second}");
+  return ExitCode.Success;
+}
+"#;
+
 #[test]
-fn a_machine_operation_on_an_address_of_another_region_stops_as_undecided() {
-    let defs = format!(
-        "{SWITCH}\nfn stale() -> Address<Switch> {{ with Switch.run(); return Switch.start(); }}"
+fn an_address_whose_region_has_ended_gives_machine_ended_and_a_live_one_works() {
+    let (out, events) = printed(&run_everywhere(
+        "regions-ended",
+        &sample::fixture(REGIONS),
+        &Host::FakeClock,
+    ));
+    assert_eq!(out, "ended idle\n", "[machines.capability.other_region]");
+    assert_eq!(events, [exit_line(0)]);
+}
+
+#[test]
+fn an_address_works_through_a_nested_region_of_its_machine_type_while_the_machine_runs() {
+    let source = REGIONS.replace(
+        "  let first = describe(catch Timer.snapshot(old));\n  let second = describe(catch Timer.snapshot(live));\n  Console.print(\"{first} {second}\");\n",
+        "  let inside = with Timer.run() {\n    let seen = describe(catch Timer.snapshot(live));\n    let began = catch Timer.wait(live, TimerEvent.Begin);\n    let started = describe(began);\n    return \"{seen} {started}\";\n  };\n  let first = describe(catch Timer.snapshot(old));\n  let outside = describe(catch Timer.snapshot(live));\n  Console.print(\"{inside} {first} {outside}\");\n",
     );
-    let (_, events) = native(
-        "other-region",
-        &defs,
+    let (out, events) = printed(&run_everywhere(
+        "regions-nested",
+        &sample::fixture(&source),
+        &Host::FakeClock,
+    ));
+    assert_eq!(
+        out, "idle running ended running\n",
+        "[machines.capability.other_region]"
+    );
+    assert_eq!(events.last(), Some(&exit_line(0)), "{events:?}");
+}
+
+#[test]
+fn done_on_a_machine_whose_region_ended_is_a_defect_citing_the_rule() {
+    let (out, events) = native(
+        "region-done",
+        SWITCH,
         r#"
     with Switch.run();
-    let _ = catch Switch.snapshot(stale());"#,
+    let old = with Switch.run() { return Switch.start(); };
+    Console.print("before");
+    let _ = Switch.done(old);
+    Console.print("after");"#,
     );
+    assert_eq!(out, "before\n");
     let stop = events.last().unwrap();
     assert!(
         stop.contains("machines.capability.other_region")
-            && stop.contains("\"kind\":\"undecided\"")
+            && stop.contains("\"kind\":\"defect\"")
             && stop.contains("app/main.tero"),
-        "[machines.capability.other_region] {stop}"
+        "{stop}"
     );
 }
 
