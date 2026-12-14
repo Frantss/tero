@@ -37,6 +37,7 @@ impl Visit for Uses<'_> {
     fn expr(&mut self, expr: &Expr) {
         match &expr.kind {
             ExprKind::Name(name) => self.note(name),
+            ExprKind::Call(call) if call.namespace.is_none() => self.note(&call.name),
             ExprKind::Literal(Literal::String(text)) => {
                 for part in &text.parts {
                     if let TextPart::Interpolation { root, .. } = part {

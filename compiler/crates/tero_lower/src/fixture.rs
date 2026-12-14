@@ -83,6 +83,20 @@ impl Fixture {
         self.typed.matches.insert(self.plan_sites[site], plan);
     }
 
+    pub fn def_named(&self, name: &str) -> DefId {
+        self.resolved
+            .defs
+            .iter()
+            .find(|def| def.name == name && def.namespace.is_none())
+            .map(|def| def.id)
+            .unwrap_or_else(|| panic!("no definition named {name}"))
+    }
+
+    pub fn param_ty(&mut self, owner: &str, index: u32) -> TyId {
+        let owner = self.def_named(owner);
+        self.typed.types.intern(Ty::Param { owner, index })
+    }
+
     pub fn local_named(&self, name: &str) -> LocalId {
         self.resolved
             .locals

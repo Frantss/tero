@@ -1,0 +1,86 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 Array<Int>
+  t3 (Int) => Int
+  t4 (Array<Int>, Int) => Array<Int>
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _array: Array<Int> owned
+  local l1 _closure: (Int) => Int owned
+  local l2 doubled: Array<Int> owned
+  local l3 count: Int scalar
+  local l4 _variant: ExitCode owned
+  body source {
+    let l0 = array Array<Int> [1i, 2i]
+    let l1 = closure f1 captures [] evidence []
+    let l2 = call f2(l0!, l1!) -> Array<Int>
+    let l3 = call intrinsic ArrayLength(l2!) -> Int
+    let l4 = variant ExitCode#1 (l3!)
+    yield l4!
+  }
+fn f1 main.closure0(l0: Int) -> Int
+  kind FunctionValue; suspends false; tail_group -
+  instance main#0.closure0 <> []
+  evidence []; captures []; fails []
+  local l0 n: Int scalar
+  local l1 _value: Int scalar
+  body source {
+    let l1 = intmultiply l0!, 2i defect memory.defect.overflow
+    yield l1!
+  }
+fn f2 map<Int, Int>(l0: Array<Int>, l1: (Int) => Int) -> Array<Int>
+  kind Declared; suspends false; tail_group 0
+  instance map <Int, Int> [direct]
+  evidence []; captures []; fails []
+  local l0 items: Array<Int> borrowed
+  local l1 change: (Int) => Int borrowed
+  local l2 _call: Array<Int> owned
+  local l3 _closure: (Array<Int>, Int) => Array<Int> owned
+  body source {
+    let l2 = array Array<Int> []
+    let l3 = closure f3 captures [l1!] evidence []
+    tailcall call f4(l0!, l2!, l3!) -> Array<Int> modes [borrowed, fresh, fresh]
+  }
+fn f3 map.closure0(l0: Array<Int>, l1: Int) -> Array<Int>
+  kind FunctionValue; suspends false; tail_group -
+  instance map#2.closure0 <> []
+  evidence []; captures [l2]; fails []
+  local l0 mapped: Array<Int> borrowed
+  local l1 item: Int scalar
+  local l2 change: (Int) => Int borrowed
+  local l3 _call: Int scalar
+  local l4 _call: Array<Int> owned
+  body source {
+    let l3 = call closure l2!(l1!) -> Int
+    let l4 = grow append Array<Int> base l0! args [l3!] consumes false
+    yield l4!
+  }
+fn f4 reduce<Int, Array<Int>>(l0: Array<Int>, l1: Array<Int>, l2: (Array<Int>, Int) => Array<Int>) -> Array<Int>
+  kind Declared; suspends false; tail_group 0
+  instance reduce <Int, Array<Int>> [direct]
+  evidence []; captures []; fails []
+  local l0 items: Array<Int> borrowed
+  local l1 initial: Array<Int> owned
+  local l2 combine: (Array<Int>, Int) => Array<Int> owned
+  local l3 first: Int scalar
+  local l4 rest: Array<Int> borrowed
+  local l5 _call: Array<Int> owned
+  body source {
+    yield switch l0: Array<Int> -> Array<Int> {
+      case length 1+ source {
+        let l3 = array_item l0 front 0 of Array<Int>
+        let l4 = array_slice l0 skip 1..0 of Array<Int>
+        let l5 = call closure l2(l1!, l3!) -> Array<Int>
+        tailcall call f4(l4!, l5!, l2!) -> Array<Int> modes [borrowed, fresh, owned_pass_through]
+      }
+      case length 0 source {
+        yield l1!
+      }
+    }
+  }

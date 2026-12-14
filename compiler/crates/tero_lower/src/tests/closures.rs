@@ -1,3 +1,6 @@
+use tero_types::Constructor;
+use tero_types::Projection;
+
 use super::*;
 
 #[test]
@@ -96,4 +99,77 @@ fn main() -> ExitCode {
         .unwrap();
     assert!(work.suspends);
     assert!(program.function(program.entry).suspends);
+}
+
+#[test]
+fn a_library_style_map_through_reduce_lowers_with_instances_per_callback_and_type() {
+    let mut f = fixture_with_array(
+        r#"fn reduce<T, A>(items: Array<T>, initial: A, combine: (A, T) => A) -> A {
+  return match items {
+    [first, ...rest] => reduce(rest, combine(initial, first), combine),
+    [] => initial,
+  };
+}
+
+fn map<T, U>(items: Array<T>, change: (T) => U) -> Array<U> {
+  return reduce(items, Array.empty<U>(), (mapped, item) => Array.append(mapped, change(item)));
+}
+
+fn main() -> ExitCode {
+  let doubled = map([1i, 2i], (n) => n * 2i);
+  let count = Array.length(doubled);
+  return ExitCode.Failure { code: count };
+}
+"#,
+    );
+    let t = f.param_ty("reduce", 0);
+    let array_of_t = f.ty_of("Array", &[t]);
+    let first = bind(&f, "first", place(0, vec![Projection::ArrayItem(0)]));
+    let rest = bind(
+        &f,
+        "rest",
+        place(
+            0,
+            vec![Projection::ArrayRest {
+                skip_front: 1,
+                skip_back: 0,
+            }],
+        ),
+    );
+    f.set_plan(
+        0,
+        tero_types::DecisionPlan {
+            scrutinees: vec![array_of_t],
+            arms: 2,
+            templates: vec![],
+            tree: switch(
+                place(0, vec![]),
+                vec![
+                    (
+                        Constructor::ArrayLength {
+                            length: 1,
+                            or_more: true,
+                        },
+                        arm_with(0, vec![first, rest]),
+                    ),
+                    (
+                        Constructor::ArrayLength {
+                            length: 0,
+                            or_more: false,
+                        },
+                        arm(1),
+                    ),
+                ],
+                None,
+            ),
+        },
+    );
+    let program = lower_fixture(&f);
+    snapshot("closure_library_map", &program);
+    let reduce = program
+        .functions
+        .iter()
+        .find(|f| f.instance.source == "reduce")
+        .unwrap();
+    assert!(reduce.tail_group.is_some());
 }

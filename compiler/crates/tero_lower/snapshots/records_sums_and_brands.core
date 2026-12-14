@@ -61,7 +61,7 @@ fn f2 describe(l0: Invoice) -> String
   local l3 _text: String owned
   body source {
     let l1 = field l0.0 of Invoice
-    let l2 = field l0!.1 of Invoice
+    let l2 = field l0.1 of Invoice
     let l3 = interpolate {l1!: String} " owes " {l2!: Int}
     yield l3!
   }
