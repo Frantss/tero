@@ -10,11 +10,23 @@ pub enum Stop {
     AfterLower,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Phase {
+    Sources,
+    Lexed,
+    Parsed,
+    Projected,
+    Resolved,
+    Checked,
+    Lowered,
+}
+
 #[derive(Debug)]
 pub struct Compilation {
     pub sources: SourceMap,
     pub diagnostics: Vec<Diagnostic>,
     pub core: Option<tero_core::Program>,
+    pub completed: Phase,
 }
 
 pub fn sources_for(project: &VirtualProject, mode: BuildMode) -> SourceMap {
@@ -28,11 +40,13 @@ pub fn sources_for(project: &VirtualProject, mode: BuildMode) -> SourceMap {
 pub fn compile(project: &VirtualProject, mode: BuildMode, stop: Stop) -> Compilation {
     let sources = sources_for(project, mode);
     let mut diagnostics = Diagnostics::new();
-    let core = run(&sources, mode, stop, &mut diagnostics);
+    let mut completed = Phase::Sources;
+    let core = run(&sources, mode, stop, &mut diagnostics, &mut completed);
     Compilation {
         sources,
         diagnostics: diagnostics.into_vec(),
         core,
+        completed,
     }
 }
 
@@ -41,19 +55,29 @@ fn run(
     mode: BuildMode,
     stop: Stop,
     diagnostics: &mut Diagnostics,
+    completed: &mut Phase,
 ) -> Option<tero_core::Program> {
     let mut ids = NodeIdGen::default();
-    let mut files = Vec::new();
+    let mut lexed = Vec::new();
     for file in sources.files() {
         if matches!(file.origin, Origin::Missing | Origin::Excluded) {
             continue;
         }
-        let tokens = tero_lexer::lex(file, diagnostics);
-        if diagnostics.is_empty() {
-            files.push(tero_parser::parse(file, &tokens, &mut ids, diagnostics));
-        }
+        lexed.push((file, tero_lexer::lex(file, diagnostics)));
     }
-    if !diagnostics.is_empty() || stop == Stop::AfterParse {
+    if !diagnostics.is_empty() {
+        return None;
+    }
+    *completed = Phase::Lexed;
+    let mut files = Vec::new();
+    for (file, tokens) in &lexed {
+        files.push(tero_parser::parse(file, tokens, &mut ids, diagnostics));
+    }
+    if !diagnostics.is_empty() {
+        return None;
+    }
+    *completed = Phase::Parsed;
+    if stop == Stop::AfterParse {
         return None;
     }
     let program = Program { files };
@@ -61,10 +85,12 @@ fn run(
     if !diagnostics.is_empty() {
         return None;
     }
+    *completed = Phase::Projected;
     let resolved = tero_resolve::resolve(sources, &program, &graph, diagnostics);
     if !diagnostics.is_empty() {
         return None;
     }
+    *completed = Phase::Resolved;
     let check_input = CheckInput {
         sources,
         program: &program,
@@ -73,7 +99,11 @@ fn run(
         mode,
     };
     let typed = tero_check::check(&check_input, diagnostics);
-    if !diagnostics.is_empty() || stop == Stop::AfterCheck {
+    if !diagnostics.is_empty() {
+        return None;
+    }
+    *completed = Phase::Checked;
+    if stop == Stop::AfterCheck {
         return None;
     }
     let lower_input = LowerInput {
@@ -84,5 +114,9 @@ fn run(
         typed: &typed,
         mode,
     };
-    tero_lower::lower(&lower_input, diagnostics)
+    let core = tero_lower::lower(&lower_input, diagnostics);
+    if diagnostics.is_empty() && core.is_some() {
+        *completed = Phase::Lowered;
+    }
+    core
 }
