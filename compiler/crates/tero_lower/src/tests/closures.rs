@@ -173,3 +173,29 @@ fn main() -> ExitCode {
         .unwrap();
     assert!(reduce.tail_group.is_some());
 }
+
+#[test]
+fn a_function_value_inside_a_function_value_captures_through_both() {
+    let program = lowered(
+        r#"fn apply(change: (Int) => Int, value: Int) -> Int {
+  return change(value);
+}
+
+fn main() -> ExitCode {
+  let base = apply((n) => n, 5i) + 1i;
+  let result = apply((n) => {
+    let inner = (m) => m + base + n;
+    return inner(2i);
+  }, 3i);
+  return ExitCode.Failure { code: result };
+}
+"#,
+    );
+    snapshot("closure_nested", &program);
+    let closures: Vec<_> = program
+        .functions
+        .iter()
+        .filter(|f| f.kind == tero_core::FunctionKind::FunctionValue)
+        .collect();
+    assert_eq!(closures.len(), 3);
+}

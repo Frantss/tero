@@ -128,7 +128,7 @@ impl FnLower<'_, '_> {
         let index = self.closure_count;
         self.closure_count += 1;
         let source = format!("{}#{}.closure{}", self.source, self.self_id.0, index);
-        let name = format!("{}.closure{}", self.source, index);
+        let name = format!("{}.closure{}", strip_instance_marks(&self.source), index);
         let function_typed = param_types
             .iter()
             .filter(|ty| matches!(self.l.types[ty.0 as usize].kind, TypeKind::Function { .. }))
@@ -250,4 +250,19 @@ pub fn locals_used_in_block(
     };
     tero_ast::visit::walk_block(&mut uses, block);
     uses.found
+}
+
+fn strip_instance_marks(source: &str) -> String {
+    let mut out = String::new();
+    let mut chars = source.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '#' {
+            while chars.peek().is_some_and(|next| next.is_ascii_digit()) {
+                chars.next();
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
 }

@@ -49,7 +49,9 @@ pub fn lower(input: &LowerInput, diagnostics: &mut Diagnostics) -> Option<tero_c
             let span = error
                 .span
                 .unwrap_or_else(|| Span::start_of(input.sources.project_file().id));
-            diagnostics.push(Diagnostic::not_implemented(Pass::Lower, span));
+            diagnostics.push(
+                Diagnostic::not_implemented(Pass::Lower, span).with_label(span, error.message),
+            );
             None
         }
     }

@@ -1,0 +1,70 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 (Int) => Int
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _closure: (Int) => Int owned
+  local l1 _call: Int scalar
+  local l2 base: Int scalar
+  local l3 _closure: (Int) => Int owned
+  local l4 result: Int scalar
+  local l5 _variant: ExitCode owned
+  body source {
+    let l0 = closure f1 captures [] evidence []
+    let l1 = call f2(l0!, 5i) -> Int
+    let l2 = intadd l1!, 1i defect memory.defect.overflow
+    let l3 = closure f3 captures [l2!] evidence []
+    let l4 = call f2(l3!, 3i) -> Int
+    let l5 = variant ExitCode#1 (l4!)
+    yield l5!
+  }
+fn f1 main.closure0(l0: Int) -> Int
+  kind FunctionValue; suspends false; tail_group -
+  instance main#0.closure0 <> []
+  evidence []; captures []; fails []
+  local l0 n: Int scalar
+  body source {
+    yield l0!
+  }
+fn f2 apply(l0: (Int) => Int, l1: Int) -> Int
+  kind Declared; suspends false; tail_group -
+  instance apply <> [direct]
+  evidence []; captures []; fails []
+  local l0 change: (Int) => Int borrowed
+  local l1 value: Int scalar
+  body source {
+    yield call closure l0!(l1!) -> Int
+  }
+fn f3 main.closure1(l0: Int) -> Int
+  kind FunctionValue; suspends false; tail_group -
+  instance main#0.closure1 <> []
+  evidence []; captures [l1]; fails []
+  local l0 n: Int scalar
+  local l1 base: Int scalar
+  local l2 inner: (Int) => Int owned
+  local l3 _call: Int scalar
+  body source {
+    let l2 = closure f4 captures [l1!, l0!] evidence []
+    let l3 = call closure l2!(2i) -> Int
+    yield l3!
+  }
+fn f4 main.closure1.closure0(l0: Int) -> Int
+  kind FunctionValue; suspends false; tail_group -
+  instance main#0.closure1#3.closure0 <> []
+  evidence []; captures [l1, l2]; fails []
+  local l0 m: Int scalar
+  local l1 base: Int scalar
+  local l2 n: Int scalar
+  local l3 _value: Int scalar
+  local l4 _value: Int scalar
+  body source {
+    let l3 = intadd l0!, l1! defect memory.defect.overflow
+    let l4 = intadd l3!, l2! defect memory.defect.overflow
+    yield l4!
+  }
