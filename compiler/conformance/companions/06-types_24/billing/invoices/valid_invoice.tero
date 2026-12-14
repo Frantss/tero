@@ -1,0 +1,6 @@
+type InvoiceId = brand String;
+
+opaque type ValidInvoice = {
+  id: InvoiceId,
+  amount: Decimal,
+};

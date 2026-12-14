@@ -1,0 +1,8 @@
+fails E
+fn unwrap<T, E>(result: Result<T, E>) -> T {
+  return match result {
+    Result.Ok { value } => value,
+    Result.Err { error } => fail error,
+  };
+}
+

@@ -1,0 +1,28 @@
+05-names-and-scopes#18 4c3bb839 exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+05-names-and-scopes#19 0dbc89b5 exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+07-expressions#19 740ed151 import @tero/host Clock
+07-expressions#37 a7b7cb22 exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+07-expressions#38 a97e2b11 exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+09-matching#13 403916df exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+09-matching#14 137c1511 exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+09-matching#23 e99c12d4 exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+10-functions#5 6a0cbacd exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+10-functions#6 b37998fa exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+10-functions#16 a97e2b11 exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+11-capabilities-and-handlers#6 6a0cbacd exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+11-capabilities-and-handlers#21 d7906544 exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+11-capabilities-and-handlers#23 aea4b8cc exclude M3 uses tests or fakes; static checks move to M3 with the machine, task and test tracks
+11-capabilities-and-handlers#25 a53fbd8b exclude M3 uses Tasks; static checks move to M3 with the machine, task and test tracks
+12-failures#3 a97e2b11 exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+12-failures#4 5597edda exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+12-failures#5 3c63ad05 exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+12-failures#12 b7e11f35 exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+12-failures#15 8b1ff04c exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+12-failures#16 aeb95aef exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+12-failures#17 aa082952 exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+12-failures#21 3ae95bdc exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+12-failures#22 9a90a655 exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+12-failures#28 923bf7d7 exclude M3 uses Tasks; static checks move to M3 with the machine, task and test tracks
+12-failures#29 24cf2123 exclude M3 uses Tasks; static checks move to M3 with the machine, task and test tracks
+12-failures#32 3779ade2 exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
+12-failures#33 9f0e3382 exclude M3 uses a machine; static checks move to M3 with the machine, task and test tracks
