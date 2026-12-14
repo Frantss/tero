@@ -1,0 +1,8 @@
+{
+  "name": "tero-web-example",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tero/web": "file:.."
+  }
+}

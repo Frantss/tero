@@ -1,0 +1,90 @@
+import { expect, test } from "bun:test";
+import { existsSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { chromium } from "playwright-core";
+import { createServer, preview } from "vite";
+import { fixture } from "./fixtures.ts";
+
+function installedBrowser(): string | undefined {
+  if (process.env.TERO_BROWSER && existsSync(process.env.TERO_BROWSER)) return process.env.TERO_BROWSER;
+  const cache = `${homedir()}/Library/Caches/ms-playwright`;
+  if (existsSync(cache)) {
+    for (const entry of readdirSync(cache).sort().reverse()) {
+      for (const executable of [
+        "chrome-headless-shell-mac-arm64/chrome-headless-shell",
+        "chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium",
+      ]) {
+        const path = `${cache}/${entry}/${executable}`;
+        if (existsSync(path)) return path;
+      }
+    }
+  }
+  const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  return existsSync(chrome) ? chrome : undefined;
+}
+
+const executablePath = installedBrowser();
+if (!executablePath) console.log("Browser tests skipped: no installed Playwright/Puppeteer Chromium or Chrome; no browser downloaded");
+
+test.skipIf(!executablePath)("Vite example: diagnostics, stdout, defects, Stop, and production assets", async () => {
+  const root = new URL("../example", import.meta.url).pathname;
+  const server = await createServer({ root, server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
+  const browser = await chromium.launch({ executablePath, headless: true });
+  let production: Awaited<ReturnType<typeof preview>> | undefined;
+  try {
+    await server.listen();
+    const url = server.resolvedUrls?.local[0];
+    if (!url) throw new Error("Vite did not provide a URL");
+    const page = await browser.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(url);
+    expect(await page.locator("#output").textContent()).toBe("Ready.");
+    await page.locator("#source").fill("§");
+    await page.getByRole("button", { name: "Run", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector("#output")?.textContent?.includes("app/main.tero"));
+    expect(await page.locator("#output").textContent()).toContain("[");
+    await page.waitForFunction(() => !(document.querySelector("#run") as HTMLButtonElement).disabled);
+
+    const start = async (bytes: Uint8Array) => page.evaluate(async (values) => {
+      const path = "/main.ts";
+      const app = await import(path) as { start(program: Uint8Array): Promise<void> };
+      void app.start(new Uint8Array(values));
+    }, [...bytes]);
+
+    await start(fixture());
+    await page.waitForFunction(() => document.querySelector("#output")?.textContent?.includes("exit 0"));
+    expect(await page.locator("#output").textContent()).toBe("Hello, Tero\nexit 0\n");
+
+    await start(fixture("defect"));
+    await page.waitForFunction(() => document.querySelector("#output")?.textContent?.includes("defect"));
+    expect(await page.locator("#output").textContent()).toContain("defect [host.entry.exit_code] at app/main.tero:4:3");
+
+    await start(fixture("forever"));
+    await page.waitForFunction(() => document.querySelector("#output")?.textContent?.includes("Hello, Tero"));
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector("#output")?.textContent?.includes("stopped"));
+    expect(await page.getByRole("button", { name: "Stop", exact: true }).isDisabled()).toBe(true);
+    expect(errors).toEqual([]);
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.locator("#source").focus();
+    await page.keyboard.press("Tab");
+    expect(await page.locator("#run").evaluate((element) => document.activeElement === element)).toBe(true);
+
+    production = await preview({ root, preview: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
+    const productionUrl = production.resolvedUrls?.local[0];
+    if (!productionUrl) throw new Error("Vite preview did not provide a URL");
+    await page.goto(productionUrl);
+    await page.getByRole("button", { name: "Run", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector("#output")?.textContent !== "Compiling…");
+    expect(await page.locator("#output").textContent()).toContain("[");
+    expect(errors).toEqual([]);
+    console.log("Browser: real compiler diagnostics; hand-emitted Hello, Tero + exit 0; positioned defect; infinite tail recursion stopped; keyboard/mobile; production workers and wasm loaded");
+  } finally {
+    await browser.close();
+    await server.close();
+    await production?.close();
+  }
+}, 30_000);

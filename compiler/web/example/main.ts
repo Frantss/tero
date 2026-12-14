@@ -1,0 +1,73 @@
+import { createCompiler, runModule } from "@tero/web";
+import type { RunEnd, RunHandle } from "@tero/web";
+
+const source = document.querySelector<HTMLTextAreaElement>("#source")!;
+const run = document.querySelector<HTMLButtonElement>("#run")!;
+const stop = document.querySelector<HTMLButtonElement>("#stop")!;
+const output = document.querySelector<HTMLPreElement>("#output")!;
+const compiler = createCompiler();
+let active: RunHandle | null = null;
+
+source.value = `from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode {
+  with native_console();
+  Console.print("Hello, Tero");
+  return ExitCode.Success;
+}
+`;
+
+const project = `from "@tero/build" import { Project };
+
+type Layer =
+  | App;
+
+fn project() -> Project<Layer> {
+  return Project { name: "hello", layers: [Layer.App], packages: [] };
+}
+`;
+
+function describe(end: RunEnd): string {
+  switch (end.kind) {
+    case "exit": return `exit ${end.code}`;
+    case "defect": {
+      const { rule, site } = end.defect;
+      return `defect [${rule}]${site ? ` at ${site.path}:${site.line}:${site.column}` : ""}`;
+    }
+    case "error": return `error: ${end.message}`;
+    default: return end.kind;
+  }
+}
+
+export async function start(program: Uint8Array): Promise<void> {
+  run.disabled = true;
+  stop.disabled = false;
+  output.textContent = "";
+  active = runModule(program, (_stream, text) => { output.textContent += text; });
+  const end = await active.done;
+  output.textContent += describe(end) + "\n";
+  active = null;
+  run.disabled = false;
+  stop.disabled = true;
+}
+
+run.addEventListener("click", () => {
+  run.disabled = true;
+  output.textContent = "Compiling…";
+  void compiler.compile({ "project.tero": project, "app/main.tero": source.value }).then(async (result) => {
+    if (result.ok) {
+      await start(result.module);
+    } else {
+      output.textContent = result.diagnostics.map((diagnostic) => {
+        const place = diagnostic.path && diagnostic.start
+          ? `${diagnostic.path}:${diagnostic.start.line}:${diagnostic.start.column}: ` : "";
+        return `${place}[${diagnostic.rule ?? diagnostic.kind}] ${diagnostic.message}`;
+      }).join("\n");
+    }
+  }).catch((error: unknown) => {
+    output.textContent = error instanceof Error ? error.message : String(error);
+  }).finally(() => { run.disabled = false; });
+});
+
+stop.addEventListener("click", () => active?.stop());
+window.addEventListener("pagehide", () => { active?.stop(); compiler.dispose(); });

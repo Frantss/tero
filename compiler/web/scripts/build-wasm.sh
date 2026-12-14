@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
 here=$(cd "$(dirname "$0")/.." && pwd)
 workspace="$here/.."
 cargo build --manifest-path "$workspace/Cargo.toml" --profile web --target wasm32-unknown-unknown -p tero_web -p tero_rt

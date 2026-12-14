@@ -66,6 +66,15 @@ export function readLink(program: WebAssembly.Module): LinkInfo {
   if (link.abi !== ABI_VERSION) {
     throw new Error(`the module uses ABI ${link.abi}, this host speaks ABI ${ABI_VERSION}`);
   }
+  if (!Number.isSafeInteger(link.static_size) || link.static_size < 0 || link.static_size > PAGE * MAXIMUM_PAGES ||
+      !Number.isSafeInteger(link.table_size) || link.table_size < 0 ||
+      !Array.isArray(link.rules) || !link.rules.every((rule) => typeof rule === "string") ||
+      !Object.values(RUNTIME_RULES).every((rule, index) => link.rules[index] === rule) ||
+      !Array.isArray(link.sites) || !link.sites.every((site) =>
+        site && typeof site.path === "string" && Number.isInteger(site.line) && site.line > 0 &&
+        Number.isInteger(site.column) && site.column > 0)) {
+    throw new Error("the module has an invalid link section");
+  }
   return link;
 }
 
@@ -84,12 +93,19 @@ function hostImports(memory: WebAssembly.Memory, link: LinkInfo, options: RunOpt
   const decoder = new TextDecoder();
   return {
     write(stream: number, address: number, len: number): void {
+      if ((stream !== Stream.Stdout && stream !== Stream.Stderr) ||
+          address < 0 || len < 0 || address + len > memory.buffer.byteLength) {
+        throw new InternalSignal(InternalError.Corrupt);
+      }
       const text = decoder.decode(new Uint8Array(memory.buffer, address, len));
       options.output(stream === Stream.Stderr ? "stderr" : "stdout", text);
     },
     defect(rule: number, site: number): void {
+      if (link.rules[rule] === undefined || (site !== -1 && link.sites[site] === undefined)) {
+        throw new InternalSignal(InternalError.Corrupt);
+      }
       throw new DefectSignal({
-        rule: link.rules[rule] ?? `unknown rule ${rule}`,
+        rule: link.rules[rule],
         site: link.sites[site] ?? null,
       });
     },
@@ -115,7 +131,7 @@ function endOf(error: unknown): RunEnd {
   if (error instanceof DefectSignal) {
     return { kind: "defect", defect: error.report };
   }
-  if (error instanceof RangeError) {
+  if (error instanceof RangeError && /stack|recursion/i.test(error.message)) {
     return { kind: "defect", defect: { rule: RUNTIME_RULES.RecursionStack, site: null } };
   }
   if (error instanceof Error) {
@@ -126,6 +142,9 @@ function endOf(error: unknown): RunEnd {
 
 export async function runProgram(options: RunOptions): Promise<RunEnd> {
   try {
+    if (!Number.isInteger(options.fuel) || options.fuel < 1 || options.fuel > 2_147_483_647) {
+      return { kind: "error", message: "fuel must be a positive signed 32-bit integer" };
+    }
     const link = readLink(options.program);
     const memory = new WebAssembly.Memory({ initial: INITIAL_PAGES, maximum: MAXIMUM_PAGES });
     const table = new WebAssembly.Table({
@@ -160,6 +179,9 @@ export async function runProgram(options: RunOptions): Promise<RunEnd> {
       [ModuleName.Host]: host,
       [ModuleName.Runtime]: runtimeExports,
     });
+    for (const name of [Export.Init, Export.Run, Export.ExitCode]) {
+      if (typeof program.exports[name] !== "function") throw new Error(`missing program export ${name}`);
+    }
     const exports = program.exports as Record<string, (...args: number[]) => number>;
     if (exports[Export.Init]() !== 0) {
       return { kind: "error", message: "the program refused to start" };
@@ -171,7 +193,13 @@ export async function runProgram(options: RunOptions): Promise<RunEnd> {
       const status = exports[Export.Run](options.fuel);
       switch (status) {
         case RunStatus.Done:
-          return { kind: "exit", code: exports[Export.ExitCode]() };
+          {
+            const code = exports[Export.ExitCode]();
+            if (!Number.isInteger(code) || code < 0 || code > 255) {
+              return { kind: "error", message: "the program returned an invalid exit status" };
+            }
+            return { kind: "exit", code };
+          }
         case RunStatus.Yield:
           await options.pause();
           break;
