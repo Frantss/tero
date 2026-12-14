@@ -118,6 +118,9 @@ impl<'a> Parser<'a> {
     }
 
     fn recover_item(&mut self, start: usize) {
+        if self.pos > start && self.starts_on_new_line() && self.starts_item(self.pos) {
+            return;
+        }
         if !self.starts_item(start) {
             self.pos = self.pos.max(start);
             if self.pos == start {

@@ -541,6 +541,10 @@ impl<'a> Parser<'a> {
         }
     }
 
+    pub(crate) fn starts_on_new_line(&self) -> bool {
+        self.pos > 0 && self.peek().line > self.previous().end_line
+    }
+
     pub(crate) fn recover_unit(&mut self, start: usize, ends_at_close_brace: bool) {
         let end = self.scan_unit_end(start, ends_at_close_brace);
         let target = end.max(self.pos);

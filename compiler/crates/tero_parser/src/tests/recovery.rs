@@ -98,3 +98,30 @@ fn an_empty_token_list_gives_an_empty_file() {
     assert!(ast.items.is_empty());
     assert!(diagnostics.is_empty());
 }
+
+#[test]
+fn a_missing_semicolon_does_not_swallow_the_next_declaration() {
+    let parsed =
+        parse_source("type Stage = | A | B\nfn broken ( x ) -> Unit { }\nfn fine ( ) -> Unit { }");
+    assert_eq!(
+        parsed.rules(),
+        vec![
+            "lexical.end.semicolon_declaration".to_string(),
+            "functions.declaration.annotated".to_string(),
+        ]
+    );
+    assert_eq!(parsed.ast.items.len(), 1);
+}
+
+#[test]
+fn a_missing_semicolon_does_not_swallow_the_next_statement() {
+    let parsed =
+        parse_source("fn f ( ) -> Unit {\n let a = 1i\n let b : Int = 2i ;\n return ( ) ;\n}");
+    assert_eq!(
+        parsed.rules(),
+        vec![
+            "lexical.end.semicolon".to_string(),
+            "bindings.let.notype".to_string(),
+        ]
+    );
+}

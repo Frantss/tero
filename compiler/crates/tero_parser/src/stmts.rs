@@ -21,7 +21,19 @@ impl<'a> Parser<'a> {
             let start = self.pos;
             match parse(self) {
                 Ok(statement) => statements.push(statement),
-                Err(_) => self.recover_unit(start, false),
+                Err(_) => {
+                    let resumes = self.pos > start
+                        && self.starts_on_new_line()
+                        && matches!(
+                            self.peek().kind,
+                            TokenKind::Keyword(
+                                Keyword::Let | Keyword::Return | Keyword::With | Keyword::Fail
+                            )
+                        );
+                    if !resumes {
+                        self.recover_unit(start, false);
+                    }
+                }
             }
         };
         self.flags = saved;
