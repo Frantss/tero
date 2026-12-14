@@ -150,6 +150,12 @@ pub extern "C" fn rt_set_exit(code: i32) {
     runtime().set_exit_code(code);
 }
 
+#[cfg(debug_assertions)]
+#[unsafe(no_mangle)]
+pub extern "C" fn debug_timer_count() -> u32 {
+    runtime().timers.len.get()
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn rt_next_deadline() -> i64 {
     runtime().next_deadline()

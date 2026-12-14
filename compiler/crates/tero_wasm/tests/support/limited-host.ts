@@ -30,8 +30,10 @@ const link = JSON.parse(
 const memory = new WebAssembly.Memory({ initial: 32, maximum: maximumPages });
 const table = new WebAssembly.Table({ initial: RUNTIME_TABLE_RESERVE, element: "anyfunc" });
 const decoder = new TextDecoder();
+let now = 0n;
 const host = {
-  steady_now: () => 0n,
+  wall_now: () => now,
+  steady_now: () => now,
   op_cancel: () => {},
   write(_stream: number, address: number, len: number) {
     const text = decoder.decode(new Uint8Array(memory.buffer, address, len));
@@ -71,9 +73,22 @@ try {
   });
   const exports = instance.exports as Record<string, (...args: number[]) => number>;
   if (exports[Export.Init]() !== 0) throw new Stop({ kind: "error", message: "init refused" });
+  const timers = runtimeInstance.exports.debug_timer_count as () => number;
+  let steadyBytes = 0;
+  let peakTimers = 0;
   for (;;) {
     const status = exports[Export.Run](100_000);
+    if (status === RunStatus.Idle) {
+      const next = (instance.exports[Export.NextDeadline] as () => bigint)();
+      if (next !== now + 1n || timers() !== 2) throw new Error("unexpected wait or stale timer");
+      now = next;
+      peakTimers = Math.max(peakTimers, timers());
+      if (now === 10n) steadyBytes = memory.buffer.byteLength;
+      if (steadyBytes && memory.buffer.byteLength !== steadyBytes) throw new Error("memory grew after warmup");
+      continue;
+    }
     if (status === RunStatus.Done) {
+      if (now) console.log(JSON.stringify({ cycles: Number(now), peakTimers, remaining: timers() }));
       console.log(JSON.stringify({ event: "exit", code: exports[Export.ExitCode]() }));
       break;
     }

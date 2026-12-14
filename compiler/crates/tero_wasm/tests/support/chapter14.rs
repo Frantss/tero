@@ -400,3 +400,61 @@ fn race(n:Int) -> Result<Int,String> {
         "[tasks.scope.own]"
     );
 }
+
+#[test]
+fn cancelled_wait_never_resumes_across_its_old_deadline() {
+    let (out, events) = tasks(
+        "stale-wait",
+        RUNS,
+        r#"
+    let _ = catch Tasks.within(Duration.nanoseconds(2i), () => work(10i));
+    Console.print("returned");
+    Clock.wait(Duration.nanoseconds(20i));
+    Console.print("past");"#,
+    );
+    assert_eq!(
+        events,
+        [
+            r#"{"event":"wake","nanos":"2"}"#.to_string(),
+            r#"{"event":"wake","nanos":"3"}"#.to_string(),
+            r#"{"event":"wake","nanos":"23"}"#.to_string(),
+            exit_line(0)
+        ],
+        "[tasks.cancel.scope]"
+    );
+    assert_eq!(
+        out, "start 10\nclean 10\nreturned\npast\n",
+        "[tasks.cancel.cleanup]"
+    );
+}
+
+#[test]
+fn ten_thousand_cancelled_waits_reuse_timer_and_stack_storage() {
+    let bytes = native(
+        r#"
+needs Clock, Console
+fn wait_long() -> Int {
+    Clock.wait(Duration.hours(1i));
+    Console.print("stale");
+    return 1i;
+}
+needs Tasks, Clock, Console
+fn repeat(left:Int) -> ExitCode {
+    let _ = catch Tasks.within(Duration.nanoseconds(1i), () => wait_long());
+    return match left { 1i => ExitCode.Success, _ => repeat(left - 1i) };
+}
+needs Tasks, Clock, Console
+fn exercise() -> ExitCode {
+    return repeat(10_000i);
+}"#,
+    );
+    let events = run_everywhere("cancel-cycles", &bytes, &Host::Limited(64));
+    assert_eq!(
+        events,
+        [
+            r#"{"cycles":10000,"peakTimers":2,"remaining":0}"#.to_string(),
+            exit_line(0)
+        ],
+        "[tasks.within.form] [memory.scope.extent]"
+    );
+}
