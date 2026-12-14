@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use tero_base::{BuildMode, Code, VirtualProject};
-use tero_driver::{Stop, compile};
+use tero_base::{BuildMode, Code, Roots, VirtualProject};
+use tero_driver::{Stop, compile_rooted};
 
 pub fn programs_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../programs")
@@ -47,7 +47,11 @@ pub fn program(name: &str) -> VirtualProject {
 }
 
 pub fn broken_rules(name: &str) -> Vec<String> {
-    let compilation = compile(&program(name), BuildMode::Program, Stop::AfterLower);
+    broken_rules_with(name, Roots::Entry)
+}
+
+pub fn broken_rules_with(name: &str, roots: Roots) -> Vec<String> {
+    let compilation = compile_rooted(&program(name), BuildMode::Program, Stop::AfterLower, roots);
     compilation
         .diagnostics
         .iter()

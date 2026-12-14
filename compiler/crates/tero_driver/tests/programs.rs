@@ -1,6 +1,6 @@
 mod common;
 
-use tero_base::{BuildMode, Code};
+use tero_base::{BuildMode, Code, Roots};
 use tero_driver::{Stop, compile};
 
 #[test]
@@ -8,6 +8,17 @@ fn every_program_breaks_no_rule() {
     let mut problems = Vec::new();
     for name in common::program_names() {
         for broken in common::broken_rules(&name) {
+            problems.push(format!("{name}: {broken}"));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn every_program_breaks_no_rule_with_every_declaration_a_root() {
+    let mut problems = Vec::new();
+    for name in common::program_names() {
+        for broken in common::broken_rules_with(&name, Roots::Every) {
             problems.push(format!("{name}: {broken}"));
         }
     }
