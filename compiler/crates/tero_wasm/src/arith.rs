@@ -319,7 +319,7 @@ impl FunctionEmitter<'_, '_> {
                     Comparison::GreaterEqual => self.ins().f64_ge(),
                 };
             }
-            Repr::Bool | Repr::Tag => match comparison {
+            Repr::Bool => match comparison {
                 Comparison::Equal | Comparison::NotEqual => {
                     self.operand(&args[0])?;
                     self.operand(&args[1])?;
@@ -329,15 +329,8 @@ impl FunctionEmitter<'_, '_> {
                         self.ins().i32_ne();
                     }
                 }
-                _ => return Err(self.unsupported("ordering of Bool and enumerations")),
+                _ => return Err(self.unsupported("ordering of Bool")),
             },
-            Repr::Empty => {
-                let equal = matches!(
-                    comparison,
-                    Comparison::Equal | Comparison::LessEqual | Comparison::GreaterEqual
-                );
-                self.ins().i32_const(i32::from(equal));
-            }
             Repr::Decimal => {
                 let compare = self
                     .emitter
@@ -355,11 +348,7 @@ impl FunctionEmitter<'_, '_> {
                     Comparison::GreaterEqual => self.ins().i32_ge_s(),
                 };
             }
-            _ => {
-                return Err(
-                    self.unsupported("comparison of values other than numbers and enumerations")
-                );
-            }
+            _ => return Err(self.unsupported("comparison of values other than numbers and Bool")),
         }
         Ok(())
     }
