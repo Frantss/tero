@@ -167,10 +167,11 @@ pub enum RuntimeImport {
     Sum,
     WriteTime,
     DurationCompare,
+    MapRehash,
 }
 
 impl RuntimeImport {
-    pub const ALL: [RuntimeImport; 56] = [
+    pub const ALL: [RuntimeImport; 57] = [
         RuntimeImport::Init,
         RuntimeImport::Run,
         RuntimeImport::ExitCode,
@@ -227,6 +228,7 @@ impl RuntimeImport {
         RuntimeImport::Sum,
         RuntimeImport::WriteTime,
         RuntimeImport::DurationCompare,
+        RuntimeImport::MapRehash,
     ];
 
     pub const fn spec(self) -> FunctionSpec {
@@ -380,6 +382,9 @@ impl RuntimeImport {
             RuntimeImport::WriteTime => spec("rt_write_time", &[I32, I32, I32], &[], Milestone::M2),
             RuntimeImport::DurationCompare => {
                 spec("rt_duration_compare", &[I32, I32], &[I32], Milestone::M2)
+            }
+            RuntimeImport::MapRehash => {
+                spec("rt_map_rehash", &[I64, I32, I32, I32], &[], Milestone::M2)
             }
         }
     }

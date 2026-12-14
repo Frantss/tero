@@ -182,6 +182,7 @@ Storage rows (B8, M2). A view is the i64 of section 3.3. `stride` is the item st
 | `rt_map_find` | `(view, kind, key, equal, hash) -> i32` | The entry number, or -1. `kind` is the address of a `CollectionKind`; `key` is the address of a key slot; `equal` and `hash` are absolute table indices, used when `kind.key_kind` is `Callbacks`. |
 | `rt_map_insert`* | `(view, kind, entry, equal, hash, floor, site) -> view` | `entry` is an image of one entry (key slot, then value slot at `kind.value_offset`). A key that is there keeps its place and gets the new value. `floor` 0: the result is always new storage (also for a set item that is already there). `floor` other than 0: the entry is added after the last one when there is room, and a value is overwritten in place. |
 | `rt_map_remove`* | `(view, kind, key, equal, hash, site) -> view` | Never consumes: new storage, also when the key is not there. |
+| `rt_map_rehash` | `(view, kind, equal, hash)` | Record every entry of the view in its index, which the caller has zeroed. A map or set constant in static data has its entries and a zeroed index; `tero_init` calls this for each one that has an index, after it adds `static_base` to the addresses that the static data holds and after `rt_init`. `equal` and `hash` are as in `rt_map_find`. It allocates nothing. | M2 |
 | `rt_map_entries`*, `rt_set_to_array`* | `(view, kind, site) -> view` | |
 
 Key callbacks: `equal(left: i32, right: i32) -> i32` and `hash(key: i32) -> i64`, both on the addresses of key slots. They allocate nothing and need no register sync.
