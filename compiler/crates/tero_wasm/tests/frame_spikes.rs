@@ -8,6 +8,7 @@ use tero_wasm::{Mutation, emit, emit_with_mutation};
 
 const PRELUDE: &str = r#"from "@tero/host" import { Console, native_console };
 fn probe_begin() -> Int { return 0i; }
+fn probe_live() -> Int { return 0i; }
 fn probe_peak() -> Int { return 0i; }
 type Input = { x: Int, y: Int };
 type Acc = { x: Int, y: Int, z: Int };
@@ -161,8 +162,9 @@ fn main() -> ExitCode {{
   let answer = {call};
   Console.print("stop");
   let peak = probe_peak();
+  let live = probe_live();
   let result = {check};
-  Console.print("{{result}} {{peak}}");
+  Console.print("{{result}} {{peak}} {{live}}");
   return ExitCode.Success;
 }}
 "#
@@ -171,7 +173,7 @@ fn main() -> ExitCode {{
     )
 }
 
-fn run(bytes: &[u8], expected: u64) -> (u64, f64) {
+fn run(bytes: &[u8], expected: u64) -> (u64, u64, f64) {
     let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("spike.wasm");
     std::fs::write(&path, bytes).unwrap();
     let result = Command::new("node")
@@ -201,6 +203,7 @@ fn run(bytes: &[u8], expected: u64) -> (u64, f64) {
     (
         parts.next().unwrap().parse().unwrap(),
         parts.next().unwrap().parse().unwrap(),
+        parts.next().unwrap().parse().unwrap(),
     )
 }
 
@@ -219,11 +222,26 @@ fn spikes() {
             let (text, expected) = source(name, n);
             let (program, map) = lower(&text);
             let observed = emit_with_mutation(&program, &map, Mutation::Observe).unwrap();
-            let (peak, _) = run(&observed, expected);
-            let mut median = 0.0;
+            let (peak, live, _) = run(&observed, expected);
+            let limit = match name {
+                "P1" => 0,
+                "P2" | "Map" => live * 5 / 2,
+                "P3" => 64,
+                "P4" => 2 * live + 16,
+                "P5" => 256,
+                "P6" => 8192,
+                "P7" => 4 * live,
+                "Strings" | "Records" => 2 * live,
+                _ => unreachable!(),
+            };
+            assert!(
+                peak <= limit,
+                "[memory.scope.free] {name} n={n}: {peak} > {limit}, result {live}"
+            );
+
             if measure {
                 let bytes = emit(&program, &map).unwrap();
-                let mut times = vec![run(&bytes, expected).1];
+                let mut times = vec![run(&bytes, expected).2];
                 let repetitions = if times[0] < 50.0 {
                     11
                 } else if times[0] < 500.0 {
@@ -234,12 +252,12 @@ fn spikes() {
                     3
                 };
                 for _ in 1..repetitions {
-                    times.push(run(&bytes, expected).1);
+                    times.push(run(&bytes, expected).2);
                 }
                 times.sort_by(f64::total_cmp);
-                median = times[times.len() / 2];
+                let median = times[times.len() / 2];
+                eprintln!("{name} n={n} peak={peak} result={live} median={median:.4}ms");
             }
-            eprintln!("{name} n={n} peak={peak} median={median:.4}ms");
         }
     }
 }

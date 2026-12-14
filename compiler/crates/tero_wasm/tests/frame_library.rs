@@ -122,6 +122,12 @@ fn main() -> ExitCode {
   check("sum", Int.sum(ids(items)) == SUM);
   check("smallest", Int.smallest(ids(items)) == Option.Some { value: 0i });
   check("largest", Int.largest(ids(items)) == Option.Some { value: n - 1i });
+  let floats = Array.map(items, (a) => Int.to_float(key(a)));
+  check("float sum", Float.sum(floats) == Int.to_float(SUM));
+  check("float smallest", Float.smallest(floats) == Option.Some { value: 0.0f });
+  check("float largest", Float.largest(floats) == Option.Some { value: Int.to_float(n - 1i) });
+  let decimals = Array.map(items, (a) => Int.to_decimal(key(a)));
+  check("decimal sum", Decimal.sum(decimals) == Int.to_decimal(SUM));
   return ExitCode.Success;
 }
 "#;
