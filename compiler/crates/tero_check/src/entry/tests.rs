@@ -110,6 +110,11 @@ fn only_the_console_handler_is_accepted_for_now() {
     );
 }
 
+#[test]
+fn the_wasm_host_table_holds_the_console_only_until_host_wasm_is_decided() {
+    assert_eq!(super::WASM_HOST, &[tero_library::HostCapability::Console]);
+}
+
 const SERVE: &str =
     "Http.serve(80i, (_) => Response { status: 200i, headers: [], body: \"hello\" })";
 

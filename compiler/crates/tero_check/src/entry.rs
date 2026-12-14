@@ -9,6 +9,12 @@ use tero_types::{CallTarget, Ty, TypedProgram, WithSource};
 use crate::CheckInput;
 use crate::capabilities::Ctx;
 
+pub(crate) const WASM_HOST: &[HostCapability] = &[HostCapability::Console];
+
+pub(crate) fn wasm_provides(host: HostCapability) -> bool {
+    WASM_HOST.contains(&host)
+}
+
 pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &mut Diagnostics) {
     let ctx = Ctx::new(input, typed);
     check_mains(&ctx, diagnostics);
@@ -128,7 +134,7 @@ impl Installs<'_, '_> {
                     self.ctx.def(handler).name
                 ),
             ));
-        } else if host != HostCapability::Console {
+        } else if !wasm_provides(host) {
             self.diagnostics.push(Diagnostic::undecided(
                 tero_rules::host::WASM,
                 clause.span,
