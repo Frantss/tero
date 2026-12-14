@@ -4,6 +4,8 @@ mod expressions;
 mod generate;
 #[path = "eval/mutate.rs"]
 mod mutate;
+#[path = "eval/sharing.rs"]
+mod sharing;
 #[path = "eval/stack.rs"]
 mod stack;
 
@@ -112,7 +114,7 @@ impl Vm<'_> {
                 let i = local.0 as usize;
                 let v = &self.frame.locals[i];
                 if !self.reuse {
-                    return self.stack.copy(v, 0);
+                    return Ok(v.clone());
                 }
                 if self.frame.released[i] {
                     return Err(Fault::ReleasedLocal);

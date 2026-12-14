@@ -1,4 +1,5 @@
 use super::{Binding, Fault, Run};
+use std::collections::HashMap;
 use tero_core::FunctionId;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -99,16 +100,31 @@ impl Stack {
         }
     }
 
-    pub fn copy(&mut self, value: &Value, floor: usize) -> Run<Value> {
+    fn copy(&mut self, value: &Value, floor: usize) -> Run<Value> {
+        self.copy_part(value, floor, &mut HashMap::new())
+    }
+
+    fn copy_part(
+        &mut self,
+        value: &Value,
+        floor: usize,
+        forwarded: &mut HashMap<usize, Value>,
+    ) -> Run<Value> {
         match value {
             Value::Address(i, _) if *i >= floor => {
-                let cell = self.cell(value)?.clone();
+                let cell = self.cell(value)?;
+                if let Some(copy) = forwarded.get(i) {
+                    return Ok(copy.clone());
+                }
+                let cell = cell.clone();
                 let fields = cell
                     .fields
                     .iter()
-                    .map(|v| self.copy(v, floor))
+                    .map(|v| self.copy_part(v, floor, forwarded))
                     .collect::<Run<_>>()?;
-                Ok(self.alloc(cell.kind, fields))
+                let copy = self.alloc(cell.kind, fields);
+                forwarded.insert(*i, copy.clone());
+                Ok(copy)
             }
             _ => Ok(value.clone()),
         }
