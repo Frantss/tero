@@ -758,12 +758,315 @@ fn float_to_string_of_a_whole_number_stops_with_the_text_rule() {
     );
 }
 
+const OPTION_FUNCTIONS: &str = "
+fn show_int(parsed: Option<Int>) -> String {
+  return match parsed {
+    Option.Some { value } => \"some {value}\",
+    Option.None => \"none\",
+  };
+}
+
+fn show_float(parsed: Option<Float>) -> String {
+  return match parsed {
+    Option.Some { value } => \"some {value}\",
+    Option.None => \"none\",
+  };
+}
+
+fn show_decimal(parsed: Option<Decimal>) -> String {
+  return match parsed {
+    Option.Some { value } => \"some {value}\",
+    Option.None => \"none\",
+  };
+}
+
+fn say_int(number: Int) -> String {
+  return \"some {number}\";
+}
+
+fn say_float(number: Float) -> String {
+  return \"some {number}\";
+}
+
+fn say_decimal(number: Decimal) -> String {
+  return \"some {number}\";
+}
+
+fn show_non_zero_int(checked: Option<NonZero<Int>>) -> String {
+  return match checked {
+    Option.Some { value } => say_int(NonZero.value(value)),
+    Option.None => \"none\",
+  };
+}
+
+fn show_non_zero_float(checked: Option<NonZero<Float>>) -> String {
+  return match checked {
+    Option.Some { value } => say_float(NonZero.value(value)),
+    Option.None => \"none\",
+  };
+}
+
+fn show_non_zero_decimal(checked: Option<NonZero<Decimal>>) -> String {
+  return match checked {
+    Option.Some { value } => say_decimal(NonZero.value(value)),
+    Option.None => \"none\",
+  };
+}
+
+fn nan() -> Float {
+  return Float.sqrt(-1.0f);
+}
+
+fn zero() -> Float {
+  return 0.0f;
+}
+
+fn infinity() -> Float {
+  return Float.power(10.0f, 400.0f);
+}
+
+fn negate(a: Float) -> Float {
+  return -a;
+}
+";
+
 #[test]
-fn functions_that_return_an_option_compile_and_run() {
-    let body = "  let _ = Int.parse(\"12\");\n  let _ = Int.parse(\"1x\");\n  let _ = Float.parse(\"1.5\");\n  let _ = Decimal.parse(\"2.50\");\n  let _ = Float.to_int(3.0f);\n  let _ = Decimal.to_int(2.5d);\n  Console.print(\"ok\");\n";
-    let run = run("", body);
-    assert_eq!(run.stdout, "ok\n");
-    assert_eq!(run.end, exit_line(0));
+fn int_parse_accepts_an_optional_minus_and_digits_in_range() {
+    assert_prints(
+        OPTION_FUNCTIONS,
+        &[
+            ("show_int(Int.parse(\"12\"))", "some 12"),
+            ("show_int(Int.parse(\"-12\"))", "some -12"),
+            ("show_int(Int.parse(\"007\"))", "some 7"),
+            ("show_int(Int.parse(\"-0\"))", "some 0"),
+            (
+                "show_int(Int.parse(\"9223372036854775807\"))",
+                "some 9223372036854775807",
+            ),
+            (
+                "show_int(Int.parse(\"-9223372036854775808\"))",
+                "some -9223372036854775808",
+            ),
+            ("show_int(Int.parse(\"9223372036854775808\"))", "none"),
+            ("show_int(Int.parse(\"-9223372036854775809\"))", "none"),
+            ("show_int(Int.parse(\"\"))", "none"),
+            ("show_int(Int.parse(\"-\"))", "none"),
+            ("show_int(Int.parse(\"+1\"))", "none"),
+            ("show_int(Int.parse(\" 1\"))", "none"),
+            ("show_int(Int.parse(\"1 \"))", "none"),
+            ("show_int(Int.parse(\"1_0\"))", "none"),
+            ("show_int(Int.parse(\"1.0\"))", "none"),
+            ("show_int(Int.parse(\"--1\"))", "none"),
+            ("show_int(Int.parse(\"1x\"))", "none"),
+        ],
+    );
+}
+
+#[test]
+fn float_parse_follows_the_reference_form() {
+    assert_prints(
+        OPTION_FUNCTIONS,
+        &[
+            ("show_float(Float.parse(\"1.5\"))", "some 1.5"),
+            ("show_float(Float.parse(\"-2.5e-1\"))", "some -0.25"),
+            ("show_float(Float.parse(\"1.25E1\"))", "some 12.5"),
+            ("show_float(Float.parse(\"0.1\"))", "some 0.1"),
+            ("show_float(Float.parse(\"1.5x\"))", "none"),
+            ("show_float(Float.parse(\"\"))", "none"),
+            ("show_float(Float.parse(\"-\"))", "none"),
+            ("show_float(Float.parse(\"+1\"))", "none"),
+            ("show_float(Float.parse(\".5\"))", "none"),
+            ("show_float(Float.parse(\"5.\"))", "none"),
+            ("show_float(Float.parse(\"1e\"))", "none"),
+            ("show_float(Float.parse(\"1e+\"))", "none"),
+            ("show_float(Float.parse(\"nan\"))", "none"),
+            ("show_float(Float.parse(\"NaN\"))", "none"),
+            ("show_float(Float.parse(\"inf\"))", "none"),
+            ("show_float(Float.parse(\"-infinity\"))", "none"),
+            ("show_float(Float.parse(\"1_0.5\"))", "none"),
+            ("show_float(Float.parse(\"1e999\"))", "none"),
+        ],
+    );
+}
+
+#[test]
+fn decimal_parse_keeps_the_scale_and_refuses_more_than_28_digits() {
+    assert_prints(
+        OPTION_FUNCTIONS,
+        &[
+            ("show_decimal(Decimal.parse(\"2.50\"))", "some 2.50"),
+            ("show_decimal(Decimal.parse(\"-0.5\"))", "some -0.5"),
+            ("show_decimal(Decimal.parse(\"007.100\"))", "some 7.100"),
+            ("show_decimal(Decimal.parse(\"12\"))", "some 12"),
+            (
+                "show_decimal(Decimal.parse(\"9999999999999999999999999999\"))",
+                "some 9999999999999999999999999999",
+            ),
+            (
+                "show_decimal(Decimal.parse(\"12345678901234567890123456789\"))",
+                "none",
+            ),
+            (
+                "show_decimal(Decimal.parse(\"0.00000000000000000000000000001\"))",
+                "none",
+            ),
+            ("show_decimal(Decimal.parse(\"2.5e1\"))", "none"),
+            ("show_decimal(Decimal.parse(\"\"))", "none"),
+            ("show_decimal(Decimal.parse(\"-\"))", "none"),
+            ("show_decimal(Decimal.parse(\".5\"))", "none"),
+            ("show_decimal(Decimal.parse(\"5.\"))", "none"),
+            ("show_decimal(Decimal.parse(\"+1\"))", "none"),
+            ("show_decimal(Decimal.parse(\"1,5\"))", "none"),
+        ],
+    );
+}
+
+#[test]
+fn float_and_decimal_to_int_give_some_only_for_whole_values_in_range() {
+    assert_prints(
+        OPTION_FUNCTIONS,
+        &[
+            ("show_int(Float.to_int(4.0f))", "some 4"),
+            ("show_int(Float.to_int(negate(4.0f)))", "some -4"),
+            ("show_int(Float.to_int(negate(zero())))", "some 0"),
+            ("show_int(Float.to_int(2.5f))", "none"),
+            ("show_int(Float.to_int(nan()))", "none"),
+            ("show_int(Float.to_int(infinity()))", "none"),
+            ("show_int(Float.to_int(negate(infinity())))", "none"),
+            (
+                "show_int(Float.to_int(9_223_372_036_854_775_808.0f))",
+                "none",
+            ),
+            (
+                "show_int(Float.to_int(negate(9_223_372_036_854_775_808.0f)))",
+                "some -9223372036854775808",
+            ),
+            (
+                "show_int(Float.to_int(4_611_686_018_427_387_904.0f))",
+                "some 4611686018427387904",
+            ),
+            ("show_int(Decimal.to_int(2.00d))", "some 2"),
+            ("show_int(Decimal.to_int(-7.0d))", "some -7"),
+            ("show_int(Decimal.to_int(2.5d))", "none"),
+            (
+                "show_int(Decimal.to_int(9_223_372_036_854_775_807.0d))",
+                "some 9223372036854775807",
+            ),
+            (
+                "show_int(Decimal.to_int(9_223_372_036_854_775_808.0d))",
+                "none",
+            ),
+            (
+                "show_int(Decimal.to_int(-9_223_372_036_854_775_808.0d))",
+                "some -9223372036854775808",
+            ),
+            (
+                "show_int(Decimal.to_int(-9_223_372_036_854_775_809.0d))",
+                "none",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn non_zero_from_gives_some_for_a_value_that_is_not_zero() {
+    assert_prints(
+        OPTION_FUNCTIONS,
+        &[
+            ("show_non_zero_int(NonZero.from(5i))", "some 5"),
+            ("show_non_zero_int(NonZero.from(-5i))", "some -5"),
+            ("show_non_zero_int(NonZero.from(0i))", "none"),
+            ("show_non_zero_float(NonZero.from(2.5f))", "some 2.5"),
+            ("show_non_zero_float(NonZero.from(zero()))", "none"),
+            ("show_non_zero_float(NonZero.from(negate(zero())))", "none"),
+            ("show_non_zero_decimal(NonZero.from(2.50d))", "some 2.50"),
+            ("show_non_zero_decimal(NonZero.from(0.00d))", "none"),
+        ],
+    );
+}
+
+const DIVISION_FUNCTIONS: &str = "
+fn quotient(a: Int, divisor: NonZero<Int>) -> Int {
+  return a / divisor;
+}
+
+fn say(number: Int) -> String {
+  return \"{number}\";
+}
+
+fn divide(a: Int, b: Int) -> String {
+  return match NonZero.from(b) {
+    Option.Some { value } => say(quotient(a, value)),
+    Option.None => \"by zero\",
+  };
+}
+
+fn decimal_quotient(a: Decimal, divisor: NonZero<Decimal>) -> Decimal {
+  return a / divisor;
+}
+
+fn say_decimal(number: Decimal) -> String {
+  return \"{number}\";
+}
+
+fn divide_decimal(a: Decimal, b: Decimal) -> String {
+  return match NonZero.from(b) {
+    Option.Some { value } => say_decimal(decimal_quotient(a, value)),
+    Option.None => \"by zero\",
+  };
+}
+
+fn float_quotient(a: Float, divisor: NonZero<Float>) -> Float {
+  return a / divisor;
+}
+
+fn say_float(number: Float) -> String {
+  return \"{number}\";
+}
+
+fn divide_float(a: Float, b: Float) -> String {
+  return match NonZero.from(b) {
+    Option.Some { value } => say_float(float_quotient(a, value)),
+    Option.None => \"by zero\",
+  };
+}
+
+fn min() -> Int {
+  return -9_223_372_036_854_775_807i - 1i;
+}
+";
+
+#[test]
+fn division_by_a_checked_divisor_gives_the_quotient_or_the_by_zero_branch() {
+    assert_prints(
+        DIVISION_FUNCTIONS,
+        &[
+            ("divide(7i, -2i)", "-3"),
+            ("divide(-7i, -2i)", "3"),
+            ("divide(-7i, 2i)", "-3"),
+            ("divide(7i, 0i)", "by zero"),
+            ("divide(min(), 1i)", "-9223372036854775808"),
+            ("divide(min(), 2i)", "-4611686018427387904"),
+            ("divide_decimal(10.0d, 4.0d)", "2.5"),
+            (
+                "divide_decimal(1.0d, -3.0d)",
+                "-0.3333333333333333333333333333",
+            ),
+            ("divide_decimal(1.0d, 0.00d)", "by zero"),
+            ("divide_float(1.0f, -8.0f)", "-0.125"),
+            ("divide_float(1.0f, 0.0f)", "by zero"),
+        ],
+    );
+}
+
+#[test]
+fn dividing_the_smallest_int_by_a_variable_minus_one_is_the_overflow_defect() {
+    assert_defect_at(
+        DIVISION_FUNCTIONS,
+        "  let r = divide(min(), -1i);\n  Console.print(r);\n",
+        "memory.defect.overflow",
+        "a / divisor",
+    );
 }
 
 struct Sequence(u64);
