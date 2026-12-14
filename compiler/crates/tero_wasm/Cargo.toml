@@ -16,5 +16,6 @@ tero_rules = { path = "../tero_rules" }
 wasm-encoder = { version = "0.263", default-features = false, features = ["std"] }
 
 [dev-dependencies]
+tero_driver = { path = "../tero_driver" }
 wasmparser = { version = "0.263", default-features = false, features = ["std", "validate", "features"] }
 tero_wasm = { path = ".", features = ["probes"] }

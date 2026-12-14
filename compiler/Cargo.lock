@@ -230,6 +230,7 @@ dependencies = [
  "tero_abi",
  "tero_base",
  "tero_core",
+ "tero_driver",
  "tero_library",
  "tero_rules",
  "tero_wasm",
