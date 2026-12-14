@@ -17,6 +17,16 @@ fn assert_runs(name: &str, main: &str, stdout: &[&str], stderr: &[&str], exit: i
     assert_eq!(run.end, exit_line(exit), "{name}");
 }
 
+#[test]
+#[ignore = "needs the checked Int addition of track B7"]
+fn refunds_from_source_prints_its_expected_stdout() {
+    let run = run_everywhere("refunds", &compile_valid(&program("refunds")));
+    let (stdout, exit) = expected("refunds");
+    assert_eq!(run.stdout, stdout);
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(exit));
+}
+
 const CATCH_FORMS: &str = r#"from "@tero/host" import { Console, native_console };
 
 type Low = | TooSmall { value: Int };
