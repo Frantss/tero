@@ -237,7 +237,7 @@ impl FnLower<'_, '_> {
         plan: &RoutePlan,
         _b: &mut BlockBuilder,
     ) -> Lowered<CoreExpr> {
-        let _ = (type_args, fails, plan);
+        let _ = type_args;
         let definition = self.l.def(def);
         let namespace = definition
             .namespace
@@ -314,13 +314,13 @@ impl FnLower<'_, '_> {
                     .find(|entry| entry.intrinsic == Intrinsic::Function(function))
                     .map(|entry| entry.defects.to_vec())
                     .unwrap_or_default();
-                let _ = &mut args;
+                let on_failure = self.routes(fails, plan)?;
                 Ok(CoreExpr::Call(Call {
                     callee: Callee::Intrinsic(function),
                     args,
                     evidence: Vec::new(),
                     result,
-                    on_failure: Vec::new(),
+                    on_failure,
                     suspends: false,
                     defects,
                     span: e.span,

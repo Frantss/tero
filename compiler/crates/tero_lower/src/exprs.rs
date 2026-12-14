@@ -448,10 +448,23 @@ impl FnLower<'_, '_> {
         }
         .ok_or(())
         .or_else(|_| internal("an operator on a type it does not apply to"))?;
-        let defect = checked.then_some(tero_core::DefectSite {
-            rule: memory::defect::OVERFLOW,
-            span: e.span,
-        });
+        let ordering = matches!(
+            op,
+            BinaryOp::Less | BinaryOp::LessEqual | BinaryOp::Greater | BinaryOp::GreaterEqual
+        );
+        let defect = if checked {
+            Some(tero_core::DefectSite {
+                rule: memory::defect::OVERFLOW,
+                span: e.span,
+            })
+        } else if ordering && matches!(kind, TypeKind::Time(tero_core::TimeKind::Duration)) {
+            Some(tero_core::DefectSite {
+                rule: expressions::comparison::DURATION_ORDER,
+                span: e.span,
+            })
+        } else {
+            None
+        };
         let mut value = CoreExpr::Prim {
             op: prim,
             args: vec![first, second],

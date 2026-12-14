@@ -273,3 +273,34 @@ fn main() -> ExitCode {
     let text = tero_core::print_program(&program);
     assert!(text.contains("record Point (1i, 2i)"), "{text}");
 }
+
+#[test]
+fn ordering_durations_carries_its_defect_site() {
+    let fixture = crate::fixture::build_with(
+        &[(
+            "app/main.tero",
+            r#"fn shorter(a: Duration, b: Duration) -> Bool {
+  return a < b;
+}
+
+fn main() -> ExitCode {
+  let a = Duration.hours(1i);
+  let b = Duration.hours(2i);
+  let result = shorter(a, b);
+  return ExitCode.Success;
+}
+"#,
+        )],
+        &[(
+            "#prelude/duration.tero",
+            "fn Duration.hours(count: Int) -> Duration;\n",
+        )],
+    );
+    let program = lower_fixture(&fixture);
+    let text = tero_core::print_program(&program);
+    assert!(
+        text.contains("lt<Duration> l0!, l1! defect expressions.comparison.duration_order"),
+        "{text}"
+    );
+    assert!(text.contains("call intrinsic DurationHours(1i)"), "{text}");
+}

@@ -1,0 +1,83 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 String
+  t3 record console_log { prefix: String }
+  t4 record fixed_clockwork { value: Int }
+  t5 Unit
+capabilities
+  c0 Console host Console
+    slot 0 print<>(String) -> Unit
+  c1 Log
+    slot 0 line<>(String) -> Unit
+  c2 Clockwork
+    slot 0 tick<>() -> Int
+handlers
+  h0 native_console -> c0 host Console
+  h1 console_log -> c1 defined setup f1 env console_log operations [f3]
+  h2 fixed_clockwork -> c2 defined setup f2 env fixed_clockwork operations [f4]
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 now: Int scalar
+  local l1 _variant: ExitCode owned
+  body source {
+    yield with r0 h0() evidence [] suspends false -> ExitCode {
+      body source {
+        yield with r1 h1("> ") evidence [region 0] suspends false -> ExitCode {
+          body source {
+            yield with r2 h2(7i) evidence [] suspends false -> ExitCode {
+              body source {
+                do call operation c1.0 via region 1("hello") -> Unit
+                let l0 = call operation c2.0 via region 2() -> Int
+                let l1 = variant ExitCode#1 (l0!)
+                yield l1!
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+fn f1 console_log.setup(l0: String) -> console_log
+  kind HandlerSetup(h1); suspends false; tail_group -
+  instance console_log.setup <> []
+  evidence [c0]; captures []; fails []
+  local l0 prefix: String borrowed
+  body source {
+    yield record console_log (l0!)
+  }
+fn f2 fixed_clockwork.setup(l0: Int) -> fixed_clockwork
+  kind HandlerSetup(h2); suspends false; tail_group -
+  instance fixed_clockwork.setup <> []
+  evidence []; captures []; fails []
+  local l0 value: Int scalar
+  body source {
+    yield record fixed_clockwork (l0!)
+  }
+fn f3 console_log.line(l0: console_log, l1: String) -> Unit
+  kind Operation(h1, slot 0); suspends false; tail_group -
+  instance console_log.line <> []
+  evidence [c0]; captures []; fails []
+  local l0 environment: console_log borrowed
+  local l1 text: String borrowed
+  local l2 prefix: String borrowed
+  local l3 _text: String owned
+  body source {
+    let l2 = field l0!.0 of console_log
+    let l3 = interpolate {l2!: String} {l1!: String}
+    do call operation c0.0 via param 0(l3!) -> Unit defects [host.console.no_fail]
+    yield ()
+  }
+fn f4 fixed_clockwork.tick(l0: fixed_clockwork) -> Int
+  kind Operation(h2, slot 0); suspends false; tail_group -
+  instance fixed_clockwork.tick <> []
+  evidence []; captures []; fails []
+  local l0 environment: fixed_clockwork borrowed
+  local l1 value: Int scalar
+  body source {
+    let l1 = field l0!.0 of fixed_clockwork
+    yield l1!
+  }

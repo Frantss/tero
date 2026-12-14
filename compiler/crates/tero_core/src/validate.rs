@@ -721,9 +721,9 @@ impl Validator<'_> {
                         "intrinsic {intrinsic:?}: Call.defects is not the catalogue"
                     ));
                 }
-                if !call.on_failure.is_empty() {
-                    return fail("an intrinsic call has no failure routes");
-                }
+                let failures: Vec<TypeId> =
+                    call.on_failure.iter().map(|route| route.failure).collect();
+                self.routes(context, &call.on_failure, &failures)?;
             }
             Callee::Closure(operand) => {
                 let ty = self.operand_type(context, operand)?;

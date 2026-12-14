@@ -210,3 +210,57 @@ fn main() -> ExitCode {
     };
     assert_eq!(operations.len(), 3);
 }
+
+#[test]
+fn the_greeter_program_of_the_repository_lowers_through_a_user_handler() {
+    let program = lowered(include_str!("../../../../programs/greeter/app/main.tero"));
+    snapshot("greeter", &program);
+}
+
+#[test]
+fn a_two_line_handler_group_nests_its_lines_in_order_with_the_group_arguments() {
+    let program = lowered(
+        r#"from "@tero/host" import { Console, native_console };
+
+effect Log {
+  line(text: String) -> Unit;
+}
+
+effect Clockwork {
+  tick() -> Int;
+}
+
+needs Console
+handler console_log(prefix: String) -> Log {
+  line(text) {
+    Console.print("{prefix}{text}");
+  }
+}
+
+handler fixed_clockwork(value: Int) -> Clockwork {
+  tick() {
+    return value;
+  }
+}
+
+needs Console
+handler everything(prefix: String, start: Int) {
+  with console_log(prefix);
+  with fixed_clockwork(start);
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with everything("> ", 7i);
+  Log.line("hello");
+  let now = Clockwork.tick();
+  return ExitCode.Failure { code: now };
+}
+"#,
+    );
+    snapshot("handler_group_two_lines", &program);
+    let text = tero_core::print_program(&program);
+    let first = text.find("with r1 h1(\"> \")").expect("the first line");
+    let second = text.find("with r2 h2(7i)").expect("the second line");
+    assert!(first < second);
+}
