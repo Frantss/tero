@@ -21,6 +21,7 @@ cargo build --target wasm32-unknown-unknown -p tero_driver -p tero_wasm -p tero_
 step "Web: install, build the wasm, type check, test"
 cd "$compiler/web"
 bun install --frozen-lockfile
+rm -rf example/node_modules
 bun install --cwd example --frozen-lockfile
 sh scripts/build-wasm.sh
 bun run check
