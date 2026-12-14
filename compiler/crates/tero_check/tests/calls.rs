@@ -117,5 +117,10 @@ fn constants_are_not_values_of_other_constants_in_a_cycle() {
     let outcome = check_source(
         "let first = second;\nlet second = first;\n\nfn read() -> Int {\n  return 1i;\n}\n",
     );
-    assert!(outcome.diagnostics.is_empty(), "{}", outcome.render());
+    assert_eq!(
+        outcome.rules(),
+        ["[bindings.constant.compile_time]"],
+        "{}",
+        outcome.render()
+    );
 }
