@@ -155,3 +155,17 @@ fn a_binding_over_an_or_pattern_of_two_members_keeps_the_whole_union() {
         "type A = | One | Three;\ntype B = | Two;\nfn fine(r: Result<Int, A | B>) -> Int {\n  return match r {\n    Result.Ok { value } => value,\n    Result.Err { error: A.One | A.Three as e } => match e { A.One => 0i, A.Three => 1i },\n    Result.Err { error: B.Two } => 2i,\n  };\n}\n",
     );
 }
+#[test]
+fn a_binding_on_a_time_literal_pattern_keeps_its_type() {
+    rejects(
+        "fn broken(d: Date) -> Int {\n  return match d {\n    @2026-01-01 as x => match x { @2026-01-02 => 1i },\n    _ => 0i,\n  };\n}\n",
+        &["[matching.coverage.complete] app/case.tero:3"],
+    );
+    accepts(
+        "fn fine(d: Date) -> Int {\n  return match d {\n    @2026-01-01 as x => x.year,\n    _ => 0i,\n  };\n}\n",
+    );
+    rejects(
+        "fn broken(d: Date) -> Int {\n  return match d {\n    @2026-01-01T10:00:00Z => 1i,\n    _ => 0i,\n  };\n}\n",
+        &["[types.subtype.none] app/case.tero:3"],
+    );
+}

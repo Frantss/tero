@@ -123,7 +123,7 @@ impl Checker<'_> {
                     Literal::String(_) => self.string_t(),
                     Literal::Bool(_) => self.bool_t(),
                     Literal::Unit => self.unit_t(),
-                    Literal::Time(_) => return T::Error,
+                    Literal::Time(value) => self.named(self.time_def(value)),
                 };
                 self.expect(pattern.span, &ty, scrutinee, Ctx::Default, None);
                 ty

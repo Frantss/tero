@@ -135,7 +135,7 @@ impl Checker<'_> {
         base
     }
 
-    fn time_def(&self, value: &TimeValue) -> DefId {
+    pub(crate) fn time_def(&self, value: &TimeValue) -> DefId {
         match value {
             TimeValue::Instant { .. } => self.b.instant,
             TimeValue::ZonedDateTime { .. } => self.b.zoned_date_time,
