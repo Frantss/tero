@@ -30,19 +30,46 @@ fn every_program_has_the_project_a_milestone_needs() {
 }
 
 #[test]
-fn every_program_states_its_output_and_exit_code() {
+fn every_program_states_its_output_and_how_it_ends() {
     for name in common::program_names() {
         let folder = common::programs_root().join(&name);
         let stdout = std::fs::read_to_string(folder.join("expected.stdout"))
             .unwrap_or_else(|_| panic!("{name} lacks expected.stdout"));
         assert!(stdout.ends_with('\n') && !stdout.is_empty(), "{name}");
-        let exit = std::fs::read_to_string(folder.join("expected.exit"))
-            .unwrap_or_else(|_| panic!("{name} lacks expected.exit"));
-        let code: u8 = exit
-            .trim()
-            .parse()
-            .unwrap_or_else(|_| panic!("{name}: exit code"));
-        assert_eq!(exit, format!("{code}\n"), "{name}");
+        let exit = std::fs::read_to_string(folder.join("expected.exit")).ok();
+        let defect = std::fs::read_to_string(folder.join("expected.defect")).ok();
+        match (exit, defect) {
+            (Some(exit), None) => {
+                let code: u8 = exit
+                    .trim()
+                    .parse()
+                    .unwrap_or_else(|_| panic!("{name}: exit code"));
+                assert_eq!(exit, format!("{code}\n"), "{name}");
+            }
+            (None, Some(defect)) => {
+                let (rule, place) = defect.trim_end().split_once(' ').unwrap_or_else(|| {
+                    panic!("{name}: expected.defect holds a rule ID and path:line:column")
+                });
+                assert!(
+                    tero_rules::RuleId::find(rule).is_some(),
+                    "{name}: unknown rule {rule}"
+                );
+                let parts: Vec<&str> = place.split(':').collect();
+                assert!(
+                    parts.len() == 3
+                        && parts[1..]
+                            .iter()
+                            .all(|n| n.parse::<u32>().is_ok_and(|n| n > 0)),
+                    "{name}: expected.defect place {place}"
+                );
+                assert!(
+                    defect.ends_with('\n') && defect.lines().count() == 1,
+                    "{name}"
+                );
+            }
+            _ => panic!("{name} needs exactly one of expected.exit and expected.defect"),
+        }
+
         let main = &common::program(&name).files["app/main.tero"];
         let prints = main.matches("Console.print(").count();
         assert_eq!(
