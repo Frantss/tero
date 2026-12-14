@@ -2786,7 +2786,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [machines.work.count] | R | A second `work` in a state is rejected (M3). |
 | [machines.work.machines] | R | A machine operation as the call of `work` is rejected (M3). |
 | [machines.after.same_moment] | A | Provisional: when several timers of one state pass at the same moment the `after` line written first wins; the others are dropped with the state. |
-| [machines.after.not_positive] | R/O | A literal duration that isn't positive is rejected (M3). A computed one: question 15. |
+| [machines.after.not_positive] | A | Provisional: an `after` whose duration is zero or negative fires at once, behind the events already queued when the state was entered; it reads no clock. |
 | [machines.capability.fake_form] | R | A handler declared for a machine capability is rejected (M3). |
 | [machines.capability.other_region] | O | M3; question 15. |
 | [machines.done.type] | A | `done` is accepted. Its result has the internal type `Ty::FinalSnapshot`, which has no source name; a source type name for it is not offered ([matching.coverage.final_states]). |
@@ -3201,7 +3201,7 @@ Meanwhile three dot-separated numbers (`2.4.1`) count as exact and anything else
 
 ### 15. Run-time behaviour the playground must choose
 
-Rules: [memory.defect.report], [capabilities.cleanup.defect], [machines.after.not_positive], [machines.done.already_ended], [machines.capability.other_region].
+Rules: [memory.defect.report], [capabilities.cleanup.defect], [machines.done.already_ended], [machines.capability.other_region].
 
 ```tero
 fn main() -> ExitCode {

@@ -1023,7 +1023,7 @@ Run worker (`run-worker.ts`), one per run:
 | [tasks.within.stop_point] | Draft | Followed by construction (5.8). |
 | [tasks.limit.below_one] | Provisional | Defect, raised by the runtime with the call's site. |
 | [machines.after.same_moment] | Provisional | Timers of one state fire in the order of their `after` lines (equal deadlines keep the order they were scheduled in); the first outcome changes the state and the later ones are stale. |
-| [machines.after.not_positive] | Open | Same as [host.clock.not_positive]. Owner. |
+| [machines.after.not_positive] | Provisional | A zero or negative duration completes the job while the state is entered: its node goes to the back of the machine's queue, so it follows the events already queued, and no timer is set. |
 | [machines.done.already_ended] | Open | Stop as undecided if the call arrives after the machine ends. |
 | [machines.capability.other_region] | Open | Stop as undecided before reading an address from another region. |
 | [machines.wait_event.never] | Draft | Followed. |
@@ -1074,7 +1074,7 @@ Each has the choice this backend made until the owner decides.
 12. **A program that waits forever** (no ready task, no host operation, no timer, `main` not ended): the playground reports `stalled`. Is that a defect, and which rule?
 13. **Duplicate map keys at run time** ([types.map.duplicate]): first position, last value?
 14. **[tasks.first.error_order]**: decided (Provisional), item order. **[tasks.first.empty]**: decided (Provisional), `Result.Err([])`.
-15. **A zero or negative wait**: [host.clock.not_positive] is decided (Provisional, yield once); [machines.after.not_positive] is still open.
+15. **A zero or negative wait**: both [host.clock.not_positive] (yield once) and [machines.after.not_positive] (fire at once, behind the queued events) are decided (Provisional).
 16. **Fuel**: the backend has no step limit and runs pure code until it ends or the user stops it. Confirm that the playground needs no step limit.
 17. **Stop**: is a hard stop with no cleanups the right meaning of the Stop button ([host.cancel.signal], [capabilities.cleanup.defect])?
 

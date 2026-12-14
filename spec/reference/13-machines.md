@@ -652,7 +652,7 @@ See [host.clock.exact_duration].
 
 [machines.after.same_moment] **Provisional.** When two or more timers of one state pass at the same moment, the outcome of the `after` line written first is taken. The others are cancelled with the state.
 
-[machines.after.not_positive] **Open.** What does a zero or negative duration do?
+[machines.after.not_positive] **Provisional.** An `after` timer whose duration is zero or negative fires at once, after the events that were in the machine's queue when the state was entered have been handled. It reads no clock. See [host.clock.not_positive].
 
 ```tero
 // Valid
@@ -668,6 +668,68 @@ state WaitingToRetry { attempt: Int } {
 ```tero
 // Invalid: [machines.after.duration]
 after 5i => Paying { attempt: attempt + 1i };
+```
+
+```tero
+// Valid
+// main prints "running idle"
+from "@tero/host" import { Clock, Console, native_clock, native_console };
+
+type TimerEvent =
+  | Begin
+  | Halt;
+
+type TimerContext = {
+  limit: Duration,
+};
+
+needs Clock
+machine Timer(limit: Duration) -> Machine<TimerContext, TimerEvent, Never> {
+  initial {
+    return TimerContext { limit };
+  }
+
+  start state Idle {
+    on TimerEvent.Begin => Running;
+    on TimerEvent.Halt => stay;
+  }
+
+  state Running {
+    after context.limit => Idle;
+    on TimerEvent.Begin => stay;
+    on TimerEvent.Halt => Idle;
+  }
+}
+
+fn state_name(snapshot: Snapshot<Timer>) -> String {
+  return match snapshot.state {
+    Timer.Idle => "idle",
+    Timer.Running => "running",
+  };
+}
+
+needs Timer
+fails MachineEnded
+fn begin_and_look(timer: Address<Timer>) -> String {
+  let first = try Timer.wait(timer, TimerEvent.Begin);
+  let later = try Timer.snapshot(timer);
+  let before = state_name(first);
+  let after = state_name(later);
+  return "{before} {after}";
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  with Timer.run();
+  let timer = Timer.start(Duration.seconds(0i));
+  let text = catch begin_and_look(timer);
+  Console.print(match text {
+    Result.Ok { value } => value,
+    Result.Err { error: MachineEnded.Ended } => "ended",
+  });
+  return ExitCode.Success;
+}
 ```
 
 ```tero

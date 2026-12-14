@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 244 Provisional, 125 Draft and 93 Open. None is On hold.
+Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 245 Provisional, 125 Draft and 92 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -738,7 +738,7 @@ Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 244 Provis
 | [machines.after.several] | Approved | 13.8 Timers |
 | [machines.after.fixed_time] | Approved | 13.8 Timers |
 | [machines.after.same_moment] | Provisional | 13.8 Timers |
-| [machines.after.not_positive] | Open | 13.8 Timers |
+| [machines.after.not_positive] | Provisional | 13.8 Timers |
 | [machines.leave.cancel] | Approved | 13.9 Leaving a state |
 | [machines.leave.reenter] | Approved | 13.9 Leaving a state |
 | [machines.capability.name] | Approved | 13.11 The machine capability |

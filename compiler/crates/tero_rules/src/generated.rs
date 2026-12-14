@@ -643,7 +643,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "machines.after.several", status: Status::Approved, kind: Kind::Uncatalogued, section: "13.8 Timers" },
     RuleInfo { id: "machines.after.fixed_time", status: Status::Approved, kind: Kind::CompileError, section: "13.8 Timers" },
     RuleInfo { id: "machines.after.same_moment", status: Status::Provisional, kind: Kind::Uncatalogued, section: "13.8 Timers" },
-    RuleInfo { id: "machines.after.not_positive", status: Status::Open, kind: Kind::Uncatalogued, section: "13.8 Timers" },
+    RuleInfo { id: "machines.after.not_positive", status: Status::Provisional, kind: Kind::Uncatalogued, section: "13.8 Timers" },
     RuleInfo { id: "machines.leave.cancel", status: Status::Approved, kind: Kind::Uncatalogued, section: "13.9 Leaving a state" },
     RuleInfo { id: "machines.leave.reenter", status: Status::Approved, kind: Kind::Uncatalogued, section: "13.9 Leaving a state" },
     RuleInfo { id: "machines.capability.name", status: Status::Approved, kind: Kind::Uncatalogued, section: "13.11 The machine capability" },
