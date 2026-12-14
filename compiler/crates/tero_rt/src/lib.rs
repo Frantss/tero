@@ -5,6 +5,8 @@ pub mod float;
 mod frames;
 pub mod int;
 mod int_text;
+mod machines;
+pub use machines::MachineRequest;
 mod map;
 mod mappers;
 mod ops;

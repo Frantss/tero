@@ -116,7 +116,7 @@ impl<P: Platform> Runtime<P> {
                 return Ok(RunStatus::Done);
             }
             if self.timers.len.get() != 0 {
-                self.fire_due(self.platform.steady_now());
+                self.fire_due(self.platform.steady_now())?;
             }
             if self.ready.first.get() == 0 {
                 if self.task_field(task::STATE) != task::state::WAITING {

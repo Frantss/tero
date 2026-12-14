@@ -25,6 +25,9 @@ impl<P: Platform> Runtime<P> {
     }
 
     pub(crate) fn resume_task(&self, current: u32) -> Result<(), Stop> {
+        if self.platform.load(current + crate::tasks::ENTRY) == crate::machines::RUN_MACHINE {
+            return self.machine_turn(current);
+        }
         let fuel = self.fuel();
         let saved = current + task::REGISTERS;
         self.copy_registers(saved, self.registers_address());

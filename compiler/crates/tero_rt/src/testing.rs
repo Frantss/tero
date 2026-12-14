@@ -20,6 +20,7 @@ pub const HASH_COLLIDING: u32 = 0xE2;
 type Program = Box<dyn FnMut(&TestPlatform) -> i32>;
 
 pub struct TestPlatform {
+    pub loads: std::cell::Cell<u64>,
     pub now: std::cell::Cell<i64>,
     memory: RefCell<Vec<u8>>,
     maximum_pages: u32,
@@ -29,6 +30,7 @@ pub struct TestPlatform {
 impl TestPlatform {
     pub fn new(initial_pages: u32, maximum_pages: u32) -> Self {
         TestPlatform {
+            loads: std::cell::Cell::new(0),
             now: std::cell::Cell::new(0),
             memory: RefCell::new(std::vec![0; initial_pages as usize * PAGE]),
             maximum_pages,
@@ -67,6 +69,7 @@ impl Platform for TestPlatform {
     }
 
     fn load(&self, address: u32) -> u32 {
+        self.loads.set(self.loads.get() + 1);
         let memory = self.memory.borrow();
         let at = address as usize;
         u32::from_le_bytes(memory[at..at + 4].try_into().expect("four bytes"))
@@ -110,6 +113,9 @@ impl Platform for TestPlatform {
         }
     }
 
+    fn call_machine(&self, _slot: u32, _machine: u32, input: u32) -> u32 {
+        input
+    }
     fn call_task(&self, table_index: u32) -> i32 {
         assert_eq!(table_index, TABLE_BASE);
         (self.program.borrow_mut())(self)

@@ -5,7 +5,7 @@ use tero_abi::{RuntimeRule, SEGMENT_HEADER_SIZE, TaskControlBlock, View, offset,
 const PARENT: u32 = offset_of!(TaskControlBlock, parent) as u32;
 const RESULT: u32 = offset_of!(TaskControlBlock, result_slot) as u32;
 const CALLBACK: u32 = offset_of!(TaskControlBlock, callback) as u32;
-const ARGUMENT: u32 = offset_of!(TaskControlBlock, argument) as u32;
+pub(crate) const ARGUMENT: u32 = offset_of!(TaskControlBlock, argument) as u32;
 const DESTINATION: u32 = offset_of!(TaskControlBlock, destination) as u32;
 pub(crate) const ENTRY: u32 = offset_of!(TaskControlBlock, entry) as u32;
 pub(crate) const RESUME: u32 = offset_of!(TaskControlBlock, resume_code) as u32;
@@ -15,9 +15,9 @@ const WITHIN: u32 = offset_of!(TaskControlBlock, within) as u32;
 const CANCEL: u32 = offset_of!(TaskControlBlock, cancel_until) as u32;
 pub(crate) const TOP: u32 = offset_of!(TaskControlBlock, innermost) as u32;
 
-const CHILD_RESULT: u32 = (size_of::<TaskControlBlock>() as u32).next_multiple_of(8);
-const SEGMENT: u32 = CHILD_RESULT + 16;
-const CHILD_SIZE: u32 = SEGMENT + 1024;
+pub(crate) const CHILD_RESULT: u32 = (size_of::<TaskControlBlock>() as u32).next_multiple_of(8);
+pub(crate) const SEGMENT: u32 = CHILD_RESULT + 16;
+pub(crate) const CHILD_SIZE: u32 = SEGMENT + 1024;
 
 const ITEMS: u32 = 0;
 const LENGTH: u32 = 4;
@@ -119,7 +119,7 @@ impl<P: Platform> Runtime<P> {
         Ok(status::PENDING)
     }
 
-    fn prepare_child(&self, parent: u32, child: u32, entry: u32) {
+    pub(crate) fn prepare_child(&self, parent: u32, child: u32, entry: u32) {
         let p = &self.platform;
         for word in 0..task::BLOCK_WORDS {
             p.store(child + word * 4, 0);
@@ -139,7 +139,7 @@ impl<P: Platform> Runtime<P> {
         p.store(child + ENTRY, entry);
         p.store(child + RESULT, child + CHILD_RESULT);
     }
-    fn release_child(&self, child: u32) {
+    pub(crate) fn release_child(&self, child: u32) {
         let p = &self.platform;
         let mut segment =
             p.load(child + task::REGISTERS + offset::REGISTERS_BASE) - SEGMENT_HEADER_SIZE;
@@ -175,6 +175,9 @@ impl<P: Platform> Runtime<P> {
         let p = &self.platform;
         let parent = p.load(child + PARENT);
         p.store(child + task::STATE, task::state::DONE);
+        if parent == 0 {
+            return self.finish_job(child, code);
+        }
         if p.load(child + task::ID) == 0 {
             self.finish_watch(child, parent);
             return Ok(());
@@ -352,13 +355,13 @@ impl<P: Platform> Runtime<P> {
         Ok(code)
     }
 
-    pub fn task_poll(&self) -> i32 {
+    pub fn task_poll(&self) -> Result<i32, Stop> {
         let task = self.register(offset::REGISTERS_TASK);
         if self.timers.len.get() != 0 {
-            self.fire_due(self.platform.steady_now());
-            return self.take_code(task);
+            self.fire_due(self.platform.steady_now())?;
+            return Ok(self.take_code(task));
         }
-        status::READY
+        Ok(status::READY)
     }
 
     pub(crate) fn take_code(&self, task: u32) -> i32 {
@@ -381,7 +384,7 @@ impl<P: Platform> Runtime<P> {
         }
     }
 
-    fn mark_cancelled(&self, task: u32, until: u32) -> u32 {
+    pub(crate) fn mark_cancelled(&self, task: u32, until: u32) -> u32 {
         let p = &self.platform;
         if p.load(task + task::STATE) == task::state::DONE {
             return 0;
@@ -409,6 +412,7 @@ impl<P: Platform> Runtime<P> {
         if group != 0 {
             return group;
         }
+        self.drop_machine_wait(task);
         self.remove_timer(task + TIMER);
         let ticket = p.load(task + task::WAITING_ON);
         if ticket != 0 {
@@ -420,7 +424,7 @@ impl<P: Platform> Runtime<P> {
         0
     }
 
-    fn cancel_children(&self, root: u32) {
+    pub(crate) fn cancel_children(&self, root: u32) {
         let p = &self.platform;
         p.store(root + CANCELLED, 1);
         let mut group = root;
@@ -500,7 +504,7 @@ mod exports {
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn rt_task_poll() -> i32 {
-        runtime().task_poll()
+        settle(runtime().task_poll())
     }
 }
 #[cfg(test)]
@@ -547,7 +551,11 @@ mod tests {
                 top = rt.within(duration, top, 0, 0, NO_SITE).unwrap();
             }
             rt.platform.now.set(10);
-            assert_eq!(rt.task_poll(), status::CANCELLED, "[tasks.cancel.scope]");
+            assert_eq!(
+                rt.task_poll().unwrap(),
+                status::CANCELLED,
+                "[tasks.cancel.scope]"
+            );
             assert_eq!(rt.platform.load(task + CANCEL), outer);
             assert_eq!(rt.next_deadline(), -1);
             let reads = rt.timers.visits.get();

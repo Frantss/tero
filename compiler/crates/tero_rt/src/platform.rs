@@ -10,6 +10,7 @@ pub trait Platform {
     fn copy_within(&self, from: u32, to: u32, length: u32);
     fn call_equal(&self, table_index: u32, left: u32, right: u32) -> bool;
     fn call_hash(&self, table_index: u32, key: u32) -> u64;
+    fn call_machine(&self, slot: u32, machine: u32, input: u32) -> u32;
     fn call_task(&self, table_index: u32) -> i32;
     fn registers_address(&self) -> u32;
     fn main_task_block_address(&self) -> u32;

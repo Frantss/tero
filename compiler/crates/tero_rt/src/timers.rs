@@ -181,7 +181,7 @@ impl<P: Platform> Runtime<P> {
         })
     }
 
-    pub(crate) fn fire_due(&self, now: i64) {
+    pub(crate) fn fire_due(&self, now: i64) -> Result<(), Stop> {
         while self.timers.len.get() != 0 {
             let timer = self.timers.load(&self.platform, 0);
             if timer.deadline > i128::from(now) {
@@ -189,11 +189,20 @@ impl<P: Platform> Runtime<P> {
             }
             self.remove_timer(timer.handle);
             if timer.handle == timer.task + crate::tasks::TIMER {
-                self.enqueue(timer.task);
+                if self.platform.load(timer.task + crate::tasks::ENTRY)
+                    == crate::machines::NATIVE_TIMER
+                {
+                    self.platform
+                        .store(timer.task + task::STATE, task::state::DONE);
+                    self.finish_job(timer.task, tero_abi::status::READY)?;
+                } else {
+                    self.enqueue(timer.task);
+                }
             } else {
                 self.timeout(timer.task, timer.handle);
             }
         }
+        Ok(())
     }
 }
 
@@ -209,12 +218,12 @@ mod tests {
         for (id, deadline) in ids.into_iter().zip([9, 5, 9, 9]) {
             rt.schedule(id, deadline, NO_SITE).unwrap();
         }
-        rt.fire_due(4);
+        rt.fire_due(4).unwrap();
         assert_eq!(rt.dequeue(), None);
-        rt.fire_due(5);
+        rt.fire_due(5).unwrap();
         assert_eq!(rt.dequeue(), Some(0x400), "[host.test.fake_clock_form]");
         assert_eq!(rt.next_deadline(), 9);
-        rt.fire_due(9);
+        rt.fire_due(9).unwrap();
         for id in [0x800, 0x600, 0x300] {
             assert_eq!(rt.dequeue(), Some(id), "[host.test.settle]");
         }
@@ -258,7 +267,7 @@ mod tests {
                 rt.schedule(first + i * stride, i128::from(n - i), NO_SITE)
                     .unwrap();
             }
-            rt.fire_due(n as i64);
+            rt.fire_due(n as i64).unwrap();
             for i in (0..n).rev() {
                 assert_eq!(rt.dequeue(), Some(first + i * stride));
             }

@@ -88,6 +88,11 @@ impl Platform for Linear {
         hash(key as i32) as u64
     }
 
+    fn call_machine(&self, slot: u32, machine: u32, input: u32) -> u32 {
+        let callback =
+            unsafe { core::mem::transmute::<usize, extern "C" fn(u32, u32) -> u32>(slot as usize) };
+        callback(machine, input)
+    }
     fn call_task(&self, table_index: u32) -> i32 {
         let entry =
             unsafe { core::mem::transmute::<usize, extern "C" fn() -> i32>(table_index as usize) };
