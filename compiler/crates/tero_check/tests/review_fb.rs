@@ -381,37 +381,33 @@ fn a_handler_reached_only_through_a_handler_group_is_reachable() {
     }
 }
 #[test]
-fn an_operator_a_field_read_a_pipe_or_an_interpolation_in_a_constant_is_unsupported() {
-    rejects(
-        "let total = 1i + 2i;\n",
-        &["[bindings.constant.value] unsupported app/case.tero:1"],
-    );
-    rejects(
-        "let low = -1i;\n",
-        &["[bindings.constant.value] unsupported app/case.tero:1"],
-    );
-    rejects(
-        "type Pair = { left: Int };\nlet pair = Pair { left: 1i };\nlet left = pair.left;\n",
-        &["[bindings.constant.value] unsupported app/case.tero:3"],
-    );
-    rejects(
-        "let size = [1i] |> Array.length(%) |> Int.abs(%);\n",
-        &["[bindings.constant.value] unsupported app/case.tero:1"],
-    );
-    rejects(
-        "let name = \"a\";\nlet greeting = \"hello {name}\";\n",
-        &["[bindings.constant.value] unsupported app/case.tero:2"],
-    );
+fn an_operator_a_field_read_or_an_interpolation_in_a_constant_breaks_the_value_rule_once() {
+    for (source, line) in [
+        ("let total = 1i + 2i + 3i;\n", 1),
+        ("let low = -1i;\n", 1),
+        ("let flag = not true;\n", 1),
+        (
+            "type Pair = { left: Int };\nlet pair = Pair { left: 1i };\nlet left = pair.left;\n",
+            3,
+        ),
+        ("let name = \"a\";\nlet greeting = \"hello {name}\";\n", 2),
+        ("let size = Int.abs(1i + 2i);\n", 1),
+    ] {
+        rejects(
+            source,
+            &[&format!("[bindings.constant.value] app/case.tero:{line}")],
+        );
+    }
     accepts(
-        "type Pair = { left: Int };\nlet pair = Pair { left: 1i };\nlet size = Array.length([1i, 2i]);\nlet text = \"plain\";\n",
+        "type Pair = { left: Int };\nlet pair = Pair { left: 1i };\nlet size = [1i] |> Array.length(%) |> Int.abs(%);\nlet text = \"plain\";\n",
     );
 }
 
 #[test]
-fn a_decimal_sum_or_product_beyond_28_digits_is_unsupported_not_rounded() {
+fn an_exact_decimal_result_beyond_28_digits_stops_the_program_at_compile_time() {
     rejects(
         "let sum = Decimal.sum([999_999_999_999_999_999_999_999_999.9d, 0.15d]);\n",
-        &["[types.decimal.precision] unsupported app/case.tero:1"],
+        &["[bindings.constant.compile_time] app/case.tero:1"],
     );
 }
 #[test]

@@ -6,20 +6,11 @@ use tero_types::CallTarget;
 
 use super::machine::Machine;
 
-pub(super) struct Violations {
-    pub(super) broken: Vec<(Span, String)>,
-    pub(super) unlisted: Vec<(Span, String)>,
-}
-
-pub(super) fn check(machine: &Machine, expr: &Expr) -> Violations {
+pub(super) fn check(machine: &Machine, expr: &Expr) -> Vec<(Span, String)> {
     let mut found = Vec::new();
+    unlisted_forms(expr, &mut found);
     visit(machine, expr, &mut found);
-    let mut unlisted = Vec::new();
-    unlisted_forms(expr, &mut unlisted);
-    Violations {
-        broken: found,
-        unlisted,
-    }
+    found
 }
 
 fn unlisted_forms(expr: &Expr, found: &mut Vec<(Span, String)>) {
@@ -35,7 +26,6 @@ impl Visit for UnlistedFinder<'_> {
     fn expr(&mut self, expr: &Expr) {
         let what = match &expr.kind {
             ExprKind::Unary { .. } | ExprKind::Binary { .. } => "an operator",
-            ExprKind::Pipe { .. } => "a pipe",
             ExprKind::Field { .. } => "a field read",
             ExprKind::Literal(Literal::String(text))
                 if text
@@ -57,7 +47,7 @@ impl Visit for UnlistedFinder<'_> {
         self.found.push((
             expr.span,
             format!(
-                "{what} in a constant: the Reference lists literals, constructors, other constants and pure prelude functions and doesn't say whether this form is allowed"
+                "{what} is not allowed in a constant: its value is built only from literals, constructors, other constants and calls to pure prelude functions"
             ),
         ));
     }
