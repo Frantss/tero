@@ -1,4 +1,4 @@
-use crate::tests::{block, call, function, int, let_, local, program_with, read, yield_};
+use crate::tests::{block, call, function, int, last, let_, local, program_with, read, yield_};
 use crate::*;
 
 const BOOL: TypeId = TypeId(0);
@@ -246,7 +246,7 @@ fn a_record_fold_over_a_borrowed_array_reuses_the_record_and_borrows_the_slice()
 }
 
 #[test]
-fn a_string_build_passes_the_new_string_as_fresh() {
+fn a_string_build_over_an_owned_accumulator_appends_in_place() {
     let string = TypeId(2);
     let piece = local("piece", string, Ownership::Owned);
     let next = local("next", string, Ownership::Owned);
@@ -299,7 +299,16 @@ fn a_string_build_passes_the_new_string_as_fresh() {
     assert_eq!(ownership(text, 0), Ownership::Owned);
     assert_eq!(
         modes_of(text),
-        vec![ArgMode::Fresh, ArgMode::Scalar, ArgMode::Scalar]
+        vec![
+            ArgMode::Reuses(LocalId(0)),
+            ArgMode::Scalar,
+            ArgMode::Scalar
+        ]
+    );
+    let printed = crate::print_program(&program);
+    assert!(
+        printed.contains("grow concat String base l0! args [l4!] consumes true"),
+        "{printed}"
     );
     validate(&program).unwrap();
 }
@@ -852,4 +861,336 @@ fn the_validator_refuses_a_tail_argument_whose_ownership_cannot_be_proven() {
         tail.call.args[0] = read(4);
     }
     refused_with(&program, "cannot be proven");
+}
+
+fn peek() -> Function {
+    function(
+        "peek",
+        FunctionKind::Declared,
+        vec![("a", INTS)],
+        INT,
+        vec![],
+        block(vec![], yield_(Expr::Operand(int(0)))),
+    )
+}
+
+fn held_loop() -> Function {
+    counting_loop(
+        "hold",
+        vec![("acc", INTS), ("i", INT), ("n", INT), ("held", INTS)],
+        vec![
+            local("probe", INT, Ownership::Scalar),
+            local("next", INTS, Ownership::Owned),
+            local("step", INT, Ownership::Scalar),
+        ],
+        read(0),
+        vec![
+            let_(
+                5,
+                Expr::Call(call(Callee::Function(FunctionId(3)), vec![read(3)], INT)),
+            ),
+            let_(
+                6,
+                Expr::Grow {
+                    op: GrowOp::Append,
+                    ty: INTS,
+                    base: read(0),
+                    args: vec![read(5)],
+                    consumes: false,
+                },
+            ),
+            let_(
+                7,
+                Expr::Prim {
+                    op: PrimOp::IntAdd,
+                    args: vec![read(1), int(1)],
+                    defect: None,
+                },
+            ),
+        ],
+        tail(1, vec![read(6), read(7), read(2), read(3)], INTS),
+        INTS,
+    )
+}
+
+fn entering_by_tail_call() -> Function {
+    function(
+        "start",
+        FunctionKind::Declared,
+        vec![],
+        INTS,
+        vec![
+            local("first", INTS, Ownership::Owned),
+            local("second", INTS, Ownership::Owned),
+        ],
+        block(
+            vec![
+                let_(
+                    0,
+                    Expr::Array {
+                        ty: INTS,
+                        items: vec![],
+                    },
+                ),
+                let_(
+                    1,
+                    Expr::Array {
+                        ty: INTS,
+                        items: vec![Element::Item(int(1))],
+                    },
+                ),
+            ],
+            tail(1, vec![read(0), int(0), int(3), read(1)], INTS),
+        ),
+    )
+}
+
+fn entering_by_call() -> Function {
+    function(
+        "enter",
+        FunctionKind::Declared,
+        vec![("given", INTS)],
+        INTS,
+        vec![local("result", INTS, Ownership::Borrowed)],
+        block(
+            vec![let_(
+                1,
+                Expr::Call(call(
+                    Callee::Function(FunctionId(1)),
+                    vec![read(0), int(0), int(3), read(0)],
+                    INTS,
+                )),
+            )],
+            yield_(Expr::Operand(read(1))),
+        ),
+    )
+}
+
+#[test]
+fn an_owned_parameter_that_a_call_kept_from_being_a_last_use_is_passed_on_without_a_copy() {
+    let program = finalized(vec![held_loop(), entering_by_tail_call(), peek()]);
+    let hold = &program.functions[1];
+    assert_eq!(ownership(hold, 3), Ownership::Owned);
+    assert_eq!(
+        modes_of(hold),
+        vec![
+            ArgMode::Reuses(LocalId(0)),
+            ArgMode::Scalar,
+            ArgMode::Scalar,
+            ArgMode::OwnedPassThrough
+        ]
+    );
+    assert!(copies(&program).is_empty());
+    validate(&program).unwrap();
+}
+
+#[test]
+fn a_parameter_nobody_owns_is_passed_on_as_borrowed_without_a_copy() {
+    let program = finalized(vec![held_loop(), entering_by_call(), peek()]);
+    let hold = &program.functions[1];
+    assert_eq!(ownership(hold, 3), Ownership::Borrowed);
+    assert_eq!(
+        modes_of(hold),
+        vec![
+            ArgMode::Reuses(LocalId(0)),
+            ArgMode::Scalar,
+            ArgMode::Scalar,
+            ArgMode::Borrowed
+        ]
+    );
+    assert!(copies(&program).is_empty());
+    validate(&program).unwrap();
+}
+
+#[test]
+fn the_validator_refuses_a_pinned_parameter_that_is_dropped_or_passed_twice() {
+    let program = finalized(vec![held_loop(), entering_by_tail_call(), peek()]);
+    let edit = |change: &dyn Fn(&mut TailCall)| {
+        let mut changed = program.clone();
+        let mut done = false;
+        for_each_tail(&mut changed.functions[1].body, &mut |tail| {
+            change(tail);
+            done = true;
+        });
+        assert!(done);
+        validate(&changed).unwrap_err()
+    };
+    let dropped = edit(&|tail| tail.arg_modes[3] = ArgMode::Borrowed);
+    assert!(dropped.contains("tail argument 3"), "{dropped}");
+    let twice = edit(&|tail| tail.call.args[0] = read(3));
+    assert!(twice.contains("cannot be proven"), "{twice}");
+}
+
+fn for_each_tail(block: &mut Block, visit: &mut dyn FnMut(&mut TailCall)) {
+    if let BlockEnd::TailCall(tail) = &mut block.end {
+        visit(tail);
+    }
+    if let BlockEnd::Yield(expr) = &mut block.end
+        && let Expr::If {
+            then, otherwise, ..
+        } = expr.as_mut()
+    {
+        for_each_tail(then, visit);
+        for_each_tail(otherwise, visit);
+    }
+}
+
+fn text_loop(parts: Vec<TextPart>, later: Vec<Stmt>) -> Program {
+    let string = TypeId(2);
+    let mut statements = vec![let_(
+        4,
+        Expr::Interpolate {
+            parts: vec![TextPart::Value {
+                value: read(1),
+                ty: INT,
+            }],
+        },
+    )];
+    statements.push(let_(5, Expr::Interpolate { parts }));
+    statements.extend(later);
+    statements.push(let_(
+        6,
+        Expr::Prim {
+            op: PrimOp::IntAdd,
+            args: vec![read(1), int(1)],
+            defect: None,
+        },
+    ));
+    let f = counting_loop(
+        "text",
+        vec![("acc", string), ("i", INT), ("n", INT)],
+        vec![
+            local("piece", string, Ownership::Owned),
+            local("next", string, Ownership::Owned),
+            local("step", INT, Ownership::Scalar),
+            local("again", string, Ownership::Owned),
+        ],
+        read(0),
+        statements,
+        tail(1, vec![read(5), read(6), read(2)], string),
+        string,
+    );
+    finalized(vec![f])
+}
+
+fn value(local: u32) -> TextPart {
+    TextPart::Value {
+        value: read(local),
+        ty: TypeId(2),
+    }
+}
+
+#[test]
+fn an_interpolation_with_several_following_parts_appends_their_text_as_one_piece() {
+    let program = text_loop(
+        vec![
+            value(0),
+            TextPart::Text("-".into()),
+            TextPart::Value {
+                value: read(1),
+                ty: INT,
+            },
+        ],
+        vec![],
+    );
+    let printed = crate::print_program(&program);
+    assert!(printed.contains("consumes true"), "{printed}");
+    assert!(printed.contains("_text: String owned"), "{printed}");
+    assert_eq!(
+        modes_of(&program.functions[1]),
+        vec![
+            ArgMode::Reuses(LocalId(0)),
+            ArgMode::Scalar,
+            ArgMode::Scalar
+        ]
+    );
+    validate(&program).unwrap();
+}
+
+#[test]
+fn an_interpolation_stays_one_when_its_first_part_is_read_again() {
+    let program = text_loop(
+        vec![value(0), value(4)],
+        vec![let_(
+            7,
+            Expr::Interpolate {
+                parts: vec![value(0)],
+            },
+        )],
+    );
+    let printed = crate::print_program(&program);
+    assert!(!printed.contains("grow concat"), "{printed}");
+    validate(&program).unwrap();
+}
+
+#[test]
+fn an_interpolation_stays_one_when_its_first_part_is_not_owned() {
+    let string = TypeId(2);
+    let f = function(
+        "greet",
+        FunctionKind::Declared,
+        vec![("name", string), ("count", INT)],
+        string,
+        vec![local("text", string, Ownership::Owned)],
+        block(
+            vec![let_(
+                2,
+                Expr::Interpolate {
+                    parts: vec![
+                        TextPart::Value {
+                            value: last(0),
+                            ty: string,
+                        },
+                        TextPart::Value {
+                            value: last(1),
+                            ty: INT,
+                        },
+                    ],
+                },
+            )],
+            yield_(Expr::Operand(last(2))),
+        ),
+    );
+    let program = finalized(vec![f]);
+    assert!(!crate::print_program(&program).contains("grow concat"));
+    validate(&program).unwrap();
+}
+
+#[test]
+fn the_validator_derives_whether_a_string_concat_consumes_its_base() {
+    let program = text_loop(vec![value(0), value(4)], vec![]);
+    let edit = |change: &dyn Fn(&mut Expr)| {
+        let mut changed = program.clone();
+        let mut edited = false;
+        let BlockEnd::Yield(expr) = &mut changed.functions[1].body.end else {
+            panic!()
+        };
+        let Expr::If { otherwise, .. } = expr.as_mut() else {
+            panic!()
+        };
+        for statement in &mut otherwise.statements {
+            if let Stmt::Let { value, .. } = statement
+                && matches!(value, Expr::Grow { .. })
+            {
+                change(value);
+                edited = true;
+            }
+        }
+        assert!(edited);
+        validate(&changed).unwrap_err()
+    };
+    let shared = edit(&|value| {
+        let Expr::Grow { base, .. } = value else {
+            unreachable!()
+        };
+        *base = read(0);
+    });
+    assert!(shared.contains("consumes requires"), "{shared}");
+    let copied = edit(&|value| {
+        let Expr::Grow { consumes, .. } = value else {
+            unreachable!()
+        };
+        *consumes = false;
+    });
+    assert!(copied.contains("consumes requires"), "{copied}");
 }

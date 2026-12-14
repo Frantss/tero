@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::{
     ArgMode, Block, BlockEnd, Call, Callee, Constant, Element, Expr, FailAction, FailExit,
-    Function, FunctionId, FunctionKind, InstanceKey, Literal, LocalDecl, LocalId, Operand,
+    Function, FunctionId, FunctionKind, GrowOp, InstanceKey, Literal, LocalDecl, LocalId, Operand,
     Ownership, RegionId, ScopeKind, Stmt, TailCall, TextPart, TimeKind, TypeDef, TypeId, TypeKind,
 };
 
@@ -25,8 +25,13 @@ pub(crate) fn flat(types: &[TypeDef], ty: TypeId) -> bool {
         TypeKind::Record { fields } => fields.iter().all(|f| is_scalar_type(types, f.ty)),
         TypeKind::Array(item) | TypeKind::Set(item) => is_scalar_type(types, *item),
         TypeKind::Map(k, v) => is_scalar_type(types, *k) && is_scalar_type(types, *v),
+        TypeKind::String => true,
         _ => false,
     }
+}
+
+fn is_string(types: &[TypeDef], ty: TypeId) -> bool {
+    matches!(types[ty.0 as usize].kind, TypeKind::String)
 }
 
 pub fn recompute_last_use(function: &mut Function, types: &[TypeDef]) {
@@ -487,9 +492,15 @@ impl Deriver<'_> {
             } => Prov::allocation(
                 self.independent_base(base, *ty) && fields.iter().all(|(_, v)| self.standalone(v)),
             ),
-            Expr::Grow { base, args, ty, .. } => Prov::allocation(
-                self.independent_base(base, *ty) && args.iter().all(|v| self.standalone(v)),
-            ),
+            Expr::Grow {
+                base, args, ty, op, ..
+            } => {
+                let bytes = *op == GrowOp::Concat && is_string(self.types, *ty);
+                Prov::allocation(
+                    self.independent_base(base, *ty)
+                        && (bytes || args.iter().all(|v| self.standalone(v))),
+                )
+            }
             Expr::Closure {
                 captures, evidence, ..
             } => {
@@ -768,6 +779,7 @@ fn arg_mode(
     prov: &[Prov],
     constant_scalars: &[bool],
     origins_of: &HashMap<LocalId, Origin>,
+    occurrences: &HashMap<LocalId, usize>,
     argument: &Operand,
 ) -> Option<ArgMode> {
     match argument {
@@ -785,6 +797,18 @@ fn arg_mode(
             let decl = &function.locals[local.0 as usize];
             if decl.ownership == Ownership::Scalar {
                 return Some(ArgMode::Scalar);
+            }
+            if matches!(
+                argument,
+                Operand::Local {
+                    last_use: false,
+                    ..
+                }
+            ) && decl.ownership == Ownership::Owned
+                && matches!(origins_of.get(local), Some(Origin::Parameter))
+                && occurrences.get(local) == Some(&1)
+            {
+                return Some(ArgMode::OwnedPassThrough);
             }
             match operand_prov(prov, argument) {
                 Prov::Static => Some(ArgMode::Borrowed),
@@ -857,11 +881,34 @@ fn tail_arguments(
     let mut found = Vec::new();
     let snapshot = function.clone();
     each_tail_call(&mut function.body, &mut |tail| {
+        let mut occurrences: HashMap<LocalId, usize> = HashMap::new();
+        let captures = tail
+            .call
+            .on_failure
+            .iter()
+            .flat_map(|route| match &route.action {
+                FailAction::Map { captures, .. } => captures.as_slice(),
+                FailAction::Exit(_) => &[],
+            });
+        for operand in tail.call.args.iter().chain(captures) {
+            if let Operand::Local { local, .. } = operand {
+                *occurrences.entry(*local).or_default() += 1;
+            }
+        }
         let modes: Vec<Option<ArgMode>> = tail
             .call
             .args
             .iter()
-            .map(|argument| arg_mode(&snapshot, &prov, scalars, &origins_of, argument))
+            .map(|argument| {
+                arg_mode(
+                    &snapshot,
+                    &prov,
+                    scalars,
+                    &origins_of,
+                    &occurrences,
+                    argument,
+                )
+            })
             .collect();
         tail.arg_modes = modes
             .iter()
@@ -904,6 +951,20 @@ pub fn finalize_ownership(
 ) {
     let scalars = constant_scalars(types, constants);
     loop {
+        settle_ownership(functions, types, constants, &scalars);
+        if !consume_strings(functions, types) {
+            break;
+        }
+    }
+}
+
+fn settle_ownership(
+    functions: &mut Vec<Function>,
+    types: &[TypeDef],
+    constants: &[Constant],
+    scalars: &[bool],
+) {
+    loop {
         let copies: HashSet<_> = functions
             .iter()
             .enumerate()
@@ -930,7 +991,7 @@ pub fn finalize_ownership(
             let mut flips: Vec<(usize, LocalId)> = Vec::new();
             needs_copy.clear();
             for index in 0..functions.len() {
-                let found = tail_arguments(&mut functions[index], &scalars, types, &copies);
+                let found = tail_arguments(&mut functions[index], scalars, types, &copies);
                 let mut per_call = Vec::new();
                 for call in found {
                     let target = &functions[call.target.0 as usize];
@@ -1242,4 +1303,146 @@ pub fn rederive(function: &mut Function, types: &[TypeDef], constants: &[Constan
         }
     }
     problems
+}
+
+fn consume_strings(functions: &mut [Function], types: &[TypeDef]) -> bool {
+    let mut changed = false;
+    for function in functions.iter_mut() {
+        let Function { locals, body, .. } = function;
+        changed |= concat_block(locals, types, body);
+    }
+    changed
+}
+
+fn concat_block(locals: &mut Vec<LocalDecl>, types: &[TypeDef], block: &mut Block) -> bool {
+    let mut changed = false;
+    let mut index = 0;
+    while index < block.statements.len() {
+        let rewritten = match &mut block.statements[index] {
+            Stmt::Let { value, span, .. } => {
+                changed |= concat_expr(locals, types, value);
+                concat_interpolation(locals, types, value, *span)
+            }
+            Stmt::Do { value, .. } => {
+                changed |= concat_expr(locals, types, value);
+                None
+            }
+        };
+        if let Some(inserted) = rewritten {
+            changed = true;
+            if let Some(statement) = inserted {
+                block.statements.insert(index, statement);
+                index += 1;
+            }
+        }
+        index += 1;
+    }
+    let span = block.span;
+    if let BlockEnd::Yield(expr) = &mut block.end {
+        changed |= concat_expr(locals, types, expr);
+        if let Some(inserted) = concat_interpolation(locals, types, expr, span) {
+            changed = true;
+            block.statements.extend(inserted);
+        }
+    }
+    changed
+}
+
+fn concat_expr(locals: &mut Vec<LocalDecl>, types: &[TypeDef], expr: &mut Expr) -> bool {
+    match expr {
+        Expr::Switch(switch) => {
+            let mut changed = false;
+            for case in &mut switch.cases {
+                changed |= concat_block(locals, types, &mut case.body);
+            }
+            if let Some(default) = &mut switch.default {
+                changed |= concat_block(locals, types, default);
+            }
+            changed
+        }
+        Expr::If {
+            then, otherwise, ..
+        } => {
+            let first = concat_block(locals, types, then);
+            concat_block(locals, types, otherwise) | first
+        }
+        Expr::Block(block) => concat_block(locals, types, block),
+        Expr::With(with) => concat_block(locals, types, &mut with.body),
+        Expr::Catch(catch) => concat_block(locals, types, &mut catch.body),
+        Expr::Undecided { operation, .. } => concat_expr(locals, types, operation),
+        _ => false,
+    }
+}
+
+fn concat_interpolation(
+    locals: &mut Vec<LocalDecl>,
+    types: &[TypeDef],
+    expr: &mut Expr,
+    span: tero_base::Span,
+) -> Option<Option<Stmt>> {
+    let Expr::Interpolate { parts } = expr else {
+        return None;
+    };
+    let [
+        TextPart::Value {
+            value:
+                Operand::Local {
+                    local,
+                    last_use: true,
+                },
+            ty,
+        },
+        rest @ ..,
+    ] = parts.as_slice()
+    else {
+        return None;
+    };
+    let decl = &locals[local.0 as usize];
+    if rest.is_empty()
+        || !is_string(types, *ty)
+        || !is_string(types, decl.ty)
+        || decl.ownership != Ownership::Owned
+    {
+        return None;
+    }
+    let base = Operand::Local {
+        local: *local,
+        last_use: true,
+    };
+    let string = *ty;
+    let (argument, statement) = match rest {
+        [TextPart::Text(text)] => (Operand::Literal(Literal::String(text.clone())), None),
+        [TextPart::Value { value, ty }] if is_string(types, *ty) => (value.clone(), None),
+        _ => {
+            let temporary = LocalId(locals.len() as u32);
+            locals.push(LocalDecl {
+                name: "_text".to_string(),
+                ty: string,
+                ownership: Ownership::Owned,
+                span,
+            });
+            let value = Expr::Interpolate {
+                parts: rest.to_vec(),
+            };
+            (
+                Operand::Local {
+                    local: temporary,
+                    last_use: true,
+                },
+                Some(Stmt::Let {
+                    local: temporary,
+                    value,
+                    span,
+                }),
+            )
+        }
+    };
+    *expr = Expr::Grow {
+        op: GrowOp::Concat,
+        ty: string,
+        base,
+        args: vec![argument],
+        consumes: true,
+    };
+    Some(statement)
 }
