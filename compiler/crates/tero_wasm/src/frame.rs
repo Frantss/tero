@@ -1,12 +1,13 @@
 use std::mem::offset_of;
 use tero_abi::{MAP_HEADER_SIZE, MapHeader, RuntimeImport, STORAGE_HEADER_SIZE, offset};
 use tero_core::{
-    ArgMode, Block, BlockEnd, Call, Callee, Expr, FunctionId, LocalId, Operand, Stmt, TailCall,
-    TypeId,
+    ArgMode, Block, BlockEnd, Call, Callee, Expr, Frontier, FunctionId, LocalId, Operand, Stmt,
+    TailCall, TypeId,
 };
 use wasm_encoder::{BlockType, ValType};
 
 use crate::function::FunctionEmitter;
+use crate::layout::Repr;
 use crate::program::memory_argument;
 use crate::{EmitError, Mutation, Shape};
 
@@ -565,6 +566,12 @@ impl FunctionEmitter<'_, '_> {
         let mut args = Vec::new();
         let mut roots = Vec::new();
         let mut deep = Vec::new();
+        let incremental = !independent && self.pinned.is_some() && self.incremental_tail(tail);
+        let mut frontiers = tail
+            .frontiers
+            .iter()
+            .copied()
+            .chain(std::iter::repeat(Frontier::Whole));
         for ((arg, mode), param) in tail
             .call
             .args
@@ -575,13 +582,14 @@ impl FunctionEmitter<'_, '_> {
             let repr = self.operand(arg)?;
             let words = self.keep_values(repr);
             let ty = callee.locals[param.0 as usize].ty;
+            let frontier = frontiers.next().unwrap_or_default();
             if !matches!(mode, ArgMode::Scalar | ArgMode::Borrowed)
                 && self.emitter.holds_addresses(ty)
             {
                 if let Some(root) = self.flat_root(ty) {
                     roots.push((root, words[0]));
                 } else {
-                    deep.push((ty, words[0]));
+                    deep.push((ty, words[0], frontier));
                 }
             }
             args.push(words);
@@ -628,7 +636,10 @@ impl FunctionEmitter<'_, '_> {
         }
         if deep.is_empty() {
             self.slide_roots(mark, &roots, None)?;
+        } else if incremental {
+            self.incremental(mark, &roots, &deep)?;
         } else {
+            let deep: Vec<(TypeId, u32)> = deep.iter().map(|&(ty, value, _)| (ty, value)).collect();
             if let Some(clean) = pinned {
                 self.ins().local_get(clean).i32_eqz().if_(BlockType::Empty);
             }
@@ -858,6 +869,566 @@ impl FunctionEmitter<'_, '_> {
                     .i64_or();
             }
             self.ins().local_set(r.value);
+        }
+        Ok(())
+    }
+}
+
+pub(crate) struct Pinned {
+    pub grown: u32,
+    pub live: u32,
+}
+
+fn tail_calls<'b>(block: &'b Block, found: &mut Vec<&'b TailCall>) {
+    for statement in &block.statements {
+        let (Stmt::Let { value, .. } | Stmt::Do { value, .. }) = statement;
+        tail_calls_in(value, found);
+    }
+    match &block.end {
+        BlockEnd::TailCall(tail) => found.push(tail),
+        BlockEnd::Yield(value) => tail_calls_in(value, found),
+        BlockEnd::Fail { .. } | BlockEnd::Unreachable(_) => {}
+    }
+}
+
+fn tail_calls_in<'b>(expr: &'b Expr, found: &mut Vec<&'b TailCall>) {
+    match expr {
+        Expr::Switch(switch) => {
+            for case in &switch.cases {
+                tail_calls(&case.body, found);
+            }
+            if let Some(default) = &switch.default {
+                tail_calls(default, found);
+            }
+        }
+        Expr::If {
+            then, otherwise, ..
+        } => {
+            tail_calls(then, found);
+            tail_calls(otherwise, found);
+        }
+        Expr::Block(block) => tail_calls(block, found),
+        Expr::With(with) => tail_calls(&with.body, found),
+        Expr::Catch(catch) => tail_calls(&catch.body, found),
+        Expr::Undecided { operation, .. } => tail_calls_in(operation, found),
+        _ => {}
+    }
+}
+
+impl FunctionEmitter<'_, '_> {
+    pub(super) fn compacts_incrementally(&self) -> bool {
+        let mut found = Vec::new();
+        tail_calls(&self.function.body, &mut found);
+        found.into_iter().any(|tail| self.incremental_tail(tail))
+    }
+
+    fn incremental_tail(&self, tail: &TailCall) -> bool {
+        if tail.call.callee != Callee::Function(self.id) || tail.frontiers.is_empty() {
+            return false;
+        }
+        let mut deep = 0;
+        for ((mode, frontier), param) in tail
+            .arg_modes
+            .iter()
+            .zip(&tail.frontiers)
+            .zip(&self.function.params)
+        {
+            let ty = self.function.locals[param.0 as usize].ty;
+            if matches!(mode, ArgMode::Scalar | ArgMode::Borrowed)
+                || !self.emitter.holds_addresses(ty)
+                || self.flat_root(ty).is_some()
+            {
+                continue;
+            }
+            match frontier {
+                Frontier::Whole => return false,
+                Frontier::Clean => deep += 1,
+                Frontier::Appended(_) => {
+                    if !matches!(self.emitter.layouts.get(ty).shape, Shape::Array { .. }) {
+                        return false;
+                    }
+                    deep += 1;
+                }
+            }
+        }
+        deep > 0
+    }
+
+    fn chain_bytes(&mut self, from: u32) -> u32 {
+        let g = self.emitter.globals;
+        let bytes = self.new_local(ValType::I32);
+        let base = self.new_local(ValType::I32);
+        let end = self.new_local(ValType::I32);
+        let previous = offset_of!(tero_abi::SegmentHeader, previous) as u32;
+        let previous_sp = offset_of!(tero_abi::SegmentHeader, previous_sp) as u32;
+        let header = tero_abi::SEGMENT_HEADER_SIZE as i32;
+        self.ins()
+            .i32_const(0)
+            .local_set(bytes)
+            .global_get(g.base)
+            .local_set(base)
+            .global_get(g.sp)
+            .local_set(end)
+            .block(BlockType::Empty)
+            .loop_(BlockType::Empty)
+            .local_get(base)
+            .local_get(from)
+            .i32_le_u()
+            .local_get(from)
+            .local_get(end)
+            .i32_le_u()
+            .i32_and()
+            .if_(BlockType::Empty)
+            .local_get(bytes)
+            .local_get(end)
+            .local_get(from)
+            .i32_sub()
+            .i32_add()
+            .local_set(bytes)
+            .br(2)
+            .end()
+            .local_get(bytes)
+            .local_get(end)
+            .local_get(base)
+            .i32_sub()
+            .i32_add()
+            .local_set(bytes)
+            .local_get(base)
+            .i32_const(header)
+            .i32_sub()
+            .i32_load(memory_argument(previous_sp, 2))
+            .local_set(end)
+            .local_get(base)
+            .i32_const(header)
+            .i32_sub()
+            .i32_load(memory_argument(previous, 2))
+            .local_tee(base)
+            .i32_eqz()
+            .br_if(1)
+            .local_get(base)
+            .i32_const(header)
+            .i32_add()
+            .local_set(base)
+            .br(0)
+            .end()
+            .end();
+        bytes
+    }
+
+    fn incremental(
+        &mut self,
+        mark: u32,
+        roots: &[KeptRoot],
+        deep: &[(TypeId, u32, Frontier)],
+    ) -> Result<(), EmitError> {
+        let (Some(kept), Some(Pinned { grown, live })) = (self.kept, self.pinned.as_ref()) else {
+            return Err(EmitError::Internal(
+                "an incremental transfer without a pinned region".into(),
+            ));
+        };
+        let (grown, live) = (*grown, *live);
+        let g = self.emitter.globals;
+        let whole: Vec<(TypeId, u32)> = deep.iter().map(|&(ty, value, _)| (ty, value)).collect();
+        self.ins()
+            .local_get(grown)
+            .i32_const(1)
+            .i32_shl()
+            .local_get(live)
+            .i32_gt_u();
+        if self.emitter.mutation == Some(Mutation::PinnedLimit) {
+            self.ins().drop();
+            self.ins().i32_const(0);
+        }
+        self.ins().if_(BlockType::Empty);
+        self.compact(mark, roots, &whole, false)?;
+        let bytes = self.chain_bytes(mark);
+        self.ins()
+            .local_get(bytes)
+            .local_set(live)
+            .i32_const(0)
+            .local_set(grown)
+            .else_()
+            .global_get(g.base)
+            .local_get(kept)
+            .i32_le_u()
+            .local_get(kept)
+            .global_get(g.sp)
+            .i32_le_u()
+            .i32_and()
+            .global_get(g.limit)
+            .global_get(g.sp)
+            .i32_sub()
+            .global_get(g.sp)
+            .local_get(kept)
+            .i32_sub()
+            .i32_const(1)
+            .i32_shl()
+            .i32_ge_u()
+            .i32_and()
+            .if_(BlockType::Empty);
+        let dead = self.incremental_step(kept, roots, deep)?;
+        self.ins()
+            .local_get(grown)
+            .local_get(dead)
+            .i32_add()
+            .local_set(grown)
+            .local_get(live)
+            .global_get(g.sp)
+            .local_get(kept)
+            .i32_sub()
+            .i32_add()
+            .local_set(live)
+            .else_();
+        let bytes = self.chain_bytes(kept);
+        self.ins()
+            .local_get(grown)
+            .local_get(bytes)
+            .i32_add()
+            .local_set(grown)
+            .local_get(live)
+            .local_get(bytes)
+            .i32_add()
+            .local_set(live)
+            .end()
+            .end();
+        Ok(())
+    }
+
+    fn incremental_step(
+        &mut self,
+        kept: u32,
+        roots: &[KeptRoot],
+        deep: &[(TypeId, u32, Frontier)],
+    ) -> Result<u32, EmitError> {
+        let g = self.emitter.globals;
+        let dead = self.new_local(ValType::I32);
+        let floor = self.new_local(ValType::I32);
+        self.ins()
+            .i32_const(0)
+            .local_set(dead)
+            .local_get(kept)
+            .local_set(floor);
+        for root in roots {
+            self.raise_floor(floor, kept, root.address, root.size);
+        }
+        for &(ty, value, frontier) in deep {
+            let (Frontier::Appended(_), Shape::Array { stride, .. }) =
+                (frontier, self.emitter.layouts.get(ty).shape.clone())
+            else {
+                continue;
+            };
+            let header = self.new_local(ValType::I32);
+            let size = self.new_local(ValType::I32);
+            self.ins()
+                .local_get(value)
+                .i32_wrap_i64()
+                .i32_const(STORAGE_HEADER_SIZE as i32)
+                .i32_sub()
+                .local_set(header)
+                .local_get(value)
+                .i64_const(0)
+                .i64_lt_s()
+                .if_(BlockType::Empty);
+            self.root_size(Root::Storage(stride), header);
+            self.ins()
+                .local_set(size)
+                .else_()
+                .i32_const(0)
+                .local_set(size)
+                .end();
+            self.raise_floor(floor, kept, header, size);
+        }
+        let kept = floor;
+        let mut moving = Vec::new();
+        for root in roots {
+            let size = self.new_local(ValType::I32);
+            self.ins()
+                .local_get(root.address)
+                .local_get(kept)
+                .i32_ge_u()
+                .local_get(root.address)
+                .global_get(g.sp)
+                .i32_lt_u()
+                .i32_and()
+                .if_(BlockType::Result(ValType::I32))
+                .local_get(root.size)
+                .else_()
+                .i32_const(0)
+                .end()
+                .local_set(size);
+            moving.push((root.root, root.value, root.address, size));
+        }
+        let mut appended = Vec::new();
+        for &(ty, value, frontier) in deep {
+            let Frontier::Appended(base) = frontier else {
+                continue;
+            };
+            let Shape::Array { item, stride } = self.emitter.layouts.get(ty).shape.clone() else {
+                return Err(EmitError::Internal(
+                    "an appended frontier on a value that is not an array".into(),
+                ));
+            };
+            let header = self.new_local(ValType::I32);
+            let size = self.new_local(ValType::I32);
+            self.ins()
+                .local_get(value)
+                .i32_wrap_i64()
+                .i32_const(STORAGE_HEADER_SIZE as i32)
+                .i32_sub()
+                .local_set(header)
+                .local_get(value)
+                .i64_const(0)
+                .i64_lt_s()
+                .local_get(header)
+                .local_get(kept)
+                .i32_ge_u()
+                .i32_and()
+                .local_get(header)
+                .global_get(g.sp)
+                .i32_lt_u()
+                .i32_and()
+                .if_(BlockType::Empty);
+            self.root_size(Root::Storage(stride), header);
+            self.ins()
+                .local_set(size)
+                .else_()
+                .i32_const(0)
+                .local_set(size)
+                .end();
+            moving.push((Root::Storage(stride), value, header, size));
+            let before = self.local_map[base.0 as usize];
+            let old = self.new_local(ValType::I32);
+            self.ins()
+                .local_get(size)
+                .local_get(before)
+                .i64_const(0)
+                .i64_lt_s()
+                .i32_and()
+                .if_(BlockType::Empty)
+                .local_get(before)
+                .i32_wrap_i64()
+                .i32_const(STORAGE_HEADER_SIZE as i32)
+                .i32_sub()
+                .local_set(old);
+            self.root_size(Root::Storage(stride), old);
+            self.ins().local_get(dead).i32_add().local_set(dead).end();
+            appended.push((value, before, item, stride));
+        }
+        let dest = self.new_local(ValType::I32);
+        self.ins().local_get(kept);
+        for &(_, _, _, size) in &moving {
+            self.ins().local_get(size).i32_add();
+        }
+        self.ins().local_set(dest);
+        let range = Range {
+            low: kept,
+            high: self.new_local(ValType::I32),
+            top: self.new_local(ValType::I32),
+            segment: self.new_local(ValType::I32),
+        };
+        self.ins()
+            .global_get(g.sp)
+            .local_tee(range.high)
+            .local_set(range.top)
+            .global_get(g.base)
+            .local_set(range.segment);
+        let delta = self.new_local(ValType::I32);
+        self.copy_delta(dest, range.top, delta);
+        let mut copies = Vec::new();
+        for &(ty, value, frontier) in deep {
+            if frontier == Frontier::Clean {
+                copies.push((value, self.copy_up(ty, value, &range, delta)?));
+            }
+        }
+        self.ins()
+            .local_get(dead)
+            .global_get(g.sp)
+            .local_get(range.top)
+            .i32_sub()
+            .i32_add()
+            .local_set(dead);
+        if self.emitter.mutation != Some(Mutation::WrittenSlots) {
+            for &(value, base, item, stride) in &appended {
+                self.copy_written_slots(value, base, item, stride, &range, delta)?;
+            }
+        }
+        let end = self.new_local(ValType::I32);
+        self.ins().global_get(g.sp).local_set(end);
+        self.slide_new_roots(kept, &moving)?;
+        self.ins()
+            .local_get(dest)
+            .local_get(range.top)
+            .local_get(end)
+            .local_get(range.top)
+            .i32_sub()
+            .memory_copy(0, 0)
+            .local_get(end)
+            .local_get(delta)
+            .i32_add()
+            .global_set(g.sp);
+        for (value, copy) in copies {
+            self.ins().local_get(copy).local_set(value);
+        }
+        self.observe_stack()?;
+        Ok(dead)
+    }
+
+    fn raise_floor(&mut self, floor: u32, kept: u32, address: u32, size: u32) {
+        self.ins()
+            .local_get(size)
+            .i32_eqz()
+            .i32_eqz()
+            .local_get(address)
+            .local_get(kept)
+            .i32_lt_u()
+            .i32_and()
+            .local_get(address)
+            .local_get(size)
+            .i32_add()
+            .local_get(floor)
+            .i32_gt_u()
+            .i32_and()
+            .if_(BlockType::Empty)
+            .local_get(address)
+            .local_get(size)
+            .i32_add()
+            .local_set(floor)
+            .end();
+    }
+
+    fn copy_written_slots(
+        &mut self,
+        value: u32,
+        base: u32,
+        item: TypeId,
+        stride: u32,
+        range: &Range,
+        delta: u32,
+    ) -> Result<(), EmitError> {
+        let copy = self
+            .emitter
+            .copy_function(item, self.span)
+            .ok_or_else(|| EmitError::Internal("missing item copy".into()))?;
+        let repr = self.emitter.layouts.repr(item);
+        let slot = self.new_local(ValType::I32);
+        let last = self.new_local(ValType::I32);
+        let length = |emitter: &mut Self, view: u32| {
+            emitter
+                .ins()
+                .local_get(view)
+                .i64_const(32)
+                .i64_shr_u()
+                .i32_wrap_i64()
+                .i32_const(i32::MAX)
+                .i32_and();
+        };
+        self.ins().local_get(value).i32_wrap_i64();
+        length(self, value);
+        self.ins()
+            .i32_const(stride as i32)
+            .i32_mul()
+            .i32_add()
+            .local_set(last)
+            .local_get(value)
+            .i32_wrap_i64();
+        length(self, base);
+        self.ins()
+            .i32_const(stride as i32)
+            .i32_mul()
+            .i32_add()
+            .local_set(slot)
+            .block(BlockType::Empty)
+            .loop_(BlockType::Empty)
+            .local_get(slot)
+            .local_get(last)
+            .i32_ge_u()
+            .br_if(1)
+            .local_get(slot);
+        match repr {
+            Repr::Pointer => {
+                self.ins().local_get(slot).i32_load(memory_argument(0, 2));
+            }
+            _ => {
+                self.ins().local_get(slot).i64_load(memory_argument(0, 3));
+            }
+        }
+        self.ins()
+            .local_get(range.low)
+            .local_get(range.high)
+            .local_get(delta)
+            .call(copy);
+        match repr {
+            Repr::Pointer => {
+                self.ins().i32_store(memory_argument(0, 2));
+            }
+            _ => {
+                self.ins().i64_store(memory_argument(0, 3));
+            }
+        }
+        self.ins()
+            .local_get(slot)
+            .i32_const(stride as i32)
+            .i32_add()
+            .local_set(slot)
+            .br(0)
+            .end()
+            .end();
+        self.end_copy(item)
+    }
+
+    fn slide_new_roots(
+        &mut self,
+        kept: u32,
+        moving: &[(Root, u32, u32, u32)],
+    ) -> Result<(), EmitError> {
+        if moving.is_empty() {
+            let sp = self.emitter.globals.sp;
+            self.ins().local_get(kept).global_set(sp);
+            return Ok(());
+        }
+        let stride = size_of::<tero_abi::FrameRoot>();
+        let table = self
+            .emitter
+            .module
+            .add_static(&vec![0; stride * moving.len()], 4);
+        let base = self.new_local(ValType::I32);
+        self.static_address(table);
+        self.ins().local_set(base);
+        for (i, &(_, _, address, size)) in moving.iter().enumerate() {
+            let at = (i * stride) as u32;
+            self.ins()
+                .local_get(base)
+                .local_get(size)
+                .if_(BlockType::Result(ValType::I32))
+                .local_get(address)
+                .else_()
+                .i32_const(0)
+                .end()
+                .i32_store(memory_argument(at, 2))
+                .local_get(base)
+                .local_get(size)
+                .i32_store(memory_argument(at + 4, 2));
+        }
+        self.slide_segments(kept, Some((base, moving.len())), None)?;
+        for (i, &(root, value, _, size)) in moving.iter().enumerate() {
+            self.ins().local_get(size).if_(BlockType::Empty);
+            if root.header() == 0 {
+                self.ins()
+                    .local_get(base)
+                    .i32_load(memory_argument((i * stride) as u32, 2));
+            } else {
+                self.ins()
+                    .local_get(value)
+                    .i64_const(-(1i64 << 32))
+                    .i64_and()
+                    .local_get(base)
+                    .i32_load(memory_argument((i * stride) as u32, 2))
+                    .i32_const(root.header() as i32)
+                    .i32_add()
+                    .i64_extend_i32_u()
+                    .i64_or();
+            }
+            self.ins().local_set(value).end();
         }
         Ok(())
     }

@@ -47,5 +47,7 @@ pub enum Mutation {
     MapperReleaseOnSuccess,
     MapperReleaseOnFailure,
     IdentityCollapse,
+    WrittenSlots,
+    PinnedLimit,
     Observe,
 }

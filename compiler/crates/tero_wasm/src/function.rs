@@ -50,6 +50,7 @@ pub(crate) struct FunctionEmitter<'e, 'p> {
     pub evidence_start: u32,
     base_local: Option<u32>,
     pub(crate) kept: Option<u32>,
+    pub(crate) pinned: Option<crate::frame::Pinned>,
     mark: Option<u32>,
     may_allocate: bool,
     pub(crate) regions: HashMap<RegionId, u32>,
@@ -159,6 +160,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             evidence_start,
             base_local,
             kept: None,
+            pinned: None,
             mark: base_local,
             may_allocate: false,
             regions: HashMap::new(),
@@ -208,20 +210,29 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         }
         self.load_closure_state()?;
         let looped = self.base_local.is_some();
+        let incremental = looped && self.compacts_incrementally();
+        if incremental {
+            self.pinned = Some(crate::frame::Pinned {
+                grown: self.new_local(ValType::I32),
+                live: self.new_local(ValType::I32),
+            });
+        }
         if looped {
             let results = self.emitter.inner_results(function);
             let block_type = self.emitter.block_type(&results);
             self.loop_depth = Some(0);
             self.ins().loop_(block_type);
             self.depth = 1;
-            if function.params.iter().any(|p| {
-                let decl = &function.locals[p.0 as usize];
-                decl.ownership == Ownership::Owned
-                    && matches!(
-                        self.emitter.layouts.get(decl.ty).shape,
-                        crate::Shape::Sum { .. }
-                    )
-            }) {
+            if incremental
+                || function.params.iter().any(|p| {
+                    let decl = &function.locals[p.0 as usize];
+                    decl.ownership == Ownership::Owned
+                        && matches!(
+                            self.emitter.layouts.get(decl.ty).shape,
+                            crate::Shape::Sum { .. }
+                        )
+                })
+            {
                 let kept = self.new_local(ValType::I32);
                 let sp = self.emitter.globals.sp;
                 self.ins().global_get(sp).local_set(kept);
@@ -269,7 +280,10 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             .filter(|p| self.function.locals[p.0 as usize].ownership == Ownership::Owned);
         if let (Some(kept), Some(param), None) = (self.kept, owned.next(), owned.next())
             && self.function.locals[param.0 as usize].ty == result
-            && self.emitter.layouts.repr(result) == Repr::Pointer
+            && matches!(
+                self.emitter.layouts.repr(result),
+                Repr::Pointer | Repr::View
+            )
         {
             let sp = self.emitter.globals.sp;
             let argument = self.local_map[param.0 as usize];
@@ -278,10 +292,13 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
                 .local_get(kept)
                 .i32_ne()
                 .local_get(argument)
-                .local_get(value)
-                .i32_ne()
-                .i32_or()
-                .if_(BlockType::Empty);
+                .local_get(value);
+            if self.emitter.layouts.repr(result) == Repr::View {
+                self.ins().i64_ne();
+            } else {
+                self.ins().i32_ne();
+            }
+            self.ins().i32_or().if_(BlockType::Empty);
             self.release_value(result, value, crate::Mutation::ResultRelease)?;
             self.ins().end();
             Ok(())

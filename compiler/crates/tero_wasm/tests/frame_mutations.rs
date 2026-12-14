@@ -68,6 +68,40 @@ fn main() -> ExitCode {
 }
 "#;
 
+const WRITTEN: &str = r#"
+fn make(i: Int) -> Point {
+  let _ = Array.range(0i, 8i);
+  return Point { x: i };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let items = Array.map(Array.range(0i, 2_000i), (i) => make(i));
+  let total = Array.reduce(items, 0i, (sum, p) => sum + p.x);
+  Console.print("{total}");
+  return ExitCode.Success;
+}
+"#;
+
+const PINNED: &str = r#"
+type Names = { items: Array<String> };
+fn grow(n: Int, s: Names) -> Int {
+  return match n {
+    0i => {
+      let peak = probe_peak();
+      return match peak <= 1_048_576i { true => Array.length(s.items), false => -1i };
+    },
+    _ => grow(n - 1i, Names { items: Array.append(s.items, "x") }),
+  };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let _ = probe_begin();
+  let k = grow(2_000i, Names { items: [] });
+  Console.print("{k}");
+  return ExitCode.Success;
+}
+"#;
+
 const TWO_ROOTS: &str = r#"
 needs Console
 fn step(a: Point, b: Point, n: Int) -> Int {
@@ -329,6 +363,8 @@ fn every_frame_step_has_a_witness() {
         (MapperReleaseOnSuccess, "mapper success", &ok, "123 0"),
         (MapperReleaseOnFailure, "mapper failure", &bad, "10000 0"),
         (IdentityCollapse, "identity frames", IDENTITY, "failure"),
+        (WrittenSlots, "appended records", WRITTEN, "1999000"),
+        (PinnedLimit, "replaced arrays", PINNED, "2000"),
     ] {
         let (mut program, sources) = lower(&format!("{PRELUDE}\n{source}"));
         if mutation == IdentityCollapse {

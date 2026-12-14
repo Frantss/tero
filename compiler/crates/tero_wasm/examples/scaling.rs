@@ -61,6 +61,60 @@ fn points(n: Int, built: Array<Point>) -> Array<Point> {
   };
 }
 
+type Doc = { names: Array<String>, count: Int };
+
+type G<T> = | Nil | Cons { head: T, tail: G<T> };
+
+type R = | End | Link { next: R, value: Int };
+
+type T = | Leaf | Node { left: T, value: Int, right: T };
+
+fn edit(n: Int, doc: Doc, history: Array<Doc>) -> Array<Doc> {
+  return match n {
+    0i => Array.append(history, doc),
+    _ => edit(n - 1i, Doc { ...doc, names: Array.append(doc.names, "{n}"), count: doc.count + 1i }, Array.append(history, doc)),
+  };
+}
+
+fn history_total(items: Array<Doc>) -> Int {
+  return Array.reduce(items, 0i, (total, doc) => total + Array.length(doc.names) + doc.count);
+}
+
+fn versions(n: Int) -> Int {
+  return root(2i * n, 0i);
+}
+
+fn root(n: Int, r: Int) -> Int {
+  return match (r + 1i) * (r + 1i) <= n { true => root(n, r + 1i), false => r };
+}
+
+fn names(n: Int, acc: G<String>) -> G<String> {
+  return match n { 0i => acc, _ => names(n - 1i, G.Cons { head: "{n}", tail: acc }) };
+}
+
+fn name_total(list: G<String>, total: Int) -> Int {
+  return match list { G.Nil => total, G.Cons { head, tail } => name_total(tail, total + String.length(head)) };
+}
+
+fn chain(n: Int, acc: R) -> R {
+  return match n { 0i => acc, _ => chain(n - 1i, R.Link { next: acc, value: n }) };
+}
+
+fn chain_total(list: R, total: Int) -> Int {
+  return match list { R.End => total, R.Link { next, value } => chain_total(next, total + value) };
+}
+
+fn tree(n: Int, acc: T) -> T {
+  return match n { 0i => acc, _ => tree(n - 1i, T.Node { left: acc, value: n, right: T.Node { left: T.Leaf, value: 1i, right: T.Leaf } }) };
+}
+
+fn tree_total(node: T, total: Int) -> Int {
+  return match node {
+    T.Leaf => total,
+    T.Node { left, value, right } => tree_total(left, total + value + match right { T.Node { value: inner, ... } => inner, T.Leaf => 0i }),
+  };
+}
+
 fn point_total(items: Array<Point>) -> Int {
   return Array.reduce(items, 0i, (total, point) => total + point.x + point.y);
 }
@@ -147,6 +201,37 @@ const WORKLOADS: &[Workload] = &[
         setup: "",
         work: "points(n, Array.empty<Point>())",
         check: "point_total(answer)",
+        expected: |n| triangle(n) + n,
+    },
+    Workload {
+        name: "record of Array<String> with history",
+        setup: "let rounds = versions(n);",
+        work: "edit(rounds, Doc { names: [], count: 0i }, [])",
+        check: "history_total(answer)",
+        expected: |n| {
+            let r = ((2 * n) as f64).sqrt() as u64;
+            r * (r + 1)
+        },
+    },
+    Workload {
+        name: "G<String> list",
+        setup: "",
+        work: "names(n, G.Nil)",
+        check: "name_total(answer, 0i)",
+        expected: |n| (1..=n).map(|i| i.to_string().len() as u64).sum(),
+    },
+    Workload {
+        name: "list with the recursive field first",
+        setup: "",
+        work: "chain(n, R.End)",
+        check: "chain_total(answer, 0i)",
+        expected: triangle,
+    },
+    Workload {
+        name: "tree",
+        setup: "",
+        work: "tree(n, T.Leaf)",
+        check: "tree_total(answer, 0i)",
         expected: |n| triangle(n) + n,
     },
 ];
