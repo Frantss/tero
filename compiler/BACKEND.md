@@ -415,59 +415,131 @@ else  global.get $sp  local.tee $block  local.get $size  i32.add  global.set $sp
 
 Why: Tero has no loops, so an inner block runs at most once in an activation, and the activation bounds its memory. Releasing at inner blocks would move every boxed block result, which costs a copy and frees memory only for the rest of one activation. `ScopeKind::Source` blocks are where a release can be added later if the owner decides so; the backend then needs nothing new from the front end.
 
-### 4.4 Returning a value
+### 4.4 Activations, marks and releasing a value
 
-[memory.scope.return] says a returned value is built in the caller's memory. The callee's memory starts at the caller's stack top (the callee's **mark**), so everything the callee allocates is already in memory the caller will own. At the end of the activation, the emitter keeps only the result:
+Sections 4.4 to 4.6 cite the "backend obligations for ownership" of `CONTRACT.md` 6.4, which land with `fix/fa2`, by content. They are written O-[1] to O-[7] in the order of that list:
 
-1. **No addresses** (`Repr` without addresses): `$sp = mark`.
-2. **Result already in place**: a `View` result whose storage header is at `mark`, or a `Pointer` result whose block is at `mark` and whose type holds no address: `$sp` = the end of that storage (with its capacity) or block. Nothing is copied. This is the case of an accumulator built at the start of the activation, and of every self tail loop (section 4.5).
-3. **General case** (`frame.rs`): `copy_T(result, mark, $sp)` copies the owned parts to the top, at `[c0, c1)`. Then `memory.copy(mark, c0, c1 - c0)`, `relocate_T(result, c0, c1, mark - c0)` and `$sp = mark + (c1 - c0)`. Parts below the mark are borrowed from the caller or static data and stay.
-4. When the activation crossed into another segment, step 3 copies every part in the pool (`[pool_base, 2^32)`), releases to the mark, allocates the copy's size and moves it there. This is correct and slower; it happens once per segment crossing.
+- O-[1]: borrowed storage lies outside the activation and is never overwritten.
+- O-[2]: the external group entry gives each owned parameter its own copy.
+- O-[3]: `$copy<T>` is a deep, independent copy.
+- O-[4]: call results and failures have unknown origin.
+- O-[5]: only `consumes: true` writes into a base.
+- O-[6]: a fresh constructor has independent root storage.
+- O-[7]: a tail frame keeps and relocates every reachable activation-local part of every kept argument and pending mapper.
 
-A failure value leaves an activation the same way as a result. Section 11, question 3, asks whether "build, then move once" meets [memory.scope.return].
+Replace each O-[n] with the obligation's number when the list lands.
+
+**Marks.** Every activation has one **mark**, the value of `$sp` when it starts.
+
+- In a function outside a tail group, a function value, an operation, a handler setup and a cleanup, the mark is `$sp` in the prologue, held in a local.
+- In a tail group (4.5), `f$outer` takes `$sp` as the group's **base** and passes it to `f$inner`. Every member of the group uses `base` as its mark, and a tail transfer never changes it.
+- Everything in `[mark, $sp)` belongs to the activation: this is **activation-local** memory. Everything below the mark, in static data or in another task belongs to someone else and is never written (O-[1]).
+
+**Range.** `copy_T` and `relocate_T` take a range `[low, high)` and touch only the parts inside it. For a release they get `[mark, $sp)` when `$base <= mark`, that is, when the activation has not left the segment of its mark. Otherwise they get `[pool_base, 2^32)`, which also copies borrowed parts in the pool. That is correct, because copies are invisible ([memory.copy.invisible]), and it costs one extra copy per segment crossing.
+
+**Two kinds of value.** The emitter decides the kind statically, from the type:
+
+- **Root-only**: a scalar, or a value of a *flat* type in the sense of `tero_core::analysis`: a record whose fields are scalars, an array or set of scalars, or a map of scalars to scalars. Only its root block or storage can be activation-local.
+- **Deep**: every other type that holds addresses. Any part of it can be activation-local. A `$copy<T>` result is `Fresh` and deep (O-[3]), and a call result can hold anything (O-[4]).
+
+**Releasing at the end of an activation.** A release happens at the body's `Yield` and at every failure exit (4.6), after the cleanups of the regions that the exit leaves. The value that leaves is the result or the failure value.
+
+1. **No addresses** (a `Repr` without addresses, or a `Tag` failure): `$sp = mark`.
+2. **Root-only and already at the mark**: a flat `View` whose storage header is at `mark`, or a flat `Pointer` whose block is at `mark`. Then `$sp` = the end of that storage (with its capacity) or block, and nothing moves. This is the normal end of a self tail loop whose accumulator stayed at the base (4.5).
+3. **Otherwise**:
+   1. `c0 = $sp`.
+   2. `v' = copy_T(v, low, high)` copies the activation-local parts to the top, at `[c0, c1)`.
+   3. `memory.copy(mark, c0, c1 - c0)`, then `relocate_T(v', c0, c1, mark - c0)`.
+   4. `$sp = mark + (c1 - c0)`.
+
+   Parts outside the range stay where they are and stay valid (O-[1], O-[4]).
+
+Why step 3 may overwrite `[mark, c0)`: after the copy, nothing in the activation is live. Every scope of the body has ended, handler records die with their regions, and the caller sees only `v'`. `memory.copy` handles the overlap.
+
+Cost: one copy and one relocation of the value's activation-local parts per return. This replaces what B2 and B5 do today, which is to leave `$sp` where it is when the value holds addresses.
 
 ### 4.5 The tail-call sequence
 
-This is the discipline that spike S1 measured as linear in time and flat in memory: release and compact as the always-valid case, in-place reuse where the old value is dead, capacity slack on storage, and self tail calls as loops. The two-space flip is not built. All of it is in `frame.rs` and the runtime's growth functions; no other file knows it.
+Input: `BlockEnd::TailCall { call, arg_modes }`, `Function.tail_group` and `LocalDecl.ownership`. A `TailCall` always targets a member of its own group (`CONTRACT.md` 6.4).
 
-Input: `BlockEnd::TailCall { call, arg_modes }` and `Function.tail_group`.
+**Group entries.** Every member `f` of a tail group has two wasm functions:
 
-**Group entries.** Every function with `tail_group = Some(g)` has two wasm functions:
+- `f$outer(params..., evidence...)` is the target of every ordinary call. It sets `base = $sp`. It gives each parameter whose ownership is `Owned` an independent deep copy, `copy_T(p, pool_base, 2^32)`, even when two parameters receive the same value (O-[2]). Then it calls `f$inner` and returns its result, which is already released to `base` (4.4). When the group's callers expect a status and the callee returns none, `f$outer` adds `READY`.
+- `f$inner(params..., evidence..., base: i32)` is the target of the group's tail calls. Its body is wrapped in a `loop` for self tail calls.
 
-- `f$outer(params..., evidence...)`: the target of every call from outside group `g`. It takes `base = $sp`, copies each parameter whose `LocalDecl.ownership` is `Owned` and that the caller passed as a borrowed value to the stack top (one copy per group entry), and calls `f$inner`.
-- `f$inner(params..., evidence..., base: i32)`: the target of tail calls inside the group. `base` is the group's mark: everything at or above it belongs to the running activation.
+**At a tail call, in this order:**
 
-**At a tail call**, in this order:
+1. **Evaluate** the arguments and the evidence. A `Grow` or `RecordUpdate` with `consumes: true` reads every input first, then writes into its base's storage or block when that storage is at or above `base`, and copies otherwise (O-[5]; B8's floor test). A `consumes: false` operation always builds disjoint storage.
+2. **Push the mappers** (4.6) when the call has `Map` routes. This copies every activation-local part of the mapper captures out of the activation, so that step 4 may overwrite them.
+3. **Classify** each argument by its `ArgMode`:
 
-1. Evaluate the new arguments. A `Grow` or `RecordUpdate` with `consumes: true` writes into the storage or block of its base when the base is owned and at or above `base` (record update: read every input first, then overwrite the fields).
-2. For each argument by its `ArgMode`:
-   - `Scalar`: nothing to keep.
-   - `Borrowed`: below `base`; nothing to keep.
-   - `OwnedPassThrough`: the parameter passed unchanged; keep it where it is.
-   - `Reuses(local)`: built in the storage or block of `local` (step 1); keep it where it is.
-   - `Fresh`: built in this activation; keep it, possibly at a new place.
-3. **Release and compact**: take the kept values in ascending order of address. Move each one down to the lowest free address at or above `base` with `memory.copy`, skipping the move when it is already there, and call `relocate_T` on it when it moved. Storage keeps its capacity slack. Then `$sp` = the end of the last kept value. Everything else the activation allocated is released.
-4. Transfer:
-   - A **self** tail call (`call.callee` is the running function): write the arguments to the parameter locals and `br` to the loop that wraps the body of `f$inner`. The arguments stay in wasm locals. S1 measured this as free on V8 and about 1.2x faster on JavaScriptCore.
-   - Another function of the group: `return_call g$inner(args..., evidence..., base)`.
-   - A function outside the group: `return_call g$outer(args..., evidence...)` after step 3 with `base` as the mark, so `g` starts at the compacted top.
-   - From a suspendable function: section 5.6.
+   | Mode | Its storage | Kept |
+   |---|---|---|
+   | `Scalar` | none | no |
+   | `Borrowed` | wholly below `base` or static: lowering proved it, or inserted `$copy` | no; never written (O-[1]) |
+   | `OwnedPassThrough` | at or above `base` | yes |
+   | `Fresh` | root created in this activation | yes |
+   | `Reuses(l)` | the storage or block of `l`, at or above `base` | yes |
 
-Measured (S1, Node, against a hand-written `loop`): Int sum 0.96x, array append 2.7x, string append 1.5x, record fold 2.0x, two arrays growing together with slack 4.05x. Without in-place reuse, append loops were quadratic: 19 576x at n = 10^5.
+   The kept arguments have disjoint activation-local storage, and it is also disjoint from the mapper captures (`CONTRACT.md` 6.4). Every other byte in `[base, $sp)` is dead: the tail call ends every scope of the frame, and no handler record exists, because no `TailCall` stands under a `With` of the same function.
+4. **Compact** the kept arguments:
+   1. Set `c0 = $sp`. For each **deep** kept argument, `a' = copy_T(a, base, c0)`. The copies are at `[c0, c1)`, above every source.
+   2. Take the **root-only** kept arguments in ascending order of root address, with `d = base` at the start. Move each root block, or each storage with its header and its full capacity, down to `d` with `memory.copy`. Skip the move when the root is already at `d`. After a move, write the new address into the argument; a `View` keeps its length and flag. Then set `d` to the end of the root, rounded up to 8. A destination never overlaps an unmoved source, because sources are in ascending order and each destination is at or below its source.
+   3. `memory.copy(d, c0, c1 - c0)`. For each deep copy, `a'' = relocate_T(a', c0, c1, d - c0)`.
+   4. `$sp = d + (c1 - c0)`.
 
-When the front end gives `Fresh` for a value that could have been `Reuses`, the program stays correct and can become quadratic. That is a missed optimisation in lowering, not a backend bug.
+   Why overwriting is safe: steps 4.2 and 4.3 write only in `[base, $sp)`. Before them, every live activation-local byte that a deep argument or a mapper can reach has been copied above `c0` or out to the mapper stack. The root-only roots are disjoint, and nothing else in `[base, c0)` is live. Borrowed parts are below `base`, so no write range contains them (O-[1], O-[7]).
+5. **Transfer:**
+   - A **self** tail call stores the arguments in the parameter locals and does `br` to the loop of `f$inner`.
+   - A call to another member `g` does `return_call g$inner(args..., evidence..., base)`.
 
-### 4.6 A tail call with a pending `else` mapper
+**Failure lists.** When the caller's and the callee's ordered failure lists are identical, there are no routes, and the status passes through unchanged. Otherwise every failure has a `Map` route, which is either an explicit `else` or an identity forwarder, and 4.6 applies.
 
-`try f(x) else (error) => Wrap { error }` in tail position is a tail call ([functions.tail.else]), but the mapper must run if `f` fails, after this activation is gone (review finding 8). The backend keeps a **mapper chain** on the data stack:
+**Cost per step:**
 
-1. Before step 3 of section 4.5, the emitter builds a `MapperRecord { closure, target_status, previous: Registers.mappers }` and counts the record and its closure as kept values. Then `Registers.mappers` = the record.
-2. The tail call proceeds. The wasm stack does not grow.
-3. Every non-tail call site that can see a failure saves `Registers.mappers` before the call. When the call returns a failure status and `Registers.mappers` differs from the saved value, the call site runs the chain from the newest record to the saved one: each mapper receives the failure and gives the new failure, whose status is the record's `target_status`. Then it restores `Registers.mappers` and routes the final failure as usual.
-4. On success the call site restores `Registers.mappers`; the records die with the callee's memory.
+- A root-only argument already in place costs O(1). An accumulator at the base that grows in place never moves: this is a `Reuses` of a flat array, string, map or set, or a scalar record update (S1 (d) and (e), linear).
+- A root-only `Fresh` value moves its root once per step (S1 (b)), which keeps memory flat and costs a constant per step when the value has a constant size.
+- A deep argument is copied and relocated once per step. For a growing deep accumulator this is quadratic. Section 4.10 says how tier 2 recovers it.
+### 4.6 Failures, the mapper stack and the failure path
 
-Cost: one record (12 bytes plus the closure and its captures) per pending mapper. The data stack grows by that much per iteration of such a loop, the wasm stack does not. The semantics require every mapper to run (a mapper can use capabilities), so some memory per pending mapper is unavoidable. Section 11, question 5, asks the owner to confirm that this meets [functions.tail.guaranteed].
+**Failure exit.** An activation that ends with a failure runs the cleanups of the `With` regions the exit leaves, innermost first. It then releases to its mark as in 4.4, with the failure value as the value that leaves, stores the value in `Registers.failure` and returns the status. B5 keeps `$sp` on this path today; B9 adds the release.
 
+**The mapper stack.** Each task has a second bump stack, the **mapper stack**, built from pool segments like the data stack. Pending mappers live there, never on the data stack. On the data stack, each pushed record would pin memory under the tail arguments: a growing accumulator could no longer stay at the base, and 4.5 would become quadratic.
+
+B9 adds these with one `feat(abi)` commit:
+
+- `TaskControlBlock` fields `mapper_sp`, `mapper_limit`, `mapper_base`. `Registers.mappers` stays the address of the newest frame, or 0.
+- `MapperFrame` replaces `MapperRecord`:
+
+```
+MapperFrame { previous: u32, size: u32, base: u32, routes: u32, source: u32, target: u32 } [ closure: u32 per route that has a mapper ]
+RouteTable  { count: u32 } [ Route { mapper: i32 (closure index, or -1 for identity), target: u32 } x count ]
+```
+
+  `source` and `target` are static failure lists (one u32 token per failure type, in `fails` order) of the callee and of the caller. `routes` is a static `RouteTable` for the tail-call site, or 0 for an **identity frame**. `base` is the base of the group activation that pushed the frame.
+- `RuntimeImport` rows (all syncing): `rt_mapper_frame(size: i32, site: i32) -> i32` allocates a frame on the mapper stack. `rt_mapper_enter()` and `rt_mapper_leave()` swap the data-stack registers with the mapper stack's, so that ordinary allocation and `copy_T` write to the mapper stack in between. `rt_mapper_release(head: i32)` frees every frame newer than `head`.
+
+**Pushing (step 2 of 4.5).** At a tail call whose routes are not all plain `Exit(Function)`:
+
+1. **Identity collapse.** When every route is an identity forwarder, and the newest frame is an identity frame with `frame.base == base`, set `frame.source` to the callee's failure list and push nothing. A run of identity transfers in one group activation therefore keeps one frame, and mutual recursion across differing failure lists runs in constant memory.
+2. Otherwise call `rt_mapper_frame`. Fill `previous = Registers.mappers`, `base`, `routes` (0 when every route is identity), `source` (the callee's list) and `target` (the caller's list). Then `rt_mapper_enter()`. For each route with an `else` mapper, build its closure block there, and give each capture `copy_T(capture, base, $sp_data)`, where `$sp_data` is the data stack's top saved by `rt_mapper_enter`. Then `rt_mapper_leave()` and `Registers.mappers` = the frame.
+
+Why this is safe and complete. `CONTRACT.md` 6.4 makes each tail mapper capture one of three things: a scalar, a value proven to lie wholly outside the activation, or a dedicated last-use result of `$copy<T>`. The capture and all its descendants belong to the pending mapper. `copy_T` with the range `[base, $sp_data)` copies every activation-local part of that graph into the mapper stack and leaves the parts outside the activation where they are (they stay alive until the call site that applies the mapper, O-[1]). After the push, nothing the mapper reaches is in `[base, $sp)`, so step 4 of 4.5 may overwrite the originals. The whole capture graph moves, not only the closure block. This settles the review's suspicion that captures dangle. The mapper's evidence is parameters of the running function, which lie below `base`.
+
+**Applying at the call site.** Every ordinary `Call` whose callee is a member of a tail group that has a `TailCall` with `Map` routes (a static fact) does this:
+
+1. Before the call, save `h = Registers.mappers`.
+2. **Success:** when `Registers.mappers != h`, call `rt_mapper_release(h)`.
+3. **Failure** with status `FAILED_BASE + i`, where `i` indexes the failing function's list. While `Registers.mappers != h`, take the newest frame `f`:
+   - Identity frame: `i` = the index in `f.target` of `f.source[i]`.
+   - Otherwise take route `r = f.routes[i]`. When `r.mapper >= 0`, call closure `r.mapper` on `Registers.failure`; its result, built on the caller's data stack, becomes `Registers.failure`. Then `i = r.target`.
+   - `Registers.mappers = f.previous`.
+
+   Then `rt_mapper_release(h)`, and route `i` through the call's own `on_failure`. After the loop, `i` indexes the list of the function the call site called, so the usual routing of 5.4 applies. Mappers run innermost first, and each mapped type is renumbered in its caller's list before an older mapper sees it (`CONTRACT.md` 6.4).
+
+A mapper that suspends (`FailAction::Map.suspends`) makes the call site suspendable (M3, B10). Cancellation releases the mapper stack to the head that the cancelled frame saved (B10).
+
+**Cost.** One frame per pending `else` mapper: 24 bytes, plus 4 per mapper, plus the closure and the copies of its captures. That is inherent, because every mapper must run and a mapper can use capabilities. Identity forwarders cost at most one frame per run of identity transfers. Section 11, question 5.
 ### 4.7 Tasks and machines
 
 **Tasks.** Each task has a `TaskControlBlock` and its own data stack ([tasks.memory.separate]). The values of `TaskControlBlock.state` (new, ready, running, waiting, done) are ABI: suspendable code (B10) and the scheduler (B11) both read the block. They move from `tero_rt/src/task.rs` to `tero_abi` in a `feat(abi)` commit, the first commit of B11, before B10 starts.
@@ -489,14 +561,93 @@ A machine's work runs as a task that the machine owns. Its result is copied into
 - Non-tail recursion in direct code uses the engine's call stack. Overflow is [functions.recursion.stack] with no site (section 2.10). Its depth differs by engine.
 - In suspendable code the call stack is the data stack, so the limit is memory.
 
-### 4.9 Risks that S1 did not measure
+### 4.9 Risks
 
-| Risk | How this design handles it | What would show it |
+| Risk | State after B9 tier 1 | What shows it |
 |---|---|---|
-| Non-tail recursion that builds its result on the way back (`append(build(n - 1), n)`) | Case 2 of section 4.4: the callee's storage starts at its mark, which is the caller's top, so it is already in place, and the caller then grows it in place. Linear when the caller allocates nothing before the call; otherwise each level moves the result once (quadratic). | A benchmark of the two shapes at n = 10^5. |
-| Values with interior addresses (an array of strings, a record that holds an array) | Moves use `memory.copy` plus `relocate_T`, a second pass over the owned parts. Only the general case of 4.4 and step 3 of 4.5 move values; in-place reuse moves nothing. | The S1 programs with `Array<String>` accumulators. |
-| Safari | JavaScriptCore charged 5.75x for `return_call` against a loop in Bun. Self tail calls are loops; mutual recursion pays it. Not measured in Safari itself. | S6 on a real Safari. |
+| Non-tail recursion that builds its result on the way back (`Array.append(build(n - 1), n)`) | Quadratic. The call result has unknown origin (O-[4]), so the grow does not consume it and copies it. Each level's release (4.4, step 3) moves it once more. At n = 10^4 Ints that is about 5·10^7 element copies. Tier 2.4 fixes it. | The test in 4.11, item 3. |
+| Values with interior addresses | Correct through the deep path (4.4, 4.5). Quadratic when they grow in a loop, until tier 2.3. | 4.11, items 1 and 2. |
+| Safari | JavaScriptCore charged 5.75x for `return_call` against a loop, in Bun. Self tail calls are loops, and mutual recursion pays the cost. Not measured in Safari itself. | S6 on a real Safari. |
+| A flat 100 000-step pipe takes about 50 s in a debug build | Lowering or validation, not the backend: request R16. | A release-build profile of the front end. |
 
+### 4.10 Recovering reuse
+
+**Tier 1, which B9 builds for milestone 2.** Sections 4.4 to 4.6 with the Core analysis as it stands. Every program and every library function runs correctly. The costs:
+
+| Shape | Time | Memory |
+|---|---|---|
+| Int sum; record fold with scalar fields; S1 P5 and P6 | linear | flat |
+| `Array<Int>` append, `Set<Int>` and `Map<Int, Int>` insert, a generic loop at `Int` | linear (in place at the base) | ≤ 2.5 × the result |
+| Two flat arrays that grow together (S1 P7) | linear (capacity slack) | ≤ 4 × the result |
+| Arrays of records or strings; a generic loop at a record type | quadratic: lowering copies the accumulator with `$copy`, and 4.5 moves it deep every step | flat (2 × the result) |
+| A string built by interpolation in a loop | quadratic: new storage every step (measured: 9.7 s at 4·10^4 pieces) | flat |
+| `map`, `map_indexed`, `filter`, `flat_map`, `flatten` and `sort`, all through `reduce` | quadratic: the accumulator comes back from a closure call, so it is copied every step, and so is the callback | flat |
+| Non-tail recursion that builds on the way back | quadratic (4.9) | ≤ 2 × the result |
+
+**Tier 2.** Each item gives the rule, what the front end must add or prove (these are requests, listed again in 12.3), the gain, and its place in the order.
+
+**2.0: an unchanged parameter is never copied.** Rule: at a tail call, an argument that is a non-`Owned` parameter passed on unchanged is `Borrowed`, and lowering never wraps it in `$copy`. O-[1] already proves that it lies outside the activation. Today `reduce` copies `combine`, and with it the closure's captures (`left` and `right` in `sort`), at every step. Front end: lowering only; the validator already accepts `Borrowed` for a parameter below the mark. Gain: removes an O(captures) copy per step from every library loop that takes a callback. Order: first.
+
+**2.1: library loops without `reduce`.** Rule: write `map`, `map_indexed`, `filter`, `flat_map`, `flatten` and the merge of `sort` as their own tail loops, whose accumulator is a local `Grow` with `consumes: true`. `sort` merges with `merge(left, right, i, j, acc)`. With the current analysis this makes them linear whenever the appended item is scalar or a projection of a borrowed input:
+- `filter` of any type, and `sort` merging any type, because their items are `ArrayItem`s of borrowed parameters;
+- `map`, `map_indexed` and `flat_map` whose callback returns a scalar.
+
+`map` whose callback returns a record stays quadratic until 2.3. Front end: library sources only (the owner of `tero_library`). Gain: sorting 10^4 Ints goes from about 3·10^8 element copies (accumulator plus captures, at every step of every merge) to about 1.4·10^5. Order: with 2.0.
+
+**2.2: consuming interpolation.** Rule: when the first part of an `Interpolate` is a last-use read of an `Owned` `String` local `acc`, lowering emits `Grow { op: Concat, base: acc, consumes: true }` of the text of the other parts, and the result is `Reuses(acc)` at a tail call. The backend already appends to strings in place. Front end: lowering, plus a validator rule that treats this form like any consuming grow. Gain: S1 P4 measured 1.5x a hand-written loop, against 9.7 s at 4·10^4 pieces today. Order: with 2.0.
+
+**2.3: owned trees and incremental compaction.** Rule, front end:
+- (a) **Transfer**: an operand of a constructor, a `Grow` or `RecordUpdate` argument, or a closure capture that is a last-use read of an `Owned` local keeps the container `Fresh`. The analysis's "standalone" accepts it.
+- (b) **Element copy**: an operand of unknown origin in one of these places gets its own `$copy<T>`, instead of the whole container being copied at the next tail call.
+- (c) **Validator**: every activation-local part that a kept tail argument reaches is reached through exactly one slot of exactly one kept argument or mapper capture. For `Reuses(l)`, only the slots that its `Grow` or `RecordUpdate` wrote can point to storage created since the previous tail transfer of the group.
+
+Rule, backend (B9b):
+- The group activation carries a second hidden value, `kept`: the end of the kept region after the previous transfer. `[base, kept)` is pinned.
+- When every kept argument is an `OwnedPassThrough` or a `Reuses` whose root address did not change, only `[kept, $sp)` is compacted. The values in the written slots are copied with the range `[kept, $sp)`, slid down to `kept`, relocated, and written back into their slots. Cost: what this step created.
+- Otherwise do the full compaction of 4.5 step 4. Do it also whenever `kept - base` has doubled since the last full compaction. The doubling bounds the dead holes that a reallocated storage or a replaced field leaves in the pinned region, and it is amortised O(1) per step.
+
+Gain: arrays of records and strings, generic loops at record types, and `map` over records go from O(n² · item) to O(n · item). The expected cost is 3 to 5 times a hand-written loop (the shape of S1 (e); not measured with deep values). Order: third, first after milestone 2.
+
+**2.4: owned returns and owned callbacks.** Rule, front end:
+- (a) A summary per function instance, `returns_owned`: every `Yield` is a `Fresh` value, or a last-use `Owned` local that no parameter can reach. A call to such an instance gives an `Owned` result, not one of unknown origin.
+- (b) Function values are specialised by an ownership bit per parameter and for the result, as `InstanceKey.callback_suspends` does for suspension. A callback that consumes its first argument and returns an owned value lets `reduce` keep its accumulator `Owned`, and its tail argument becomes `Reuses`.
+- (c) The validator checks each summary against the body, and checks that a call site that treats a result as `Owned` calls only instances that carry the bit.
+
+Gain: user `reduce` with a non-scalar accumulator, and non-tail recursion that builds on the way back, become linear. Order: last; it is the largest front-end change.
+
+**Pull into milestone 2: 2.0, 2.1 and 2.2.** They are front-end and library changes, and B9 needs nothing more for them. The estimates below take the rate from the one measurement: 9.7 s for about 8·10^8 piece copies at 4·10^4 pieces, which is about 12 ns per copied element.
+
+- **Sorting 10^4 numbers** costs about 3·10^8 element copies today, which is 1 to 4 s depending on how much of it is bulk `memory.copy`. A visitor sees a hang. After 2.0 and 2.1 it is about 1.4·10^5 element moves, under 10 ms.
+- **Building a report string in a loop**: 5 000 lines is about 9.7 s × (5 000 / 40 000)² ≈ 0.15 s, and 20 000 lines about 2.4 s. After 2.2 it is linear and under a millisecond. 2.2 is a small lowering change.
+- **Mapping over a few thousand items**: Ints are linear after 2.1. Over 3 000 records, tier 1 costs about 4.5·10^6 deep element copies ≈ 55 ms, and over 10^4 records ≈ 0.6 s. That is slow, not broken, so 2.3 waits for the start of milestone 3.
+
+### 4.11 The tests that prove B9 done
+
+They run under Node with the real runtime (`tero_web/tests` or `tero_wasm/tests`). Memory is the peak of `$sp` above the activation's mark. B9 adds a high-water mark to the runtime and reads it through `probes.rs`. Time growth is the ratio of median times at n = 10^5 and 10^4: at most 14 means linear. Memory growth is the ratio of peaks: at most 1.1 means flat.
+
+1. **The S1 programs written in Tero**, at n = 10^3, 10^4 and 10^5 (P1, P3, P5 and P6 also at 10^6), each with its value checked:
+
+   | Program | Time | Peak data stack above the mark |
+   |---|---|---|
+   | P1 Int sum | linear | 0 |
+   | P2 append to `Array<Int>` | linear | ≤ 2.5 × the result's storage |
+   | P3 record fold, scalar fields | linear | ≤ 64 B |
+   | P4 string of pieces | tier 1: quadratic, recorded and not asserted; linear after 2.2 | ≤ 2 × the result |
+   | P5 mutual recursion, 72 B temporary | linear | ≤ 256 B |
+   | P6 4 104 B temporary per step | linear | ≤ 8 KiB |
+   | P7 two arrays together | linear | ≤ 4 × the results |
+   | P2 with `Array<String>` and with an array of records | correct at 10^3; quadratic copies, recorded | ≤ 2 × the result |
+
+2. **Library functions**: every prelude function that takes or returns an `Array`, `Map`, `Set` or `String` runs on 10^4 Ints and on 10^3 records, with the values checked against a reference written in the test. The `stages` program and the `reduce`-based functions run from source.
+3. **Deep non-tail recursion** that builds on the way back: `build(n) = Array.append(build(n - 1), n)` at n = 5·10^3 with Ints, and with records. The value is correct, and after the call the stack holds only the result: peak after return ≤ the result plus 8 KiB.
+4. **Failures and cleanups under a memory ceiling** (host maximum 256 pages, 16 MiB):
+   - A tail loop of 10^6 steps that allocates 4 KiB per step and then fails through `Exit(Function)`: the failure value is correct, and the peak is ≤ 1 MiB.
+   - Mutual recursion of 10^6 steps across differing failure lists (identity forwarders) that fails at the end: it runs under the ceiling with at most 2 mapper frames.
+   - A `try ... else` tail loop at depth 10^5 whose mapper captures a `$copy` array: the failure is the 10^5-deep wrap, the mappers run innermost first (the test checks the order), and the captured values are intact after every compaction.
+   - The same loop at depth 10^7 ends with the defect [memory.defect.memory] and a site, not a trap.
+   - An ordinary call that allocates 1 MiB and fails, under a handler with a cleanup and inside `catch`, called 10^3 times in a tail loop: each cleanup runs once and in order, and the peak is ≤ 4 MiB.
+   - After a loop with deep mapper chains returns normally, the mapper stack is empty.
+5. **Mutations.** `frame.rs` keeps each step in its own function. A hidden entry, `tero_wasm::emit_with_mutation(program, sources, Mutation)`, which `tero_web` never calls, skips one step. For each of these, a named test of items 1 to 4 must fail: `ResultRelease`, `FailureRelease`, `OuterEntryCopy`, `DeepCopyUp`, `RootSlide`, `Relocate`, `MapperCopyOut`, `MapperReleaseOnSuccess`, `MapperReleaseOnFailure`, `IdentityCollapse`. `tests/frame_mutations.rs` holds the table of mutation and test, and runs it.
 ## 5. Calling convention
 
 ### 5.1 Direct functions
@@ -805,7 +956,7 @@ Each track works in its own worktree and branch from the integration branch, edi
 | B6 Function values | M2 | `closures.rs` | closures, captures, evidence capture, descriptors, `call_indirect` | `Array.map` written in Tero with a capturing lambda runs | other emitter files | B4, B5, B7, B8 |
 | B7 Numbers and text | M2 | `arith.rs`, `tero_rt/src/{decimal,float,int}.rs` | checked Int, Float, Decimal; text forms | [memory.defect.overflow] at each operator; Decimal and Float differential tests against an oracle | other files | B4, B5, B6, B8 |
 | B8 Storage and intrinsics | M2 | `intrinsics.rs`, `tero_rt/src/{storage,string,map}.rs`, time records in `tero_abi` by `feat(abi)` | section 3.3, `Grow`, `MatchTemplate`, the Core-tier intrinsics | Map and Set order and lookup tests; append loops linear at n = 10^5 | `frame.rs` | B4 to B7 |
-| B9 Frames and tail calls | M2 | `frame.rs` | sections 4.4 to 4.6: releasing an activation whose result or failure holds addresses (M1 keeps them until the caller's activation ends), and `TailCall` with `Fresh`, `Reuses` and `OwnedPassThrough` arguments (M1 lowers only `Scalar` and `Borrowed`) | Both are lowered; the S1 programs P1 to P5 and P7, written in Tero, run flat in memory and linear in time; a function returning a string 10^5 times in a tail loop keeps memory flat; a `try ... else` tail loop at depth 10^6 | other files | after B4 starts `relocate_T`; in parallel otherwise |
+| B9 Frames and tail calls | M2 | `frame.rs`; the failure-exit release in `failures.rs` (from B5); `tero_rt/src/mappers.rs`; one `feat(abi)` commit (`MapperFrame`, the mapper-stack fields of `TaskControlBlock`, `rt_mapper_*`); `tests/frame*.rs` | sections 4.4 to 4.6 (tier 1 of 4.10): release of results and failures that hold addresses, group entries with owned parameters, all five argument modes, `$copy<T>` through `copy_T`, the mapper stack with identity collapse | the tests of 4.11 pass; `stages` and every `reduce`-based library function run from source | `tero_core`, `tero_lower` and every other front-end crate; storage growth in `tero_rt` (B8) | last track of M2; B9b (tier 2.3, backend half) follows R14 in M3 |
 | B10 Suspension | M3 | `suspend.rs` | section 5.6, 5.8 | A hand-built state machine resumes from three depths; cancellation runs cleanups in order | runtime scheduler | B11 |
 | B11 Scheduler and Clock | M3 | `tero_rt/src/{scheduler,timers,ops}.rs`, the M3 host imports in `web/` | section 7 (tasks, timers, host operations), `Idle` in the host | `Clock.wait` works in a browser and under a fake clock with exact settle order | `suspend.rs` | B10 |
 | B12 Tasks | M3 | `tero_rt/src/tasks.rs`, `native_tasks` operations in `handlers.rs` | `Tasks.all`, `first`, `within` | Chapter 14 examples, including cancellation and `TimedOut` | other files | after B10 and B11 |
@@ -821,7 +972,7 @@ Each has the choice this backend made until the owner decides.
 2. **[memory.scope.extent]**: which forms free memory? Choice: activations, tasks and machine steps (4.3).
 3. **[memory.scope.return]**: does "build directly in the caller's memory" allow building in the callee's part of that memory and then moving the result once? Choice: yes (4.4).
 4. **Does "stack space" in [functions.tail.guaranteed] include the data stack?** Choice: yes; the discipline of 4.5 keeps it flat for every argument that the front end marks correctly.
-5. **A tail call with a pending `else` mapper** keeps one mapper record per level on the data stack (4.6). Does that meet [functions.tail.guaranteed]? Choice: yes for the wasm stack; the records are data.
+5. **A tail call with a pending `else` mapper** keeps one frame per pending mapper on the task's mapper stack (4.6). Does that meet [functions.tail.guaranteed]? Choice: yes for the wasm stack; the records are data.
 6. **[memory.defect.report]**: the playground reports the rule ID and position and no exit status. What should a native host print, and with which status?
 7. **Cleanups during cancellation**: may a cleanup that runs because of cancellation wait and call capabilities? Choice: yes, and the task is not cancelled again inside it ([tasks.cancel.stop] against [capabilities.cleanup.runs]).
 8. **[host.wasm]**: confirm the browser's capabilities (section 9 row).
@@ -869,3 +1020,15 @@ The prose of section 6 still describes the old IR (`Call.tail`, "every `Block` i
 | R10 | Give `Stmt::Do` and `Expr::Grow`, `RecordUpdate` and `Closure` a span, or state that the enclosing statement's span is the defect site for an allocation. | Every allocation can break [memory.defect.memory]; the backend uses the nearest span (2.10). | 31 | M2 |
 
 Parts of this contract that assume these requests: 4.5 (R4), 4.6 (R2, R3), 5.2 (R1, 12.1 item 7), 5.6 and 5.7 (R6), 2.7 and 7 (R5), 7 machines (R7), 2.9 and 3.7 (R9).
+
+### 12.3 Requests for the recovery of reuse (section 4.10)
+
+| # | Request | Why | Needed by |
+|---|---|---|---|
+| R11 | At a tail call, a non-`Owned` parameter passed on unchanged is `Borrowed` and is never wrapped in `$copy` (tier 2.0). | `reduce` copies its callback and the callback's captures at every step. | M2 (pull-in) |
+| R12 | The owner of `tero_library` writes `map`, `map_indexed`, `filter`, `flat_map`, `flatten` and the merge of `sort` as their own tail loops with a consuming local accumulator, not through `reduce` (tier 2.1). | An accumulator that a closure returns has unknown origin and is copied at every step. | M2 (pull-in) |
+| R13 | An `Interpolate` whose first part is a last-use read of an `Owned` `String` lowers to a consuming `Grow` `Concat`, and the validator accepts it as a consuming grow (tier 2.2). | String building in a loop is quadratic today (9.7 s at 4·10^4 pieces). | M2 (pull-in) |
+| R14 | Ownership transfer into containers, a `$copy<T>` per element of unknown origin, and a validator check of unique reachability and of which slots a `Reuses` value wrote (tier 2.3). | Incremental compaction (B9b) is sound only with these facts. | M3, first |
+| R15 | `returns_owned` summaries per function instance, ownership bits in `InstanceKey` for function values, and the validator checks of both (tier 2.4). | `reduce` with non-scalar accumulators, and recursion that builds on the way back. | M3 |
+| R16 | Find why a flat 100 000-step pipe takes about 50 s in lowering or validation in a debug build, and make it linear. | A playground program of that shape would time out before it reaches the backend. | M2 |
+| R17 | Number the backend obligations of 6.4 as they now read, so that 4.4 to 4.6 can cite them by number (they cite O-[1] to O-[7] until then). | Citations must not drift. | with `fix/fa2` |
