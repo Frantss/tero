@@ -266,3 +266,28 @@ fn a_target_inside_a_match_outcome_reaches_its_state() {
         "  state Lost {\n    on LampEvent.Toggle => Start;\n  }\n",
     ).replace("    on LampEvent.Toggle => stay;\n  }\n\n  state Lost", "    on LampEvent.Toggle => match true {\n      true => Lost,\n      false => stay,\n    };\n  }\n\n  state Lost"));
 }
+
+#[test]
+fn a_second_work_item_in_a_state_is_a_compile_error_at_it() {
+    let machine = |works: usize| {
+        let items: String = (0..works)
+            .map(|index| {
+                format!(
+                    "    work catch Mail.send(\"{index}\") {{\n      Result.Ok {{ ... }} => Done,\n      Result.Err {{ error: MailFailure.Refused }} => Done,\n    }}\n"
+                )
+            })
+            .collect();
+        program(
+            &format!(
+                "type MailFailure =\n  | Refused;\n\neffect Mail {{\n  fails MailFailure\n  send(to: String) -> Unit;\n}}\n\nneeds Mail\nmachine Mailer() -> Machine<Unit, LampEvent, Never> {{\n  start state Sending {{\n{items}    on LampEvent.Toggle => stay;\n  }}\n\n  final state Done;\n}}\n\n"
+            ),
+            "",
+        )
+    };
+    accepted(&machine(1));
+    rejected(&machine(2), &["[machines.work.count]"]);
+    rejected(
+        &machine(3),
+        &["[machines.work.count]", "[machines.work.count]"],
+    );
+}

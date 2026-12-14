@@ -2,7 +2,7 @@
 
 Status: Open.
 
-This annex lists every rule whose status is Open, Draft or On hold: 83 Open and 125 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
+This annex lists every rule whose status is Open, Draft or On hold: 82 Open and 125 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
 
 The column **Blocks a first compiler** is "yes" when a first compiler can't be written without the answer, because the answer is needed for the grammar, names, types, checking of `needs` and `fails`, exhaustiveness, evaluation order, or numbers and strings, and no safe default exists. A first compiler here means one project with no packages, built to C. A Draft rule never blocks, because an implementation may follow its proposal. No rule blocks.
 
@@ -238,7 +238,6 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 | [machines.reject.no_set] | Draft | reject takes no set; context, state, fields and running work stay unchanged. | no |
 | [machines.reject.type] | Draft | The value after reject must have the machine's rejection type. | no |
 | [machines.reject.events_only] | Draft | reject can appear only on an on line, never for work results or timers. | no |
-| [machines.work.count] | Open | Can a state have more than one work item? | no |
 | [machines.work.machines] | Open | Can work call machine operations, including those of its own machine? | no |
 | [machines.capability.run_forms] | Draft | run() can be put in place with either with form from chapter 11. | no |
 | [machines.capability.run_needs] | Draft | Where run() is placed, handlers must cover the machine's needs; the enclosing function lists any not provided. | no |

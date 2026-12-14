@@ -259,12 +259,12 @@ impl Machine<'_> {
                 match item {
                     StateItem::Work(work) => {
                         works += 1;
-                        if works == 2 {
-                            self.diagnostics.push(Diagnostic::undecided(
+                        if works >= 2 {
+                            self.report(
                                 tero_rules::machines::work::COUNT,
                                 work.span,
-                                "a second `work` in a state",
-                            ));
+                                "a state has at most one `work` item",
+                            );
                         }
                         if self
                             .call_of(&work.call)

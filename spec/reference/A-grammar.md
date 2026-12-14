@@ -218,7 +218,7 @@ StartState  = "start" "state" type_name StateBody .
 PlainState  = "state" type_name [ StateFields ] StateBody .
 FinalState  = "final" "state" type_name ";" .
 StateFields = "{" FieldDecl { "," FieldDecl } [ "," ] "}" .
-StateBody   = "{" { Work } { After } { On } "}" .
+StateBody   = "{" [ Work ] { After } { On } "}" .
 On = "on" Pattern [ "when" Expression ] "=>" Outcome ";" .
 Outcome    = Transition | Rejection | MatchExpr .
 Transition = ( Target | "stay" ) [ SetClause ] .

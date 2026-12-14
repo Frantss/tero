@@ -330,7 +330,7 @@ StartState  = "start" "state" type_name StateBody .
 PlainState  = "state" type_name [ StateFields ] StateBody .
 FinalState  = "final" "state" type_name ";" .
 StateFields = "{" FieldDecl { "," FieldDecl } [ "," ] "}" .
-StateBody   = "{" { Work } { After } { On } "}" .
+StateBody   = "{" [ Work ] { After } { On } "}" .
 ```
 
 `FieldDecl` is defined in chapter 6. `Work` is in 13.7, `After` in 13.8 and `On` in 13.4.
@@ -637,7 +637,7 @@ Work = "work" "catch" Call "{" Arm { "," Arm } [ "," ] "}" .
 
 [machines.work.catch_kinds] **Provisional.** Work always uses plain `catch`. `catch<...>` in work is a compile error.
 
-[machines.work.count] **Open.** Can a state have more than one `work` item?
+[machines.work.count] **Provisional.** A state has at most one `work` item. A second `work` item in a state, and any one after it, is a compile error at that item.
 
 [machines.work.cant_fail] **Provisional.** Work may run a call that can't fail. It still uses `catch`. The Result's error type is Never, so the arms are only a `Result.Ok` arm. A `Result.Err` arm there is a compile error.
 
@@ -671,6 +671,37 @@ work Payments.charge(context.order_id) {
 // Invalid: [machines.work.arms]
 work catch Payments.charge(context.order_id) {
   Result.Ok { ... } => Paid,
+}
+```
+
+```tero
+// Invalid: [machines.work.count]
+type MailEvent =
+  | Sent;
+
+type MailFailure =
+  | Refused;
+
+effect Mail {
+  fails MailFailure
+  send(to: String) -> Unit;
+}
+
+needs Mail
+machine Mailer() -> Machine<Unit, MailEvent, Never> {
+  start state Sending {
+    work catch Mail.send("ada@example.com") {
+      Result.Ok { ... } => Done,
+      Result.Err { error: MailFailure.Refused } => Done,
+    }
+    work catch Mail.send("grace@example.com") {
+      Result.Ok { ... } => Done,
+      Result.Err { error: MailFailure.Refused } => Done,
+    }
+    on MailEvent.Sent => stay;
+  }
+
+  final state Done;
 }
 ```
 

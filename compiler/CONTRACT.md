@@ -2783,7 +2783,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [machines.initial.unit] | R | An `initial` block on a machine whose context is `Unit` is rejected (M3). |
 | [machines.state.unreachable] | A | Provisional: a state that no walk from the start state through `on`, `after` and work-arm targets reaches is a compile error at the state, naming it; one walk visits each state and target once. |
 | [machines.state.item_order] | A | Provisional: the parser takes the items in the order `work`, `after`, `on` and reports the first item out of place, saying where it goes (parser). |
-| [machines.work.count] | R | A second `work` in a state is rejected (M3). |
+| [machines.work.count] | A | Provisional: a second `work` in a state is a compile error at it. |
 | [machines.work.machines] | R | A machine operation as the call of `work` is rejected (M3). |
 | [machines.after.same_moment] | A | Provisional: when several timers of one state pass at the same moment the `after` line written first wins; the others are dropped with the state. |
 | [machines.after.not_positive] | A | Provisional: an `after` whose duration is zero or negative fires at once, behind the events already queued when the state was entered; it reads no clock. |
