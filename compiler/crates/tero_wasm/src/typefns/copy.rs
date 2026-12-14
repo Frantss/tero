@@ -1,4 +1,6 @@
-use tero_abi::{NO_SITE, STORAGE_HEADER_SIZE, offset};
+use std::mem::offset_of;
+
+use tero_abi::{MAP_HEADER_SIZE, MapHeader, STORAGE_HEADER_SIZE, offset};
 use tero_core::TypeId;
 use wasm_encoder::{BlockType, ValType};
 
@@ -59,8 +61,16 @@ impl<'a, 'p> Gen<'a, 'p> {
             Shape::Union { .. } => self.move_union(ty, movement, arguments),
             Shape::String => self.move_text(movement, arguments),
             Shape::Array { item, stride } => self.move_array(item, stride, movement, arguments),
-            Shape::Map { .. } | Shape::Set { .. } => {
-                Err(self.unsupported("moving maps and sets (the storage of track B8)"))
+            Shape::Map { entry, .. } => {
+                let fields: Vec<_> = entry
+                    .fields
+                    .iter()
+                    .map(|field| (field.ty, field.offset))
+                    .collect();
+                self.move_indexed_storage(entry.size, &fields, movement, arguments)
+            }
+            Shape::Set { item, stride } => {
+                self.move_indexed_storage(stride, &[(item, 0)], movement, arguments)
             }
             Shape::Function => {
                 self.move_closure(
@@ -165,7 +175,8 @@ impl<'a, 'p> Gen<'a, 'p> {
 
     fn duplicate(&mut self, source: u32, layout: &BlockLayout) -> Result<u32, EmitError> {
         let size = layout.size.next_multiple_of(8).max(8);
-        let block = self.allocate(Size::Constant(size), NO_SITE)?;
+        let site = self.emitter.site(self.span);
+        let block = self.allocate(Size::Constant(size), site)?;
         self.ins()
             .local_get(block)
             .local_get(source)
@@ -334,6 +345,80 @@ impl<'a, 'p> Gen<'a, 'p> {
         }
     }
 
+    fn move_indexed_storage(
+        &mut self,
+        stride: u32,
+        fields: &[(TypeId, u32)],
+        movement: Movement,
+        arguments: &Arguments,
+    ) -> Result<(), EmitError> {
+        let (length, address) = self.view_parts(arguments);
+        let moved = self.local(ValType::I32);
+        match movement {
+            Movement::Copy => {
+                let header = self.local(ValType::I32);
+                let bytes = self.local(ValType::I32);
+                self.ins()
+                    .local_get(address)
+                    .i32_const(MAP_HEADER_SIZE as i32)
+                    .i32_sub()
+                    .local_tee(header)
+                    .i32_load(memory_argument(
+                        offset_of!(MapHeader, index_capacity) as u32,
+                        2,
+                    ))
+                    .i32_const(4)
+                    .i32_mul()
+                    .local_get(header)
+                    .i32_load(memory_argument(
+                        offset_of!(MapHeader, index_offset) as u32,
+                        2,
+                    ))
+                    .i32_add()
+                    .i32_const(MAP_HEADER_SIZE as i32 + 7)
+                    .i32_add()
+                    .i32_const(-8)
+                    .i32_and()
+                    .local_set(bytes);
+                let site = self.emitter.site(self.span);
+                let destination = self.allocate(Size::Local(bytes), site)?;
+                self.ins()
+                    .local_get(destination)
+                    .local_get(header)
+                    .local_get(bytes)
+                    .memory_copy(0, 0)
+                    .local_get(destination)
+                    .i32_const(MAP_HEADER_SIZE as i32)
+                    .i32_add()
+                    .local_set(moved);
+            }
+            Movement::Relocate => {
+                self.ins()
+                    .local_get(address)
+                    .local_get(arguments.delta)
+                    .i32_add()
+                    .local_set(moved);
+            }
+        }
+        let children: Vec<_> = fields
+            .iter()
+            .copied()
+            .filter(|(ty, _)| self.emitter.holds_addresses(*ty))
+            .collect();
+        if !children.is_empty() {
+            self.counted_loop(length, &mut |generator, index| {
+                let slot = generator.item_address(moved, index, stride);
+                for &(ty, at) in &children {
+                    let repr = generator.emitter.layouts.repr(ty);
+                    generator.move_field(slot, at, ty, repr, movement, arguments)?;
+                }
+                Ok(())
+            })?;
+        }
+        self.view_over(moved, arguments);
+        Ok(())
+    }
+
     fn item_address(&mut self, start: u32, index: u32, stride: u32) -> u32 {
         let slot = self.local(ValType::I32);
         self.ins()
@@ -390,13 +475,14 @@ impl<'a, 'p> Gen<'a, 'p> {
             .i64_const(LARGEST_ALLOCATION)
             .i64_gt_u()
             .if_(BlockType::Empty);
-        self.defect(tero_rules::memory::defect::MEMORY, NO_SITE)?;
+        let site = self.emitter.site(self.span);
+        self.defect(tero_rules::memory::defect::MEMORY, site)?;
         self.ins()
             .end()
             .local_get(total)
             .i32_wrap_i64()
             .local_set(size);
-        let block = self.allocate(Size::Local(size), NO_SITE)?;
+        let block = self.allocate(Size::Local(size), site)?;
         let start = self.local(ValType::I32);
         self.ins()
             .local_get(block)
