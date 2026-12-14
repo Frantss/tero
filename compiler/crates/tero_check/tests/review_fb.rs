@@ -191,3 +191,13 @@ fn equality_on_an_expanding_recursive_generic_type_terminates() {
         "type Nest<T> = | End | Next { item: T, tail: Nest<Array<T>> };\ntype Keyed = { keys: Set<Nest<Int>> };\n",
     );
 }
+#[test]
+fn a_nested_pipe_keeps_the_outer_input_for_the_outer_placeholder() {
+    rejects(
+        "fn broken() -> Int {\n  return true |> Int.max(1i |> Int.abs(%) |> Int.abs(%), %) |> Int.abs(%);\n}\n",
+        &["[types.subtype.none] app/case.tero:2"],
+    );
+    accepts(
+        "fn fine() -> Int {\n  return 3i |> Int.max(1i |> Int.abs(%) |> Int.abs(%), %) |> Int.abs(%);\n}\n",
+    );
+}

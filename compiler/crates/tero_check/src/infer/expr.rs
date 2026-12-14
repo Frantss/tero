@@ -98,12 +98,14 @@ impl Checker<'_> {
     }
 
     fn pipe(&mut self, head: &Expr, steps: &[Expr]) -> T {
+        let outer_input = self.body.pipe_input.take();
         let mut current = self.expr(head, None);
         for step in steps {
             self.body.pipe_input = Some(current.clone());
             current = self.expr(step, None);
             self.body.pipe_input = None;
         }
+        self.body.pipe_input = outer_input;
         current
     }
 
