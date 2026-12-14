@@ -307,12 +307,9 @@ impl FunctionEmitter<'_, '_> {
                 exit,
                 ..
             } => {
-                if !captures.is_empty() {
-                    return Err(self.unsupported("else mappers that capture values"));
-                }
                 let value = self.failure_local();
+                self.closure(*mapper, captures, evidence)?;
                 self.ins().local_get(value);
-                self.push_evidence(evidence)?;
                 let entry = self.emitter.functions[mapper.0 as usize].entry;
                 self.ins().call(entry).local_set(value);
                 self.exit_failure(*exit, *mapped)
