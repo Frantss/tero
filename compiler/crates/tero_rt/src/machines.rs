@@ -178,10 +178,12 @@ impl<P: Platform> Runtime<P> {
         }
         if p.load(self.machine_state(m) + FINAL) != 0 {
             if r.op == DONE {
-                return Err(Stop::Undecided {
-                    rule: RuntimeRule::AlreadyEnded,
-                    site: r.site,
-                });
+                // The final state and its context stay in the machine's region until the
+                // region ends, so `done` gives the final snapshot at once, every time
+                // ([machines.done.already_ended]).
+                let snapshot = self.snapshot(m, r.layout)?;
+                p.store(r.dest, snapshot);
+                return Ok(status::READY);
             }
             self.set_register(offset::REGISTERS_FAILURE, 0);
             return Ok(r.ended as i32);

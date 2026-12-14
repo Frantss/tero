@@ -201,37 +201,24 @@ fn rejection_and_final_queue_reply_to_waiters() {
 }
 
 #[test]
-fn open_machine_operations_stop_as_undecided() {
-    for (name, body, rule) in [
-        (
-            "already-ended",
-            r#"
-    with Switch.run();
-    let s=Switch.start();
-    let _ = catch Switch.wait(s,Event.Stop);
-    let _ = Switch.done(s);"#,
-            "machines.done.already_ended",
-        ),
-        (
-            "other-region",
-            r#"
+fn a_machine_operation_on_an_address_of_another_region_stops_as_undecided() {
+    let defs = format!(
+        "{SWITCH}\nfn stale() -> Address<Switch> {{ with Switch.run(); return Switch.start(); }}"
+    );
+    let (_, events) = native(
+        "other-region",
+        &defs,
+        r#"
     with Switch.run();
     let _ = catch Switch.snapshot(stale());"#,
-            "machines.capability.other_region",
-        ),
-    ] {
-        let defs = format!(
-            "{SWITCH}\nfn stale() -> Address<Switch> {{ with Switch.run(); return Switch.start(); }}"
-        );
-        let (_, events) = native(name, &defs, body);
-        let stop = events.last().unwrap();
-        assert!(
-            stop.contains(rule)
-                && stop.contains("\"kind\":\"undecided\"")
-                && stop.contains("app/main.tero"),
-            "[{rule}] {stop}"
-        );
-    }
+    );
+    let stop = events.last().unwrap();
+    assert!(
+        stop.contains("machines.capability.other_region")
+            && stop.contains("\"kind\":\"undecided\"")
+            && stop.contains("app/main.tero"),
+        "[machines.capability.other_region] {stop}"
+    );
 }
 
 #[test]
@@ -581,6 +568,58 @@ fn main() -> ExitCode {
     assert_eq!(out, "home\n", "[machines.after.same_moment]");
     let wakes = events.iter().filter(|event| event.contains("wake")).count();
     assert_eq!(wakes, 3, "{events:?}");
+}
+
+#[test]
+fn done_gives_the_final_snapshot_at_once_every_time_the_machine_is_in_a_final_state() {
+    let (out, events) = native(
+        "done-again",
+        SWITCH,
+        r#"
+    with Switch.run();
+    let s=Switch.start();
+    let _ = catch Switch.wait(s,Event.Set { text:"saved" });
+    let _ = catch Switch.send(s,Event.Stop);
+    let first=Switch.done(s);
+    let again=Switch.done(s);
+    let after=catch Switch.snapshot(s);
+    let same=first == again;
+    let kept=first.state == Switch.End;
+    let failed=after == Result.Err { error:MachineEnded.Ended };
+    Console.print("{same} {kept} {failed}");"#,
+    );
+    assert_eq!(events, [exit_line(0)], "[machines.done.already_ended]");
+    assert_eq!(out, "true true true\n", "[machines.done.already_ended]");
+}
+
+#[test]
+fn two_callers_waiting_for_the_end_and_a_caller_after_it_get_the_same_snapshot() {
+    let race = RACE.replace(
+        "  let race = Race.start(Duration.seconds(1i));\n  Console.print(finish(race));\n",
+        "  let race = Race.start(Duration.seconds(1i));\n  let both = Tasks.all([1i, 2i], 2i, (n) => ask(race, n));\n  Console.print(String.join(both, \" \"));\n  Console.print(finish(race));\n  Console.print(finish(race));\n",
+    )
+    .replace(
+        "fn main()",
+        "needs Race\nfn ask(race: Address<Race>, n: Int) -> String {\n  let _ = n;\n  return finish(race);\n}\n\nfn main()",
+    )
+    .replace("native_clock, native_console }", "native_clock, native_console, native_tasks }")
+    .replace("  with Race.run();", "  with native_tasks();\n  with Race.run();");
+    let (out, events) = printed(&run_everywhere(
+        "done-callers",
+        &sample::fixture(&race),
+        &Host::FakeClock,
+    ));
+    assert_eq!(
+        out, "short short\nshort\nshort\n",
+        "[machines.done.already_ended]"
+    );
+    assert_eq!(
+        events,
+        [
+            r#"{"event":"wake","nanos":"1000000000"}"#.to_string(),
+            exit_line(0)
+        ]
+    );
 }
 
 #[test]

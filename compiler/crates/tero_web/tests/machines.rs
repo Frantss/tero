@@ -166,3 +166,72 @@ fn a_machine_that_enters_a_zero_timer_state_again_and_again_sets_no_timer_and_re
         "[machines.after.not_positive] one ask for each event and one for the snapshot"
     );
 }
+
+fn ended_machines(count: &str) -> String {
+    format!(
+        r#"from "@tero/host" import {{ Console, native_console }};
+
+type QuickEvent =
+  | Stop;
+
+machine Quick() -> Machine<Unit, QuickEvent, Never> {{
+  start state Live {{
+    on QuickEvent.Stop => Over;
+  }}
+
+  final state Over;
+}}
+
+needs Quick
+fn end_many(remaining: Int) -> Int {{
+  return match remaining == 0i {{
+    true => 0i,
+    false => {{
+      let quick = Quick.start();
+      let _ = catch Quick.send(quick, QuickEvent.Stop);
+      let ended = Quick.done(quick);
+      let again = Quick.done(quick);
+      let _ = ended == again;
+      return end_many(remaining - 1i);
+    }},
+  }};
+}}
+
+fn main() -> ExitCode {{
+  with native_console();
+  with Quick.run();
+  let ended = end_many({count}i);
+  Console.print("ended {{ended}}");
+  return ExitCode.Success;
+}}
+"#
+    )
+}
+
+#[test]
+fn the_final_snapshots_of_ended_machines_cost_a_fixed_amount_for_each_machine_while_the_region_lasts()
+ {
+    let mut bytes = Vec::new();
+    for (literal, count) in [("1_000", 1_000u64), ("10_000", 10_000)] {
+        let mut project = program("hello");
+        project.insert("app/main.tero", &ended_machines(literal));
+        let compiled = compile_valid(&project);
+        let name = format!("ended-machines-{count}");
+        let run = run_everywhere(&name, &compiled);
+        assert_eq!(run.stdout, "ended 0\n", "{count}");
+        assert_eq!(run.end, exit_line(0));
+        let counts = count_calls(&name, &compiled, &["rt_machine_ask", "memory_bytes"]);
+        assert_eq!(
+            counts[0],
+            3 * count,
+            "[machines.done.already_ended] {count}"
+        );
+        bytes.push(counts[1]);
+    }
+    let kept = (bytes[1] - bytes[0]) / 9_000;
+    println!("bytes kept for each ended machine: {kept} ({bytes:?})");
+    assert!(
+        kept <= 700,
+        "[memory.machine.free] {kept} bytes for each ended machine, {bytes:?}"
+    );
+}
