@@ -73,6 +73,45 @@ fn shape(name: &str, n: usize) -> String {
                 .collect();
             main_with(&functions, "")
         }
+        "machine_states" => {
+            let states: String = (0..n)
+                .map(|i| {
+                    format!(
+                        "  state S{i} {{\n    on LampEvent.Toggle => S{};\n  }}\n\n",
+                        (i + 1) % n
+                    )
+                })
+                .collect();
+            main_with(
+                &format!(
+                    "type LampEvent =\n  | Toggle;\n\nmachine Many() -> Machine<Unit, LampEvent, Never> {{\n  start state Start {{\n    on LampEvent.Toggle => S0;\n  }}\n\n{states}}}\n"
+                ),
+                "",
+            )
+        }
+        "machine_events" => {
+            let variants: String = (0..n).map(|i| format!("  | E{i}\n")).collect();
+            let lines: String = (0..n)
+                .map(|i| format!("    on Event.E{i} => stay;\n"))
+                .collect();
+            main_with(
+                &format!(
+                    "type Event =\n{variants};\n\nmachine Wide() -> Machine<Unit, Event, Never> {{\n  start state Only {{\n{lines}  }}\n}}\n"
+                ),
+                "",
+            )
+        }
+        "machine_sends" => {
+            let sends: String = (0..n)
+                .map(|_| "  try Lamp.send(lamp, LampEvent.Toggle);\n".to_string())
+                .collect();
+            main_with(
+                &format!(
+                    "type LampEvent =\n  | Toggle;\n\nmachine Lamp() -> Machine<Unit, LampEvent, Never> {{\n  start state Only {{\n    on LampEvent.Toggle => stay;\n  }}\n}}\n\nneeds Lamp\nfails MachineEnded\nfn flicker(lamp: Address<Lamp>) -> Unit {{\n{sends}}}\n"
+                ),
+                "",
+            )
+        }
         "within" => {
             let lets: String = (0..n)
                 .map(|_| {
@@ -116,13 +155,13 @@ fn shape(name: &str, n: usize) -> String {
     }
 }
 
-fn baseline() -> [usize; 5] {
+fn baseline() -> [usize; 6] {
     work_counters::take();
     compile_app(&pure_program("", ""), Stop::AfterCheck);
     work_counters::take()
 }
 
-fn measure(name: &str, n: usize) -> [usize; 5] {
+fn measure(name: &str, n: usize) -> [usize; 6] {
     let base = baseline();
     let source = shape(name, n);
     work_counters::take();
@@ -151,6 +190,9 @@ fn the_checks_grow_linearly_with_the_program() {
                 ("guards", 1),
                 ("statements", 0),
                 ("tasks", 0),
+                ("machine_states", 5),
+                ("machine_events", 5),
+                ("machine_sends", 0),
                 ("within", 0),
                 ("literals", 2),
                 ("obligations", 3),

@@ -42,10 +42,19 @@ pub(crate) fn clause_arguments(clause: &WithClause) -> impl Iterator<Item = &Exp
 pub(crate) fn children(expr: &Expr) -> Vec<Child<'_>> {
     let mut out = Vec::new();
     match &expr.kind {
-        ExprKind::Literal(_)
-        | ExprKind::Name(_)
-        | ExprKind::Placeholder
-        | ExprKind::Transition(_) => {}
+        ExprKind::Literal(_) | ExprKind::Name(_) | ExprKind::Placeholder => {}
+        ExprKind::Transition(transition) => {
+            if let tero_ast::TransitionTarget::State {
+                fields: Some(fields),
+                ..
+            } = &transition.target
+            {
+                field_values(fields, &mut out);
+            }
+            if let Some(set) = &transition.set {
+                field_values(set, &mut out);
+            }
+        }
         ExprKind::Paren(inner)
         | ExprKind::Fail(inner)
         | ExprKind::Reject(inner)

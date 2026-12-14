@@ -16,6 +16,7 @@ use super::shape::{Child, Position, children, clause_arguments};
 pub(super) enum Origin {
     Direct,
     HandlerNeeds,
+    MachineRunNeeds,
     FunctionValue(Span),
 }
 
@@ -138,8 +139,12 @@ impl<'c, 'a> Collector<'c, 'a> {
                 .map(|signature| signature.needs.iter().copied().collect())
                 .unwrap_or_default(),
         };
+        let origin = match info.source {
+            WithSource::MachineRun(_) => Origin::MachineRunNeeds,
+            WithSource::Handler(_) | WithSource::HandlerGroup(_) => Origin::HandlerNeeds,
+        };
         for cap in needs {
-            self.record(cap, clause.span, Origin::HandlerNeeds);
+            self.record(cap, clause.span, origin);
         }
         self.provided.extend(info.provides.iter().copied());
     }
@@ -297,11 +302,21 @@ pub(super) fn compare(
             Origin::Direct => (
                 if crate::tasks::is_tasks(ctx.typed, used.cap.capability) {
                     tero_rules::tasks::capability::NEEDS
+                } else if ctx.typed.machines.contains_key(&used.cap.capability) {
+                    tero_rules::machines::capability::NEEDS
                 } else {
                     subject.missing_rule
                 },
                 format!(
                     "`{}` uses `{shown}` but its `needs` line doesn't list it",
+                    subject.name
+                ),
+                None,
+            ),
+            Origin::MachineRunNeeds => (
+                tero_rules::machines::capability::RUN_NEEDS,
+                format!(
+                    "this machine needs `{shown}`, which isn't in place here and isn't in the `needs` line of `{}`",
                     subject.name
                 ),
                 None,

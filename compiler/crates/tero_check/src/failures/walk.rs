@@ -31,7 +31,7 @@ pub(super) struct Site {
     pub ty: TyId,
     pub span: Span,
     pub reported: bool,
-    pub within: bool,
+    pub rule: Option<tero_rules::RuleId>,
 }
 
 pub(super) struct Walker<'c, 'a> {
@@ -193,7 +193,7 @@ impl<'c, 'a> Walker<'c, 'a> {
             ty,
             span,
             reported: false,
-            within: false,
+            rule: None,
         });
     }
 
@@ -202,6 +202,23 @@ impl<'c, 'a> Walker<'c, 'a> {
         if let Some(site) = self.sink.last_mut() {
             site.reported = true;
         }
+    }
+
+    fn override_rule(&self, target: &CallTarget, failure: TyId) -> Option<tero_rules::RuleId> {
+        if crate::tasks::is_tasks_operation(
+            self.ctx.typed,
+            self.ctx.input.resolved,
+            target,
+            "within",
+        ) {
+            return Some(tero_rules::tasks::within::CALLER);
+        }
+        let CallTarget::Machine { machine, op } = target else {
+            return None;
+        };
+        let info = self.ctx.typed.machines.get(machine)?;
+        (failure == info.rejection && *op == tero_resolve::MachineOp::Wait)
+            .then_some(tero_rules::machines::wait_event::REJECTION)
     }
 
     fn is_within(&self, info: &CallInfo) -> bool {
@@ -329,6 +346,15 @@ impl<'c, 'a> Walker<'c, 'a> {
                         ),
                     )
                     .with_label(outer, "this mark covers only its own call")
+                } else if info.is_some_and(|info| matches!(info.target, CallTarget::Machine { .. }))
+                {
+                    Diagnostic::rule(
+                        tero_rules::machines::ops::ENDED,
+                        call.span,
+                        format!(
+                            "`{name}` can fail with `MachineEnded`, so the call is marked with `try` or `catch`"
+                        ),
+                    )
                 } else if info.is_some_and(|info| self.is_within(info)) {
                     Diagnostic::rule(
                         tero_rules::tasks::within::CALLER,
@@ -378,14 +404,13 @@ impl<'c, 'a> Walker<'c, 'a> {
                 match otherwise {
                     Some(mapper) => self.mapped_failure(mapper, call.span),
                     None => {
-                        let within = self
-                            .ctx
-                            .call(call.id)
-                            .is_some_and(|info| self.is_within(info));
+                        let target = self.ctx.call(call.id).map(|info| info.target);
                         for failure in failures {
                             self.add(failure, call.span);
+                            let rule =
+                                target.and_then(|target| self.override_rule(&target, failure));
                             if let Some(site) = self.sink.last_mut() {
-                                site.within = within;
+                                site.rule = rule;
                             }
                         }
                     }

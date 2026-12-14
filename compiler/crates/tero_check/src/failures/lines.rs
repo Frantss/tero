@@ -47,13 +47,14 @@ pub(super) fn compare(
         }
         if !declared.contains(&site.ty) && !site.reported && !missing.contains(&site.ty) {
             missing.push(site.ty);
-            if site.within {
+            if let Some(rule) = site.rule {
                 timed_out_unhandled = true;
                 diagnostics.push(Diagnostic::rule(
-                    tero_rules::tasks::within::CALLER,
+                    rule,
                     site.span,
                     format!(
-                        "`Tasks.within` fails with `TimedOut`: `{name}` handles it with `catch` or lists it in its `fails` line"
+                        "`{name}` handles `{}` with `catch` or lists it in its `fails` line",
+                        ctx.type_name(site.ty)
                     ),
                 ));
                 continue;
