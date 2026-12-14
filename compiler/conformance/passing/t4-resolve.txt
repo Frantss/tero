@@ -1,0 +1,15 @@
+05-names-and-scopes#10
+05-names-and-scopes#12
+05-names-and-scopes#13
+05-names-and-scopes#15
+05-names-and-scopes#2
+05-names-and-scopes#3
+05-names-and-scopes#7
+06-types#18
+08-bindings#6
+08-bindings#7
+08-bindings#9
+09-matching#10
+09-matching#7
+10-functions#10
+11-capabilities-and-handlers#5
