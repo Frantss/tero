@@ -1,14 +1,16 @@
 use std::collections::HashMap;
 
-use tero_abi::{HostImport, Stream, VIEW_MAX_LEN, offset};
+use tero_abi::{HANDLER_EVIDENCE_OFFSET, HostImport, Stream, VIEW_MAX_LEN, offset};
 use tero_core::{
-    Call, CapabilityId, EvidenceRef, HandlerId, HandlerKind, OperationSig, TypeKind, With,
+    Call, CapabilityId, EvidenceRef, FunctionId, HandlerId, HandlerKind, OperationSig, TypeId,
+    TypeKind, With,
 };
 use tero_library::HostCapability;
 use wasm_encoder::ValType;
 
 use crate::EmitError;
-use crate::function::{Code, FunctionEmitter};
+use crate::failures::{Cleanup, Scope};
+use crate::function::{Code, FunctionEmitter, Size};
 use crate::layout::{Repr, Shape};
 use crate::program::{Emitter, memory_argument};
 
@@ -20,6 +22,7 @@ const NEWLINE: &str = "\n";
 pub(crate) struct HostState {
     records: HashMap<HandlerId, u32>,
     tables: HashMap<CapabilityId, u32>,
+    defined: HashMap<HandlerId, u32>,
     pub patches: Vec<(u32, u32)>,
 }
 
@@ -100,6 +103,81 @@ impl Emitter<'_> {
         }
         results.extend_from_slice(self.layouts.repr(signature.result).wasm());
         Ok(self.module.signature(&params, &results))
+    }
+
+    pub(crate) fn defined_operations(&mut self, handler: HandlerId) -> Result<u32, EmitError> {
+        if let Some(&first) = self.host.defined.get(&handler) {
+            return Ok(first);
+        }
+        let program = self.program;
+        let definition = program.handler(handler);
+        let HandlerKind::Defined { operations, .. } = &definition.kind else {
+            return Err(EmitError::Internal(format!(
+                "handler {} is not defined in Tero",
+                definition.name
+            )));
+        };
+        let signatures = &program.capabilities[definition.capability.0 as usize].operations;
+        if signatures.len() != operations.len() {
+            return Err(EmitError::Internal(format!(
+                "handler {} implements {} of {} operations",
+                definition.name,
+                operations.len(),
+                signatures.len()
+            )));
+        }
+        let mut first = None;
+        for (signature, function) in signatures.iter().zip(operations) {
+            let wrapper = self.operation_wrapper(signature, *function)?;
+            let slot = self.module.add_table_entry(wrapper);
+            first.get_or_insert(slot);
+        }
+        let first = first.unwrap_or_else(|| self.module.table_len());
+        self.host.defined.insert(handler, first);
+        Ok(first)
+    }
+
+    fn operation_wrapper(
+        &mut self,
+        signature: &OperationSig,
+        function: FunctionId,
+    ) -> Result<u32, EmitError> {
+        let program = self.program;
+        let target = program.function(function);
+        let type_index = self.operation_type(signature)?;
+        let index = self.module.declare_function(type_index);
+        let environment = target
+            .params
+            .first()
+            .map(|param| self.layouts.repr(target.locals[param.0 as usize].ty))
+            .ok_or_else(|| {
+                EmitError::Internal(format!("operation {} has no environment", target.name))
+            })?;
+        let given: u32 = 1
+            + signature
+                .params
+                .iter()
+                .map(|&param| self.layouts.repr(param).wasm().len() as u32)
+                .sum::<u32>()
+            + signature.implicit_evidence.len() as u32;
+        let entry = self.functions[function.0 as usize].entry;
+        let mut code = Code::default();
+        let mut sink = code.sink();
+        if environment == Repr::Pointer {
+            sink.local_get(0)
+                .i32_load(memory_argument(offset::HANDLER_ENVIRONMENT, 2));
+        }
+        for local in 1..given - signature.implicit_evidence.len() as u32 {
+            sink.local_get(local);
+        }
+        for position in 0..target.evidence.len() as u32 {
+            sink.local_get(0)
+                .i32_load(memory_argument(HANDLER_EVIDENCE_OFFSET + 4 * position, 2));
+        }
+        sink.return_call(entry).end();
+        self.module
+            .define_function(index, code.finish(Vec::new()))?;
+        Ok(index)
     }
 
     fn console_write(
@@ -185,9 +263,12 @@ impl FunctionEmitter<'_, '_> {
         let program = self.emitter.program;
         match &program.handler(with.handler).kind {
             HandlerKind::Host(_) => {}
-            HandlerKind::Defined { .. } => {
-                return Err(self.unsupported("handlers defined in Tero"));
-            }
+            HandlerKind::Defined {
+                setup,
+                environment,
+                cleanup,
+                ..
+            } => return self.defined_with(with, *setup, *environment, *cleanup),
             HandlerKind::MachineRun(_) => return Err(self.unsupported("machine regions")),
         }
         let record = self.emitter.host_record(with.handler)?;
@@ -195,6 +276,81 @@ impl FunctionEmitter<'_, '_> {
         self.static_address(record);
         self.ins().local_set(region);
         self.block(&with.body)
+    }
+
+    fn defined_with(
+        &mut self,
+        with: &With,
+        setup: FunctionId,
+        environment: TypeId,
+        cleanup: Option<FunctionId>,
+    ) -> Result<Option<Repr>, EmitError> {
+        let program = self.emitter.program;
+        let site = self.emitter.site(with.span);
+        for arg in &with.args {
+            self.operand(arg)?;
+        }
+        self.push_evidence(&with.evidence)?;
+        let setup_entry = self.emitter.functions[setup.0 as usize].entry;
+        self.ins().call(setup_entry);
+        let environment_repr = self.emitter.layouts.repr(environment);
+        if !program.function(setup).fails.is_empty() {
+            self.route_failures(&with.setup_failure, environment_repr)?;
+        }
+        let environment_locals = self.keep_values(environment_repr);
+
+        let first_slot = self.emitter.defined_operations(with.handler)?;
+        let evidence_locals = with
+            .evidence
+            .iter()
+            .map(|&reference| self.evidence_local(reference))
+            .collect::<Result<Vec<u32>, EmitError>>()?;
+        let size = HANDLER_EVIDENCE_OFFSET + 4 * evidence_locals.len() as u32;
+        let record = self.allocate(Size::Constant(size.next_multiple_of(8)), site)?;
+        self.ins()
+            .local_get(record)
+            .global_get(crate::LINK_GLOBAL_TABLE_BASE)
+            .i32_const(first_slot as i32)
+            .i32_add()
+            .i32_store(memory_argument(offset::HANDLER_OPERATIONS, 2))
+            .local_get(record);
+        match environment_locals.first() {
+            Some(&local) if environment_repr == Repr::Pointer => self.ins().local_get(local),
+            _ => self.ins().i32_const(0),
+        };
+        self.ins()
+            .i32_store(memory_argument(offset::HANDLER_ENVIRONMENT, 2));
+        for (position, &local) in evidence_locals.iter().enumerate() {
+            self.ins()
+                .local_get(record)
+                .local_get(local)
+                .i32_store(memory_argument(
+                    HANDLER_EVIDENCE_OFFSET + 4 * position as u32,
+                    2,
+                ));
+        }
+        let region = self.region_local(with.region);
+        self.ins().local_get(record).local_set(region);
+
+        let cleanup = cleanup.map(|function| Cleanup {
+            function: self.emitter.functions[function.0 as usize].entry,
+            environment: environment_locals,
+            evidence: evidence_locals,
+        });
+        if let Some(cleanup) = &cleanup {
+            self.failures.push(Scope::With(cleanup.clone()));
+        }
+        let produced = self.block(&with.body);
+        if cleanup.is_some() {
+            self.failures.pop();
+        }
+        let produced = produced?;
+        if let (Some(repr), Some(cleanup)) = (produced, &cleanup) {
+            let values = self.keep_values(repr);
+            self.run_cleanup(cleanup);
+            self.restore_values(&values);
+        }
+        Ok(produced)
     }
 
     pub(crate) fn operation_call(
