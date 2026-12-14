@@ -342,3 +342,26 @@ fn a_multi_line_string_ends_on_a_later_line() {
     assert_eq!(tokens[3].line, 0);
     assert_eq!(tokens[3].end_line, 2);
 }
+
+fn brace_search_steps(text: &str) -> usize {
+    crate::string::BRACE_SEARCH_STEPS.with(|steps| steps.set(0));
+    let (_, diagnostics) = lex_text(text);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    crate::string::BRACE_SEARCH_STEPS.with(|steps| steps.get())
+}
+
+#[test]
+fn many_open_braces_in_a_string_are_searched_once() {
+    let small = brace_search_steps(&format!("\"{}\"", "{".repeat(2_000)));
+    let large = brace_search_steps(&format!("\"{}\"", "{".repeat(4_000)));
+    assert!(small <= 2_100, "{small}");
+    assert!(large <= 2 * small + 100, "{small} then {large}");
+}
+
+#[test]
+fn many_open_braces_in_a_backtick_string_are_searched_once() {
+    let small = brace_search_steps(&format!("`\n{}\n`", "{".repeat(2_000)));
+    let large = brace_search_steps(&format!("`\n{}\n`", "{".repeat(4_000)));
+    assert!(small <= 2_100, "{small}");
+    assert!(large <= 2 * small + 100, "{small} then {large}");
+}

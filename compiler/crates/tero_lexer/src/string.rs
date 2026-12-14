@@ -66,18 +66,43 @@ fn field_path(content: &str, content_start: usize) -> Option<Vec<PathSegment>> {
     Some(segments)
 }
 
-fn scan_interpolation(text: &str, open: usize, terminator: char) -> Interpolated {
-    let body = open + 1;
-    let mut close = None;
+#[cfg(test)]
+thread_local! {
+    pub(crate) static BRACE_SEARCH_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn find_closing_brace(text: &str, body: usize, terminator: char) -> Result<usize, usize> {
     for (offset, character) in text[body..].char_indices() {
+        #[cfg(test)]
+        BRACE_SEARCH_STEPS.with(|steps| steps.set(steps.get() + 1));
         if character == '}' {
-            close = Some(body + offset);
-            break;
+            return Ok(body + offset);
         }
         if character == terminator || character == '\n' {
-            break;
+            return Err(body + offset);
         }
     }
+    Err(text.len())
+}
+
+fn scan_interpolation(
+    text: &str,
+    open: usize,
+    terminator: char,
+    unclosed_until: &mut usize,
+) -> Interpolated {
+    let body = open + 1;
+    let close = if open < *unclosed_until {
+        None
+    } else {
+        match find_closing_brace(text, body, terminator) {
+            Ok(close) => Some(close),
+            Err(stopped_at) => {
+                *unclosed_until = stopped_at;
+                None
+            }
+        }
+    };
     let Some(close) = close else {
         return Interpolated::Rejected {
             rejection: Rejection::broken(
@@ -129,6 +154,7 @@ pub(crate) fn scan_string(text: &str, start: usize) -> Scanned {
     let mut cursor = start + 1;
     let mut parts = Parts::default();
     let mut first_error: Option<Rejection> = None;
+    let mut unclosed_until = 0;
     loop {
         let Some(character) = text[cursor..].chars().next() else {
             note(
@@ -192,7 +218,7 @@ pub(crate) fn scan_string(text: &str, start: usize) -> Scanned {
                 }
                 cursor += 1 + escaped.map_or(0, char::len_utf8);
             }
-            '{' => match scan_interpolation(text, cursor, '"') {
+            '{' => match scan_interpolation(text, cursor, '"', &mut unclosed_until) {
                 Interpolated::Path { path, end } => {
                     parts.push_interpolation(path, cursor, end);
                     cursor = end;
@@ -353,6 +379,7 @@ pub(crate) fn scan_multi_line(text: &str, start: usize) -> Scanned {
     let mut saw_newline = false;
     let mut closed = false;
     let mut first_error: Option<Rejection> = None;
+    let mut unclosed_until = 0;
     loop {
         let Some(character) = text[cursor..].chars().next() else {
             note(
@@ -390,7 +417,7 @@ pub(crate) fn scan_multi_line(text: &str, start: usize) -> Scanned {
                 current.push('\\');
                 cursor += 1;
             }
-            '{' => match scan_interpolation(text, cursor, '`') {
+            '{' => match scan_interpolation(text, cursor, '`', &mut unclosed_until) {
                 Interpolated::Path { path, end } => {
                     if !current.is_empty() {
                         pieces.push(Piece::Text(std::mem::take(&mut current)));
