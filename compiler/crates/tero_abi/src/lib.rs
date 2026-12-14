@@ -2,7 +2,7 @@
 
 use core::mem::{offset_of, size_of};
 
-pub const ABI_VERSION: u32 = 5;
+pub const ABI_VERSION: u32 = 6;
 
 pub const ALLOC_ALIGN: u32 = 8;
 pub const SEGMENT_SIZE: u32 = 65_536;
@@ -173,6 +173,10 @@ pub enum RuntimeImport {
     Time,
     TaskGroup,
     Within,
+    MachineOpen,
+    MachineStart,
+    MachineAsk,
+    MachineClose,
     ClockWatch,
     WithinEnd,
     TaskPoll,
@@ -184,7 +188,7 @@ pub enum RuntimeImport {
 }
 
 impl RuntimeImport {
-    pub const ALL: [RuntimeImport; 67] = [
+    pub const ALL: [RuntimeImport; 71] = [
         RuntimeImport::Init,
         RuntimeImport::Run,
         RuntimeImport::ExitCode,
@@ -244,6 +248,10 @@ impl RuntimeImport {
         RuntimeImport::Time,
         RuntimeImport::TaskGroup,
         RuntimeImport::Within,
+        RuntimeImport::MachineOpen,
+        RuntimeImport::MachineStart,
+        RuntimeImport::MachineAsk,
+        RuntimeImport::MachineClose,
         RuntimeImport::ClockWatch,
         RuntimeImport::WithinEnd,
         RuntimeImport::TaskPoll,
@@ -421,6 +429,17 @@ impl RuntimeImport {
                 &[I32],
                 Milestone::M3,
             ),
+            RuntimeImport::MachineOpen => spec("rt_machine_open", &[I32], &[], Milestone::M3),
+            RuntimeImport::MachineStart => {
+                spec("rt_machine_start", &[I32, I32, I32], &[I64], Milestone::M3)
+            }
+            RuntimeImport::MachineAsk => spec(
+                "rt_machine_ask",
+                &[I32, I64, I32, I32, I32, I32, I32, I32],
+                &[I32],
+                Milestone::M3,
+            ),
+            RuntimeImport::MachineClose => spec("rt_machine_close", &[I32], &[I32], Milestone::M3),
             RuntimeImport::ClockWatch => {
                 spec("rt_clock_watch", &[I32, I32, I32], &[], Milestone::M3)
             }
@@ -482,6 +501,10 @@ impl RuntimeImport {
                 | RuntimeImport::TaskGroup
                 | RuntimeImport::Within
                 | RuntimeImport::WithinEnd
+                | RuntimeImport::MachineOpen
+                | RuntimeImport::MachineStart
+                | RuntimeImport::MachineAsk
+                | RuntimeImport::MachineClose
                 | RuntimeImport::ClockWatch
                 | RuntimeImport::WriteTime
         )
@@ -496,6 +519,57 @@ pub mod task_state {
     pub const DONE: u32 = 4;
 }
 
+pub mod machine {
+    pub const SEND: u32 = 0;
+    pub const WAIT: u32 = 1;
+    pub const SNAPSHOT: u32 = 2;
+    pub const DONE: u32 = 3;
+
+    pub const SCOPE_HEAD: u32 = 0;
+    pub const SCOPE_EPOCH: u32 = 4;
+    pub const SCOPE_JOIN: u32 = 8;
+    pub const SCOPE_LIVE: u32 = 12;
+    pub const TABLE: u32 = 16;
+    pub const DESCRIPTION: u32 = 20;
+    pub const ARENA: u32 = 24;
+    pub const EVIDENCE: u32 = 40;
+
+    pub const SCOPE: u32 = 0;
+    pub const PARAMETERS: u32 = 4;
+    pub const CONTEXT: u32 = 8;
+    pub const FIELDS: u32 = 12;
+    pub const STATE: u32 = 16;
+    pub const HEADER: u32 = 20;
+
+    pub const INITIAL: u32 = 0;
+    pub const START: u32 = 4;
+    pub const COUNT: u32 = 8;
+    pub const COPY_PARAMS: u32 = 12;
+    pub const COPY_CONTEXT: u32 = 16;
+    pub const COPY_EVENT: u32 = 20;
+    pub const COPY_REJECTION: u32 = 24;
+    pub const STATES: u32 = 28;
+
+    pub const ON: u32 = 0;
+    pub const COPY_FIELDS: u32 = 4;
+    pub const FINAL: u32 = 8;
+    pub const JOBS: u32 = 12;
+    pub const JOB_COUNT: u32 = 16;
+    pub const STATE_SIZE: u32 = 20;
+
+    pub const DURATION: u32 = 0;
+    pub const BEGIN: u32 = 4;
+    pub const COMPLETE: u32 = 8;
+    pub const COPY_RESULT: u32 = 12;
+    pub const SITE: u32 = 16;
+    pub const CLOCK: u32 = 20;
+    pub const JOB_SIZE: u32 = 24;
+
+    pub const WORK_MACHINE: u32 = 0;
+    pub const WORK_INPUT: u32 = 4;
+    pub const WORK_CLOCK: u32 = 8;
+    pub const WORK_HEADER: u32 = 12;
+}
 pub mod status {
     pub const READY: i32 = 0;
     pub const PENDING: i32 = 1;
@@ -542,10 +616,14 @@ pub enum RuntimeRule {
     FirstErrorOrder = 7,
     LateValue = 8,
     ClockNotPositive = 9,
+    AfterNotPositive = 10,
+    SameMoment = 11,
+    AlreadyEnded = 12,
+    OtherRegion = 13,
 }
 
 impl RuntimeRule {
-    pub const ALL: [RuntimeRule; 10] = [
+    pub const ALL: [RuntimeRule; 14] = [
         RuntimeRule::Memory,
         RuntimeRule::RecursionStack,
         RuntimeRule::Overflow,
@@ -556,6 +634,10 @@ impl RuntimeRule {
         RuntimeRule::FirstErrorOrder,
         RuntimeRule::LateValue,
         RuntimeRule::ClockNotPositive,
+        RuntimeRule::AfterNotPositive,
+        RuntimeRule::SameMoment,
+        RuntimeRule::AlreadyEnded,
+        RuntimeRule::OtherRegion,
     ];
 
     pub const fn id(self) -> &'static str {
@@ -568,6 +650,10 @@ impl RuntimeRule {
             RuntimeRule::FirstEmpty => "tasks.first.empty",
             RuntimeRule::FirstErrorOrder => "tasks.first.error_order",
             RuntimeRule::LateValue => "tasks.within.late_value",
+            RuntimeRule::AfterNotPositive => "machines.after.not_positive",
+            RuntimeRule::SameMoment => "machines.after.same_moment",
+            RuntimeRule::AlreadyEnded => "machines.done.already_ended",
+            RuntimeRule::OtherRegion => "machines.capability.other_region",
             RuntimeRule::ClockNotPositive => "host.clock.not_positive",
             RuntimeRule::ExactDuration => "host.clock.exact_duration",
         }
@@ -685,6 +771,7 @@ pub struct TaskControlBlock {
     pub argument: u32,
     pub destination: u32,
     pub entry: u32,
+    pub machine_wait: u32,
 }
 
 #[repr(C)]
@@ -1137,7 +1224,7 @@ mod tests {
         assert_eq!(size_of::<Route>(), 8);
         assert_eq!(size_of::<RouteTable>(), 4);
         assert_eq!(size_of::<FrameRoot>(), 8);
-        assert_eq!(size_of::<TaskControlBlock>(), 108);
+        assert_eq!(size_of::<TaskControlBlock>(), 112);
         assert_eq!(
             [
                 task_state::NEW,

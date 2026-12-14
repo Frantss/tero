@@ -152,6 +152,10 @@ The emitter imports a function only when the program uses it. `ModuleBuilder` re
 | `rt_task_poll` | `() -> i32` | Check active deadlines before an operation. Return READY or CANCELLED. | M3 |
 | `rt_time_field`* | `(kind: i32, value: i32, field: i32, site: i32) -> i64` | `TimeField` getter. Returns an Int, a packed string view or a zero-extended Bool or zone pointer. Strings and zones have independent storage (CONTRACT §6.12). | M3 |
 | `rt_time`* | `(op: i32, a: i64, b: i64, c: i32, site: i32) -> i32` | `TimeOp` with a count, packed view or zero-extended block pointers. Returns the result block, or zero for a text failure or a [prelude.time.defect] at the call. | M3 |
+| `rt_machine_open`* | `(scope: i32)` | Initialise a region and give it a fresh address generation. | M3 |
+| `rt_machine_start`* | `(scope, parameters, site: i32) -> i64` | Copy parameters, initialise context and enter the first state. | M3 |
+| `rt_machine_ask`* | `(scope: i32, address: i64, operation, event, reply, layout, ended, site: i32) -> i32` | Queue an event or request. Return a status, using the call's failure order. | M3 |
+| `rt_machine_close`* | `(scope: i32) -> i32` | Cancel and join every worker before releasing the region. | M3 |
 | `rt_wait` | `(duration: i32, site: i32) -> i32` | Park the current task until the steady deadline. Zero selects the [host.clock.not_positive] undecided stop. | M3 |
 | `rt_op_begin` | `(response: i32, site: i32) -> i32` | Register the current task and the address of its three response words (pointer, byte length, status). Returns the ticket. | M3 |
 | `rt_next_deadline` | `() -> i64` | The steady time of the next timer, or -1. | M3 |
@@ -220,7 +224,7 @@ The program module has exactly one custom section named `tero`. It holds UTF-8 J
 
 ```json
 {"abi":3,"static_size":4096,"table_size":12,
- "rules":["memory.defect.memory","functions.recursion.stack","memory.defect.overflow","host.entry.exit_code","tasks.limit.below_one","host.clock.exact_duration","tasks.first.empty","tasks.first.error_order","tasks.within.late_value","host.clock.not_positive","prelude.int.defects"],
+ "rules":["memory.defect.memory","functions.recursion.stack","memory.defect.overflow","host.entry.exit_code","tasks.limit.below_one","host.clock.exact_duration","tasks.first.empty","tasks.first.error_order","tasks.within.late_value","host.clock.not_positive","machines.after.not_positive","machines.after.same_moment","machines.done.already_ended","machines.capability.other_region","prelude.int.defects"],
  "sites":[{"path":"app/main.tero","line":4,"column":3}]}
 ```
 
@@ -998,10 +1002,10 @@ Run worker (`run-worker.ts`), one per run:
 | [tasks.within.late_value] | Open | Stop on a late value before the next operation. |
 | [tasks.within.stop_point] | Draft | Followed by construction (5.8). |
 | [tasks.limit.below_one] | Provisional | Defect, raised by the runtime with the call's site. |
-| [machines.after.same_moment] | Open | The front end rejects it; the runtime fires equal timers in creation order if they ever exist. |
+| [machines.after.same_moment] | Open | Stop as undecided when timers for the same state have equal deadlines. |
 | [machines.after.not_positive] | Open | Same as [host.clock.not_positive]. Owner. |
-| [machines.done.already_ended] | Open | `done` on a machine in a final state answers at once from its tombstone. Owner. |
-| [machines.capability.other_region] | Open | An address from another `run()` region is not checked in M3. Owner. |
+| [machines.done.already_ended] | Open | Stop as undecided if the call arrives after the machine ends. |
+| [machines.capability.other_region] | Open | Stop as undecided before reading an address from another region. |
 | [machines.wait_event.never] | Draft | Followed. |
 | [machines.capability.region_end] | Draft | Followed (section 7). |
 | [memory.eval.statements] | Draft | Statements run top to bottom, each to its end. |
