@@ -36,6 +36,7 @@ pub fn operation(code: i32) -> Option<DecimalOp> {
         DecimalOp::Ceil,
         DecimalOp::Truncate,
         DecimalOp::ToInt,
+        DecimalOp::Normalize,
     ]
     .into_iter()
     .find(|op| *op as i32 == code)
@@ -77,6 +78,7 @@ pub fn operate(op: DecimalOp, first: (i64, i64), second: (i64, i64)) -> NumberRe
         DecimalOp::Floor => whole(arithmetic::floor(left)),
         DecimalOp::Ceil => whole(arithmetic::ceil(left)),
         DecimalOp::Truncate => whole(arithmetic::truncate(left)),
+        DecimalOp::Normalize => whole(arithmetic::normalize(left)),
         DecimalOp::ToInt => match arithmetic::to_int(left) {
             Some(value) => NumberResult {
                 low: value,
@@ -231,6 +233,16 @@ mod tests {
             operate(DecimalOp::ToInt, decimal("2.5"), (0, 0)).status,
             number_status::ABSENT
         );
+    }
+
+    #[test]
+    fn normalize_gives_equal_values_one_form() {
+        let one = operate(DecimalOp::Normalize, decimal("1.50"), (0, 0));
+        let other = operate(DecimalOp::Normalize, decimal("1.5"), (0, 0));
+        assert_eq!((one.low, one.high), (other.low, other.high));
+        assert_eq!(shown(one), (number_status::OK, "1.5".into()));
+        let zero = operate(DecimalOp::Normalize, decimal("0.00"), (0, 0));
+        assert_eq!(shown(zero).1, "0");
     }
 
     #[test]
