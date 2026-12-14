@@ -1069,6 +1069,80 @@ fn dividing_the_smallest_int_by_a_variable_minus_one_is_the_overflow_defect() {
     );
 }
 
+const SUM_FUNCTIONS: &str = "
+fn max() -> Int {
+  return 9_223_372_036_854_775_807i;
+}
+
+fn min() -> Int {
+  return -9_223_372_036_854_775_807i - 1i;
+}
+
+fn say(number: Int) -> String {
+  return \"{number}\";
+}
+
+fn say_decimal(number: Decimal) -> String {
+  return \"{number}\";
+}
+
+fn total(items: Array<Int>) -> Int {
+  return Int.sum(items);
+}
+
+fn decimal_total(items: Array<Decimal>) -> Decimal {
+  return Decimal.sum(items);
+}
+
+fn no_ints() -> Array<Int> {
+  return [];
+}
+
+fn no_decimals() -> Array<Decimal> {
+  return [];
+}
+";
+
+#[test]
+fn the_sum_of_an_array_of_ints_or_decimals_is_checked() {
+    assert_prints(
+        SUM_FUNCTIONS,
+        &[
+            ("say(total([1i, 2i, 3i]))", "6"),
+            ("say(total([5i, -7i]))", "-2"),
+            ("say(total(no_ints()))", "0"),
+            ("say(total([max(), min()]))", "-1"),
+            ("say(total([max(), -1i, 1i]))", "9223372036854775807"),
+            ("say_decimal(decimal_total([1.5d, 2.25d, 0.10d]))", "3.85"),
+            ("say_decimal(decimal_total([-1.50d]))", "-1.50"),
+            ("say_decimal(decimal_total(no_decimals()))", "0.0"),
+        ],
+    );
+}
+
+#[test]
+fn a_sum_that_leaves_the_range_is_the_defect_of_the_function() {
+    assert_defect_at(
+        SUM_FUNCTIONS,
+        "  let r = say(total([max(), 1i]));\n  Console.print(r);\n",
+        "prelude.int.defects",
+        "Int.sum(items)",
+    );
+    assert_defect_at(
+        SUM_FUNCTIONS,
+        "  let r = say(total([min(), -1i]));\n  Console.print(r);\n",
+        "prelude.int.defects",
+        "Int.sum(items)",
+    );
+    let large = ["999_999_999_999_999_999_999_999_999.9d"; 11].join(", ");
+    assert_defect_at(
+        SUM_FUNCTIONS,
+        &format!("  let r = say_decimal(decimal_total([{large}]));\n  Console.print(r);\n"),
+        "prelude.decimal.empty",
+        "Decimal.sum(items)",
+    );
+}
+
 struct Sequence(u64);
 
 impl Sequence {
