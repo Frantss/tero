@@ -1,4 +1,8 @@
-use tero_abi::{RuntimeImport, STORAGE_HEADER_SIZE, VIEW_MAX_LEN, VIEW_STORAGE_START, offset};
+use tero_abi::{
+    DECIMAL_TEXT_MAX_BYTES, FLOAT_TEXT_MAX_BYTES, RuntimeImport, STORAGE_HEADER_SIZE, VIEW_MAX_LEN,
+    VIEW_STORAGE_START, offset,
+};
+use tero_base::{decimal, text};
 use tero_core::{Literal, Operand, TextPart, TypeId};
 use wasm_encoder::{BlockType, ValType};
 
@@ -14,6 +18,8 @@ const LARGEST_ALLOCATION: u64 = i32::MAX as u64;
 enum Piece {
     Text(String),
     Int(Operand),
+    Float(Operand),
+    Decimal(Operand),
     Bool(u32),
     String(u32),
 }
@@ -22,18 +28,30 @@ impl FunctionEmitter<'_, '_> {
     pub(crate) fn interpolate(&mut self, parts: &[TextPart]) -> Result<Repr, EmitError> {
         let pieces = self.text_pieces(parts)?;
         let mut text_bytes: u64 = 0;
-        let mut int_count: u64 = 0;
+        let mut written_bytes: u64 = 0;
+        let mut written_count: u64 = 0;
         let mut bool_count: u64 = 0;
         let mut views = Vec::new();
         for piece in &pieces {
             match piece {
                 Piece::Text(text) => text_bytes += text.len() as u64,
-                Piece::Int(_) => int_count += 1,
+                Piece::Int(_) => {
+                    written_bytes += INT_TEXT_MAX_BYTES;
+                    written_count += 1;
+                }
+                Piece::Float(_) => {
+                    written_bytes += u64::from(FLOAT_TEXT_MAX_BYTES);
+                    written_count += 1;
+                }
+                Piece::Decimal(_) => {
+                    written_bytes += u64::from(DECIMAL_TEXT_MAX_BYTES);
+                    written_count += 1;
+                }
                 Piece::Bool(_) => bool_count += 1,
                 Piece::String(local) => views.push(*local),
             }
         }
-        if int_count == 0 && bool_count == 0 && views.is_empty() {
+        if written_count == 0 && bool_count == 0 && views.is_empty() {
             let text: String = pieces
                 .iter()
                 .map(|piece| match piece {
@@ -47,8 +65,7 @@ impl FunctionEmitter<'_, '_> {
 
         let site = self.emitter.site(self.span);
         let header = u64::from(STORAGE_HEADER_SIZE);
-        let fixed =
-            header + text_bytes + INT_TEXT_MAX_BYTES * int_count + BOOL_TEXT_MAX_BYTES * bool_count;
+        let fixed = header + text_bytes + written_bytes + BOOL_TEXT_MAX_BYTES * bool_count;
         let size = if views.is_empty() {
             let rounded = fixed.next_multiple_of(8);
             if rounded > LARGEST_ALLOCATION {
@@ -68,7 +85,7 @@ impl FunctionEmitter<'_, '_> {
             .i32_add()
             .local_tee(start)
             .local_set(cursor);
-        if int_count > 0 {
+        if written_count > 0 {
             let sp = self.emitter.globals.sp;
             self.ins().local_get(start).global_set(sp);
         }
@@ -84,6 +101,8 @@ impl FunctionEmitter<'_, '_> {
                     self.ins().end();
                 }
                 Piece::Int(operand) => self.write_int(cursor, operand, site)?,
+                Piece::Float(operand) => self.write_float(cursor, operand, site)?,
+                Piece::Decimal(operand) => self.write_decimal(cursor, operand, site)?,
             }
         }
         self.finish_text(block, start, cursor);
@@ -105,7 +124,20 @@ impl FunctionEmitter<'_, '_> {
                     (TextKind::Bool, Operand::Literal(Literal::Bool(truth))) => {
                         Piece::Text(truth.to_string())
                     }
+                    (TextKind::Float, Operand::Literal(Literal::Float(number)))
+                        if text::float_text(*number).is_ok() =>
+                    {
+                        Piece::Text(
+                            text::float_text(*number)
+                                .map_or_else(|_| String::new(), |written| written.as_str().into()),
+                        )
+                    }
+                    (TextKind::Decimal, Operand::Literal(Literal::Decimal(number))) => {
+                        Piece::Text(decimal::text(*number).as_str().to_string())
+                    }
                     (TextKind::Int, operand) => Piece::Int(operand.clone()),
+                    (TextKind::Float, operand) => Piece::Float(operand.clone()),
+                    (TextKind::Decimal, operand) => Piece::Decimal(operand.clone()),
                     (TextKind::Bool, operand) => {
                         self.operand(operand)?;
                         let local = self.new_local(ValType::I32);
@@ -134,9 +166,10 @@ impl FunctionEmitter<'_, '_> {
         match (layout.repr, &layout.shape) {
             (Repr::Int, _) => Ok(TextKind::Int),
             (Repr::Bool, _) => Ok(TextKind::Bool),
+            (Repr::Float, _) => Ok(TextKind::Float),
+            (Repr::Decimal, _) => Ok(TextKind::Decimal),
             (Repr::View, Shape::String) => Ok(TextKind::String),
-            _ => Err(self
-                .unsupported("interpolation of Float, Decimal and time values (tracks B7 and B8)")),
+            _ => Err(self.unsupported("interpolation of time values (track B8)")),
         }
     }
 
@@ -220,6 +253,44 @@ impl FunctionEmitter<'_, '_> {
         Ok(())
     }
 
+    fn write_float(&mut self, cursor: u32, operand: &Operand, site: i32) -> Result<(), EmitError> {
+        let write_float = self
+            .emitter
+            .module
+            .import_runtime(RuntimeImport::WriteFloat)?;
+        let sp = self.emitter.globals.sp;
+        self.ins().local_get(cursor).global_set(sp);
+        self.sync_out();
+        self.operand(operand)?;
+        self.ins().i32_const(site).call(write_float);
+        self.sync_in();
+        self.ins().if_(BlockType::Empty);
+        let span = self.span;
+        self.defect(tero_rules::lexical::interpolation::TEXT, span)?;
+        self.ins().end().global_get(sp).local_set(cursor);
+        Ok(())
+    }
+
+    fn write_decimal(
+        &mut self,
+        cursor: u32,
+        operand: &Operand,
+        site: i32,
+    ) -> Result<(), EmitError> {
+        let write_decimal = self
+            .emitter
+            .module
+            .import_runtime(RuntimeImport::WriteDecimal)?;
+        let sp = self.emitter.globals.sp;
+        self.ins().local_get(cursor).global_set(sp);
+        self.sync_out();
+        self.operand(operand)?;
+        self.ins().i32_const(site).call(write_decimal);
+        self.sync_in();
+        self.ins().global_get(sp).local_set(cursor);
+        Ok(())
+    }
+
     fn finish_text(&mut self, block: u32, start: u32, cursor: u32) {
         let sp = self.emitter.globals.sp;
         let end = self.new_local(ValType::I32);
@@ -257,6 +328,8 @@ impl FunctionEmitter<'_, '_> {
 
 enum TextKind {
     Int,
+    Float,
+    Decimal,
     Bool,
     String,
 }
