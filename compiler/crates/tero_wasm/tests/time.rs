@@ -5,8 +5,8 @@ use tero_base::calendar::days_from_civil;
 use tero_base::text::time_value_text;
 use tero_base::{CalendarDate, DurationValue, TimeOfDay, TimeValue};
 use tero_core::{
-    BlockEnd, EvidenceRef, Expr, FieldDef, Function, FunctionKind, Literal, Operand, Program,
-    RegionId, Stmt, TextPart, TimeKind, TypeDef, TypeId, TypeKind,
+    BlockEnd, DefectSite, EvidenceRef, Expr, FieldDef, Function, FunctionKind, Literal, Operand,
+    PrimOp, Program, RegionId, Stmt, TextPart, TimeKind, TypeDef, TypeId, TypeKind,
 };
 use tero_wasm::EmitError;
 
@@ -35,6 +35,8 @@ const ALL: [TypeId; 10] = [
 const INSTALLED: EvidenceRef = EvidenceRef::Installed(RegionId(0));
 const ROUNDTRIP: u32 = 1;
 const LITERAL: u32 = 2;
+const HASH_EQUAL: u32 = 3;
+const COMPARE: u32 = 4;
 
 fn time_types() -> Vec<TypeDef> {
     let named = |name: &str, kind: TimeKind| TypeDef {
@@ -231,6 +233,17 @@ impl Main {
         )
     }
 
+    fn compare(&mut self, op: PrimOp, first: Operand, second: Operand) -> Operand {
+        self.bind(
+            BOOL,
+            Expr::Prim {
+                op,
+                args: vec![first, second],
+                defect: None,
+            },
+        )
+    }
+
     fn show(&mut self, parts: Vec<TextPart>) {
         let line = self.bind(STRING, Expr::Interpolate { parts });
         self.statements.push(print(INSTALLED, line));
@@ -273,11 +286,392 @@ fn every_time_type_survives_a_copy_and_a_relocation_and_prints_as_temporal_does(
     for value in samples() {
         let ty = type_of(&value);
         let moved = main.probe_call(ROUNDTRIP, ty, vec![literal(&value)], ty);
-        main.show(vec![value_part(moved, ty)]);
-        expected.push(time_value_text(&value));
+        let same = main.compare(PrimOp::Equal(ty), moved.clone(), literal(&value));
+        let hashed = main.probe_call(HASH_EQUAL, ty, vec![literal(&value), moved.clone()], BOOL);
+        main.show(vec![
+            value_part(moved, ty),
+            text(" "),
+            value_part(same, BOOL),
+            text(" "),
+            value_part(hashed, BOOL),
+        ]);
+        expected.push(format!("{} true true", time_value_text(&value)));
     }
     let (written, rest) = run(main, "time-roundtrip");
     assert_eq!(lines(&written), expected);
+    assert_eq!(rest, [exit_line(0)]);
+}
+
+#[test]
+fn a_record_that_holds_every_kind_of_time_value_is_copied_whole() {
+    let at = zoned(epoch(2026, 12, 14, 8 * 3_600, 0), 3_600, "Europe/Madrid");
+    let zone = TimeValue::TimeZone("America/Lima".to_string());
+    let length = duration(|value| value.minutes = 90);
+    let day = TimeValue::Date(date(2026, 12, 14));
+    let mut main = Main::new();
+    let appointment = main.bind(
+        APPOINTMENT,
+        Expr::Record {
+            ty: APPOINTMENT,
+            fields: vec![
+                int(7),
+                literal(&at),
+                literal(&zone),
+                literal(&length),
+                literal(&day),
+            ],
+        },
+    );
+    let moved = main.probe_call(
+        ROUNDTRIP,
+        APPOINTMENT,
+        vec![appointment.clone()],
+        APPOINTMENT,
+    );
+    let same = main.compare(PrimOp::Equal(APPOINTMENT), moved.clone(), appointment);
+    let hashed = main.probe_call(
+        HASH_EQUAL,
+        APPOINTMENT,
+        vec![moved.clone(), moved.clone()],
+        BOOL,
+    );
+    let mut parts = Vec::new();
+    for (index, (ty, value)) in [
+        (ZONED, &at),
+        (ZONE, &zone),
+        (DURATION, &length),
+        (DATE, &day),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let field = main.bind(
+            ty,
+            Expr::Field {
+                value: moved.clone(),
+                ty: APPOINTMENT,
+                field: index as u32 + 1,
+            },
+        );
+        parts.push(value_part(field, ty));
+        parts.push(text(" "));
+        let _ = value;
+    }
+    parts.push(value_part(same, BOOL));
+    parts.push(text(" "));
+    parts.push(value_part(hashed, BOOL));
+    main.show(parts);
+    let (written, rest) = run(main, "time-record");
+    assert_eq!(
+        written,
+        format!(
+            "{} {} {} {} true true\n",
+            time_value_text(&at),
+            time_value_text(&zone),
+            time_value_text(&length),
+            time_value_text(&day)
+        )
+    );
+    assert_eq!(rest, [exit_line(0)]);
+}
+
+#[test]
+fn equality_follows_field_by_field_as_temporal_equals_does() {
+    let moment = epoch(2026, 12, 14, 8 * 3_600, 0);
+    let hour = duration(|value| value.hours = 1);
+    let minutes = duration(|value| value.minutes = 60);
+    let pairs: Vec<(TimeValue, TimeValue, bool)> = vec![
+        (instant(moment), instant(moment), true),
+        (instant(moment), instant(moment + 1), false),
+        (instant(-1), instant(-1), true),
+        (
+            zoned(moment, 3_600, "Europe/Madrid"),
+            zoned(moment, 3_600, "Europe/Madrid"),
+            true,
+        ),
+        (
+            zoned(moment, 3_600, "Europe/Madrid"),
+            zoned(moment, 0, "UTC"),
+            false,
+        ),
+        (
+            zoned(moment, 3_600, "Europe/Madrid"),
+            zoned(moment + 1, 3_600, "Europe/Madrid"),
+            false,
+        ),
+        (
+            TimeValue::DateTime(date(2026, 12, 14), clock(9, 0, 0, 0)),
+            TimeValue::DateTime(date(2026, 12, 14), clock(9, 0, 0, 0)),
+            true,
+        ),
+        (
+            TimeValue::DateTime(date(2026, 12, 14), clock(9, 0, 0, 0)),
+            TimeValue::DateTime(date(2026, 12, 14), clock(9, 0, 0, 1)),
+            false,
+        ),
+        (
+            TimeValue::Date(date(2026, 12, 14)),
+            TimeValue::Date(date(2026, 12, 14)),
+            true,
+        ),
+        (
+            TimeValue::Date(date(2026, 12, 14)),
+            TimeValue::Date(date(2026, 12, 13)),
+            false,
+        ),
+        (
+            TimeValue::Time(clock(9, 0, 0, 5)),
+            TimeValue::Time(clock(9, 0, 0, 5)),
+            true,
+        ),
+        (
+            TimeValue::Time(clock(9, 0, 0, 5)),
+            TimeValue::Time(clock(9, 0, 1, 5)),
+            false,
+        ),
+        (
+            TimeValue::YearMonth {
+                year: 2026,
+                month: 12,
+            },
+            TimeValue::YearMonth {
+                year: 2026,
+                month: 12,
+            },
+            true,
+        ),
+        (
+            TimeValue::YearMonth {
+                year: 2026,
+                month: 12,
+            },
+            TimeValue::YearMonth {
+                year: 2025,
+                month: 12,
+            },
+            false,
+        ),
+        (
+            TimeValue::MonthDay { month: 12, day: 14 },
+            TimeValue::MonthDay { month: 12, day: 14 },
+            true,
+        ),
+        (
+            TimeValue::MonthDay { month: 12, day: 14 },
+            TimeValue::MonthDay { month: 12, day: 15 },
+            false,
+        ),
+        (hour.clone(), hour.clone(), true),
+        (hour, minutes, false),
+        (duration(|_| {}), duration(|_| {}), true),
+        (
+            TimeValue::TimeZone("Europe/Madrid".to_string()),
+            TimeValue::TimeZone("Europe/Madrid".to_string()),
+            true,
+        ),
+        (
+            TimeValue::TimeZone("Europe/Madrid".to_string()),
+            TimeValue::TimeZone("Europe/Lisbon".to_string()),
+            false,
+        ),
+        (
+            TimeValue::TimeZone("+01:00".to_string()),
+            TimeValue::TimeZone("+02:00".to_string()),
+            false,
+        ),
+        (
+            TimeValue::TimeZone("UTC".to_string()),
+            TimeValue::TimeZone("UT".to_string()),
+            false,
+        ),
+    ];
+    let mut main = Main::new();
+    let mut expected = Vec::new();
+    for (first, second, equal) in &pairs {
+        let ty = type_of(first);
+        let same = main.compare(PrimOp::Equal(ty), literal(first), literal(second));
+        let different = main.compare(PrimOp::NotEqual(ty), literal(first), literal(second));
+        main.show(vec![
+            value_part(same, BOOL),
+            text(" "),
+            value_part(different, BOOL),
+        ]);
+        expected.push(format!("{equal} {}", !equal));
+    }
+    let (written, rest) = run(main, "time-equality");
+    assert_eq!(lines(&written), expected);
+    assert_eq!(rest, [exit_line(0)]);
+}
+
+#[test]
+fn ordering_follows_the_moment_the_calendar_and_the_length() {
+    let moment = epoch(2026, 12, 14, 8 * 3_600, 0);
+    let hour = duration(|value| value.hours = 1);
+    let minutes = duration(|value| value.minutes = 60);
+    let pairs: Vec<(TimeValue, TimeValue, i32)> = vec![
+        (instant(moment), instant(moment), 0),
+        (instant(moment), instant(moment + 1), -1),
+        (instant(-1), instant(0), -1),
+        (instant(-1_500_000_000), instant(-1_000_000_000), -1),
+        (instant(5), instant(-5), 1),
+        (
+            zoned(moment, 3_600, "Europe/Madrid"),
+            zoned(moment, 0, "UTC"),
+            0,
+        ),
+        (
+            zoned(moment, 3_600, "Europe/Madrid"),
+            zoned(moment - 1, 3_600, "Europe/Madrid"),
+            1,
+        ),
+        (
+            TimeValue::DateTime(date(2026, 12, 14), clock(9, 0, 0, 0)),
+            TimeValue::DateTime(date(2026, 12, 14), clock(9, 0, 0, 1)),
+            -1,
+        ),
+        (
+            TimeValue::DateTime(date(2026, 12, 15), clock(0, 0, 0, 0)),
+            TimeValue::DateTime(date(2026, 12, 14), clock(23, 59, 59, 999_999_999)),
+            1,
+        ),
+        (
+            TimeValue::DateTime(date(-5, 1, 1), clock(0, 0, 0, 0)),
+            TimeValue::DateTime(date(5, 1, 1), clock(0, 0, 0, 0)),
+            -1,
+        ),
+        (
+            TimeValue::Date(date(2026, 12, 14)),
+            TimeValue::Date(date(2026, 12, 14)),
+            0,
+        ),
+        (
+            TimeValue::Date(date(2027, 1, 1)),
+            TimeValue::Date(date(2026, 12, 31)),
+            1,
+        ),
+        (
+            TimeValue::Date(date(2026, 2, 1)),
+            TimeValue::Date(date(2026, 11, 1)),
+            -1,
+        ),
+        (
+            TimeValue::Time(clock(9, 0, 0, 0)),
+            TimeValue::Time(clock(9, 0, 0, 1)),
+            -1,
+        ),
+        (
+            TimeValue::Time(clock(10, 0, 0, 0)),
+            TimeValue::Time(clock(9, 59, 59, 999_999_999)),
+            1,
+        ),
+        (
+            TimeValue::YearMonth {
+                year: 2026,
+                month: 12,
+            },
+            TimeValue::YearMonth {
+                year: 2026,
+                month: 11,
+            },
+            1,
+        ),
+        (
+            TimeValue::YearMonth {
+                year: 2025,
+                month: 12,
+            },
+            TimeValue::YearMonth {
+                year: 2026,
+                month: 1,
+            },
+            -1,
+        ),
+        (hour.clone(), minutes, 0),
+        (hour.clone(), duration(|value| value.hours = 2), -1),
+        (
+            duration(|value| value.days = 1),
+            duration(|value| value.hours = 23),
+            1,
+        ),
+        (
+            duration(|value| {
+                value.hours = -1;
+                value.minutes = -30;
+            }),
+            duration(|value| value.minutes = -90),
+            0,
+        ),
+        (
+            duration(|value| value.months = 1),
+            duration(|value| value.months = 1),
+            0,
+        ),
+        (
+            duration(|value| value.months = 1),
+            duration(|value| value.days = 31),
+            tero_abi::DURATION_UNORDERED,
+        ),
+    ];
+    let mut main = Main::new();
+    let mut expected = Vec::new();
+    for (first, second, order) in &pairs {
+        let ty = type_of(first);
+        let result = main.probe_call(COMPARE, ty, vec![literal(first), literal(second)], INT);
+        main.show(vec![int_part(result)]);
+        expected.push(order.to_string());
+    }
+    let (written, rest) = run(main, "time-ordering");
+    assert_eq!(lines(&written), expected);
+    assert_eq!(rest, [exit_line(0)]);
+}
+
+fn duration_comparison(op: PrimOp, first: &TimeValue, second: &TimeValue) -> Program {
+    let mut main = Main::new();
+    let site = span(0, 5);
+    let result = main.bind_at(
+        BOOL,
+        Expr::Prim {
+            op,
+            args: vec![literal(first), literal(second)],
+            defect: Some(DefectSite {
+                rule: tero_rules::expressions::comparison::DURATION_ORDER,
+                span: site,
+            }),
+        },
+        main_span(),
+    );
+    main.show(vec![value_part(result, BOOL)]);
+    main.finish()
+}
+
+#[test]
+fn ordering_durations_with_calendar_units_is_a_defect_unless_they_are_equal_unit_by_unit() {
+    let month = duration(|value| value.months = 1);
+    let days = duration(|value| value.days = 31);
+    for op in [
+        PrimOp::Less(DURATION),
+        PrimOp::LessEqual(DURATION),
+        PrimOp::Greater(DURATION),
+        PrimOp::GreaterEqual(DURATION),
+    ] {
+        let bytes = emit_valid(&duration_comparison(op, &month, &days));
+        let (written, rest) = printed(&run_everywhere("duration-defect", &bytes, &Host::Web));
+        assert_eq!(written, "", "{op:?}");
+        assert_eq!(
+            rest,
+            [
+                r#"{"event":"defect","end":{"kind":"defect","defect":{"rule":"expressions.comparison.duration_order","site":{"path":"app/main.tero","line":1,"column":1}}}}"#
+            ],
+            "{op:?}"
+        );
+    }
+    let bytes = emit_valid(&duration_comparison(
+        PrimOp::LessEqual(DURATION),
+        &month,
+        &month,
+    ));
+    let (written, rest) = printed(&run_everywhere("duration-equal", &bytes, &Host::Web));
+    assert_eq!(written, "true\n");
     assert_eq!(rest, [exit_line(0)]);
 }
 

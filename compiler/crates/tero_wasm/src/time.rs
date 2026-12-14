@@ -14,8 +14,117 @@ use crate::program::memory_argument;
 
 const NANOSECONDS_PER_SECOND: i128 = 1_000_000_000;
 const ZONE_AT: u32 = offset_of!(ZonedDateTimeRecord, zone) as u32;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Width {
+    Byte,
+    Word,
+    Signed,
+    Long,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Field {
+    pub offset: u32,
+    pub width: Width,
+}
+
+const fn field(offset: usize, width: Width) -> Field {
+    Field {
+        offset: offset as u32,
+        width,
+    }
+}
+
 const DATE_AT: usize = offset_of!(DateTimeRecord, date);
 const TIME_AT: usize = offset_of!(DateTimeRecord, time);
+
+const INSTANT: [Field; 2] = [
+    field(offset_of!(InstantRecord, seconds), Width::Long),
+    field(offset_of!(InstantRecord, nanosecond), Width::Word),
+];
+
+const DATE: [Field; 3] = [
+    field(offset_of!(DateRecord, year), Width::Signed),
+    field(offset_of!(DateRecord, month), Width::Byte),
+    field(offset_of!(DateRecord, day), Width::Byte),
+];
+
+const TIME: [Field; 4] = [
+    field(offset_of!(TimeRecord, hour), Width::Byte),
+    field(offset_of!(TimeRecord, minute), Width::Byte),
+    field(offset_of!(TimeRecord, second), Width::Byte),
+    field(offset_of!(TimeRecord, nanosecond), Width::Word),
+];
+
+const DATE_TIME: [Field; 7] = [
+    field(DATE_AT + offset_of!(DateRecord, year), Width::Signed),
+    field(DATE_AT + offset_of!(DateRecord, month), Width::Byte),
+    field(DATE_AT + offset_of!(DateRecord, day), Width::Byte),
+    field(TIME_AT + offset_of!(TimeRecord, hour), Width::Byte),
+    field(TIME_AT + offset_of!(TimeRecord, minute), Width::Byte),
+    field(TIME_AT + offset_of!(TimeRecord, second), Width::Byte),
+    field(TIME_AT + offset_of!(TimeRecord, nanosecond), Width::Word),
+];
+
+const YEAR_MONTH: [Field; 2] = [
+    field(offset_of!(YearMonthRecord, year), Width::Signed),
+    field(offset_of!(YearMonthRecord, month), Width::Byte),
+];
+
+const MONTH_DAY: [Field; 2] = [
+    field(offset_of!(MonthDayRecord, month), Width::Byte),
+    field(offset_of!(MonthDayRecord, day), Width::Byte),
+];
+
+const DURATION: [Field; 10] = [
+    field(offset_of!(DurationRecord, years), Width::Long),
+    field(offset_of!(DurationRecord, months), Width::Long),
+    field(offset_of!(DurationRecord, weeks), Width::Long),
+    field(offset_of!(DurationRecord, days), Width::Long),
+    field(offset_of!(DurationRecord, hours), Width::Long),
+    field(offset_of!(DurationRecord, minutes), Width::Long),
+    field(offset_of!(DurationRecord, seconds), Width::Long),
+    field(offset_of!(DurationRecord, milliseconds), Width::Long),
+    field(offset_of!(DurationRecord, microseconds), Width::Long),
+    field(offset_of!(DurationRecord, nanoseconds), Width::Long),
+];
+
+const TIME_ZONE: [Field; 1] = [field(offset_of!(TimeZoneRecord, kind), Width::Word)];
+
+const ZONED_DATE_TIME: [Field; 3] = [
+    field(offset_of!(InstantRecord, seconds), Width::Long),
+    field(offset_of!(InstantRecord, nanosecond), Width::Word),
+    field(
+        offset_of!(ZonedDateTimeRecord, zone) + offset_of!(TimeZoneRecord, kind),
+        Width::Word,
+    ),
+];
+
+pub(crate) fn equal_fields(kind: TimeKind) -> &'static [Field] {
+    match kind {
+        TimeKind::Instant => &INSTANT,
+        TimeKind::ZonedDateTime => &ZONED_DATE_TIME,
+        TimeKind::DateTime => &DATE_TIME,
+        TimeKind::Date => &DATE,
+        TimeKind::Time => &TIME,
+        TimeKind::YearMonth => &YEAR_MONTH,
+        TimeKind::MonthDay => &MONTH_DAY,
+        TimeKind::Duration => &DURATION,
+        TimeKind::TimeZone => &TIME_ZONE,
+    }
+}
+
+pub(crate) fn order_fields(kind: TimeKind) -> Option<&'static [Field]> {
+    match kind {
+        TimeKind::Instant | TimeKind::ZonedDateTime => Some(&INSTANT),
+        TimeKind::DateTime => Some(&DATE_TIME),
+        TimeKind::Date => Some(&DATE),
+        TimeKind::Time => Some(&TIME),
+        TimeKind::YearMonth => Some(&YEAR_MONTH),
+        TimeKind::MonthDay | TimeKind::TimeZone | TimeKind::Duration => None,
+    }
+}
 
 pub(crate) fn name_offset(kind: TimeKind) -> Option<u32> {
     match kind {

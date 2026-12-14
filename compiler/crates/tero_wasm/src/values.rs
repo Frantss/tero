@@ -1,9 +1,11 @@
 use tero_abi::{
-    HostImport, InternalError, STORAGE_HEADER_SIZE, SUM_TAG_OFFSET, VIEW_MAX_LEN,
-    VIEW_STORAGE_START, offset,
+    DURATION_UNORDERED, HostImport, InternalError, STORAGE_HEADER_SIZE, SUM_TAG_OFFSET,
+    VIEW_MAX_LEN, VIEW_STORAGE_START, offset,
 };
-use tero_core::{ArrayIndex, CaseTest, Element, Operand, PrimOp, Switch, TypeId};
-use wasm_encoder::ValType;
+use tero_core::{
+    ArrayIndex, CaseTest, DefectSite, Element, Operand, PrimOp, Switch, TimeKind, TypeId,
+};
+use wasm_encoder::{BlockType, ValType};
 
 use crate::EmitError;
 use crate::function::{FunctionEmitter, Size};
@@ -527,7 +529,9 @@ impl FunctionEmitter<'_, '_> {
             PrimOp::Less(ty)
             | PrimOp::LessEqual(ty)
             | PrimOp::Greater(ty)
-            | PrimOp::GreaterEqual(ty) => layouts.get(ty).shape == Shape::String,
+            | PrimOp::GreaterEqual(ty) => {
+                matches!(layouts.get(ty).shape, Shape::String | Shape::Time(_))
+            }
             _ => false,
         }
     }
@@ -536,6 +540,7 @@ impl FunctionEmitter<'_, '_> {
         &mut self,
         op: PrimOp,
         args: &[Operand],
+        defect: Option<DefectSite>,
     ) -> Result<Repr, EmitError> {
         let span = self.span;
         let [first, second] = args else {
@@ -555,7 +560,22 @@ impl FunctionEmitter<'_, '_> {
         self.operand(second)?;
         if ordered {
             let compare = self.emitter.compare_function(ty, span);
-            self.ins().call(compare).i32_const(0);
+            self.ins().call(compare);
+            if self.emitter.layouts.get(ty).shape == Shape::Time(TimeKind::Duration) {
+                let unordered = self.new_local(ValType::I32);
+                self.ins()
+                    .local_tee(unordered)
+                    .i32_const(DURATION_UNORDERED)
+                    .i32_eq()
+                    .if_(BlockType::Empty);
+                let rule = defect.map_or(
+                    tero_rules::expressions::comparison::DURATION_ORDER,
+                    |site| site.rule,
+                );
+                self.defect(rule, defect.map_or(span, |site| site.span))?;
+                self.ins().end().local_get(unordered);
+            }
+            self.ins().i32_const(0);
             match op {
                 PrimOp::Less(_) => self.ins().i32_lt_s(),
                 PrimOp::LessEqual(_) => self.ins().i32_le_s(),

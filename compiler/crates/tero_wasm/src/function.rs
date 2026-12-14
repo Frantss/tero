@@ -414,8 +414,8 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
     fn expr(&mut self, expr: &Expr) -> Result<Option<Repr>, EmitError> {
         match expr {
             Expr::Operand(operand) => self.operand(operand).map(Some),
-            Expr::Prim { op, args, .. } if self.is_structural_operation(*op) => {
-                self.structural_operation(*op, args).map(Some)
+            Expr::Prim { op, args, defect } if self.is_structural_operation(*op) => {
+                self.structural_operation(*op, args, *defect).map(Some)
             }
             Expr::Record { ty, fields } => self.record(*ty, fields).map(Some),
             Expr::Variant {

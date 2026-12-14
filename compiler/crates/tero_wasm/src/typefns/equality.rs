@@ -39,9 +39,7 @@ impl<'a, 'p> Gen<'a, 'p> {
                 self.defect(tero_rules::expressions::comparison::COLLECTIONS, NO_SITE)?;
             }
             (_, Shape::Function) => return Err(self.unsupported("equality of function values")),
-            (_, Shape::Time(_)) => {
-                return Err(self.unsupported("equality of time values (track B8)"));
-            }
+            (_, Shape::Time(kind)) => self.equal_time(*kind, first, second)?,
             (_, Shape::Scalar | Shape::Address) => {
                 return Err(EmitError::Internal(format!(
                     "no equality for type {}",
@@ -66,7 +64,7 @@ impl<'a, 'p> Gen<'a, 'p> {
         Ok(())
     }
 
-    fn return_when(&mut self, result: i32) {
+    pub(super) fn return_when(&mut self, result: i32) {
         self.ins()
             .if_(BlockType::Empty)
             .i32_const(result)
@@ -74,7 +72,7 @@ impl<'a, 'p> Gen<'a, 'p> {
             .end();
     }
 
-    fn equal_text(&mut self, first: u32, second: u32) {
+    pub(super) fn equal_text(&mut self, first: u32, second: u32) {
         let first_length = self.local(ValType::I32);
         let second_length = self.local(ValType::I32);
         self.view_length(first);
@@ -264,9 +262,7 @@ impl<'a, 'p> Gen<'a, 'p> {
             }
             (Repr::Decimal, _) => self.decimal_order(first, second)?,
             (_, Shape::String) => self.compare_text(first, second),
-            (_, Shape::Time(_)) => {
-                return Err(self.unsupported("ordering of time values (track B8)"));
-            }
+            (_, Shape::Time(kind)) => self.compare_time(*kind, first, second)?,
             _ => {
                 return Err(EmitError::Internal(format!(
                     "type {} has no built-in ordering",
@@ -354,7 +350,26 @@ impl<'a, 'p> Gen<'a, 'p> {
             .i32_sub();
     }
 
-    fn mix(&mut self, hash: u32) {
+    pub(super) fn hash_text(&mut self, value: u32, hash: u32) {
+        let length = self.local(ValType::I32);
+        let address = self.local(ValType::I32);
+        self.view_length(value);
+        self.ins().local_set(length);
+        self.view_address(value);
+        self.ins().local_set(address);
+        self.counted_loop_ok(length, &mut |generator, index| {
+            generator
+                .ins()
+                .local_get(address)
+                .local_get(index)
+                .i32_add()
+                .i32_load8_u(memory_argument(0, 0))
+                .i64_extend_i32_u();
+            generator.mix(hash);
+        });
+    }
+
+    pub(super) fn mix(&mut self, hash: u32) {
         self.ins()
             .local_get(hash)
             .i64_xor()
@@ -414,24 +429,7 @@ impl<'a, 'p> Gen<'a, 'p> {
                     .i64_load(memory_argument(tero_abi::offset::NUMBER_RESULT_HIGH, 3));
                 self.mix(hash);
             }
-            (_, Shape::String) => {
-                let length = self.local(ValType::I32);
-                let address = self.local(ValType::I32);
-                self.view_length(value);
-                self.ins().local_set(length);
-                self.view_address(value);
-                self.ins().local_set(address);
-                self.counted_loop_ok(length, &mut |generator, index| {
-                    generator
-                        .ins()
-                        .local_get(address)
-                        .local_get(index)
-                        .i32_add()
-                        .i32_load8_u(memory_argument(0, 0))
-                        .i64_extend_i32_u();
-                    generator.mix(hash);
-                });
-            }
+            (_, Shape::String) => self.hash_text(value, hash),
             (_, Shape::Record(record)) => self.hash_fields(record, value, hash)?,
             (_, Shape::Sum { variants }) => {
                 let tag = self.tag_of(value);
@@ -477,7 +475,7 @@ impl<'a, 'p> Gen<'a, 'p> {
                 self.defect(tero_rules::expressions::comparison::COLLECTIONS, NO_SITE)?;
             }
             (_, Shape::Function) => return Err(self.unsupported("hashing function values")),
-            (_, Shape::Time(_)) => return Err(self.unsupported("hashing time values (track B8)")),
+            (_, Shape::Time(kind)) => self.hash_time(*kind, value, hash),
             (_, Shape::Scalar | Shape::Address) => {
                 return Err(EmitError::Internal(format!("no hash for type {}", ty.0)));
             }
