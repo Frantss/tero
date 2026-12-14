@@ -119,7 +119,7 @@ impl<P: Platform> Runtime<P> {
         duration_fields(self.platform.bytes(at, 80))
     }
 
-    pub(super) fn write_value(&self, kind: i32, value: Parsed, site: i32) -> Result<u32, Stop> {
+    fn write_value(&self, kind: i32, value: Parsed, site: i32) -> Result<u32, Stop> {
         match value {
             Parsed::NeedsRules | Parsed::Zone(Zone::Named) => return Err(zone_rules()),
             Parsed::Duration(d) if !valid(d) => return Ok(0),

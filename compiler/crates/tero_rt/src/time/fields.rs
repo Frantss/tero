@@ -1,5 +1,4 @@
 use super::{Text, ZONE_AT, compute::SECOND};
-use crate::time_parse::Parsed;
 use crate::{Platform, Runtime, Stop};
 use tero_abi::{TimeField, View, time_kind::*};
 use tero_num::time::{
@@ -41,19 +40,33 @@ impl<P: Platform> Runtime<P> {
         }
         if kind == TIME_ZONE {
             let id = View::unpack(self.platform.load_wide(at + 8) as i64);
-            return self.field_text(self.platform.bytes(id.address, id.len), site);
+            let copy = self.storage_allocate(1, id.len, site)?;
+            self.platform.copy_within(id.address, copy.address, id.len);
+            return Ok(copy.pack());
         }
         if field == EpochMilliseconds {
             return Ok(self.plain_ns(at, kind).div_euclid(1_000_000) as i64);
         }
         let offset = if kind == ZONED_DATE_TIME {
-            let zone = self.time_zone(at + ZONE_AT as u32)?;
-            let seconds = zone.seconds().ok_or_else(Stop::corrupt)?;
+            let zone = at + ZONE_AT as u32;
+            let seconds = self.platform.load(zone + 4) as i32;
             match field {
                 TimeZone => {
-                    return self
-                        .write_value(TIME_ZONE, Parsed::Zone(zone), site)
-                        .map(i64::from);
+                    let copy =
+                        self.allocate_block(size_of::<tero_abi::TimeZoneRecord>() as u32, site)?;
+                    let tag = self.platform.load(zone);
+                    self.platform.store(copy, tag);
+                    self.platform.store(
+                        copy + 4,
+                        if tag == tero_abi::TIME_ZONE_OFFSET {
+                            seconds as u32
+                        } else {
+                            0
+                        },
+                    );
+                    let id = self.time_field(TIME_ZONE, zone, Id, site)?;
+                    self.platform.store_wide(copy + 8, id as u64);
+                    return Ok(i64::from(copy));
                 }
                 Offset => {
                     let mut text = Text::new();
@@ -61,7 +74,10 @@ impl<P: Platform> Runtime<P> {
                     return self.field_text(text.as_bytes(), site);
                 }
                 OffsetNanoseconds => return Ok(i64::from(seconds) * 1_000_000_000),
-                HoursInDay => return Ok(24),
+                HoursInDay => {
+                    self.time_zone(zone)?;
+                    return Ok(24);
+                }
                 _ => i128::from(seconds) * SECOND,
             }
         } else {

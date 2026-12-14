@@ -330,6 +330,58 @@ mod tests {
     }
 
     #[test]
+    fn resolved_zones_project_without_looking_up_transitions() {
+        use tero_abi::{InternalError, TimeField};
+        let runtime = started();
+        let p = &runtime.platform;
+        let at = 0x500;
+        let name = View {
+            address: 0x400,
+            len: 13,
+            at_storage_start: false,
+        };
+        p.store_bytes(name.address, b"Europe/Madrid");
+        p.store_bytes(
+            at,
+            &bytes_of(&ZonedDateTimeRecord {
+                instant: InstantRecord::default(),
+                zone: TimeZoneRecord {
+                    kind: TIME_ZONE_NAMED,
+                    offset_seconds: 3600,
+                    name: name.pack(),
+                },
+            }),
+        );
+        let get = |field| runtime.time_field(time_kind::ZONED_DATE_TIME, at, field, 0);
+        assert_eq!(get(TimeField::Hour), Ok(1), "[prelude.zoned.fields]");
+        assert_eq!(
+            get(TimeField::OffsetNanoseconds),
+            Ok(3_600_000_000_000),
+            "[prelude.zoned.more]"
+        );
+        assert_eq!(
+            get(TimeField::HoursInDay),
+            Err(Stop::Internal(InternalError::ZoneRules)),
+            "[prelude.time_zone.rules]"
+        );
+        let zone = get(TimeField::TimeZone).unwrap() as u32;
+        p.store_bytes(name.address, b"-------------");
+        let id = View::unpack(
+            runtime
+                .time_field(time_kind::TIME_ZONE, zone, TimeField::Id, 0)
+                .unwrap(),
+        );
+        assert_eq!(
+            p.bytes(id.address, id.len),
+            b"Europe/Madrid",
+            "[memory.value.semantics]"
+        );
+        assert_ne!(
+            id.address,
+            View::unpack(p.load_wide(zone + 8) as i64).address
+        );
+    }
+    #[test]
     fn a_zoned_date_time_writes_its_zone_after_the_offset() {
         let runtime = started();
         let name_address = 0x400;
