@@ -121,10 +121,33 @@ pub enum RuntimeImport {
     StackGrow,
     StackReset,
     WriteInt,
+    StorageAllocate,
+    StorageGrow,
+    StoragePrepend,
+    StorageConcat,
+    ArraySlice,
+    ArrayReverse,
+    ArrayRange,
+    StringLength,
+    StringSlice,
+    StringSearch,
+    StringCodePoints,
+    StringSplit,
+    StringJoin,
+    StringTrim,
+    StringCase,
+    StringReplace,
+    StringRepeat,
+    StringMatchTemplate,
+    MapFind,
+    MapInsert,
+    MapRemove,
+    MapEntries,
+    SetToArray,
 }
 
 impl RuntimeImport {
-    pub const ALL: [RuntimeImport; 10] = [
+    pub const ALL: [RuntimeImport; 33] = [
         RuntimeImport::Init,
         RuntimeImport::Run,
         RuntimeImport::ExitCode,
@@ -135,6 +158,29 @@ impl RuntimeImport {
         RuntimeImport::StackGrow,
         RuntimeImport::StackReset,
         RuntimeImport::WriteInt,
+        RuntimeImport::StorageAllocate,
+        RuntimeImport::StorageGrow,
+        RuntimeImport::StoragePrepend,
+        RuntimeImport::StorageConcat,
+        RuntimeImport::ArraySlice,
+        RuntimeImport::ArrayReverse,
+        RuntimeImport::ArrayRange,
+        RuntimeImport::StringLength,
+        RuntimeImport::StringSlice,
+        RuntimeImport::StringSearch,
+        RuntimeImport::StringCodePoints,
+        RuntimeImport::StringSplit,
+        RuntimeImport::StringJoin,
+        RuntimeImport::StringTrim,
+        RuntimeImport::StringCase,
+        RuntimeImport::StringReplace,
+        RuntimeImport::StringRepeat,
+        RuntimeImport::StringMatchTemplate,
+        RuntimeImport::MapFind,
+        RuntimeImport::MapInsert,
+        RuntimeImport::MapRemove,
+        RuntimeImport::MapEntries,
+        RuntimeImport::SetToArray,
     ];
 
     pub const fn spec(self) -> FunctionSpec {
@@ -149,6 +195,101 @@ impl RuntimeImport {
             RuntimeImport::StackGrow => spec("rt_stack_grow", &[I32, I32], &[I32], Milestone::M1),
             RuntimeImport::StackReset => spec("rt_stack_reset", &[I32], &[], Milestone::M1),
             RuntimeImport::WriteInt => spec("rt_write_int", &[I64, I32], &[], Milestone::M1),
+            RuntimeImport::StorageAllocate => spec(
+                "rt_storage_allocate",
+                &[I32, I32, I32],
+                &[I64],
+                Milestone::M2,
+            ),
+            RuntimeImport::StorageGrow => spec(
+                "rt_storage_grow",
+                &[I64, I32, I32, I32, I32],
+                &[I64],
+                Milestone::M2,
+            ),
+            RuntimeImport::StoragePrepend => spec(
+                "rt_storage_prepend",
+                &[I64, I32, I32, I32],
+                &[I64],
+                Milestone::M2,
+            ),
+            RuntimeImport::StorageConcat => spec(
+                "rt_storage_concat",
+                &[I64, I64, I32, I32, I32],
+                &[I64],
+                Milestone::M2,
+            ),
+            RuntimeImport::ArraySlice => spec(
+                "rt_array_slice",
+                &[I64, I64, I64, I32],
+                &[I64],
+                Milestone::M2,
+            ),
+            RuntimeImport::ArrayReverse => {
+                spec("rt_array_reverse", &[I64, I32, I32], &[I64], Milestone::M2)
+            }
+            RuntimeImport::ArrayRange => {
+                spec("rt_array_range", &[I64, I64, I32], &[I64], Milestone::M2)
+            }
+            RuntimeImport::StringLength => spec("rt_string_length", &[I64], &[I64], Milestone::M2),
+            RuntimeImport::StringSlice => {
+                spec("rt_string_slice", &[I64, I64, I64], &[I64], Milestone::M2)
+            }
+            RuntimeImport::StringSearch => {
+                spec("rt_string_search", &[I64, I64, I32], &[I32], Milestone::M2)
+            }
+            RuntimeImport::StringCodePoints => {
+                spec("rt_string_code_points", &[I64, I32], &[I64], Milestone::M2)
+            }
+            RuntimeImport::StringSplit => {
+                spec("rt_string_split", &[I64, I64, I32], &[I64], Milestone::M2)
+            }
+            RuntimeImport::StringJoin => {
+                spec("rt_string_join", &[I64, I64, I32], &[I64], Milestone::M2)
+            }
+            RuntimeImport::StringTrim => spec("rt_string_trim", &[I64, I32], &[I64], Milestone::M2),
+            RuntimeImport::StringCase => {
+                spec("rt_string_case", &[I64, I32, I32], &[I64], Milestone::M2)
+            }
+            RuntimeImport::StringReplace => spec(
+                "rt_string_replace",
+                &[I64, I64, I64, I32],
+                &[I64],
+                Milestone::M2,
+            ),
+            RuntimeImport::StringRepeat => {
+                spec("rt_string_repeat", &[I64, I64, I32], &[I64], Milestone::M2)
+            }
+            RuntimeImport::StringMatchTemplate => spec(
+                "rt_string_match_template",
+                &[I64, I32, I32, I32],
+                &[I64],
+                Milestone::M2,
+            ),
+            RuntimeImport::MapFind => spec(
+                "rt_map_find",
+                &[I64, I32, I32, I32, I32],
+                &[I32],
+                Milestone::M2,
+            ),
+            RuntimeImport::MapInsert => spec(
+                "rt_map_insert",
+                &[I64, I32, I32, I32, I32, I32],
+                &[I64],
+                Milestone::M2,
+            ),
+            RuntimeImport::MapRemove => spec(
+                "rt_map_remove",
+                &[I64, I32, I32, I32, I32, I32],
+                &[I64],
+                Milestone::M2,
+            ),
+            RuntimeImport::MapEntries => {
+                spec("rt_map_entries", &[I64, I32, I32], &[I64], Milestone::M2)
+            }
+            RuntimeImport::SetToArray => {
+                spec("rt_set_to_array", &[I64, I32, I32], &[I64], Milestone::M2)
+            }
         }
     }
 
@@ -159,6 +300,23 @@ impl RuntimeImport {
                 | RuntimeImport::StackGrow
                 | RuntimeImport::StackReset
                 | RuntimeImport::WriteInt
+                | RuntimeImport::StorageAllocate
+                | RuntimeImport::StorageGrow
+                | RuntimeImport::StoragePrepend
+                | RuntimeImport::StorageConcat
+                | RuntimeImport::ArrayReverse
+                | RuntimeImport::ArrayRange
+                | RuntimeImport::StringCodePoints
+                | RuntimeImport::StringSplit
+                | RuntimeImport::StringJoin
+                | RuntimeImport::StringCase
+                | RuntimeImport::StringReplace
+                | RuntimeImport::StringRepeat
+                | RuntimeImport::StringMatchTemplate
+                | RuntimeImport::MapInsert
+                | RuntimeImport::MapRemove
+                | RuntimeImport::MapEntries
+                | RuntimeImport::SetToArray
         )
     }
 }
@@ -327,6 +485,136 @@ pub struct MapperRecord {
     pub previous: u32,
 }
 
+pub const SCRATCH_SIZE: u32 = 32;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u32)]
+pub enum KeyKind {
+    Callbacks = 0,
+    Bitwise = 1,
+    String = 2,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CollectionKind {
+    pub stride: u32,
+    pub key_size: u32,
+    pub value_offset: u32,
+    pub value_size: u32,
+    pub key_kind: u32,
+    pub entry_block_size: u32,
+    pub entry_key_offset: u32,
+    pub entry_value_offset: u32,
+}
+
+pub const TEMPLATE_TEXT: u32 = 0;
+pub const TEMPLATE_CAPTURE: u32 = 1;
+pub const TEMPLATE_NO_MATCH: i64 = -1;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TemplatePieceRecord {
+    pub kind: u32,
+    pub text_offset: i32,
+    pub length: u32,
+}
+
+pub mod search {
+    pub const CONTAINS: i32 = 0;
+    pub const STARTS_WITH: i32 = 1;
+    pub const ENDS_WITH: i32 = 2;
+}
+
+pub mod trim {
+    pub const BOTH: i32 = 0;
+    pub const START: i32 = 1;
+    pub const END: i32 = 2;
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InstantRecord {
+    pub seconds: i64,
+    pub nanosecond: u32,
+    pub reserved: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DateRecord {
+    pub year: i32,
+    pub month: u8,
+    pub day: u8,
+    pub reserved: u16,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TimeRecord {
+    pub nanosecond: u32,
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+    pub reserved: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DateTimeRecord {
+    pub date: DateRecord,
+    pub time: TimeRecord,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct YearMonthRecord {
+    pub year: i32,
+    pub month: u8,
+    pub reserved: [u8; 3],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MonthDayRecord {
+    pub month: u8,
+    pub day: u8,
+    pub reserved: u16,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DurationRecord {
+    pub years: i64,
+    pub months: i64,
+    pub weeks: i64,
+    pub days: i64,
+    pub hours: i64,
+    pub minutes: i64,
+    pub seconds: i64,
+    pub milliseconds: i64,
+    pub microseconds: i64,
+    pub nanoseconds: i64,
+}
+
+pub const TIME_ZONE_OFFSET: u32 = 0;
+pub const TIME_ZONE_NAMED: u32 = 1;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TimeZoneRecord {
+    pub kind: u32,
+    pub offset_seconds: i32,
+    pub name: i64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ZonedDateTimeRecord {
+    pub instant: InstantRecord,
+    pub zone: TimeZoneRecord,
+}
+
 pub const VIEW_STORAGE_START: u32 = 1 << 31;
 pub const VIEW_MAX_LEN: u32 = VIEW_STORAGE_START - 1;
 
@@ -423,5 +711,33 @@ mod tests {
         assert_eq!(SEGMENT_HEADER_SIZE, 8);
         assert_eq!(STORAGE_HEADER_SIZE, 8);
         assert_eq!(MAP_HEADER_SIZE, 16);
+    }
+
+    #[test]
+    fn time_records_have_the_sizes_the_layouts_promise() {
+        assert_eq!(size_of::<InstantRecord>(), 16);
+        assert_eq!(size_of::<DateRecord>(), 8);
+        assert_eq!(size_of::<TimeRecord>(), 8);
+        assert_eq!(size_of::<DateTimeRecord>(), 16);
+        assert_eq!(size_of::<YearMonthRecord>(), 8);
+        assert_eq!(size_of::<MonthDayRecord>(), 4);
+        assert_eq!(size_of::<DurationRecord>(), 80);
+        assert_eq!(size_of::<TimeZoneRecord>(), 16);
+        assert_eq!(size_of::<ZonedDateTimeRecord>(), 32);
+    }
+
+    #[test]
+    fn collection_and_template_records_keep_their_sizes() {
+        assert_eq!(size_of::<CollectionKind>(), 32);
+        assert_eq!(size_of::<TemplatePieceRecord>(), 12);
+    }
+
+    #[test]
+    fn every_runtime_import_has_a_distinct_name() {
+        for (index, first) in RuntimeImport::ALL.iter().enumerate() {
+            for second in &RuntimeImport::ALL[index + 1..] {
+                assert_ne!(first.spec().name, second.spec().name);
+            }
+        }
     }
 }

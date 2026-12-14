@@ -136,6 +136,32 @@ The emitter imports a function only when the program uses it. `ModuleBuilder` re
 
 Tracks add rows with a `feat(abi)` commit. A runtime function that can stop the program with a defect takes a trailing `site: i32`.
 
+Storage rows (B8, M2). A view is the i64 of section 3.3. `stride` is the item stride in bytes. `site` is the defect site of the allocation. `*` syncs the registers. Capacity and used count items, not bytes.
+
+| Name | Signature | Meaning |
+|---|---|---|
+| `rt_storage_allocate`* | `(stride, capacity, site) -> view` | New storage with `used = capacity`; the view has `len = capacity`. `capacity` 0 gives the empty view. |
+| `rt_storage_grow`* | `(view, stride, extra, floor, site) -> view` | The growth rule of 3.3: room for `extra` more items after the last one. The result has `len + extra`; the new items are not written. A `floor` other than 0 lets the storage take room by moving `$sp` when its header is at or above `floor` (the mark of the activation) and it is the last allocation; the emitter passes it only for `Grow.consumes`. |
+| `rt_storage_prepend`* | `(view, stride, extra, site) -> view` | New storage; the first `extra` items are not written. |
+| `rt_storage_concat`* | `(view, other, stride, floor, site) -> view` | `view` followed by the items of `other`; an empty `view` gives `other`. |
+| `rt_array_slice` | `(view, start, end, stride) -> view` | The items from `start` up to `end`, clamped ([prelude.array.clamp]). No copy. |
+| `rt_array_reverse`* | `(view, stride, site) -> view` | |
+| `rt_array_range`* | `(start, end, site) -> view` | `Array<Int>` ([prelude.array.range]). |
+| `rt_string_length` | `(view) -> i64` | Code points. |
+| `rt_string_slice` | `(view, start, end) -> view` | By code points, clamped ([prelude.string.ranges]). No copy. |
+| `rt_string_search` | `(text, part, mode) -> i32` | `tero_abi::search`: contains, starts with, ends with. |
+| `rt_string_code_points`*, `rt_string_split`*, `rt_string_join`*, `rt_string_replace`*, `rt_string_repeat`*, `rt_string_case`* | | The text functions of [prelude.string.functions]. Parts are views into the text; nothing is copied unless the text changes. |
+| `rt_string_trim` | `(view, mode) -> view` | `tero_abi::trim`. No copy. |
+| `rt_string_match_template`* | `(value, pieces, count, site) -> i64` | `pieces` is the address of `count` `TemplatePieceRecord`s; each `text_offset` is relative to the address of its own record, so static data needs no patching. The result is the `Array<String>` of captures, or `TEMPLATE_NO_MATCH`. |
+| `rt_map_find` | `(view, kind, key, equal, hash) -> i32` | The entry number, or -1. `kind` is the address of a `CollectionKind`; `key` is the address of a key slot; `equal` and `hash` are absolute table indices, used when `kind.key_kind` is `Callbacks`. |
+| `rt_map_insert`* | `(view, kind, entry, equal, hash, site) -> view` | `entry` is an image of one entry (key slot, then value slot at `kind.value_offset`). A key that is there keeps its place and gets the new value in new storage. |
+| `rt_map_remove`* | `(view, kind, key, equal, hash, site) -> view` | |
+| `rt_map_entries`*, `rt_set_to_array`* | `(view, kind, site) -> view` | |
+
+Key callbacks: `equal(left: i32, right: i32) -> i32` and `hash(key: i32) -> i64`, both on the addresses of key slots. They allocate nothing and need no register sync.
+
+The emitter passes keys and entries through `SCRATCH_SIZE` bytes of static data.
+
 ### 2.3 Exports of the program module
 
 | Name | Signature | Meaning |
@@ -322,7 +348,7 @@ A function value is a `Pointer` to a closure block:
 
 ### 3.5 Time types
 
-Every time type is a `Pointer` to a block that the runtime defines as a `#[repr(C)]` struct in `tero_abi` (track B8 adds them with a `feat(abi)` commit). Equality is field by field ([types.equality.time]). The text form is Temporal's ([lexical.interpolation.text]).
+Every time type is a `Pointer` to a block that the runtime defines as a `#[repr(C)]` struct in `tero_abi` (`InstantRecord`, `DateRecord`, `TimeRecord`, `DateTimeRecord`, `YearMonthRecord`, `MonthDayRecord`, `DurationRecord`, `TimeZoneRecord`, `ZonedDateTimeRecord`). Equality is field by field ([types.equality.time]). The text form is Temporal's ([lexical.interpolation.text]).
 
 ### 3.6 Static data
 
