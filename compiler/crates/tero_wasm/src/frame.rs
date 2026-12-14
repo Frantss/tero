@@ -32,6 +32,15 @@ struct Range {
 }
 
 impl FunctionEmitter<'_, '_> {
+    pub(super) fn observe_stack(&mut self) -> Result<(), EmitError> {
+        if self.emitter.mutation == Some(Mutation::Observe) {
+            self.ins().i32_const(0).i32_const(0);
+            self.call_runtime(RuntimeImport::FramePeak)?;
+            self.ins().drop();
+        }
+        Ok(())
+    }
+
     fn flat_root(&self, ty: TypeId) -> Option<Root> {
         let scalar = |t| tero_core::is_scalar_type(&self.emitter.program.types, t);
         match &self.emitter.layouts.get(ty).shape {
@@ -120,6 +129,7 @@ impl FunctionEmitter<'_, '_> {
         value: u32,
         step: Mutation,
     ) -> Result<(), EmitError> {
+        self.observe_stack()?;
         if self.emitter.mutation == Some(step) {
             return Ok(());
         }
@@ -164,8 +174,42 @@ impl FunctionEmitter<'_, '_> {
         let first = self.new_chain(range.top)?;
         self.ins().i32_const(0).local_set(delta);
         let moved = self.copy_up(ty, value, &range, delta)?;
-        self.ins().local_get(moved).local_set(value);
+        let retry = Range {
+            low: range.low,
+            high: range.high,
+            top: first,
+            segment: first,
+        };
+        let room = self
+            .emitter
+            .module
+            .import_runtime(RuntimeImport::FrameRoom)?;
+        self.sync_out();
+        self.ins()
+            .global_get(g.base)
+            .local_get(first)
+            .i32_eq()
+            .local_get(mark)
+            .call(room)
+            .global_get(g.sp)
+            .local_get(first)
+            .i32_sub()
+            .i32_ge_u()
+            .i32_and()
+            .if_(BlockType::Empty)
+            .local_get(first)
+            .global_set(g.sp);
+        self.copy_delta(mark, first, delta);
+        let packed = self.copy_up(ty, value, &retry, delta)?;
+        self.move_down(mark, first)?;
+        self.ins()
+            .local_get(packed)
+            .local_set(value)
+            .else_()
+            .local_get(moved)
+            .local_set(value);
         self.slide_segments(mark, None, Some(first))?;
+        self.ins().end();
         self.ins().end();
         if flat.is_some() {
             self.ins().end();
@@ -241,6 +285,7 @@ impl FunctionEmitter<'_, '_> {
             .call(copy)
             .local_set(moved);
         self.end_copy(ty)?;
+        self.observe_stack()?;
         Ok(moved)
     }
 
@@ -383,6 +428,7 @@ impl FunctionEmitter<'_, '_> {
             let range = self.copy_range(mark);
             self.push_mappers(&tail.call, callee, range.low, range.high)?;
         }
+        self.observe_stack()?;
         let roots: Vec<_> = roots
             .into_iter()
             .map(|(root, v)| self.measure_root(root, v))

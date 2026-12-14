@@ -33,7 +33,12 @@ impl Node {
     pub fn new() -> Self {
         let mut process = Command::new("node")
             .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web"))
-            .args(["--input-type=module", "-e", include_str!("frame.mjs")])
+            .args([
+                "--no-liftoff",
+                "--input-type=module",
+                "-e",
+                include_str!("frame.mjs"),
+            ])
             .arg(crate::support::runtime_module())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

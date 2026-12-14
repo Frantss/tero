@@ -14,6 +14,83 @@ impl FunctionEmitter<'_, '_> {
         let program = self.emitter.program;
         let function = program.function(*id);
         match function.name.as_str() {
+            "probe_begin" | "probe_live" | "probe_peak" => {
+                let sp = self.emitter.globals.sp;
+                let op = match function.name.as_str() {
+                    "probe_begin" => 1,
+                    "probe_live" => 2,
+                    _ => 0,
+                };
+                self.ins().global_get(sp).i32_const(op);
+                self.call_runtime(tero_abi::RuntimeImport::FramePeak)?;
+                self.ins().i64_extend_i32_u();
+                return Ok(Some(Repr::Int));
+            }
+            name if name.starts_with("probe_parameter_") => {
+                let index = name
+                    .trim_start_matches("probe_parameter_")
+                    .parse::<usize>()
+                    .map_err(|_| self.unsupported("invalid parameter probe"))?;
+                let param = self
+                    .function
+                    .params
+                    .get(index)
+                    .ok_or_else(|| self.unsupported("missing probe parameter"))?;
+                let ty = self.function.locals[param.0 as usize].ty;
+                let value = self.local_map[param.0 as usize];
+                self.ins().local_get(value);
+                if self.emitter.layouts.repr(ty) == Repr::View {
+                    self.ins().i32_wrap_i64();
+                }
+                self.ins().i64_extend_i32_u();
+                return Ok(Some(Repr::Int));
+            }
+            "probe_mapper_count" => {
+                let head = self.new_local(ValType::I32);
+                let count = self.new_local(ValType::I32);
+                let regs = self.emitter.globals.registers;
+                self.ins()
+                    .global_get(regs)
+                    .i32_load(crate::program::memory_argument(
+                        tero_abi::offset::REGISTERS_MAPPERS,
+                        2,
+                    ))
+                    .local_set(head)
+                    .i32_const(0)
+                    .local_set(count)
+                    .block(wasm_encoder::BlockType::Empty)
+                    .loop_(wasm_encoder::BlockType::Empty)
+                    .local_get(head)
+                    .i32_eqz()
+                    .br_if(1)
+                    .local_get(count)
+                    .i32_const(1)
+                    .i32_add()
+                    .local_set(count)
+                    .local_get(head)
+                    .i32_load(crate::program::memory_argument(
+                        std::mem::offset_of!(tero_abi::MapperFrame, previous) as u32,
+                        2,
+                    ))
+                    .local_set(head)
+                    .br(0)
+                    .end()
+                    .end()
+                    .local_get(count)
+                    .i64_extend_i32_u();
+                return Ok(Some(Repr::Int));
+            }
+            "probe_mapper_head" => {
+                let regs = self.emitter.globals.registers;
+                self.ins()
+                    .global_get(regs)
+                    .i32_load(crate::program::memory_argument(
+                        tero_abi::offset::REGISTERS_MAPPERS,
+                        2,
+                    ))
+                    .i64_extend_i32_u();
+                return Ok(Some(Repr::Int));
+            }
             "probe_stack_top" => {
                 let sp = self.emitter.globals.sp;
                 self.ins().global_get(sp).i64_extend_i32_u();
@@ -54,7 +131,7 @@ impl FunctionEmitter<'_, '_> {
                 Ok(Some(Repr::Int))
             }
             "probe_roundtrip" => self.probe_roundtrip(call, ty).map(Some),
-            "probe_storage_address" => {
+            name if name.starts_with("probe_storage_address") => {
                 self.push_arguments(call)?;
                 match self.emitter.layouts.repr(ty) {
                     Repr::Pointer => {}

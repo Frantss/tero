@@ -100,6 +100,37 @@ impl<P: Platform> Runtime<P> {
         }
     }
 
+    pub fn frame_peak(&self, mark: u32, reset: u32) -> Result<u32, Stop> {
+        if reset == 1 {
+            self.peak.set((mark, 0));
+            return Ok(0);
+        }
+        let (floor, peak) = self.peak.get();
+        if floor == 0 {
+            return Ok(0);
+        }
+        let p = &self.platform;
+        let top = self.stack_top();
+        let mut seg = top.base - SEGMENT_HEADER_SIZE;
+        let mut end = top.sp;
+        let mut bytes = 0;
+        loop {
+            let base = seg + SEGMENT_HEADER_SIZE;
+            if (base..=end).contains(&floor) {
+                bytes += end - floor;
+                break;
+            }
+            bytes += end - base;
+            seg = segment_previous(p, seg);
+            if seg == 0 {
+                return Err(Stop::corrupt());
+            }
+            end = seg + segment_size(p, seg);
+        }
+        let high = peak.max(bytes);
+        self.peak.set((floor, high));
+        Ok(if reset == 2 { bytes } else { high })
+    }
     pub fn frame_room(&self, mark: u32) -> Result<u32, Stop> {
         let p = &self.platform;
         let mut seg = self.stack_top().base - SEGMENT_HEADER_SIZE;
@@ -194,6 +225,11 @@ mod exports {
     #[unsafe(no_mangle)]
     pub extern "C" fn rt_copy_end() {
         runtime().copy_end();
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn rt_frame_peak(mark: u32, reset: u32) -> u32 {
+        settle(runtime().frame_peak(mark, reset))
     }
 
     #[unsafe(no_mangle)]

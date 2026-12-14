@@ -229,6 +229,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
                 self.release_value(function.result, value, crate::Mutation::ResultRelease)?;
                 self.ins().local_get(value);
             } else if self.emitter.mutation != Some(crate::Mutation::ResultRelease) {
+                self.observe_stack()?;
                 let mark = self.mark_local();
                 self.release_to(mark)?;
             }

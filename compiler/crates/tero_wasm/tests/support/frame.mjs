@@ -24,5 +24,5 @@ for (;;) {
     shouldStop: () => false,
     pause: async () => {},
   });
-  console.log(end.kind === "exit" && end.code === 0 ? output.trim().replaceAll("\n", "|") : JSON.stringify(end));
+  console.log(end.kind === "exit" && end.code === 0 ? output.trim().replaceAll("\n", "|") : JSON.stringify({end,output}));
 }

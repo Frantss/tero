@@ -54,7 +54,8 @@ impl Pool {
         if bytes == 0 {
             return None;
         }
-        self.take_free(platform, bytes)
+        self.take_free(platform, bytes, false)
+            .or_else(|| self.take_free(platform, bytes, true))
             .or_else(|| self.take_fresh(platform, bytes))
     }
 
@@ -64,13 +65,13 @@ impl Pool {
         self.free.set(segment);
     }
 
-    fn take_free<P: Platform>(&self, platform: &P, bytes: u32) -> Option<u32> {
+    fn take_free<P: Platform>(&self, platform: &P, bytes: u32, split: bool) -> Option<u32> {
         let mut link: Option<u32> = None;
         let mut candidate = self.free.get();
         while candidate != FREE_LIST_END {
             let size = segment_size(platform, candidate);
             let next = segment_previous(platform, candidate);
-            if size >= bytes {
+            if size == bytes || (split && size > bytes) {
                 let remainder = size - bytes;
                 let replacement = if remainder == 0 {
                     next
