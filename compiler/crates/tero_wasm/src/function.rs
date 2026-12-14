@@ -535,7 +535,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             }
             Literal::Unit => Ok(Repr::Empty),
             Literal::Decimal(value) => Ok(self.decimal_literal(*value)),
-            Literal::Time(_) => Err(self.unsupported("time literals")),
+            Literal::Time(value) => self.time_literal(value),
         }
     }
 

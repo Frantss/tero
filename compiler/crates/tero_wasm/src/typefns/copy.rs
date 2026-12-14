@@ -13,16 +13,16 @@ use crate::program::memory_argument;
 const LARGEST_ALLOCATION: i64 = i32::MAX as i64;
 
 #[derive(Clone, Copy)]
-enum Movement {
+pub(super) enum Movement {
     Copy,
     Relocate,
 }
 
-struct Arguments {
-    value: u32,
-    low: u32,
-    high: u32,
-    delta: u32,
+pub(super) struct Arguments {
+    pub(super) value: u32,
+    pub(super) low: u32,
+    pub(super) high: u32,
+    pub(super) delta: u32,
 }
 
 impl<'a, 'p> Gen<'a, 'p> {
@@ -82,7 +82,7 @@ impl<'a, 'p> Gen<'a, 'p> {
                 );
                 Ok(())
             }
-            Shape::Time(_) => Err(self.unsupported("moving time values (track B8)")),
+            Shape::Time(kind) => self.move_time(kind, movement, arguments),
             Shape::Scalar | Shape::Address => {
                 self.ins().local_get(arguments.value);
                 Ok(())
@@ -90,7 +90,7 @@ impl<'a, 'p> Gen<'a, 'p> {
         }
     }
 
-    fn return_unless_in_range(&mut self, arguments: &Arguments, address: u32) {
+    pub(super) fn return_unless_in_range(&mut self, arguments: &Arguments, address: u32) {
         self.in_range(address, arguments.low, arguments.high);
         self.ins()
             .i32_eqz()
@@ -266,7 +266,11 @@ impl<'a, 'p> Gen<'a, 'p> {
             .any(|field| self.emitter.holds_addresses(field.ty))
     }
 
-    fn duplicate(&mut self, source: u32, layout: &BlockLayout) -> Result<u32, EmitError> {
+    pub(super) fn duplicate(
+        &mut self,
+        source: u32,
+        layout: &BlockLayout,
+    ) -> Result<u32, EmitError> {
         let size = layout.size.next_multiple_of(8).max(8);
         let site = self.emitter.site(self.span);
         let block = self.allocate(Size::Constant(size), site)?;
@@ -278,7 +282,7 @@ impl<'a, 'p> Gen<'a, 'p> {
         Ok(block)
     }
 
-    fn relocated_pointer(&mut self, arguments: &Arguments) -> u32 {
+    pub(super) fn relocated_pointer(&mut self, arguments: &Arguments) -> u32 {
         let moved = self.local(ValType::I32);
         self.ins()
             .local_get(arguments.value)
@@ -558,7 +562,7 @@ impl<'a, 'p> Gen<'a, 'p> {
             .i64_or();
     }
 
-    fn copy_storage(
+    pub(super) fn copy_storage(
         &mut self,
         length: u32,
         address: u32,

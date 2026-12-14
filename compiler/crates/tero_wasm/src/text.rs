@@ -1,15 +1,16 @@
 use tero_abi::{
-    DECIMAL_TEXT_MAX_BYTES, FLOAT_TEXT_MAX_BYTES, RuntimeImport, STORAGE_HEADER_SIZE, VIEW_MAX_LEN,
-    VIEW_STORAGE_START, offset,
+    DECIMAL_TEXT_MAX_BYTES, FLOAT_TEXT_MAX_BYTES, RuntimeImport, STORAGE_HEADER_SIZE,
+    TIME_TEXT_MAX_BYTES, VIEW_MAX_LEN, VIEW_STORAGE_START, offset,
 };
 use tero_base::{decimal, text};
-use tero_core::{Literal, Operand, TextPart, TypeId};
+use tero_core::{Literal, Operand, TextPart, TimeKind, TypeId};
 use wasm_encoder::{BlockType, ValType};
 
 use crate::EmitError;
 use crate::function::{FunctionEmitter, Size};
 use crate::layout::{Repr, Shape};
 use crate::program::memory_argument;
+use crate::time::{abi_kind, name_offset};
 
 const INT_TEXT_MAX_BYTES: u64 = 20;
 const BOOL_TEXT_MAX_BYTES: u64 = 5;
@@ -22,6 +23,11 @@ enum Piece {
     Decimal(Operand),
     Bool(u32),
     String(u32),
+    Time {
+        kind: TimeKind,
+        block: u32,
+        name: Option<u32>,
+    },
 }
 
 impl FunctionEmitter<'_, '_> {
@@ -49,6 +55,11 @@ impl FunctionEmitter<'_, '_> {
                 }
                 Piece::Bool(_) => bool_count += 1,
                 Piece::String(local) => views.push(*local),
+                Piece::Time { name, .. } => {
+                    written_bytes += u64::from(TIME_TEXT_MAX_BYTES);
+                    written_count += 1;
+                    views.extend(name);
+                }
             }
         }
         if written_count == 0 && bool_count == 0 && views.is_empty() {
@@ -103,6 +114,7 @@ impl FunctionEmitter<'_, '_> {
                 Piece::Int(operand) => self.write_int(cursor, operand, site)?,
                 Piece::Float(operand) => self.write_float(cursor, operand, site)?,
                 Piece::Decimal(operand) => self.write_decimal(cursor, operand, site)?,
+                Piece::Time { kind, block, .. } => self.write_time(cursor, *kind, *block, site)?,
             }
         }
         self.finish_text(block, start, cursor);
@@ -134,6 +146,23 @@ impl FunctionEmitter<'_, '_> {
                     }
                     (TextKind::Decimal, Operand::Literal(Literal::Decimal(number))) => {
                         Piece::Text(decimal::text(*number).as_str().to_string())
+                    }
+                    (TextKind::Time(_), Operand::Literal(Literal::Time(time))) => {
+                        Piece::Text(text::time_value_text(time))
+                    }
+                    (TextKind::Time(kind), operand) => {
+                        self.operand(operand)?;
+                        let block = self.new_local(ValType::I32);
+                        self.ins().local_set(block);
+                        let name = name_offset(kind).map(|at| {
+                            let name = self.new_local(ValType::I64);
+                            self.ins()
+                                .local_get(block)
+                                .i64_load(memory_argument(at, 3))
+                                .local_set(name);
+                            name
+                        });
+                        Piece::Time { kind, block, name }
                     }
                     (TextKind::Int, operand) => Piece::Int(operand.clone()),
                     (TextKind::Float, operand) => Piece::Float(operand.clone()),
@@ -169,7 +198,8 @@ impl FunctionEmitter<'_, '_> {
             (Repr::Float, _) => Ok(TextKind::Float),
             (Repr::Decimal, _) => Ok(TextKind::Decimal),
             (Repr::View, Shape::String) => Ok(TextKind::String),
-            _ => Err(self.unsupported("interpolation of time values (track B8)")),
+            (_, Shape::Time(kind)) => Ok(TextKind::Time(*kind)),
+            _ => Err(self.unsupported("interpolation of values that have no text")),
         }
     }
 
@@ -271,6 +301,30 @@ impl FunctionEmitter<'_, '_> {
         Ok(())
     }
 
+    fn write_time(
+        &mut self,
+        cursor: u32,
+        kind: TimeKind,
+        block: u32,
+        site: i32,
+    ) -> Result<(), EmitError> {
+        let write_time = self
+            .emitter
+            .module
+            .import_runtime(RuntimeImport::WriteTime)?;
+        let sp = self.emitter.globals.sp;
+        self.ins().local_get(cursor).global_set(sp);
+        self.sync_out();
+        self.ins()
+            .i32_const(abi_kind(kind))
+            .local_get(block)
+            .i32_const(site)
+            .call(write_time);
+        self.sync_in();
+        self.ins().global_get(sp).local_set(cursor);
+        Ok(())
+    }
+
     fn write_decimal(
         &mut self,
         cursor: u32,
@@ -327,6 +381,7 @@ impl FunctionEmitter<'_, '_> {
 }
 
 enum TextKind {
+    Time(TimeKind),
     Int,
     Float,
     Decimal,

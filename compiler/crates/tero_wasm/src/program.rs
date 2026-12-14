@@ -48,6 +48,7 @@ pub(crate) struct Emitter<'p> {
     pub typefns: TypeFns,
     pub storage: StorageState,
     literals: HashMap<String, u32>,
+    time_blocks: HashMap<Vec<u8>, u32>,
     variant_blocks: HashMap<(TypeId, Vec<u8>), u32>,
     sites: HashMap<Span, i32>,
 }
@@ -125,6 +126,7 @@ impl<'p> Emitter<'p> {
             typefns: TypeFns::default(),
             storage: StorageState::default(),
             literals: HashMap::new(),
+            time_blocks: HashMap::new(),
             variant_blocks: HashMap::new(),
             sites: HashMap::new(),
         };
@@ -223,6 +225,15 @@ impl<'p> Emitter<'p> {
         };
         self.sites.insert(span, site);
         site
+    }
+
+    pub fn time_template(&mut self, bytes: &[u8]) -> u32 {
+        if let Some(&address) = self.time_blocks.get(bytes) {
+            return address;
+        }
+        let address = self.module.add_static(bytes, 8);
+        self.time_blocks.insert(bytes.to_vec(), address);
+        address
     }
 
     pub fn literal(&mut self, text: &str) -> u32 {

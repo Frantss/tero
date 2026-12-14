@@ -1,6 +1,7 @@
 mod copy;
 mod equality;
 mod literal;
+mod time;
 
 use std::collections::HashMap;
 

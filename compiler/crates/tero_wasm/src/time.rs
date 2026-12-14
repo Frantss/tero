@@ -1,0 +1,239 @@
+use std::mem::{offset_of, size_of};
+
+use tero_abi::{
+    DateRecord, DateTimeRecord, DurationRecord, InstantRecord, MonthDayRecord, TIME_ZONE_NAMED,
+    TIME_ZONE_OFFSET, TimeRecord, TimeZoneRecord, YearMonthRecord, ZonedDateTimeRecord, time_kind,
+};
+use tero_base::TimeValue;
+use tero_core::TimeKind;
+
+use crate::EmitError;
+use crate::function::{FunctionEmitter, Size};
+use crate::layout::Repr;
+use crate::program::memory_argument;
+
+const NANOSECONDS_PER_SECOND: i128 = 1_000_000_000;
+const ZONE_AT: u32 = offset_of!(ZonedDateTimeRecord, zone) as u32;
+const DATE_AT: usize = offset_of!(DateTimeRecord, date);
+const TIME_AT: usize = offset_of!(DateTimeRecord, time);
+
+pub(crate) fn name_offset(kind: TimeKind) -> Option<u32> {
+    match kind {
+        TimeKind::ZonedDateTime => Some(ZONE_AT + offset_of!(TimeZoneRecord, name) as u32),
+        TimeKind::TimeZone => Some(offset_of!(TimeZoneRecord, name) as u32),
+        _ => None,
+    }
+}
+
+pub(crate) fn block_size(kind: TimeKind) -> u32 {
+    (match kind {
+        TimeKind::Instant => size_of::<InstantRecord>(),
+        TimeKind::ZonedDateTime => size_of::<ZonedDateTimeRecord>(),
+        TimeKind::DateTime => size_of::<DateTimeRecord>(),
+        TimeKind::Date => size_of::<DateRecord>(),
+        TimeKind::Time => size_of::<TimeRecord>(),
+        TimeKind::YearMonth => size_of::<YearMonthRecord>(),
+        TimeKind::MonthDay => size_of::<MonthDayRecord>(),
+        TimeKind::Duration => size_of::<DurationRecord>(),
+        TimeKind::TimeZone => size_of::<TimeZoneRecord>(),
+    }) as u32
+}
+
+pub(crate) fn abi_kind(kind: TimeKind) -> i32 {
+    match kind {
+        TimeKind::Instant => time_kind::INSTANT,
+        TimeKind::ZonedDateTime => time_kind::ZONED_DATE_TIME,
+        TimeKind::DateTime => time_kind::DATE_TIME,
+        TimeKind::Date => time_kind::DATE,
+        TimeKind::Time => time_kind::TIME,
+        TimeKind::YearMonth => time_kind::YEAR_MONTH,
+        TimeKind::MonthDay => time_kind::MONTH_DAY,
+        TimeKind::Duration => time_kind::DURATION,
+        TimeKind::TimeZone => time_kind::TIME_ZONE,
+    }
+}
+
+pub(crate) fn kind_of(value: &TimeValue) -> TimeKind {
+    match value {
+        TimeValue::Instant { .. } => TimeKind::Instant,
+        TimeValue::ZonedDateTime { .. } => TimeKind::ZonedDateTime,
+        TimeValue::DateTime(..) => TimeKind::DateTime,
+        TimeValue::Date(_) => TimeKind::Date,
+        TimeValue::Time(_) => TimeKind::Time,
+        TimeValue::YearMonth { .. } => TimeKind::YearMonth,
+        TimeValue::MonthDay { .. } => TimeKind::MonthDay,
+        TimeValue::Duration(_) => TimeKind::Duration,
+        TimeValue::TimeZone(_) => TimeKind::TimeZone,
+    }
+}
+
+pub(crate) struct TimeBlock {
+    pub bytes: Vec<u8>,
+    pub name: Option<String>,
+}
+
+fn put(bytes: &mut [u8], offset: usize, value: &[u8]) {
+    bytes[offset..offset + value.len()].copy_from_slice(value);
+}
+
+fn fixed_offset_seconds(name: &str) -> Option<i32> {
+    let bytes = name.as_bytes();
+    let sign = match bytes.first()? {
+        b'+' => 1,
+        b'-' => -1,
+        _ => return None,
+    };
+    let digits = |at: usize| -> Option<i32> {
+        let pair = bytes.get(at..at + 2)?;
+        pair.iter()
+            .all(u8::is_ascii_digit)
+            .then(|| i32::from(pair[0] - b'0') * 10 + i32::from(pair[1] - b'0'))
+    };
+    let hours = digits(1)?;
+    if *bytes.get(3)? != b':' {
+        return None;
+    }
+    let minutes = digits(4)?;
+    let seconds = match bytes.len() {
+        6 => 0,
+        9 if bytes[6] == b':' => digits(7)?,
+        _ => return None,
+    };
+    Some(sign * (hours * 3_600 + minutes * 60 + seconds))
+}
+
+fn put_zone(bytes: &mut [u8], at: usize, zone: &str, moment_offset: Option<i32>) {
+    let fixed = fixed_offset_seconds(zone);
+    let kind = if fixed.is_some() {
+        TIME_ZONE_OFFSET
+    } else {
+        TIME_ZONE_NAMED
+    };
+    put(
+        bytes,
+        at + offset_of!(TimeZoneRecord, kind),
+        &kind.to_le_bytes(),
+    );
+    let offset = moment_offset.or(fixed).unwrap_or(0);
+    put(
+        bytes,
+        at + offset_of!(TimeZoneRecord, offset_seconds),
+        &offset.to_le_bytes(),
+    );
+}
+
+fn put_instant(bytes: &mut [u8], epoch_nanoseconds: i128) {
+    let seconds = epoch_nanoseconds.div_euclid(NANOSECONDS_PER_SECOND) as i64;
+    let nanosecond = epoch_nanoseconds.rem_euclid(NANOSECONDS_PER_SECOND) as u32;
+    put(
+        bytes,
+        offset_of!(InstantRecord, seconds),
+        &seconds.to_le_bytes(),
+    );
+    put(
+        bytes,
+        offset_of!(InstantRecord, nanosecond),
+        &nanosecond.to_le_bytes(),
+    );
+}
+
+fn put_date(bytes: &mut [u8], at: usize, date: &tero_base::CalendarDate) {
+    put(
+        bytes,
+        at + offset_of!(DateRecord, year),
+        &date.year.to_le_bytes(),
+    );
+    bytes[at + offset_of!(DateRecord, month)] = date.month;
+    bytes[at + offset_of!(DateRecord, day)] = date.day;
+}
+
+fn put_time(bytes: &mut [u8], at: usize, time: &tero_base::TimeOfDay) {
+    put(
+        bytes,
+        at + offset_of!(TimeRecord, nanosecond),
+        &time.nanosecond.to_le_bytes(),
+    );
+    bytes[at + offset_of!(TimeRecord, hour)] = time.hour;
+    bytes[at + offset_of!(TimeRecord, minute)] = time.minute;
+    bytes[at + offset_of!(TimeRecord, second)] = time.second;
+}
+
+pub(crate) fn time_block(value: &TimeValue) -> TimeBlock {
+    let mut bytes = vec![0u8; block_size(kind_of(value)) as usize];
+    let mut name = None;
+    match value {
+        TimeValue::Instant { epoch_nanoseconds } => put_instant(&mut bytes, *epoch_nanoseconds),
+        TimeValue::ZonedDateTime {
+            epoch_nanoseconds,
+            offset_seconds,
+            zone,
+        } => {
+            put_instant(&mut bytes, *epoch_nanoseconds);
+            put_zone(&mut bytes, ZONE_AT as usize, zone, Some(*offset_seconds));
+            name = Some(zone.clone());
+        }
+        TimeValue::DateTime(date, time) => {
+            put_date(&mut bytes, DATE_AT, date);
+            put_time(&mut bytes, TIME_AT, time);
+        }
+        TimeValue::Date(date) => put_date(&mut bytes, 0, date),
+        TimeValue::Time(time) => put_time(&mut bytes, 0, time),
+        TimeValue::YearMonth { year, month } => {
+            put(
+                &mut bytes,
+                offset_of!(YearMonthRecord, year),
+                &year.to_le_bytes(),
+            );
+            bytes[offset_of!(YearMonthRecord, month)] = *month;
+        }
+        TimeValue::MonthDay { month, day } => {
+            bytes[offset_of!(MonthDayRecord, month)] = *month;
+            bytes[offset_of!(MonthDayRecord, day)] = *day;
+        }
+        TimeValue::Duration(duration) => {
+            let fields = [
+                duration.years,
+                duration.months,
+                duration.weeks,
+                duration.days,
+                duration.hours,
+                duration.minutes,
+                duration.seconds,
+                duration.milliseconds,
+                duration.microseconds,
+                duration.nanoseconds,
+            ];
+            for (index, field) in fields.iter().enumerate() {
+                put(&mut bytes, index * size_of::<i64>(), &field.to_le_bytes());
+            }
+        }
+        TimeValue::TimeZone(zone) => {
+            put_zone(&mut bytes, 0, zone, None);
+            name = Some(zone.clone());
+        }
+    }
+    TimeBlock { bytes, name }
+}
+
+impl FunctionEmitter<'_, '_> {
+    pub(crate) fn time_literal(&mut self, value: &TimeValue) -> Result<Repr, EmitError> {
+        let kind = kind_of(value);
+        let block = time_block(value);
+        let size = block.bytes.len() as u32;
+        let template = self.emitter.time_template(&block.bytes);
+        let (Some(name), Some(at)) = (block.name, name_offset(kind)) else {
+            self.static_address(template);
+            return Ok(Repr::Pointer);
+        };
+        let site = self.emitter.site(self.span);
+        let local = self.allocate(Size::Constant(size.next_multiple_of(8)), site)?;
+        self.ins().local_get(local);
+        self.static_address(template);
+        self.ins().i32_const(size as i32).memory_copy(0, 0);
+        self.ins().local_get(local);
+        self.string_constant(&name);
+        self.ins().i64_store(memory_argument(at, 3));
+        self.ins().local_get(local);
+        Ok(Repr::Pointer)
+    }
+}

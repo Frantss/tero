@@ -96,7 +96,7 @@ impl<'a, 'p> Gen<'a, 'p> {
             .global_set(sp);
     }
 
-    fn put_byte(&mut self, byte: u8) {
+    pub(super) fn put_byte(&mut self, byte: u8) {
         let sp = self.emitter.globals.sp;
         self.ins()
             .global_get(sp)
@@ -264,7 +264,7 @@ impl<'a, 'p> Gen<'a, 'p> {
         Ok(())
     }
 
-    fn add_to(&mut self, total: u32, amount: i64) {
+    pub(super) fn add_to(&mut self, total: u32, amount: i64) {
         self.ins()
             .local_get(total)
             .i64_const(amount)
@@ -350,10 +350,9 @@ impl<'a, 'p> Gen<'a, 'p> {
             (_, Shape::Function) => {
                 return Err(self.unsupported("the literal text of function values"));
             }
-            (_, Shape::Time(_) | Shape::Address) => {
-                return Err(
-                    self.unsupported("the literal text of time values and addresses (track B8)")
-                );
+            (_, Shape::Time(kind)) => self.literal_time(*kind, value)?,
+            (_, Shape::Address) => {
+                return Err(self.unsupported("the literal text of machine addresses"));
             }
             (_, Shape::Scalar) => {
                 return Err(EmitError::Internal(format!("no literal for type {}", ty.0)));
@@ -513,10 +512,9 @@ impl<'a, 'p> Gen<'a, 'p> {
             (_, Shape::Function) => {
                 return Err(self.unsupported("the literal text of function values"));
             }
-            (_, Shape::Time(_) | Shape::Address) => {
-                return Err(
-                    self.unsupported("the literal text of time values and addresses (track B8)")
-                );
+            (_, Shape::Time(kind)) => self.literal_time_bound(*kind, total)?,
+            (_, Shape::Address) => {
+                return Err(self.unsupported("the literal text of machine addresses"));
             }
             (_, Shape::Scalar) => {
                 return Err(EmitError::Internal(format!("no literal for type {}", ty.0)));

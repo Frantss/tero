@@ -14,6 +14,7 @@ mod module;
 mod probes;
 mod program;
 mod text;
+mod time;
 mod typefns;
 mod values;
 
