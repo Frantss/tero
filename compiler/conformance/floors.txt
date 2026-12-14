@@ -1,4 +1,4 @@
 pass 392
 checks 190
-lowers 179
-validates 144
+lowers 188
+validates 151
