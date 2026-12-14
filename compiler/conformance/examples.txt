@@ -39,7 +39,7 @@
 11-capabilities-and-handlers#7 b27b9a4c import @tero/host Clock
 11-capabilities-and-handlers#8 b7b96dee import @tero/host Clock
 11-capabilities-and-handlers#23 aea4b8cc exclude later uses test declarations and fake_clock; the test track starts after M3
-11-capabilities-and-handlers#25 a53fbd8b exclude M3 uses Tasks; Tasks and its checks are M3 work
+11-capabilities-and-handlers#25 a53fbd8b import @tero/host Clock
 11-capabilities-and-handlers#26 22c10371 import @tero/host Clock
 11-capabilities-and-handlers#29 09ae4f7b import @tero/host Console, native_console
 11-capabilities-and-handlers#30 4df889d5 import @tero/host native_console
@@ -49,8 +49,8 @@
 12-failures#14 c87ceee3 wrap db_notice_result
 12-failures#25 a58443cf import @tero/host Clock
 12-failures#26 289c5da5 import @tero/host Clock
-12-failures#28 923bf7d7 exclude M3 uses Tasks; Tasks and its checks are M3 work
-12-failures#29 24cf2123 exclude M3 uses Tasks; Tasks and its checks are M3 work
+12-failures#28 923bf7d7 import @tero/host Clock
+12-failures#29 24cf2123 import @tero/host Clock
 12-failures#32 3779ade2 exclude M3 uses the machine Outbox; machines and their checks are M3 work
 12-failures#33 9f0e3382 exclude M3 uses the machine Outbox; machines and their checks are M3 work
 13-machines#8 8bfa0ee7 wrap machine_13_8
@@ -108,6 +108,7 @@
 14-concurrency#15 c0a691dd import @tero/host Clock
 14-concurrency#19 6ee6b3ff import @tero/host Clock
 14-concurrency#23 38019c4c import @tero/host Clock
+14-concurrency#24 414a03df wrap tax_helper
 14-concurrency#24 414a03df import @tero/host Clock
 15-memory-and-execution#9 a53fbd8b import @tero/host Clock
 16-host-interface#2 756899d9 import @tero/host Clock

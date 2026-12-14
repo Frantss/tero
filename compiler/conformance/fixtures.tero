@@ -244,3 +244,29 @@ effect Suppliers {
   fails SupplierFailure
   price(product: ProductId, supplier: SupplierId) -> Decimal;
 }
+
+
+type QuoteOutcome = {
+  request: QuoteRequest,
+  priced: Result<Result<Decimal, SupplierFailure>, TimedOut>,
+};
+
+type PriceReport = {
+  outcomes: Array<QuoteOutcome>,
+};
+
+fn PriceReport.from(outcomes: Array<QuoteOutcome>) -> PriceReport {
+  return PriceReport { outcomes };
+}
+
+needs Suppliers
+fails SupplierFailure
+fn price_of(request: QuoteRequest) -> Decimal {
+  return try Suppliers.price(request.product, request.supplier);
+}
+
+needs Clock, Tasks, Suppliers
+fn quote(request: QuoteRequest) -> QuoteOutcome {
+  let priced = catch Tasks.within(Duration.seconds(2i), () => catch price_of(request));
+  return QuoteOutcome { request, priced };
+}

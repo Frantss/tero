@@ -1,0 +1,8 @@
+fn with_tax(priced: Result<Decimal, SupplierFailure>) -> Result<Decimal, SupplierFailure> {
+  return match priced {
+    Result.Ok { value } => Result.Ok { value: value + value * 0.2d },
+    Result.Err { error } => Result.Err { error },
+  };
+}
+
+{{example}}
