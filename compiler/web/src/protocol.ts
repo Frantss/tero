@@ -1,31 +1,5 @@
-export interface Position {
-  line: number;
-  column: number;
-  offset: number;
-}
-
-export interface Label {
-  path: string | null;
-  start: Position | null;
-  end: Position | null;
-  message: string;
-}
-
-export type DiagnosticKind = "rule" | "undecided" | "unsupported" | "not_implemented" | "internal";
-
-export interface Diagnostic {
-  kind: DiagnosticKind;
-  rule: string | null;
-  path: string | null;
-  start: Position | null;
-  end: Position | null;
-  message: string;
-  labels: Label[];
-}
-
-export type CompileResult =
-  | { ok: true; module: Uint8Array }
-  | { ok: false; diagnostics: Diagnostic[] };
+import type { CompileResult } from "./abi.ts";
+export type { CompileResult, Diagnostic, DiagnosticKind, Label, Position } from "./abi.ts";
 
 export interface Site {
   path: string;

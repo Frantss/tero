@@ -48,3 +48,44 @@ export const RUNTIME_RULES = {
   ExactDuration: "host.clock.exact_duration",
 } as const;
 export const HOST_IMPORTS = ["write", "defect", "internal_error", "steady_now", "wall_now", "op_start", "op_cancel"] as const;
+export const OutputKind = {
+  Module: 0,
+  Diagnostics: 1,
+  BadInput: 2,
+} as const;
+export interface CompilerExports {
+  memory: WebAssembly.Memory;
+  tero_alloc(len: number): number;
+  tero_free(address: number, capacity: number): void;
+  tero_compile(input: number, len: number): number;
+  tero_output_free(record: number): void;
+}
+
+export interface Position {
+  line: number;
+  column: number;
+  offset: number;
+}
+
+export interface Label {
+  path: string | null;
+  start: Position | null;
+  end: Position | null;
+  message: string;
+}
+
+export type DiagnosticKind = "rule" | "undecided" | "unsupported" | "not_implemented" | "internal";
+
+export interface Diagnostic {
+  kind: DiagnosticKind;
+  rule: string | null;
+  path: string | null;
+  start: Position | null;
+  end: Position | null;
+  message: string;
+  labels: Label[];
+}
+
+export type CompileResult =
+  | { ok: true; module: Uint8Array }
+  | { ok: false; diagnostics: Diagnostic[] };

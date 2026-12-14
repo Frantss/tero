@@ -1,5 +1,6 @@
 use std::fmt::Write;
 
+use crate::wire::OutputKind;
 use tero_abi::{
     ABI_VERSION, FIRST_STATIC_ADDRESS, HostImport, InternalError, RUNTIME_TABLE_RESERVE, RunStatus,
     RuntimeRule, Stream, export, module, name,
@@ -96,6 +97,54 @@ pub fn render_typescript() -> String {
         let _ = write!(out, "\"{}\"", import.spec().name);
     }
     out.push_str("] as const;\n");
+    object_of_numbers(
+        &mut out,
+        "OutputKind",
+        &[
+            ("Module", OutputKind::Module as i32),
+            ("Diagnostics", OutputKind::Diagnostics as i32),
+            ("BadInput", OutputKind::BadInput as i32),
+        ],
+    );
+    out.push_str(
+        r#"export interface CompilerExports {
+  memory: WebAssembly.Memory;
+  tero_alloc(len: number): number;
+  tero_free(address: number, capacity: number): void;
+  tero_compile(input: number, len: number): number;
+  tero_output_free(record: number): void;
+}
+
+export interface Position {
+  line: number;
+  column: number;
+  offset: number;
+}
+
+export interface Label {
+  path: string | null;
+  start: Position | null;
+  end: Position | null;
+  message: string;
+}
+
+export type DiagnosticKind = "rule" | "undecided" | "unsupported" | "not_implemented" | "internal";
+
+export interface Diagnostic {
+  kind: DiagnosticKind;
+  rule: string | null;
+  path: string | null;
+  start: Position | null;
+  end: Position | null;
+  message: string;
+  labels: Label[];
+}
+
+export type CompileResult =
+  | { ok: true; module: Uint8Array }
+  | { ok: false; diagnostics: Diagnostic[] };
+"#,
+    );
     out
 }
 

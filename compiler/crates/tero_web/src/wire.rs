@@ -123,7 +123,7 @@ pub fn diagnostics_json(
         json.push_str(",\"labels\":[]}");
     }
     json.push(']');
-    json.replace("[{,", "[{")
+    json
 }
 
 fn push_place(json: &mut String, sources: &SourceMap, span: Option<Span>) {
@@ -139,7 +139,10 @@ fn push_place(json: &mut String, sources: &SourceMap, span: Option<Span>) {
     let file = sources.get(span.file);
     push_string(json, &file.path);
     for (name, offset) in [("start", span.start), ("end", span.end)] {
-        let offset = offset.min(file.text.len() as u32);
+        let mut offset = offset.min(file.text.len() as u32);
+        while !file.text.is_char_boundary(offset as usize) {
+            offset -= 1;
+        }
         let (line, column) = file.line_col(offset);
         let _ = write!(
             json,
@@ -168,5 +171,69 @@ mod tests {
             decode_project(&bytes[..bytes.len() - 1]),
             Err(WireError::Truncated)
         );
+    }
+
+    #[test]
+    fn invalid_utf8_and_trailing_input_are_errors() {
+        let invalid = [1, 0, 0, 0, 1, 0, 0, 0, 255, 0, 0, 0, 0];
+        assert_eq!(decode_project(&invalid), Err(WireError::NotUtf8));
+        assert_eq!(decode_project(&[0, 0, 0, 0, 0]), Err(WireError::Truncated));
+        assert_eq!(decode_project(&[255; 4]), Err(WireError::Truncated));
+    }
+
+    #[test]
+    fn diagnostic_labels_use_code_point_columns_and_byte_offsets() {
+        use tero_base::{FileKind, Origin, Pass};
+
+        let mut sources = SourceMap::default();
+        let file = sources.add(
+            "app/quoted\".tero",
+            "é\n😀x",
+            FileKind::Source,
+            Origin::User,
+        );
+        let span = Span::new(file, 3, 7);
+        let diagnostic = Diagnostic::not_implemented(Pass::Lower, span)
+            .with_label(Span::new(file, 7, 8), "read \"x\"\n");
+        let json = diagnostics_json(&sources, &[diagnostic], None);
+        assert!(
+            json.contains(r#""start":{"line":2,"column":1,"offset":3}"#),
+            "{json}"
+        );
+        assert!(
+            json.contains(r#""end":{"line":2,"column":2,"offset":7}"#),
+            "{json}"
+        );
+        assert!(
+            json.contains(
+                r#""labels":[{"path":"app/quoted\".tero","start":{"line":2,"column":2,"offset":7}"#
+            ),
+            "{json}"
+        );
+        assert!(json.contains(r#""message":"read \"x\"\n""#), "{json}");
+    }
+
+    #[test]
+    fn backend_diagnostics_keep_their_kind_and_optional_position() {
+        let json = diagnostics_json(&SourceMap::default(), &[], Some((None, "bug", "internal")));
+        assert_eq!(
+            json,
+            r#"[{"kind":"internal","rule":null,"path":null,"start":null,"end":null,"message":"bug","labels":[]}]"#
+        );
+    }
+
+    #[test]
+    fn invalid_backend_offsets_do_not_panic() {
+        use tero_base::{FileKind, Origin};
+
+        let mut sources = SourceMap::default();
+        let file = sources.add("app/main.tero", "é", FileKind::Source, Origin::User);
+        let json = diagnostics_json(
+            &sources,
+            &[],
+            Some((Some(Span::new(file, 1, 99)), "missing", "not_implemented")),
+        );
+        assert!(json.contains(r#""start":{"line":1,"column":1,"offset":0}"#));
+        assert!(json.contains(r#""end":{"line":1,"column":2,"offset":2}"#));
     }
 }

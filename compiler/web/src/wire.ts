@@ -1,18 +1,7 @@
-import type { CompileResult, Diagnostic } from "./protocol.ts";
+import { OutputKind } from "./abi.ts";
+import type { CompilerExports, CompileResult, Diagnostic } from "./abi.ts";
 
-export const OutputKind = {
-  Module: 0,
-  Diagnostics: 1,
-  BadInput: 2,
-} as const;
-
-export interface CompilerExports {
-  memory: WebAssembly.Memory;
-  tero_alloc(len: number): number;
-  tero_free(address: number, capacity: number): void;
-  tero_compile(input: number, len: number): number;
-  tero_output_free(record: number): void;
-}
+export type { CompilerExports } from "./abi.ts";
 
 export function encodeProject(files: Record<string, string>): Uint8Array {
   const encoder = new TextEncoder();
@@ -42,15 +31,24 @@ export function encodeProject(files: Record<string, string>): Uint8Array {
 export function compileWith(compiler: CompilerExports, files: Record<string, string>): CompileResult {
   const input = encodeProject(files);
   const address = compiler.tero_alloc(input.length);
-  new Uint8Array(compiler.memory.buffer, address, input.length).set(input);
-  const record = compiler.tero_compile(address, input.length);
-  compiler.tero_free(address, input.length);
-  const view = new DataView(compiler.memory.buffer, record, 16);
-  const kind = view.getUint32(0, true);
-  const data = view.getUint32(4, true);
-  const len = view.getUint32(8, true);
-  const bytes = new Uint8Array(compiler.memory.buffer, data, len).slice();
-  compiler.tero_output_free(record);
+  let record: number;
+  try {
+    new Uint8Array(compiler.memory.buffer, address, input.length).set(input);
+    record = compiler.tero_compile(address, input.length);
+  } finally {
+    compiler.tero_free(address, input.length);
+  }
+  let kind: number;
+  let bytes: Uint8Array;
+  try {
+    const view = new DataView(compiler.memory.buffer, record, 16);
+    kind = view.getUint32(0, true);
+    const data = view.getUint32(4, true);
+    const len = view.getUint32(8, true);
+    bytes = new Uint8Array(compiler.memory.buffer, data, len).slice();
+  } finally {
+    compiler.tero_output_free(record);
+  }
   if (kind === OutputKind.Module) {
     return { ok: true, module: bytes };
   }
@@ -58,6 +56,7 @@ export function compileWith(compiler: CompilerExports, files: Record<string, str
   if (kind === OutputKind.Diagnostics) {
     return { ok: false, diagnostics: JSON.parse(text) as Diagnostic[] };
   }
+  if (kind !== OutputKind.BadInput) throw new Error(`unknown compiler output kind ${kind}`);
   return {
     ok: false,
     diagnostics: [
