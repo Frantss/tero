@@ -1,0 +1,114 @@
+use std::collections::HashMap;
+
+use tero_ast::FileAst;
+use tero_project::ModuleId;
+use tero_rules::{modules, names};
+
+use crate::names::{is_pascal, is_snake};
+use crate::state::Resolver;
+use crate::{DefId, DefKind, Res};
+
+impl Resolver<'_> {
+    pub(crate) fn import_files(&mut self) {
+        let program = self.program;
+        for file in &program.files {
+            if let Some(module) = self.module_of(file.file) {
+                self.import_file(file, module);
+            }
+        }
+    }
+
+    fn import_file(&mut self, file: &FileAst, module: ModuleId) {
+        let mut originals: HashMap<&str, usize> = HashMap::new();
+        for import in &file.imports {
+            for item in &import.items {
+                *originals.entry(item.name.text.as_str()).or_default() += 1;
+            }
+        }
+        let mut table: HashMap<String, DefId> = HashMap::new();
+        for (index, import) in file.imports.iter().enumerate() {
+            let Some(target) = self.graph.import_target(file.file, index as u32) else {
+                continue;
+            };
+            for item in &import.items {
+                let Some(def) = self.first_top(target, &item.name.text) else {
+                    let path = self.graph.module(target).path.clone();
+                    self.report(
+                        modules::visible::DECLARATIONS,
+                        item.name.span,
+                        format!("module `{path}` declares no `{}`", item.name.text),
+                    );
+                    continue;
+                };
+                self.out.names.insert(item.name.id, Res::Def(def));
+                let effective = match &item.alias {
+                    Some(alias) => alias,
+                    None => &item.name,
+                };
+                if let Some(alias) = &item.alias {
+                    let collides = originals[item.name.text.as_str()] > 1
+                        || self.tops[module.0 as usize].contains_key(&item.name.text);
+                    if !collides {
+                        self.report(
+                            modules::import::RENAME,
+                            alias.span,
+                            format!(
+                                "`{}` collides with nothing, so it needs no rename",
+                                item.name.text
+                            ),
+                        );
+                    }
+                    let pascal_kind = matches!(
+                        self.def(def).kind,
+                        DefKind::Type | DefKind::Effect | DefKind::Machine | DefKind::Suite
+                    );
+                    let fits = if pascal_kind {
+                        is_pascal(&alias.text)
+                    } else {
+                        is_snake(&alias.text)
+                    };
+                    if !fits {
+                        let wanted = if pascal_kind {
+                            "PascalCase"
+                        } else {
+                            "snake_case"
+                        };
+                        self.report(
+                            names::case::ENFORCED,
+                            alias.span,
+                            format!(
+                                "the name `{}` for `{}` must be {wanted}",
+                                alias.text, item.name.text
+                            ),
+                        );
+                    }
+                }
+                let rule = if is_pascal(&effective.text) {
+                    names::space::PASCAL_TOP
+                } else {
+                    names::space::SNAKE_TOP
+                };
+                let declared = self.first_top(module, &effective.text);
+                let earlier = table.get(&effective.text).copied();
+                if let Some(other) = declared.or(earlier)
+                    && other != def
+                {
+                    let first = self.def(other).span;
+                    self.report_with_label(
+                        rule,
+                        effective.span,
+                        format!(
+                            "the name `{}` already refers to another declaration",
+                            effective.text
+                        ),
+                        first,
+                        "the other declaration",
+                    );
+                    continue;
+                }
+                table.entry(effective.text.clone()).or_insert(def);
+            }
+        }
+        self.imports.insert(file.file, table);
+    }
+}

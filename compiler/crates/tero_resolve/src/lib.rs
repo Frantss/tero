@@ -1,7 +1,18 @@
+mod collect;
+mod declarations;
+mod exprs;
+mod imports;
+mod items;
+mod names;
+mod patterns;
+mod state;
+mod types;
+mod walker;
+
 use std::collections::HashMap;
 
 use tero_ast::{NodeId, Program};
-use tero_base::{Diagnostic, Diagnostics, FileId, Pass, SourceMap, Span};
+use tero_base::{Diagnostics, FileId, SourceMap, Span};
 use tero_library::Intrinsic;
 use tero_project::{ModuleId, ProjectGraph};
 
@@ -126,10 +137,12 @@ pub fn resolve(
     graph: &ProjectGraph,
     diagnostics: &mut Diagnostics,
 ) -> Resolved {
-    let _ = (program, graph);
-    diagnostics.push(Diagnostic::not_implemented(
-        Pass::Resolve,
-        Span::start_of(sources.project_file().id),
-    ));
-    Resolved::default()
+    let mut resolver = state::Resolver::new(sources, program, graph, diagnostics);
+    resolver.collect();
+    resolver.import_files();
+    resolver.attach_namespaces();
+    resolver.check_duplicates();
+    resolver.check_prelude_clash();
+    resolver.walk_items();
+    resolver.finish()
 }
