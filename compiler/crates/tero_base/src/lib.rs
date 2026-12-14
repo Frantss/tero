@@ -1,7 +1,9 @@
 pub mod calendar;
+pub mod decimal;
 mod diagnostic;
 mod source;
 mod span;
+pub mod text;
 mod value;
 
 pub use diagnostic::{Code, Diagnostic, Diagnostics, Label, Pass};

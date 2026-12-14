@@ -42,6 +42,7 @@ pub enum Origin {
     User,
     Library,
     Missing,
+    Excluded,
 }
 
 #[derive(Clone, Debug)]
@@ -106,8 +107,13 @@ impl SourceMap {
         for (path, text) in &project.files {
             let kind = FileKind::of_user_path(path);
             let wanted = kind != FileKind::Test || matches!(mode, BuildMode::Tests { .. });
-            if path != "project.tero" && path.ends_with(".tero") && wanted {
-                map.add(path, text, kind, Origin::User);
+            let origin = if wanted {
+                Origin::User
+            } else {
+                Origin::Excluded
+            };
+            if path != "project.tero" && path.ends_with(".tero") {
+                map.add(path, text, kind, origin);
             }
         }
         map

@@ -45,7 +45,7 @@ fn run(
     let mut ids = NodeIdGen::default();
     let mut files = Vec::new();
     for file in sources.files() {
-        if file.origin == Origin::Missing {
+        if matches!(file.origin, Origin::Missing | Origin::Excluded) {
             continue;
         }
         let tokens = tero_lexer::lex(file, diagnostics);
