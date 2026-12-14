@@ -16,7 +16,7 @@ pub(crate) struct Timers {
     pub len: Cell<u32>,
     sequence: Cell<u64>,
     #[cfg(test)]
-    visits: Cell<u64>,
+    pub(crate) visits: Cell<u64>,
 }
 impl Timers {
     pub const fn new() -> Self {

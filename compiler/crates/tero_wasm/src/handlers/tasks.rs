@@ -63,7 +63,7 @@ impl Emitter<'_> {
             output = payload.repr.slot().size;
             error = Some(payload);
         }
-        let entry = self.worker(self.layouts.repr(item))?;
+        let entry = self.worker(self.layouts.repr(item), None)?;
         let copy = self.copy_result(result, error, span)?;
         let mut params = self.operation_params(sig);
         params.extend([ValType::I32; 2]);
@@ -89,7 +89,7 @@ impl Emitter<'_> {
         Ok(function)
     }
 
-    fn worker(&mut self, item: Repr) -> Result<u32> {
+    fn worker(&mut self, item: Repr, wait: Option<i32>) -> Result<u32> {
         let mut params = vec![ValType::I32];
         params.extend_from_slice(item.wasm());
         params.extend([ValType::I32; 2]);
@@ -117,8 +117,12 @@ impl Emitter<'_> {
             .i32_const(0)
             .local_get(task)
             .i32_load(mem(CALLBACK))
-            .i32_load(mem(offset::CLOSURE_CODE))
-            .i32_const(1)
+            .i32_load(mem(if wait.is_some() {
+                offset::HANDLER_OPERATIONS
+            } else {
+                offset::CLOSURE_CODE
+            }))
+            .i32_const(wait.unwrap_or(1))
             .i32_add()
             .call_indirect(0, sig)
             .local_set(code)
@@ -211,6 +215,49 @@ impl Emitter<'_> {
         Ok(())
     }
 
+    pub(super) fn clock_deadline_slot(
+        &mut self,
+        cap: CapabilityId,
+        defined: bool,
+        span: tero_base::Span,
+    ) -> Result<()> {
+        if !self.host.deadlines
+            || self.program.capabilities[cap.0 as usize].host != Some(HostCapability::Clock)
+        {
+            return Ok(());
+        }
+        let begin = self.module.import_runtime(RuntimeImport::Within)?;
+        let signature = self.module.signature(&[ValType::I32; 6], &[ValType::I32]);
+        let function = self.module.declare_function(signature);
+        self.module.add_table_entry(function);
+        let mut code = Code::default();
+        let mut sink = code.sink();
+        sink.local_get(0)
+            .local_get(1)
+            .local_get(2)
+            .local_get(3)
+            .local_get(4)
+            .call(begin);
+        if defined {
+            let wait = self.program.capabilities[cap.0 as usize]
+                .operations
+                .iter()
+                .position(|op| op.name == "wait")
+                .ok_or(EmitError::NotImplemented {
+                    feature: "[tasks.within.clock] a Clock without a lowered wait slot",
+                    span: Some(span),
+                })?;
+            let worker = self.worker(Repr::Pointer, Some(wait as i32))?;
+            let watch = self.module.import_runtime(RuntimeImport::ClockWatch)?;
+            sink.local_tee(6).local_get(5);
+            table(&mut sink, worker);
+            sink.call(watch).local_get(6);
+        }
+        sink.end();
+        self.module
+            .define_function(function, code.finish(vec![ValType::I32]))?;
+        Ok(())
+    }
     fn within_operation(&mut self, sig: &OperationSig) -> Result<u32> {
         let resume = self.module.signature(&[ValType::I32; 3], &[ValType::I32]);
         let end = self.module.import_runtime(RuntimeImport::WithinEnd)?;
@@ -233,7 +280,7 @@ impl Emitter<'_> {
             .first()
             .ok_or_else(|| EmitError::Internal("Tasks.within requires Clock evidence".into()))?;
         let arm_slot = self.program.capabilities[clock.0 as usize].operations.len() as i32;
-        let arm = self.module.signature(&[ValType::I32; 5], &[ValType::I32]);
+        let arm = self.module.signature(&[ValType::I32; 6], &[ValType::I32]);
         let site = self.clock_site();
         let mut code = Code::default();
         let mut sink = code.sink();
@@ -242,6 +289,7 @@ impl Emitter<'_> {
         table(&mut sink, slot);
         sink.local_get(4)
             .global_get(site)
+            .local_get(3)
             .local_get(3)
             .i32_load(mem(offset::HANDLER_OPERATIONS))
             .i32_const(arm_slot)

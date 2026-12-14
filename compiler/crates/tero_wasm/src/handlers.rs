@@ -23,6 +23,7 @@ const NEWLINE: &str = "\n";
 pub(crate) struct HostState {
     clock_site: Option<u32>,
     pub native_tasks: bool,
+    deadlines: bool,
     pub waiting: HashSet<(CapabilityId, u32)>,
     records: HashMap<HandlerId, u32>,
     tables: HashMap<CapabilityId, u32>,
@@ -53,6 +54,20 @@ impl HostState {
                     if program.function(target).suspends {
                         state.waiting.insert((handler.capability, i as u32));
                     }
+                }
+            }
+        }
+        state.deadlines = state.native_tasks
+            && program.capabilities.iter().any(|cap| {
+                cap.host == Some(HostCapability::Tasks)
+                    && cap.operations.iter().any(|op| op.name == "within")
+            });
+        if state.deadlines {
+            for (id, cap) in program.capabilities.iter().enumerate() {
+                if cap.host == Some(HostCapability::Clock)
+                    && let Some(slot) = cap.operations.iter().position(|op| op.name == "wait")
+                {
+                    state.waiting.insert((CapabilityId(id as u32), slot as u32));
                 }
             }
         }
@@ -121,12 +136,7 @@ impl Emitter<'_> {
         for (i, signature, function, wait) in operations {
             self.operation_slot(capability, i, signature, function, wait)?;
         }
-        if host == HostCapability::Clock && self.host.native_tasks {
-            let arm = self
-                .module
-                .import_runtime(tero_abi::RuntimeImport::Within)?;
-            self.module.add_table_entry(arm);
-        }
+        self.clock_deadline_slot(capability, false, span)?;
         self.host.tables.insert(capability, first);
         Ok(first)
     }
@@ -260,15 +270,7 @@ impl Emitter<'_> {
             first.get_or_insert(slot);
         }
         let first = first.unwrap_or_else(|| self.module.table_len());
-        if self.host.native_tasks
-            && program.capabilities[definition.capability.0 as usize].host
-                == Some(HostCapability::Clock)
-        {
-            return Err(EmitError::NotImplemented {
-                feature: "[tasks.within.clock] deadlines from a user Clock",
-                span: Some(definition.span),
-            });
-        }
+        self.clock_deadline_slot(definition.capability, true, definition.span)?;
         self.host.defined.insert(handler, first);
         Ok(first)
     }

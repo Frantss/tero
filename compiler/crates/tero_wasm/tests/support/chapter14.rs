@@ -321,3 +321,82 @@ fn inner() -> Bool {{
     );
     assert_eq!(out, "start 50\nclean 50\ntrue\n", "[tasks.cancel.scope]");
 }
+
+#[test]
+fn within_uses_the_installed_clock_and_joins_its_wait() {
+    let source = r#"
+needs Console
+handler immediate() -> Clock {
+    instant() { return @1970-01-01T00:00Z; }
+    zoned_date_time(zone) { return Instant.to_zoned_date_time(@1970-01-01T00:00Z, zone); }
+    date_time(zone) { return ZonedDateTime.to_date_time(Instant.to_zoned_date_time(@1970-01-01T00:00Z, zone)); }
+    date(zone) { return ZonedDateTime.to_date(Instant.to_zoned_date_time(@1970-01-01T00:00Z, zone)); }
+    time(zone) { return ZonedDateTime.to_time(Instant.to_zoned_date_time(@1970-01-01T00:00Z, zone)); }
+    wait(duration) { Console.print("clock {duration}"); }
+}
+
+needs Console, Tasks
+fn local() -> Bool {
+    with immediate();
+    let limit = Duration.seconds(9i);
+    let value = catch Tasks.within(limit, () => Tasks.all([1i], 1i, (n) => n));
+    return match value {
+        Result.Err { error: TimedOut.After { limit: actual } } => actual == limit,
+        Result.Ok { ... } => false,
+    };
+}"#;
+    let (out, events) = tasks(
+        "installed-clock",
+        source,
+        r#"
+    let stopped = local();
+    Clock.wait(Duration.nanoseconds(1i));
+    Console.print("{stopped}");"#,
+    );
+    assert_eq!(
+        events,
+        [r#"{"event":"wake","nanos":"1"}"#.to_string(), exit_line(0)],
+        "[tasks.within.clock]"
+    );
+    assert_eq!(out, "clock PT9S\ntrue\n", "[tasks.within.clock]");
+}
+
+#[test]
+fn cancellation_during_cleanup_preserves_the_wait_and_joins_it() {
+    let helpers = r#"
+effect Guard {}
+needs Clock, Console
+handler watch(n:Int) -> Guard {
+    cleanup {
+        Console.print("closing {n}");
+        Clock.wait(Duration.nanoseconds(n));
+        Console.print("closed {n}");
+    }
+}
+needs Clock, Console
+fn race(n:Int) -> Result<Int,String> {
+    with watch(n);
+    return Result.Ok { value:n };
+}
+"#;
+    let (out, events) = tasks(
+        "shield",
+        helpers,
+        r#"
+    let _ = Tasks.first([10i, 2i], 2i, (n) => race(n));
+    Console.print("joined");"#,
+    );
+    assert_eq!(
+        events,
+        [
+            r#"{"event":"wake","nanos":"2"}"#.to_string(),
+            r#"{"event":"wake","nanos":"10"}"#.to_string(),
+            exit_line(0)
+        ],
+        "[tasks.cancel.cleanup]"
+    );
+    assert_eq!(
+        out, "closing 10\nclosing 2\nclosed 2\nclosed 10\njoined\n",
+        "[tasks.scope.own]"
+    );
+}

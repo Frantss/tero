@@ -33,7 +33,8 @@ const COPY: u32 = 40;
 const FIRST: u32 = 44;
 const SITE: u32 = 48;
 const WON: u32 = 52;
-const GROUP_SIZE: u32 = 56;
+const CANCELLED: u32 = 56;
+const GROUP_SIZE: u32 = 64;
 
 pub struct TaskGroup {
     pub items: View,
@@ -107,6 +108,7 @@ impl<P: Platform> Runtime<P> {
             (FIRST, first as u32),
             (SITE, site as u32),
             (WON, 0),
+            (CANCELLED, 0),
         ] {
             p.store(group + field, value);
         }
@@ -117,7 +119,7 @@ impl<P: Platform> Runtime<P> {
         Ok(status::PENDING)
     }
 
-    fn spawn(&self, parent: u32, group: u32, child: u32, index: u32, entry: u32) {
+    fn prepare_child(&self, parent: u32, child: u32, entry: u32) {
         let p = &self.platform;
         for word in 0..task::BLOCK_WORDS {
             p.store(child + word * 4, 0);
@@ -133,10 +135,25 @@ impl<P: Platform> Runtime<P> {
         );
         p.store(saved + offset::REGISTERS_LIMIT, child + CHILD_SIZE);
         p.store(child + task::FIRST_SEGMENT, segment);
-        p.store(child + task::ID, index + 1);
         p.store(child + PARENT, parent);
         p.store(child + ENTRY, entry);
         p.store(child + RESULT, child + CHILD_RESULT);
+    }
+    fn release_child(&self, child: u32) {
+        let p = &self.platform;
+        let mut segment =
+            p.load(child + task::REGISTERS + offset::REGISTERS_BASE) - SEGMENT_HEADER_SIZE;
+        while segment != child + SEGMENT {
+            let prev = pool::segment_previous(p, segment);
+            self.pool.release(p, segment);
+            segment = prev;
+        }
+    }
+
+    fn spawn(&self, parent: u32, group: u32, child: u32, index: u32, entry: u32) {
+        self.prepare_child(parent, child, entry);
+        let p = &self.platform;
+        p.store(child + task::ID, index + 1);
         p.store(child + CALLBACK, p.load(group + RUN));
         p.store(
             child + ARGUMENT,
@@ -157,12 +174,16 @@ impl<P: Platform> Runtime<P> {
     pub(crate) fn finish_child(&self, child: u32, code: i32) -> Result<(), Stop> {
         let p = &self.platform;
         let parent = p.load(child + PARENT);
+        p.store(child + task::STATE, task::state::DONE);
+        if p.load(child + task::ID) == 0 {
+            self.finish_watch(child, parent);
+            return Ok(());
+        }
         let group = p.load(parent + GROUP);
         let first = p.load(group + FIRST) != 0;
         let length = p.load(group + LENGTH);
         let site = p.load(group + SITE) as i32;
-        p.store(child + task::STATE, task::state::DONE);
-        let mut stopped = p.load(parent + CANCEL) != 0 || p.load(group + WON) != 0;
+        let mut stopped = p.load(group + CANCELLED) != 0 || p.load(group + WON) != 0;
         let value = child + CHILD_RESULT;
         if !stopped && code == status::READY {
             let won = first && p.load(p.load(value)) == 0;
@@ -193,13 +214,7 @@ impl<P: Platform> Runtime<P> {
                 stopped = true;
             }
         }
-        let mut segment =
-            p.load(child + task::REGISTERS + offset::REGISTERS_BASE) - SEGMENT_HEADER_SIZE;
-        while segment != child + SEGMENT {
-            let prev = pool::segment_previous(p, segment);
-            self.pool.release(p, segment);
-            segment = prev;
-        }
+        self.release_child(child);
         let next = p.load(group + NEXT);
         if !stopped && next < length {
             p.store(group + NEXT, next + 1);
@@ -226,7 +241,10 @@ const LIMIT: u32 = 20;
 const SHIELD: u32 = tero_abi::FRAME_SLOTS_OFFSET + 8;
 const ALARM: u32 = 32;
 const ORIGIN: u32 = 28;
-const TIMEOUT_SIZE: u32 = 40;
+const WATCH: u32 = 36;
+const JOIN: u32 = 40;
+const DEPTH: u32 = 44;
+const TIMEOUT_SIZE: u32 = 48;
 
 impl<P: Platform> Runtime<P> {
     pub fn within(
@@ -251,18 +269,67 @@ impl<P: Platform> Runtime<P> {
         p.store(frame + offset::FRAME_RESUME_POINT, 0);
         p.store(frame + offset::FRAME_RESULT_SLOT, slot);
         p.store(frame + SHIELD, p.load(parent + SHIELD));
-        p.store(frame + OUTER, p.load(task + WITHIN));
+        let outer = p.load(task + WITHIN);
+        p.store(frame + OUTER, outer);
+        p.store(
+            frame + DEPTH,
+            if outer == 0 {
+                0
+            } else {
+                p.load(outer + DEPTH) + 1
+            },
+        );
         p.store(frame + LIMIT, duration);
         p.store(frame + ORIGIN, site as u32);
+        p.store(frame + WATCH, 0);
+        p.store(frame + JOIN, u32::MAX);
         p.store(task + WITHIN, frame);
         p.store(task + TOP, frame);
         self.schedule_alarm(task, deadline, frame + ALARM, site)?;
         Ok(frame)
     }
 
+    pub fn clock_watch(&self, frame: u32, clock: u32, entry: u32) -> Result<(), Stop> {
+        let p = &self.platform;
+        self.remove_timer(frame + ALARM);
+        let child = self.allocate_block(CHILD_SIZE, p.load(frame + ORIGIN) as i32)?;
+        self.prepare_child(self.register(offset::REGISTERS_TASK), child, entry);
+        p.store(child + CALLBACK, clock);
+        p.store(child + ARGUMENT, frame + LIMIT);
+        p.store(child + DESTINATION, frame);
+        p.store(frame + WATCH, child);
+        self.enqueue(child);
+        Ok(())
+    }
+
+    fn finish_watch(&self, child: u32, parent: u32) {
+        let p = &self.platform;
+        let frame = p.load(child + DESTINATION);
+        self.release_child(child);
+        p.store(frame + WATCH, 0);
+        let join = p.load(frame + JOIN);
+        if join == u32::MAX {
+            self.timeout(parent, frame + ALARM);
+        } else {
+            if p.load(parent + RESUME) == 0 {
+                p.store(parent + RESUME, join);
+            }
+            self.enqueue(parent);
+        }
+    }
+
     pub fn within_end(&self, frame: u32, code: i32) -> Result<i32, Stop> {
         let p = &self.platform;
         let task = self.register(offset::REGISTERS_TASK);
+        let watch = p.load(frame + WATCH);
+        if watch != 0 {
+            p.store(frame + JOIN, code as u32);
+            let group = self.mark_cancelled(watch, u32::MAX);
+            if group != 0 {
+                self.cancel_children(group);
+            }
+            return Ok(status::PENDING);
+        }
         let cancel = p.load(task + CANCEL);
         let site = p.load(frame + ORIGIN) as i32;
         if code == status::READY && (cancel == frame || self.is_due(frame + ALARM)) {
@@ -303,26 +370,13 @@ impl<P: Platform> Runtime<P> {
     pub(crate) fn timeout(&self, task: u32, handle: u32) {
         let frame = handle - ALARM;
         let p = &self.platform;
-        let mut current = p.load(task + WITHIN);
         let cancel = p.load(task + CANCEL);
-        if cancel == u32::MAX {
-            return;
-        }
-        while current != 0 && current != frame {
-            if current == cancel {
-                break;
-            }
-            current = p.load(current + OUTER);
-        }
-        if current == 0 {
-            return;
-        }
         if cancel == 0 {
             let group = self.mark_cancelled(task, frame);
             if group != 0 {
                 self.cancel_children(group);
             }
-        } else if current == cancel {
+        } else if cancel != u32::MAX && p.load(frame + DEPTH) < p.load(cancel + DEPTH) {
             p.store(task + CANCEL, frame);
         }
     }
@@ -344,6 +398,13 @@ impl<P: Platform> Runtime<P> {
             return 0;
         }
         p.store(task + RESUME, status::CANCELLED as u32);
+        if top != 0
+            && top == p.load(task + WITHIN)
+            && p.load(top + WATCH) != 0
+            && p.load(top + JOIN) != u32::MAX
+        {
+            return 0;
+        }
         let group = p.load(task + GROUP);
         if group != 0 {
             return group;
@@ -361,11 +422,13 @@ impl<P: Platform> Runtime<P> {
 
     fn cancel_children(&self, root: u32) {
         let p = &self.platform;
+        p.store(root + CANCELLED, 1);
         let mut group = root;
         let mut worker = p.load(group + WORKERS);
         loop {
             let nested = self.mark_cancelled(worker, u32::MAX);
             if nested != 0 {
+                p.store(nested + CANCELLED, 1);
                 group = nested;
                 worker = p.load(group + WORKERS);
                 continue;
@@ -427,6 +490,11 @@ mod exports {
         settle(runtime().within(duration, parent, body, slot, site))
     }
     #[unsafe(no_mangle)]
+    pub extern "C" fn rt_clock_watch(frame: u32, clock: u32, entry: u32) {
+        settle(runtime().clock_watch(frame, clock, entry))
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "C" fn rt_within_end(frame: u32, code: i32) -> i32 {
         settle(runtime().within_end(frame, code))
     }
@@ -461,6 +529,31 @@ mod tests {
             }),
             "[tasks.within.late_value]"
         );
+    }
+    #[test]
+    fn simultaneous_deadlines_keep_the_outer_scope_without_walking_ancestors() {
+        for count in [1_000u32, 100_000] {
+            let rt = runtime(2, 512);
+            rt.start_main_task().unwrap();
+            let task = rt.dequeue().unwrap();
+            rt.platform.store(task + task::STATE, task::state::RUNNING);
+            rt.copy_registers(task + task::REGISTERS, REGISTERS);
+            let duration = rt.allocate_block(80, NO_SITE).unwrap();
+            rt.platform.store_wide(duration + 72, 10);
+            let parent = rt.allocate_block(64, NO_SITE).unwrap();
+            let outer = rt.within(duration, parent, 0, 0, NO_SITE).unwrap();
+            let mut top = outer;
+            for _ in 1..count {
+                top = rt.within(duration, top, 0, 0, NO_SITE).unwrap();
+            }
+            rt.platform.now.set(10);
+            assert_eq!(rt.task_poll(), status::CANCELLED, "[tasks.cancel.scope]");
+            assert_eq!(rt.platform.load(task + CANCEL), outer);
+            assert_eq!(rt.next_deadline(), -1);
+            let reads = rt.timers.visits.get();
+            assert!(reads <= u64::from(count * (3 * count.ilog2() + 3)));
+            println!("nested deadlines={count} heap reads={reads}");
+        }
     }
     #[test]
     fn idle_children_have_independent_stacks_and_linear_queue_work() {
