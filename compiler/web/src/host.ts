@@ -21,7 +21,65 @@ export interface LinkInfo {
   sites: Site[];
 }
 
+interface Clock {
+  steadyNow(): bigint;
+  wallNow(): bigint;
+  waitUntil(deadline: bigint, signal: AbortSignal): Promise<void>;
+}
+
+const systemClock: Clock = {
+  steadyNow: () => BigInt(Math.round(performance.now() * 1_000_000)),
+  wallNow: () => BigInt(Date.now()) * 1_000_000n,
+  waitUntil(deadline, signal) {
+    const remaining = deadline - this.steadyNow();
+    if (remaining <= 0n) return Promise.resolve();
+    const ms = Math.min(2_147_483_647, Number((remaining + 999_999n) / 1_000_000n));
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+    });
+  },
+};
+
+interface HostOperations {
+  start(kind: number, ticket: number, args: Uint8Array): Promise<{ bytes: Uint8Array; status: number }>;
+  cancel(ticket: number): void;
+}
+
+class Wake {
+  private notify?: () => void;
+  private error?: Error;
+
+  signal(error?: unknown): void {
+    if (error !== undefined) this.error = error instanceof Error ? error : new Error(String(error));
+    this.notify?.();
+  }
+
+  check(): void {
+    if (this.error) throw this.error;
+  }
+
+  async idle(clock: Clock, deadline: bigint, stop?: AbortSignal): Promise<void> {
+    if (stop?.aborted) return;
+    const controller = new AbortController();
+    const completion = new Promise<void>((resolve) => { this.notify = resolve; });
+    const wake = () => this.signal();
+    stop?.addEventListener("abort", wake);
+    try {
+      if (deadline === -1n) await completion;
+      else await Promise.race([completion, clock.waitUntil(deadline, controller.signal)]);
+    } finally {
+      this.notify = undefined;
+      stop?.removeEventListener("abort", wake);
+      controller.abort();
+    }
+  }
+}
+
 export interface RunOptions {
+  clock?: Clock;
+  operations?: HostOperations;
+  stop?: AbortSignal;
   program: WebAssembly.Module;
   runtime: WebAssembly.Module | null;
   fuel: number;
@@ -89,7 +147,10 @@ function ensureBytes(memory: WebAssembly.Memory, end: number): void {
   }
 }
 
-function hostImports(memory: WebAssembly.Memory, link: LinkInfo, options: RunOptions) {
+function hostImports(
+  memory: WebAssembly.Memory, link: LinkInfo, options: RunOptions,
+  clock: Clock, wake: Wake, program: () => Record<string, (...args: number[]) => number>,
+) {
   const decoder = new TextDecoder();
   return {
     write(stream: number, address: number, len: number): void {
@@ -113,17 +174,21 @@ function hostImports(memory: WebAssembly.Memory, link: LinkInfo, options: RunOpt
       if (code === InternalError.ZoneRules) throw new Error("unsupported [prelude.time_zone.rules]: named zone data is unavailable");
       throw new InternalSignal(code);
     },
-    steady_now(): bigint {
-      return BigInt(Math.round(performance.now() * 1_000_000));
+    steady_now: () => clock.steadyNow(),
+    wall_now: () => clock.wallNow(),
+    op_start(kind: number, ticket: number, address: number, length: number): void {
+      if (!options.operations) throw new InternalSignal(InternalError.NotImplemented);
+      const args = new Uint8Array(memory.buffer, address >>> 0, length >>> 0).slice();
+      void options.operations.start(kind, ticket, args).then(({ bytes, status }) => {
+        const dest = program()[Export.OpBuffer](ticket, bytes.length) >>> 0;
+        if (dest === 0) return;
+        new Uint8Array(memory.buffer, dest, bytes.length).set(bytes);
+        program()[Export.OpComplete](ticket, status);
+        wake.signal();
+      }).catch((error: unknown) => wake.signal(error ?? new Error("host operation failed")));
     },
-    wall_now(): bigint {
-      return BigInt(Math.round((performance.timeOrigin + performance.now()) * 1_000_000));
-    },
-    op_start(): void {
-      throw new InternalSignal(InternalError.NotImplemented);
-    },
-    op_cancel(): void {
-      throw new InternalSignal(InternalError.NotImplemented);
+    op_cancel(ticket: number): void {
+      options.operations?.cancel(ticket);
     },
   };
 }
@@ -161,7 +226,9 @@ export async function runProgram(options: RunOptions): Promise<RunEnd> {
       element: "anyfunc",
     });
     const env = { [Name.Memory]: memory, [Name.Table]: table };
-    const host = hostImports(memory, link, options);
+    const wake = new Wake();
+    const clock = options.clock ?? systemClock;
+    const host = hostImports(memory, link, options, clock, wake, () => exports);
 
     let staticBase = FIRST_STATIC_ADDRESS;
     let runtimeExports: WebAssembly.Exports = {};
@@ -196,7 +263,8 @@ export async function runProgram(options: RunOptions): Promise<RunEnd> {
       return { kind: "error", message: "the program refused to start" };
     }
     for (;;) {
-      if (options.shouldStop()) {
+      wake.check();
+      if (options.stop?.aborted || options.shouldStop()) {
         return { kind: "stopped" };
       }
       const status = exports[Export.Run](options.fuel);
@@ -214,8 +282,12 @@ export async function runProgram(options: RunOptions): Promise<RunEnd> {
           break;
         case RunStatus.Stalled:
           return { kind: "stalled" };
-        case RunStatus.Idle:
-          return { kind: "error", message: "waiting on the host is not implemented yet" };
+        case RunStatus.Idle: {
+          const next = program.exports[Export.NextDeadline] as (() => bigint) | undefined;
+          if (!next) throw new Error("Idle without a deadline export");
+          await wake.idle(clock, next(), options.stop);
+          break;
+        }
         default:
           return { kind: "error", message: `unknown run status ${status}` };
       }

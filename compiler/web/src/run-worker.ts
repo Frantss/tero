@@ -9,7 +9,7 @@ interface WorkerScope {
 }
 
 const scope = globalThis as unknown as WorkerScope;
-let stopRequested = false;
+const stop = new AbortController();
 let started = false;
 
 async function run(request: Extract<RunRequest, { type: "run" }>): Promise<RunEnd> {
@@ -20,7 +20,8 @@ async function run(request: Extract<RunRequest, { type: "run" }>): Promise<RunEn
     return await runProgram({
       program, runtime, fuel: request.fuel,
       output: (stream, text) => scope.postMessage({ type: "output", stream, text }),
-      shouldStop: () => stopRequested,
+      shouldStop: () => stop.signal.aborted,
+      stop: stop.signal,
       pause: () => new Promise((resolve) => setTimeout(resolve, 0)),
     });
   } catch (error) {
@@ -31,7 +32,7 @@ async function run(request: Extract<RunRequest, { type: "run" }>): Promise<RunEn
 scope.onmessage = (event) => {
   const request = event.data;
   if (request.type === "stop") {
-    stopRequested = true;
+    stop.abort();
   } else if (!started) {
     started = true;
     void run(request).then((end) => scope.postMessage({ type: "end", end }));

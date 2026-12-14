@@ -109,3 +109,57 @@ export function fixture(scenario: Scenario = "exit", abi = ABI_VERSION): Uint8Ar
     ...section(0, [...text("tero"), ...new TextEncoder().encode(link)]),
   ]);
 }
+
+export function pendingOperation(): Uint8Array<ArrayBuffer> {
+  const link = JSON.stringify({
+    abi: ABI_VERSION, static_size: 64, table_size: 1, rules: Object.values(RUNTIME_RULES), sites: [site],
+  });
+  const imports = [
+    [...text("env"), ...text("memory"), 2, 0, 64],
+    [...text("env"), ...text("__indirect_function_table"), 1, 0x70, 0, 0],
+    [...text("tero_link"), ...text("static_base"), 3, 0x7f, 0],
+    [...text("tero_link"), ...text("table_base"), 3, 0x7f, 0],
+    ...["rt_init", "rt_run", "rt_exit_code", "rt_next_deadline", "rt_op_begin", "rt_op_buffer", "rt_op_complete"]
+      .map((name, i) => [...text("tero_rt"), ...text(name), 0, [0, 0, 1, 2, 3, 3, 4][i]]),
+    [...text("tero_host"), ...text("op_start"), 0, 5],
+    [...text("tero_host"), ...text("write"), 0, 6],
+  ];
+  const store = (offset: number, value: number[]) => [...global(0), ...value, 0x36, 2, offset];
+  const registers = global(2);
+  const response = global(3);
+  const init = [
+    ...store(0, integer(ABI_VERSION)), ...store(4, global(0)),
+    ...store(8, [...global(0), ...integer(64), 0x6a]), ...store(12, global(1)),
+    ...store(16, integer(1)), ...store(20, global(1)),
+    ...global(0), ...call(0), 0x24, 2, ...integer(0),
+  ];
+  const main = [
+    ...response, 0x45, 0x04, 0x7f,
+    ...registers, 0x28, 2, 0, 0x24, 3,
+    ...registers, ...response, ...integer(16), 0x6a, 0x36, 2, 0,
+    ...integer(7), ...response, ...integer(0), ...call(4), ...global(0), ...integer(4), ...call(7),
+    ...integer(1), 0x05,
+    ...integer(1), ...response, 0x28, 2, 0, ...response, 0x28, 2, 4, ...call(8),
+    ...response, 0x28, 2, 8, 0x0b,
+  ];
+  const bodies = [init, main].map((instructions) => {
+    const body = [0, ...instructions, 0x0b];
+    return [...unsigned(body.length), ...body];
+  });
+  return new Uint8Array([
+    0, 97, 115, 109, 1, 0, 0, 0,
+    ...section(1, vector([
+      signature(1, true), signature(0, true), [0x60, 0, 1, 0x7e], signature(2, true),
+      signature(2, false), signature(4, false), signature(3, false),
+    ])),
+    ...section(2, vector(imports)), ...section(3, vector([[1], [1]])),
+    ...section(6, vector([[0x7f, 1, ...integer(0), 0x0b], [0x7f, 1, ...integer(0), 0x0b]])),
+    ...section(7, vector([
+      [...text("tero_init"), 0, 9], [...text("tero_run"), 0, 1], [...text("tero_exit_code"), 0, 2],
+      [...text("tero_next_deadline"), 0, 3], [...text("tero_op_buffer"), 0, 5], [...text("tero_op_complete"), 0, 6],
+    ])),
+    ...section(9, vector([[0, ...global(1), 0x0b, 1, 10]])),
+    ...section(10, vector(bodies)),
+    ...section(0, [...text("tero"), ...new TextEncoder().encode(link)]),
+  ]);
+}

@@ -5,7 +5,7 @@ import { requireWasmFeatures } from "../src/features.ts";
 import { compileWith, encodeProject } from "../src/wire.ts";
 import { OutputKind } from "../src/abi.ts";
 import type { CompilerExports } from "../src/abi.ts";
-import { fixture, site } from "./fixtures.ts";
+import { fixture, pendingOperation, site } from "./fixtures.ts";
 import { runProgram } from "../src/host.ts";
 
 test("the package imports on a server without Worker or wasm loading", async () => {
@@ -182,7 +182,28 @@ describe("run workers and the shared runtime", () => {
     });
   });
 
-  test("stalled and unimplemented Idle are distinct", async () => {
+  test("Idle wakes for an asynchronous reply on the parked task's stack", async () => {
+    const runtime = await loadWasm(new URL("../dist/tero_rt.wasm", import.meta.url));
+    const program = new WebAssembly.Module(pendingOperation());
+    let output = "";
+    const end = await runProgram({
+      runtime, program, fuel: 1, shouldStop: () => false,
+      pause: async () => { throw new Error("polled an idle task"); },
+      output: (_, text) => { output += text; },
+      operations: {
+        async start(kind, ticket, args) {
+          expect(kind).toBe(7);
+          expect(ticket).toBeGreaterThan(0);
+          expect(args.byteLength).toBe(4);
+          return { bytes: new TextEncoder().encode("reply"), status: 0 };
+        },
+        cancel() { throw new Error("unexpected cancellation"); },
+      },
+    });
+    expect(end).toEqual({ kind: "exit", code: 0 });
+    expect(output).toBe("reply");
+  });
+  test("stalled and malformed Idle without a deadline export are distinct", async () => {
     expect(await runModule(fixture("stalled"), () => {}).done).toEqual({ kind: "stalled" });
     expect((await runModule(fixture("idle"), () => {}).done).kind).toBe("error");
   });
