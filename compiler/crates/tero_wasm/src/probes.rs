@@ -41,6 +41,11 @@ impl FunctionEmitter<'_, '_> {
                 Ok(Some(Repr::Int))
             }
             "probe_roundtrip" => self.probe_roundtrip(call, ty).map(Some),
+            "probe_storage_address" => {
+                self.push_arguments(call)?;
+                self.ins().i32_wrap_i64().i64_extend_i32_u();
+                Ok(Some(Repr::Int))
+            }
             _ => Ok(None),
         }
     }

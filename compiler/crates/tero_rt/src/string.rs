@@ -47,7 +47,7 @@ fn sub_view(view: View, from: usize, to: usize) -> View {
     View {
         address: view.address + from as u32,
         len: (to - from) as u32,
-        at_storage_start: view.at_storage_start && from == 0,
+        at_storage_start: false,
     }
 }
 
@@ -136,11 +136,7 @@ impl<P: Platform> Runtime<P> {
         let mut offset = 0;
         for index in 0..count {
             let length = character_length(bytes[offset]);
-            self.store_view(
-                parts,
-                index,
-                sub_view(view, offset, offset + length).clear_start(),
-            );
+            self.store_view(parts, index, sub_view(view, offset, offset + length));
             offset += length;
         }
         Ok(parts)
@@ -169,15 +165,11 @@ impl<P: Platform> Runtime<P> {
         let mut index = 0;
         let mut start = 0;
         while let Some(position) = find(bytes, needle, start) {
-            self.store_view(parts, index, sub_view(text, start, position).clear_start());
+            self.store_view(parts, index, sub_view(text, start, position));
             index += 1;
             start = position + needle.len();
         }
-        self.store_view(
-            parts,
-            index,
-            sub_view(text, start, bytes.len()).clear_start(),
-        );
+        self.store_view(parts, index, sub_view(text, start, bytes.len()));
         Ok(parts)
     }
 
@@ -301,11 +293,7 @@ impl<P: Platform> Runtime<P> {
         }
         let parts = self.string_views(capture_count, site)?;
         for (index, &(from, to)) in captures[..capture_count].iter().enumerate() {
-            self.store_view(
-                parts,
-                index,
-                sub_view(value, from as usize, to as usize).clear_start(),
-            );
+            self.store_view(parts, index, sub_view(value, from as usize, to as usize));
         }
         Ok(Some(parts))
     }
@@ -368,19 +356,6 @@ impl<P: Platform> Runtime<P> {
             from = found + 1;
         }
         false
-    }
-}
-
-trait ClearStart {
-    fn clear_start(self) -> Self;
-}
-
-impl ClearStart for View {
-    fn clear_start(self) -> View {
-        View {
-            at_storage_start: false,
-            ..self
-        }
     }
 }
 

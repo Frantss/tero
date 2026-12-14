@@ -262,17 +262,23 @@ impl<P: Platform> Runtime<P> {
         kind: &CollectionKind,
         callbacks: Callbacks,
         entry: u32,
+        floor: u32,
         site: i32,
     ) -> Result<View, Stop> {
         let stride = kind.stride;
+        let consuming = floor != 0;
         if view.len == 0 {
             return self.rebuild(view, kind, callbacks, None, Some(entry), site);
         }
         if let Some(found) = self.map_find(view, kind, callbacks, entry) {
-            if kind.value_size == 0 {
+            if kind.value_size == 0 && consuming {
                 return Ok(view);
             }
-            let replaced = self.clone_map(view, kind, callbacks, site)?;
+            let replaced = if consuming {
+                view
+            } else {
+                self.clone_map(view, kind, callbacks, site)?
+            };
             self.platform.copy_within(
                 entry + kind.value_offset,
                 replaced.address + found * stride + kind.value_offset,
@@ -281,7 +287,7 @@ impl<P: Platform> Runtime<P> {
             return Ok(replaced);
         }
         let used = self.storage_used(view);
-        if used == view.len && used < self.storage_capacity(view) {
+        if consuming && used == view.len && used < self.storage_capacity(view) {
             self.platform
                 .copy_within(entry, view.address + view.len * stride, stride);
             self.set_storage_used(view, used + 1);
@@ -307,7 +313,10 @@ impl<P: Platform> Runtime<P> {
         site: i32,
     ) -> Result<View, Stop> {
         let Some(found) = self.map_find(view, kind, callbacks, key) else {
-            return Ok(view);
+            if view.len == 0 {
+                return Ok(view);
+            }
+            return self.clone_map(view, kind, callbacks, site);
         };
         if view.len == 1 {
             return Ok(View::EMPTY);
@@ -419,6 +428,18 @@ mod tests {
         key: u64,
         value: u64,
     ) -> View {
+        insert_with(runtime, kind, callbacks, view, key, value, 1)
+    }
+
+    fn insert_with(
+        runtime: &Runtime<TestPlatform>,
+        kind: &CollectionKind,
+        callbacks: Callbacks,
+        view: View,
+        key: u64,
+        value: u64,
+        floor: u32,
+    ) -> View {
         let image = runtime.allocate_block(kind.stride, NO_SITE).expect("image");
         runtime.platform.store_wide(image, key);
         if kind.value_size > 0 {
@@ -427,7 +448,7 @@ mod tests {
                 .store_wide(image + kind.value_offset, value);
         }
         runtime
-            .map_insert(view, kind, callbacks, image, NO_SITE)
+            .map_insert(view, kind, callbacks, image, floor, NO_SITE)
             .expect("inserted")
     }
 
@@ -509,7 +530,7 @@ mod tests {
     fn replacing_a_value_keeps_the_position_and_leaves_the_old_map_alone() {
         let runtime = started();
         let view = filled(&runtime, 20);
-        let replaced = insert(&runtime, &PAIR, NO_CALLBACKS, view, 9, 999);
+        let replaced = insert_with(&runtime, &PAIR, NO_CALLBACKS, view, 9, 999, 0);
         assert_eq!(replaced.len, 20);
         assert_eq!(get(&runtime, &PAIR, NO_CALLBACKS, replaced, 9), Some(999));
         assert_eq!(get(&runtime, &PAIR, NO_CALLBACKS, view, 9), Some(30));
@@ -575,9 +596,14 @@ mod tests {
         let runtime = started();
         let view = filled(&runtime, 2);
         let missing = key_slot(&runtime, 77);
+        let same = runtime
+            .map_remove(view, &PAIR, NO_CALLBACKS, missing, NO_SITE)
+            .expect("copy");
+        assert_ne!(same.address, view.address);
+        assert_eq!(keys(&runtime, &PAIR, same), keys(&runtime, &PAIR, view));
         assert_eq!(
-            runtime.map_remove(view, &PAIR, NO_CALLBACKS, missing, NO_SITE),
-            Ok(view)
+            runtime.map_remove(View::EMPTY, &PAIR, NO_CALLBACKS, missing, NO_SITE),
+            Ok(View::EMPTY)
         );
         let single = filled(&runtime, 1);
         let only = key_slot(&runtime, 0);
@@ -690,5 +716,57 @@ mod tests {
             "{allocated} bytes for {count} entries"
         );
         assert_eq!(get(&runtime, &PAIR, NO_CALLBACKS, view, 4_321), Some(4_321));
+    }
+
+    #[test]
+    fn inserting_an_item_a_set_already_holds_gives_new_storage() {
+        let runtime = started();
+        let mut set = View::EMPTY;
+        for item in [1, 2, 3] {
+            set = insert(&runtime, &ITEMS, NO_CALLBACKS, set, item, 0);
+        }
+        let again = insert_with(&runtime, &ITEMS, NO_CALLBACKS, set, 2, 0, 0);
+        assert_ne!(again.address, set.address);
+        assert_eq!(keys(&runtime, &ITEMS, again), vec![1, 2, 3]);
+        let kept = insert(&runtime, &ITEMS, NO_CALLBACKS, set, 2, 0);
+        assert_eq!(kept, set);
+    }
+
+    #[test]
+    fn a_map_insert_that_does_not_consume_never_extends_the_storage_of_its_base() {
+        let runtime = started();
+        let base = filled(&runtime, 3);
+        let grown = insert_with(&runtime, &PAIR, NO_CALLBACKS, base, 100, 1, 0);
+        assert_ne!(grown.address, base.address);
+        runtime.platform.store_wide(grown.address, 77);
+        assert_eq!(keys(&runtime, &PAIR, base), vec![0, 3, 6]);
+        let consumed = insert(&runtime, &PAIR, NO_CALLBACKS, base, 100, 1);
+        assert_eq!(consumed.address, base.address);
+    }
+
+    #[test]
+    fn a_replacement_that_does_not_consume_leaves_the_value_in_the_base_and_one_that_consumes_overwrites_it()
+     {
+        let runtime = started();
+        let base = filled(&runtime, 3);
+        let fresh = insert_with(&runtime, &PAIR, NO_CALLBACKS, base, 3, 500, 0);
+        assert_ne!(fresh.address, base.address);
+        assert_eq!(get(&runtime, &PAIR, NO_CALLBACKS, base, 3), Some(10));
+        assert_eq!(get(&runtime, &PAIR, NO_CALLBACKS, fresh, 3), Some(500));
+        let consumed = insert(&runtime, &PAIR, NO_CALLBACKS, base, 3, 600);
+        assert_eq!(consumed.address, base.address);
+        assert_eq!(get(&runtime, &PAIR, NO_CALLBACKS, consumed, 3), Some(600));
+    }
+
+    #[test]
+    fn removing_a_key_that_is_not_there_gives_new_storage() {
+        let runtime = started();
+        let base = filled(&runtime, 3);
+        let slot = key_slot(&runtime, 99);
+        let same = runtime
+            .map_remove(base, &PAIR, NO_CALLBACKS, slot, NO_SITE)
+            .expect("copy");
+        assert_ne!(same.address, base.address);
+        assert_eq!(keys(&runtime, &PAIR, same), keys(&runtime, &PAIR, base));
     }
 }

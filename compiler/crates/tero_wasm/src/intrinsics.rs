@@ -505,6 +505,7 @@ impl FunctionEmitter<'_, '_> {
                     &info,
                     &args[0],
                     Some(&args[1]),
+                    consumes,
                     site,
                 )?;
             }
@@ -515,6 +516,7 @@ impl FunctionEmitter<'_, '_> {
                     &info,
                     &args[0],
                     None,
+                    consumes,
                     site,
                 )?;
             }
@@ -528,6 +530,7 @@ impl FunctionEmitter<'_, '_> {
         info: &CollectionInfo,
         key: &Operand,
         value: Option<&Operand>,
+        consumes: bool,
         site: i32,
     ) -> Result<(), EmitError> {
         let scratch_offset = self.emitter.scratch();
@@ -545,6 +548,7 @@ impl FunctionEmitter<'_, '_> {
         self.ins().local_get(scratch);
         self.push_table_index(info.functions.map(|functions| functions.equal_slot));
         self.push_table_index(info.functions.map(|functions| functions.hash_slot));
+        self.push_floor(consumes);
         self.ins().i32_const(site);
         self.call_runtime(RuntimeImport::MapInsert)
     }
@@ -568,6 +572,7 @@ impl FunctionEmitter<'_, '_> {
                 &info,
                 key,
                 Some(value),
+                true,
                 site,
             )?;
             self.ins().local_set(view);
@@ -591,6 +596,7 @@ impl FunctionEmitter<'_, '_> {
                 &info,
                 item,
                 None,
+                true,
                 site,
             )?;
             self.ins().local_set(view);

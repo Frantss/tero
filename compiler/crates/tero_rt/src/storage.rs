@@ -110,7 +110,7 @@ impl<P: Platform> Runtime<P> {
                 ..view
             });
         }
-        if floor == 0 || stride == 0 || view.address - STORAGE_HEADER_SIZE < floor {
+        if stride == 0 || view.address - STORAGE_HEADER_SIZE < floor {
             return None;
         }
         let end = u64::from(view.address) + u64::from(capacity) * u64::from(stride);
@@ -148,11 +148,17 @@ impl<P: Platform> Runtime<P> {
             .checked_add(extra)
             .filter(|&len| len <= VIEW_MAX_LEN)
             .ok_or(Stop::out_of_memory(site))?;
-        if extra == 0 {
-            return Ok(view);
+        let consuming = floor != 0;
+        if consuming {
+            if extra == 0 {
+                return Ok(view);
+            }
+            if let Some(grown) = self.grown_in_place(view, stride, new_len, floor) {
+                return Ok(grown);
+            }
         }
-        if let Some(grown) = self.grown_in_place(view, stride, new_len, floor) {
-            return Ok(grown);
+        if new_len == 0 {
+            return Ok(View::EMPTY);
         }
         let (block, capacity) = self.storage_allocate_spare(stride, new_len, site)?;
         self.write_storage_header(block, capacity, new_len);
@@ -181,7 +187,7 @@ impl<P: Platform> Runtime<P> {
             .filter(|&len| len <= VIEW_MAX_LEN)
             .ok_or(Stop::out_of_memory(site))?;
         if extra == 0 {
-            return Ok(view);
+            return self.storage_grow(view, stride, 0, 0, site);
         }
         let (block, capacity) = self.storage_allocate_spare(stride, new_len, site)?;
         self.write_storage_header(block, capacity, new_len);
@@ -205,11 +211,8 @@ impl<P: Platform> Runtime<P> {
         floor: u32,
         site: i32,
     ) -> Result<View, Stop> {
-        if view.len == 0 {
-            return Ok(other);
-        }
         if other.len == 0 {
-            return Ok(view);
+            return self.storage_grow(view, stride, 0, floor, site);
         }
         let grown = self.storage_grow(view, stride, other.len, floor, site)?;
         let destination = grown.address + view.len * stride;
@@ -229,7 +232,7 @@ impl<P: Platform> Runtime<P> {
         View {
             address: view.address + start as u32 * stride,
             len: count,
-            at_storage_start: view.at_storage_start && start == 0,
+            at_storage_start: false,
         }
     }
 
@@ -276,7 +279,7 @@ mod tests {
 
     fn push_word(runtime: &Runtime<TestPlatform>, view: View, stride: u32, value: u64) -> View {
         let grown = runtime
-            .storage_grow(view, stride, 1, 0, NO_SITE)
+            .storage_grow(view, stride, 1, 1, NO_SITE)
             .expect("room");
         runtime
             .platform
@@ -317,7 +320,12 @@ mod tests {
         let runtime = started();
         let mut view = View::EMPTY;
         for value in 1..=5 {
-            view = push_word(&runtime, view, 8, value);
+            view = runtime
+                .storage_grow(view, 8, 1, u32::MAX, NO_SITE)
+                .expect("room");
+            runtime
+                .platform
+                .store_wide(view.address + (view.len - 1) * 8, value);
         }
         assert_eq!(words(&runtime, view), vec![1, 2, 3, 4, 5]);
         assert_eq!(runtime.storage_capacity(view), 10);
@@ -360,7 +368,7 @@ mod tests {
             base = push_word(&runtime, base, 8, value);
         }
         let prefix = runtime.array_slice(base, 0, 2, 8);
-        assert!(prefix.at_storage_start);
+        assert!(!prefix.at_storage_start);
         let grown = push_word(&runtime, prefix, 8, 9);
         assert_eq!(words(&runtime, grown), vec![1, 2, 9]);
         assert_eq!(words(&runtime, base), vec![1, 2, 3]);
@@ -470,20 +478,6 @@ mod tests {
     }
 
     #[test]
-    fn concatenating_with_an_empty_view_gives_the_other_view() {
-        let runtime = started();
-        let view = push_word(&runtime, View::EMPTY, 8, 1);
-        assert_eq!(
-            runtime.storage_concat(View::EMPTY, view, 8, 0, NO_SITE),
-            Ok(view)
-        );
-        assert_eq!(
-            runtime.storage_concat(view, View::EMPTY, 8, 0, NO_SITE),
-            Ok(view)
-        );
-    }
-
-    #[test]
     fn prepending_copies_and_puts_room_in_front() {
         let runtime = started();
         let mut view = View::EMPTY;
@@ -514,7 +508,7 @@ mod tests {
         );
         assert_eq!(runtime.array_slice(view, 3, 1, 8), View::EMPTY);
         assert_eq!(runtime.array_slice(view, 9, 12, 8), View::EMPTY);
-        assert!(runtime.array_slice(view, 0, 4, 8).at_storage_start);
+        assert!(!runtime.array_slice(view, 0, 4, 8).at_storage_start);
     }
 
     #[test]
@@ -577,5 +571,81 @@ mod tests {
             "{allocated} bytes for 10000 items"
         );
         assert_eq!(view.len, 10_000);
+    }
+
+    fn spare_array(runtime: &Runtime<TestPlatform>) -> View {
+        let mut view = View::EMPTY;
+        for value in [1, 2] {
+            let grown = runtime.storage_grow(view, 8, 1, 1, NO_SITE).expect("room");
+            runtime
+                .platform
+                .store_wide(grown.address + (grown.len - 1) * 8, value);
+            view = grown;
+        }
+        assert_eq!(runtime.storage_capacity(view), 4);
+        view
+    }
+
+    #[test]
+    fn a_grow_that_does_not_consume_never_shares_storage_with_its_base() {
+        let runtime = started();
+        let base = spare_array(&runtime);
+        let grown = runtime.storage_grow(base, 8, 1, 0, NO_SITE).expect("grown");
+        assert_ne!(grown.address, base.address);
+        runtime.platform.store_wide(grown.address, 99);
+        assert_eq!(words(&runtime, base), vec![1, 2]);
+        assert_eq!(words(&runtime, grown)[1..], [2, 0]);
+    }
+
+    #[test]
+    fn a_grow_that_consumes_writes_into_the_spare_capacity_of_its_base() {
+        let runtime = started();
+        let base = spare_array(&runtime);
+        let grown = runtime.storage_grow(base, 8, 1, 1, NO_SITE).expect("grown");
+        assert_eq!(grown.address, base.address);
+    }
+
+    #[test]
+    fn appending_nothing_without_consuming_still_copies() {
+        let runtime = started();
+        let base = spare_array(&runtime);
+        let same = runtime.storage_grow(base, 8, 0, 0, NO_SITE).expect("copy");
+        assert_ne!(same.address, base.address);
+        assert_eq!(words(&runtime, same), vec![1, 2]);
+        runtime.platform.store_wide(same.address, 7);
+        assert_eq!(words(&runtime, base), vec![1, 2]);
+        assert_eq!(
+            runtime.storage_grow(base, 8, 0, 1, NO_SITE).expect("kept"),
+            base
+        );
+    }
+
+    #[test]
+    fn a_concatenation_never_hands_back_the_storage_of_either_operand() {
+        let runtime = started();
+        let other = spare_array(&runtime);
+        for floor in [0, 1] {
+            let from_empty = runtime
+                .storage_concat(View::EMPTY, other, 8, floor, NO_SITE)
+                .expect("copy of other");
+            assert_ne!(from_empty.address, other.address);
+            assert_eq!(words(&runtime, from_empty), vec![1, 2]);
+        }
+        let with_nothing = runtime
+            .storage_concat(other, View::EMPTY, 8, 0, NO_SITE)
+            .expect("copy of base");
+        assert_ne!(with_nothing.address, other.address);
+    }
+
+    #[test]
+    fn slices_cannot_be_grown_in_place_even_when_they_cover_the_whole_storage() {
+        let runtime = started();
+        let base = spare_array(&runtime);
+        let whole = runtime.array_slice(base, 0, 2, 8);
+        assert!(!whole.at_storage_start);
+        let grown = runtime
+            .storage_grow(whole, 8, 1, 1, NO_SITE)
+            .expect("grown");
+        assert_ne!(grown.address, base.address);
     }
 }

@@ -158,6 +158,7 @@ pub extern "C" fn rt_map_insert(
     entry: i32,
     equal: i32,
     hash: i32,
+    floor: i32,
     site: i32,
 ) -> i64 {
     let runtime = runtime();
@@ -167,6 +168,7 @@ pub extern "C" fn rt_map_insert(
         &kind,
         callbacks(equal, hash),
         entry as u32,
+        floor as u32,
         site,
     ))
     .pack()
