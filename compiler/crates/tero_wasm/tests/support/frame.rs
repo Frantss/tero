@@ -24,11 +24,39 @@ pub fn lower(source: &str) -> (Program, SourceMap) {
     (built.core.unwrap(), built.sources)
 }
 
+pub fn optimized_runtime() -> std::path::PathBuf {
+    use std::sync::OnceLock;
+    static BUILT: OnceLock<std::path::PathBuf> = OnceLock::new();
+    BUILT
+        .get_or_init(|| {
+            let target = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("runtime-target");
+            let status = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+                .args([
+                    "build",
+                    "-p",
+                    "tero_rt",
+                    "--profile",
+                    "web",
+                    "--target",
+                    "wasm32-unknown-unknown",
+                    "--target-dir",
+                ])
+                .arg(&target)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            target.join("wasm32-unknown-unknown/web/tero_rt.wasm")
+        })
+        .clone()
+}
+
+#[allow(dead_code)]
 pub struct Node {
     process: Child,
     output: BufReader<ChildStdout>,
 }
 
+#[allow(dead_code)]
 impl Node {
     pub fn new() -> Self {
         let mut process = Command::new("node")
@@ -39,7 +67,7 @@ impl Node {
                 "-e",
                 include_str!("frame.mjs"),
             ])
-            .arg(crate::support::runtime_module())
+            .arg(optimized_runtime())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
