@@ -157,7 +157,7 @@ impl Checker<'_> {
             );
             converted.truncate(count);
             while converted.len() < count {
-                converted.push(self.fresh(VarOrigin::Generic, expr.span));
+                converted.push(T::Error);
             }
         }
         converted
@@ -212,6 +212,11 @@ impl Checker<'_> {
             self.vars.hint(&result, expected);
         }
         self.check_arguments(expr, &call.args, &params);
+        if call.args.len() != params.len() {
+            for argument in &type_args {
+                self.vars.unify(argument, &T::Error);
+            }
+        }
         let (target, implicit_needs) = match kind {
             DefKind::Operation { effect, .. } => {
                 let tag = call.namespace.as_ref().and_then(|namespace| {

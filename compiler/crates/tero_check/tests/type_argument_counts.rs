@@ -29,6 +29,25 @@ fn a_call_with_the_wrong_number_of_type_arguments_gets_one_diagnostic() {
 }
 
 #[test]
+fn a_call_with_the_wrong_number_of_arguments_or_type_arguments_gets_only_that_error() {
+    rejected(&pure_program("", "let _ = Map.empty<Int>();"), &[COMPLETE]);
+    rejected(
+        &pure_program(
+            "fn same<T>(value: T) -> T {\n  return value;\n}\n",
+            "let _ = same(1i, 2i);",
+        ),
+        &["[expressions.call.positional]"],
+    );
+    rejected(
+        &pure_program(
+            "fn same<T>(value: T) -> T {\n  return value;\n}\n",
+            "let _ = same();",
+        ),
+        &["[expressions.call.positional]"],
+    );
+}
+
+#[test]
 fn a_type_with_the_wrong_number_of_type_arguments_gets_one_diagnostic() {
     rejected(
         &pure_program(
