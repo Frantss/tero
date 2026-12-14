@@ -807,15 +807,15 @@ The amendments on `feat/compiler` (`8e2e283` to `7262988`) already give the back
 
 The prose of section 6 still describes the old IR (`Call.tail`, "every `Block` is a scope"). Until it is rewritten, the backend reads the fields so:
 
-1. `BlockEnd::TailCall`: the only form of a guaranteed tail call. `arg_modes[i]` describes `call.args[i]`. `Reuses(l)` means the argument was built by a `Grow` or `RecordUpdate` with `consumes: true` whose base is `l`, and `l` is dead after it.
-2. `Function.tail_group`: the functions that tail-call each other share a number; a call into the group from outside is never a `TailCall`.
-3. `LocalDecl.ownership`: for parameters, `Owned` means the group's tail calls pass this argument as `OwnedPassThrough`, `Fresh` or `Reuses` (the external entry copies a borrowed argument once, 4.5).
-4. `Operand::Local.last_use`: true at the last read of the local on every path through the function.
-5. `ScopeKind`: `Source` marks a block that the Reference calls a scope; `Synthetic` blocks are lowering artefacts with no lifetime meaning.
-6. `InstanceKey.callback_suspends[i]`: bit i is for the i-th parameter of function type. When the bit is false, every function value passed there is direct.
-7. `OperationSig.declaration_index` is the operation's position in its effect declaration; the backend uses the position in `Capability.operations` as the slot (5.2), and `HandlerKind::Defined.operations[slot]` must match it.
-8. `OperationSig.implicit_evidence`: the call site passes this evidence; `Call.evidence` of an operation call holds exactly these, in this order.
-9. `Call.defects` lists every rule the call can break, beyond `UNIVERSAL_DEFECTS`; the backend gives the call one site and passes it to the runtime.
+1. `BlockEnd::TailCall`: the only form of a guaranteed tail call. `arg_modes[i]` describes `call.args[i]`. `Reuses(l)` means the argument was built by a `Grow` or `RecordUpdate` with `consumes: true` whose base is `l`, and `l` is dead after it. **Confirmed** (`CONTRACT.md` 6.4).
+2. `Function.tail_group`: the functions that tail-call each other share a number; a call into the group from outside is never a `TailCall`. **Confirmed, with the definition corrected:** a group is a connected component of the `TailCall` graph with edge direction ignored (it was "strongly connected"), so a `TailCall` never leaves its group and a call into a group from outside is an ordinary `Call` (6.4).
+3. `LocalDecl.ownership`: for parameters, `Owned` means the group's tail calls pass this argument as `OwnedPassThrough`, `Fresh` or `Reuses` (the external entry copies a borrowed argument once, 4.5). **Confirmed.** Every local has an ownership, not only parameters (6.2).
+4. `Operand::Local.last_use`: true at the last read of the local on every path through the function. **Confirmed, worded exactly:** true at a read after which no path reads the local again (6.2).
+5. `ScopeKind`: `Source` marks a block that the Reference calls a scope; `Synthetic` blocks are lowering artefacts with no lifetime meaning. **Confirmed.** A local in a `Synthetic` block belongs to the nearest `Source` block (6.2).
+6. `InstanceKey.callback_suspends[i]`: bit i is for the i-th parameter of function type. When the bit is false, every function value passed there is direct. **Confirmed** ("direct" meaning it never waits; 6.7).
+7. `OperationSig.declaration_index` is the operation's position in its effect declaration; the backend uses the position in `Capability.operations` as the slot (5.2), and `HandlerKind::Defined.operations[slot]` must match it. **Confirmed.** `Callee::Operation.operation` is that slot too (6.6).
+8. `OperationSig.implicit_evidence`: the call site passes this evidence; `Call.evidence` of an operation call holds exactly these, in this order. **Confirmed** (6.6).
+9. `Call.defects` lists every rule the call can break, beyond `UNIVERSAL_DEFECTS`; the backend gives the call one site and passes it to the runtime. **Confirmed** (6.9).
 
 ### 12.2 Changes the backend still needs
 
