@@ -15,6 +15,8 @@ mod task;
 mod testing;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
+#[cfg(target_arch = "wasm32")]
+mod wasm_collections;
 
 pub use int_text::{IntText, MAX_INT_TEXT_LEN};
 pub use map::Callbacks;
