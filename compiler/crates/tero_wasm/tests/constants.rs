@@ -289,3 +289,25 @@ fn main() -> ExitCode {
     }
     assert_eq!(calls, 1, "[bindings.constant.compile_time]");
 }
+
+#[test]
+fn a_doubling_constant_compared_with_itself_prints_true() {
+    let mut source = doubling(70, "let r0 = [1i];");
+    source.push_str(
+        r#"
+fn main() -> ExitCode {
+    with native_console();
+    let same = r70 == r70;
+    Console.print("{same}");
+    return ExitCode.Success;
+}
+"#,
+    );
+    let (program, sources) = lower(&source);
+    let bytes = tero_wasm::emit(&program, &sources).unwrap();
+    assert_eq!(
+        frame::Node::new().run(&bytes),
+        "true",
+        "[bindings.constant.form]"
+    );
+}

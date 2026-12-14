@@ -2935,7 +2935,7 @@ fn same_amounts(first: Array<Int>, second: Array<Int>) -> Bool {
 }
 ```
 
-You were asked and haven't answered yet. The checker accepts `==` and `!=` on every type that holds no function ([expressions.comparison.equality] approves equality for all data). Core keeps the typed `PrimOp::Equal(ty)` inside `Expr::Undecided`, so a program that reaches it stops with the rule instead of choosing a meaning. The question is only the run-time meaning: arrays item by item in order, and maps and sets by content whatever the order?
+You were asked and haven't answered yet. The checker accepts `==` and `!=` on every type that holds no function ([expressions.comparison.equality] approves equality for all data). Core keeps the typed `PrimOp::Equal(ty)` inside `Expr::Undecided`, so a program that reaches it stops with the rule instead of choosing a meaning. A comparison of the same named constant with itself can be folded before this step when none of its leaves is NaN. It gives the same answer under either ordering of entries. The question is only the run-time meaning: arrays item by item in order, and maps and sets by content whatever the order?
 
 ### 2. Tail calls through `try … else`
 

@@ -284,3 +284,32 @@ fn main() -> ExitCode {
     );
     assert!(text.contains("call intrinsic DurationHours(1i)"), "{text}");
 }
+
+#[test]
+fn a_named_constant_is_reflexive_unless_it_contains_nan() {
+    let source = r#"
+let one = [1i];
+let other = [1i];
+let nan = [Float.sqrt(Option.value_or(Float.parse("-1.0"), 0.0f))];
+fn main() -> ExitCode {
+    let _ = one == one;
+    let _ = one != one;
+    let _ = one == other;
+    let _ = nan == nan;
+    return ExitCode.Success;
+}
+"#;
+    let program = lowered(source);
+    assert_eq!(
+        program.undecided.len(),
+        2,
+        "[expressions.comparison.collections]"
+    );
+    for (use_, expected) in program.undecided.iter().zip(["one == other", "nan == nan"]) {
+        assert_eq!(
+            &source[use_.span.start as usize..use_.span.end as usize],
+            expected,
+            "[expressions.comparison.nan]"
+        );
+    }
+}

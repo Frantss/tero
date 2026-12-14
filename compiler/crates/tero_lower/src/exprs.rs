@@ -379,6 +379,13 @@ impl FnLower<'_, '_> {
         }
         let first = self.expr(left, b)?;
         let second = self.expr(right, b)?;
+        if matches!(op, BinaryOp::Equal | BinaryOp::NotEqual)
+            && let (Operand::Constant(a), Operand::Constant(b)) = (&first, &second)
+            && a == b
+            && self.l.constants[a.0 as usize].value.is_reflexive()
+        {
+            return Ok(self.l.literal_operand(Literal::Bool(op == BinaryOp::Equal)));
+        }
         let operand_type = self.operand_type(&first);
         let kind = self.l.types[operand_type.0 as usize].kind.clone();
         let arithmetic = |int: PrimOp, float: PrimOp, decimal: PrimOp| match kind {
