@@ -1,0 +1,648 @@
+use std::collections::HashMap;
+
+use tero_abi::{HostImport, InternalError, RuntimeImport, VIEW_STORAGE_START};
+use tero_base::Span;
+use tero_core::{
+    ArgMode, Block, BlockEnd, Call, Callee, EvidenceRef, Expr, Function, FunctionId, FunctionKind,
+    Literal, LocalId, Operand, Ownership, RegionId, Stmt, TailCall, TypeId,
+};
+use tero_rules::RuleId;
+use wasm_encoder::{BlockType, InstructionSink, ValType};
+
+use crate::EmitError;
+use crate::layout::Repr;
+use crate::program::Emitter;
+
+#[derive(Default)]
+pub(crate) struct Code {
+    bytes: Vec<u8>,
+}
+
+impl Code {
+    pub fn sink(&mut self) -> InstructionSink<'_> {
+        InstructionSink::new(&mut self.bytes)
+    }
+
+    pub fn finish(self, locals: Vec<ValType>) -> wasm_encoder::Function {
+        let mut function = wasm_encoder::Function::new_with_locals_types(locals);
+        function.raw(self.bytes);
+        function
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Size {
+    Constant(u32),
+    Local(u32),
+}
+
+pub(crate) struct FunctionEmitter<'e, 'p> {
+    pub emitter: &'e mut Emitter<'p>,
+    pub function: &'p Function,
+    id: FunctionId,
+    code: Code,
+    extra_locals: Vec<ValType>,
+    parameter_locals: u32,
+    local_map: Vec<u32>,
+    evidence_start: u32,
+    base_local: Option<u32>,
+    mark: Option<u32>,
+    regions: HashMap<RegionId, u32>,
+    depth: u32,
+    loop_depth: Option<u32>,
+    pub span: Span,
+}
+
+pub(crate) fn emit_function(emitter: &mut Emitter<'_>, id: FunctionId) -> Result<(), EmitError> {
+    let program = emitter.program;
+    let function = program.function(id);
+    reject_unsupported(function)?;
+    let entry = emitter.functions[id.0 as usize];
+    match entry.inner {
+        None => {
+            let body = FunctionEmitter::new(emitter, id, false).emit()?;
+            emitter.module.define_function(entry.entry, body)
+        }
+        Some(inner) => {
+            let body = FunctionEmitter::new(emitter, id, true).emit()?;
+            emitter.module.define_function(inner, body)?;
+            let wrapper = group_entry(emitter, function, inner);
+            emitter.module.define_function(entry.entry, wrapper)
+        }
+    }
+}
+
+fn reject_unsupported(function: &Function) -> Result<(), EmitError> {
+    let feature = if function.suspends {
+        "suspendable functions"
+    } else if !function.fails.is_empty() {
+        "functions that fail"
+    } else if !function.captures.is_empty() {
+        "function values with captures"
+    } else if matches!(
+        function.kind,
+        FunctionKind::MachineInitial(_)
+            | FunctionKind::MachineOnEvent { .. }
+            | FunctionKind::MachineTimerDuration { .. }
+            | FunctionKind::MachineTimerOutcome { .. }
+            | FunctionKind::MachineWorkStart { .. }
+            | FunctionKind::MachineWorkOutcome { .. }
+    ) {
+        "machine callbacks"
+    } else if function.tail_group.is_some()
+        && function
+            .params
+            .iter()
+            .any(|param| function.locals[param.0 as usize].ownership == Ownership::Owned)
+    {
+        "a tail group with owned parameters"
+    } else {
+        return Ok(());
+    };
+    Err(EmitError::NotImplemented {
+        feature,
+        span: Some(function.span),
+    })
+}
+
+fn group_entry(
+    emitter: &mut Emitter<'_>,
+    function: &Function,
+    inner: u32,
+) -> wasm_encoder::Function {
+    let (params, _) = emitter.function_signature(function);
+    let base = params.len() as u32;
+    let sp = emitter.globals.sp;
+    let mut code = Code::default();
+    let mut sink = code.sink();
+    sink.global_get(sp).local_set(base);
+    for index in 0..base {
+        sink.local_get(index);
+    }
+    sink.local_get(base).call(inner).end();
+    code.finish(vec![ValType::I32])
+}
+
+impl<'e, 'p> FunctionEmitter<'e, 'p> {
+    fn new(emitter: &'e mut Emitter<'p>, id: FunctionId, inner: bool) -> FunctionEmitter<'e, 'p> {
+        let program: &'p tero_core::Program = emitter.program;
+        let function = program.function(id);
+        let mut local_map = vec![u32::MAX; function.locals.len()];
+        let mut next = 0;
+        for param in &function.params {
+            local_map[param.0 as usize] = next;
+            let ty = function.locals[param.0 as usize].ty;
+            next += emitter.layouts.repr(ty).wasm().len() as u32;
+        }
+        let evidence_start = next;
+        next += function.evidence.len() as u32;
+        let base_local = inner.then(|| {
+            next += 1;
+            next - 1
+        });
+        let parameter_locals = next;
+        let mut extra_locals = Vec::new();
+        for (index, decl) in function.locals.iter().enumerate() {
+            if local_map[index] == u32::MAX {
+                local_map[index] = parameter_locals + extra_locals.len() as u32;
+                extra_locals.extend_from_slice(emitter.layouts.repr(decl.ty).wasm());
+            }
+        }
+        FunctionEmitter {
+            emitter,
+            function,
+            id,
+            code: Code::default(),
+            extra_locals,
+            parameter_locals,
+            local_map,
+            evidence_start,
+            base_local,
+            mark: base_local,
+            regions: HashMap::new(),
+            depth: 0,
+            loop_depth: None,
+            span: function.body.span,
+        }
+    }
+
+    pub fn ins(&mut self) -> InstructionSink<'_> {
+        self.code.sink()
+    }
+
+    pub fn new_local(&mut self, ty: ValType) -> u32 {
+        self.extra_locals.push(ty);
+        self.parameter_locals + self.extra_locals.len() as u32 - 1
+    }
+
+    pub fn unsupported(&self, feature: &'static str) -> EmitError {
+        EmitError::NotImplemented {
+            feature,
+            span: Some(self.span),
+        }
+    }
+
+    fn emit(mut self) -> Result<wasm_encoder::Function, EmitError> {
+        let function = self.function;
+        let result = self.emitter.layouts.repr(function.result);
+        let looped = self.base_local.is_some();
+        if looped {
+            let block_type = self.emitter.block_type(result.wasm());
+            self.loop_depth = Some(0);
+            self.ins().loop_(block_type);
+            self.depth = 1;
+        }
+        let produced = self.block(&function.body)?;
+        if looped {
+            self.ins().end();
+            self.depth = 0;
+        }
+        if produced.is_some() && !result.holds_addresses() {
+            let mark = self.mark_local();
+            self.release_to(mark)?;
+        }
+        self.ins().end();
+
+        let mut prologue = Code::default();
+        if let (Some(mark), None) = (self.mark, self.base_local) {
+            let sp = self.emitter.globals.sp;
+            prologue.sink().global_get(sp).local_set(mark);
+        }
+        prologue.bytes.extend_from_slice(&self.code.bytes);
+        Ok(prologue.finish(self.extra_locals))
+    }
+
+    fn mark_local(&mut self) -> u32 {
+        match self.mark {
+            Some(mark) => mark,
+            None => {
+                let mark = self.new_local(ValType::I32);
+                self.mark = Some(mark);
+                mark
+            }
+        }
+    }
+
+    pub fn block(&mut self, block: &Block) -> Result<Option<Repr>, EmitError> {
+        let saved = self.span;
+        self.span = block.span;
+        for statement in &block.statements {
+            self.statement(statement)?;
+        }
+        let produced = self.block_end(&block.end)?;
+        self.span = saved;
+        Ok(produced)
+    }
+
+    fn statement(&mut self, statement: &Stmt) -> Result<(), EmitError> {
+        match statement {
+            Stmt::Let { local, value, span } => {
+                let saved = self.span;
+                self.span = *span;
+                if let Some(repr) = self.expr(value)? {
+                    self.store_local(*local, repr)?;
+                }
+                self.span = saved;
+            }
+            Stmt::Do { value, span } => {
+                let saved = self.span;
+                self.span = *span;
+                if let Some(repr) = self.expr(value)? {
+                    for _ in repr.wasm() {
+                        self.ins().drop();
+                    }
+                }
+                self.span = saved;
+            }
+        }
+        Ok(())
+    }
+
+    fn store_local(&mut self, local: LocalId, repr: Repr) -> Result<(), EmitError> {
+        let declared = self
+            .emitter
+            .layouts
+            .repr(self.function.locals[local.0 as usize].ty);
+        if declared.wasm() != repr.wasm() {
+            return Err(EmitError::Internal(format!(
+                "local {} holds {declared:?} but is given {repr:?}",
+                local.0
+            )));
+        }
+        let first = self.local_map[local.0 as usize];
+        for index in (0..repr.wasm().len() as u32).rev() {
+            self.ins().local_set(first + index);
+        }
+        Ok(())
+    }
+
+    fn block_end(&mut self, end: &BlockEnd) -> Result<Option<Repr>, EmitError> {
+        match end {
+            BlockEnd::Yield(expr) => self.expr(expr),
+            BlockEnd::TailCall(tail) => {
+                self.tail_call(tail)?;
+                Ok(None)
+            }
+            BlockEnd::Fail { .. } => Err(self.unsupported("failing out of a block")),
+            BlockEnd::Unreachable(span) => {
+                let saved = self.span;
+                self.span = *span;
+                let internal_error = self.emitter.module.import_host(HostImport::InternalError)?;
+                self.ins()
+                    .i32_const(InternalError::Unreachable as i32)
+                    .call(internal_error)
+                    .unreachable();
+                self.span = saved;
+                Ok(None)
+            }
+        }
+    }
+
+    fn expr(&mut self, expr: &Expr) -> Result<Option<Repr>, EmitError> {
+        match expr {
+            Expr::Operand(operand) => self.operand(operand).map(Some),
+            Expr::Variant {
+                ty,
+                variant,
+                fields,
+            } => self.variant(*ty, *variant, fields).map(Some),
+            Expr::Interpolate { parts } => self.interpolate(parts).map(Some),
+            Expr::Call(call) => self.call(call),
+            Expr::If {
+                condition,
+                then,
+                otherwise,
+                result,
+            } => self.if_expr(condition, then, otherwise, *result).map(Some),
+            Expr::Block(block) => self.block(block),
+            Expr::With(with) => self.with(with),
+            Expr::Undecided { rule, span, .. } => {
+                self.defect(*rule, *span)?;
+                Ok(None)
+            }
+            other => Err(self.unsupported(unsupported_name(other))),
+        }
+    }
+
+    pub fn operand(&mut self, operand: &Operand) -> Result<Repr, EmitError> {
+        match operand {
+            Operand::Local { local, .. } => {
+                let ty = self.function.locals[local.0 as usize].ty;
+                let repr = self.emitter.layouts.repr(ty);
+                let first = self.local_map[local.0 as usize];
+                for index in 0..repr.wasm().len() as u32 {
+                    self.ins().local_get(first + index);
+                }
+                Ok(repr)
+            }
+            Operand::Literal(literal) => self.literal(literal),
+            Operand::Constant(_) => Err(self.unsupported("constants")),
+        }
+    }
+
+    fn literal(&mut self, literal: &Literal) -> Result<Repr, EmitError> {
+        match literal {
+            Literal::Bool(value) => {
+                self.ins().i32_const(i32::from(*value));
+                Ok(Repr::Bool)
+            }
+            Literal::Int(value) => {
+                self.ins().i64_const(*value);
+                Ok(Repr::Int)
+            }
+            Literal::Float(value) => {
+                self.ins().f64_const((*value).into());
+                Ok(Repr::Float)
+            }
+            Literal::String(text) => {
+                self.string_constant(text);
+                Ok(Repr::View)
+            }
+            Literal::Unit => Ok(Repr::Empty),
+            Literal::Decimal(_) => Err(self.unsupported("Decimal literals")),
+            Literal::Time(_) => Err(self.unsupported("time literals")),
+        }
+    }
+
+    pub fn static_address(&mut self, offset: u32) {
+        self.ins()
+            .global_get(crate::LINK_GLOBAL_STATIC_BASE)
+            .i32_const(offset as i32)
+            .i32_add();
+    }
+
+    pub fn string_constant(&mut self, text: &str) {
+        if text.is_empty() {
+            self.ins().i64_const(0);
+            return;
+        }
+        let address = self.emitter.literal(text);
+        let view = i64::from(address) + (i64::from(text.len() as u32 | VIEW_STORAGE_START) << 32);
+        self.ins()
+            .global_get(crate::LINK_GLOBAL_STATIC_BASE)
+            .i64_extend_i32_u()
+            .i64_const(view)
+            .i64_add();
+    }
+
+    fn variant(&mut self, ty: TypeId, variant: u32, fields: &[Operand]) -> Result<Repr, EmitError> {
+        let repr = self.emitter.layouts.repr(ty);
+        match repr {
+            Repr::Tag if fields.is_empty() => {
+                self.ins().i32_const(variant as i32);
+            }
+            Repr::Pointer => match self.emitter.static_variant(ty, variant, fields)? {
+                Some(block) => self.static_address(block),
+                None => return Err(self.unsupported("variants built from run-time values")),
+            },
+            _ => return Err(self.unsupported("variants built from run-time values")),
+        }
+        Ok(repr)
+    }
+
+    fn if_expr(
+        &mut self,
+        condition: &Operand,
+        then: &Block,
+        otherwise: &Block,
+        result: TypeId,
+    ) -> Result<Repr, EmitError> {
+        let repr = self.emitter.layouts.repr(result);
+        let block_type = self.emitter.block_type(repr.wasm());
+        self.operand(condition)?;
+        self.ins().if_(block_type);
+        self.depth += 1;
+        self.block(then)?;
+        self.ins().else_();
+        self.block(otherwise)?;
+        self.ins().end();
+        self.depth -= 1;
+        Ok(repr)
+    }
+
+    fn call(&mut self, call: &Call) -> Result<Option<Repr>, EmitError> {
+        if call.suspends {
+            return Err(self.unsupported("suspendable calls"));
+        }
+        if !call.on_failure.is_empty() {
+            return Err(self.unsupported("failure routes"));
+        }
+        match &call.callee {
+            Callee::Function(target) => {
+                for arg in &call.args {
+                    self.operand(arg)?;
+                }
+                self.push_evidence(&call.evidence)?;
+                let entry = self.emitter.functions[target.0 as usize].entry;
+                self.ins().call(entry);
+                Ok(Some(self.emitter.layouts.repr(call.result)))
+            }
+            Callee::Operation {
+                capability,
+                operation,
+                handler,
+            } => self.operation_call(call, *capability, *operation, *handler),
+            Callee::Intrinsic(_) => Err(self.unsupported("intrinsic calls")),
+            Callee::Closure(_) => Err(self.unsupported("calls of function values")),
+            Callee::Machine { .. } => Err(self.unsupported("machine operations")),
+        }
+    }
+
+    pub fn evidence_local(&self, evidence: EvidenceRef) -> Result<u32, EmitError> {
+        match evidence {
+            EvidenceRef::Param(index) if (index as usize) < self.function.evidence.len() => {
+                Ok(self.evidence_start + index)
+            }
+            EvidenceRef::Param(index) => Err(EmitError::Internal(format!(
+                "evidence parameter {index} does not exist in {}",
+                self.function.name
+            ))),
+            EvidenceRef::Installed(region) => self.regions.get(&region).copied().ok_or_else(|| {
+                EmitError::Internal(format!("region {} is used outside its with", region.0))
+            }),
+        }
+    }
+
+    pub fn region_local(&mut self, region: RegionId) -> u32 {
+        if let Some(&local) = self.regions.get(&region) {
+            return local;
+        }
+        let local = self.new_local(ValType::I32);
+        self.regions.insert(region, local);
+        local
+    }
+
+    pub fn push_evidence(&mut self, evidence: &[EvidenceRef]) -> Result<(), EmitError> {
+        for &reference in evidence {
+            let local = self.evidence_local(reference)?;
+            self.ins().local_get(local);
+        }
+        Ok(())
+    }
+
+    fn tail_call(&mut self, tail: &TailCall) -> Result<(), EmitError> {
+        let call = &tail.call;
+        let Callee::Function(target) = &call.callee else {
+            return Err(self.unsupported("a tail call that is not to a function"));
+        };
+        if call.suspends || !call.on_failure.is_empty() {
+            return Err(self.unsupported("a tail call that suspends or fails"));
+        }
+        if tail
+            .arg_modes
+            .iter()
+            .any(|mode| !matches!(mode, ArgMode::Scalar | ArgMode::Borrowed))
+        {
+            return Err(self.unsupported("a tail call that keeps an owned value"));
+        }
+        let program = self.emitter.program;
+        let target_group = program.function(*target).tail_group;
+        let same_group = target_group.is_some() && target_group == self.function.tail_group;
+        for arg in &call.args {
+            self.operand(arg)?;
+        }
+        self.push_evidence(&call.evidence)?;
+        let mark = self.mark_local();
+        let entry = self.emitter.functions[target.0 as usize];
+        match self.loop_depth {
+            Some(loop_depth) if *target == self.id => {
+                for index in (0..self.function.evidence.len() as u32).rev() {
+                    let local = self.evidence_start + index;
+                    self.ins().local_set(local);
+                }
+                for &param in self.function.params.iter().rev() {
+                    let ty = self.function.locals[param.0 as usize].ty;
+                    let width = self.emitter.layouts.repr(ty).wasm().len() as u32;
+                    for index in (0..width).rev() {
+                        let local = self.local_map[param.0 as usize] + index;
+                        self.ins().local_set(local);
+                    }
+                }
+                self.release_to(mark)?;
+                let relative = self.depth - 1 - loop_depth;
+                self.ins().br(relative);
+            }
+            _ if same_group => {
+                self.ins().local_get(mark);
+                self.release_to(mark)?;
+                let inner = entry.inner.ok_or_else(|| {
+                    EmitError::Internal("a tail group member has no inner function".to_string())
+                })?;
+                self.ins().return_call(inner);
+            }
+            _ => {
+                self.release_to(mark)?;
+                self.ins().return_call(entry.entry);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn sync_out(&mut self) {
+        let mut sink = self.code.sink();
+        self.emitter.sync_out(&mut sink);
+    }
+
+    pub fn sync_in(&mut self) {
+        let mut sink = self.code.sink();
+        self.emitter.sync_in(&mut sink);
+    }
+
+    pub fn release_to(&mut self, mark: u32) -> Result<(), EmitError> {
+        let reset = self
+            .emitter
+            .module
+            .import_runtime(RuntimeImport::StackReset)?;
+        let globals = self.emitter.globals;
+        self.ins()
+            .local_get(mark)
+            .global_get(globals.base)
+            .i32_ge_u()
+            .local_get(mark)
+            .global_get(globals.sp)
+            .i32_le_u()
+            .i32_and()
+            .if_(BlockType::Empty)
+            .local_get(mark)
+            .global_set(globals.sp)
+            .else_();
+        self.sync_out();
+        self.ins().local_get(mark).call(reset);
+        self.sync_in();
+        self.ins().end();
+        Ok(())
+    }
+
+    fn push_size(&mut self, size: Size) {
+        match size {
+            Size::Constant(bytes) => self.ins().i32_const(bytes as i32),
+            Size::Local(local) => self.ins().local_get(local),
+        };
+    }
+
+    pub fn allocate(&mut self, size: Size, site: i32) -> Result<u32, EmitError> {
+        let grow = self
+            .emitter
+            .module
+            .import_runtime(RuntimeImport::StackGrow)?;
+        let globals = self.emitter.globals;
+        let block = self.new_local(ValType::I32);
+        self.push_size(size);
+        self.ins()
+            .global_get(globals.limit)
+            .global_get(globals.sp)
+            .i32_sub()
+            .i32_gt_u()
+            .if_(BlockType::Empty);
+        self.push_size(size);
+        self.ins().i32_const(site);
+        self.sync_out();
+        self.ins().call(grow).local_set(block);
+        self.sync_in();
+        self.ins().else_().global_get(globals.sp).local_tee(block);
+        self.push_size(size);
+        self.ins().i32_add().global_set(globals.sp).end();
+        Ok(block)
+    }
+
+    pub fn defect(&mut self, rule: RuleId, span: Span) -> Result<(), EmitError> {
+        let defect = self.emitter.module.import_host(HostImport::Defect)?;
+        let rule = self.emitter.module.link.rule(rule);
+        let site = self.emitter.site(span);
+        self.ins()
+            .i32_const(rule)
+            .i32_const(site)
+            .call(defect)
+            .unreachable();
+        Ok(())
+    }
+}
+
+fn unsupported_name(expr: &Expr) -> &'static str {
+    match expr {
+        Expr::Operand(_) => "operands",
+        Expr::Prim { .. } => "primitive operations",
+        Expr::Record { .. } => "record construction",
+        Expr::Variant { .. } => "variants with fields",
+        Expr::InjectUnion { .. } => "union injection",
+        Expr::Field { .. } | Expr::VariantField { .. } | Expr::UnionMember { .. } => {
+            "field and member reads"
+        }
+        Expr::ArrayItem { .. } | Expr::ArraySlice { .. } => "array reads",
+        Expr::MatchTemplate { .. } => "template matching",
+        Expr::Array { .. } => "array literals",
+        Expr::Grow { .. } => "collection growth",
+        Expr::RecordUpdate { .. } => "record update",
+        Expr::Map { .. } | Expr::Set { .. } => "map and set literals",
+        Expr::Interpolate { .. } => "interpolation",
+        Expr::Closure { .. } => "function values",
+        Expr::Call(_) => "calls",
+        Expr::Switch(_) => "switch",
+        Expr::If { .. } => "conditions",
+        Expr::Block(_) => "blocks",
+        Expr::With(_) => "with",
+        Expr::Catch(_) => "catch",
+        Expr::Check { .. } => "suite checks",
+        Expr::Undecided { .. } => "undecided operations",
+    }
+}

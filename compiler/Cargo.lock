@@ -197,6 +197,7 @@ dependencies = [
  "tero_abi",
  "tero_base",
  "tero_core",
+ "tero_library",
  "tero_rules",
  "wasm-encoder",
  "wasmparser",

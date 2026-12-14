@@ -1,0 +1,415 @@
+use std::collections::HashMap;
+use std::mem::offset_of;
+
+use tero_abi::{
+    ABI_VERSION, HostImport, InitArgs, RuntimeImport, STORAGE_HEADER_SIZE, export, offset, status,
+};
+use tero_base::{SourceMap, Span};
+use tero_core::{Function, FunctionId, Literal, Operand, Program, TypeId, TypeKind};
+use wasm_encoder::{BlockType, ConstExpr, MemArg, MemArgTarget, ValType};
+
+use crate::EmitError;
+use crate::function::{self, Code};
+use crate::handlers::HostState;
+use crate::layout::{Layouts, Repr, Shape};
+use crate::link::Site;
+use crate::module::{LINK_GLOBAL_STATIC_BASE, LINK_GLOBAL_TABLE_BASE, ModuleBuilder};
+
+#[derive(Clone, Copy)]
+pub(crate) struct Globals {
+    pub sp: u32,
+    pub limit: u32,
+    pub base: u32,
+    pub registers: u32,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct FunctionEntry {
+    pub entry: u32,
+    pub inner: Option<u32>,
+}
+
+pub(crate) struct Emitter<'p> {
+    pub program: &'p Program,
+    pub sources: &'p SourceMap,
+    pub layouts: Layouts,
+    pub module: ModuleBuilder,
+    pub globals: Globals,
+    pub functions: Vec<FunctionEntry>,
+    pub host: HostState,
+    literals: HashMap<String, u32>,
+    variant_blocks: HashMap<(TypeId, Vec<u8>), u32>,
+    sites: HashMap<Span, i32>,
+}
+
+pub(crate) fn memory_argument(offset: u32, align: u32) -> MemArg {
+    MemArg {
+        offset: u64::from(offset),
+        align,
+        target: MemArgTarget::Memory(0),
+        ordering: None,
+    }
+}
+
+pub fn emit(program: &Program, sources: &SourceMap) -> Result<Vec<u8>, EmitError> {
+    check_program(program)?;
+    let discovered = Emitter::build(program, sources, ModuleBuilder::discovering())?
+        .module
+        .into_discovered();
+    Emitter::build(program, sources, ModuleBuilder::with_imports(&discovered)?)?
+        .module
+        .finish()
+}
+
+fn check_program(program: &Program) -> Result<(), EmitError> {
+    tero_core::validate(program).map_err(EmitError::Internal)
+}
+
+impl<'p> Emitter<'p> {
+    fn build(
+        program: &'p Program,
+        sources: &'p SourceMap,
+        mut module: ModuleBuilder,
+    ) -> Result<Emitter<'p>, EmitError> {
+        let mutable_zero = ConstExpr::i32_const(0);
+        let globals = Globals {
+            sp: module.add_global(ValType::I32, true, &mutable_zero),
+            limit: module.add_global(ValType::I32, true, &mutable_zero),
+            base: module.add_global(ValType::I32, true, &mutable_zero),
+            registers: module.add_global(ValType::I32, true, &mutable_zero),
+        };
+        let mut emitter = Emitter {
+            program,
+            sources,
+            layouts: Layouts::compute(program),
+            module,
+            globals,
+            functions: Vec::new(),
+            host: HostState::default(),
+            literals: HashMap::new(),
+            variant_blocks: HashMap::new(),
+            sites: HashMap::new(),
+        };
+        let init_args = emitter
+            .module
+            .add_static(&[0; size_of::<InitArgs>()], align_of::<InitArgs>() as u32);
+        emitter.declare_functions()?;
+        for index in 0..program.functions.len() {
+            function::emit_function(&mut emitter, FunctionId(index as u32))?;
+        }
+        emitter.emit_shell(init_args)?;
+        Ok(emitter)
+    }
+
+    fn declare_functions(&mut self) -> Result<(), EmitError> {
+        for function in &self.program.functions {
+            let (params, results) = self.function_signature(function);
+            let entry_type = self.module.signature(&params, &results);
+            let entry = self.module.declare_function(entry_type);
+            let inner = if function.tail_group.is_some() {
+                let mut inner_params = params;
+                inner_params.push(ValType::I32);
+                let inner_type = self.module.signature(&inner_params, &results);
+                Some(self.module.declare_function(inner_type))
+            } else {
+                None
+            };
+            self.functions.push(FunctionEntry { entry, inner });
+        }
+        Ok(())
+    }
+
+    pub fn function_signature(&self, function: &Function) -> (Vec<ValType>, Vec<ValType>) {
+        let mut params = Vec::new();
+        for &param in &function.params {
+            let ty = function.locals[param.0 as usize].ty;
+            params.extend_from_slice(self.layouts.repr(ty).wasm());
+        }
+        params.extend(function.evidence.iter().map(|_| ValType::I32));
+        let results = self.layouts.repr(function.result).wasm().to_vec();
+        (params, results)
+    }
+
+    pub fn block_type(&mut self, results: &[ValType]) -> BlockType {
+        match results {
+            [] => BlockType::Empty,
+            [single] => BlockType::Result(*single),
+            _ => BlockType::FunctionType(self.module.signature(&[], results)),
+        }
+    }
+
+    pub fn site(&mut self, span: Span) -> i32 {
+        if let Some(&site) = self.sites.get(&span) {
+            return site;
+        }
+        let files = self.sources.files();
+        let site = match files.get(span.file.0 as usize) {
+            Some(file)
+                if span.start as usize <= file.text.len()
+                    && file.text.is_char_boundary(span.start as usize) =>
+            {
+                self.module.link.site(Site::of(span, self.sources))
+            }
+            _ => tero_abi::NO_SITE,
+        };
+        self.sites.insert(span, site);
+        site
+    }
+
+    pub fn literal(&mut self, text: &str) -> u32 {
+        if let Some(&address) = self.literals.get(text) {
+            return address;
+        }
+        let length = text.len() as u32;
+        let mut storage = Vec::with_capacity(STORAGE_HEADER_SIZE as usize + text.len());
+        storage.extend_from_slice(&length.to_le_bytes());
+        storage.extend_from_slice(&length.to_le_bytes());
+        storage.extend_from_slice(text.as_bytes());
+        let start = self.module.add_static(&storage, STORAGE_HEADER_SIZE);
+        let address = start + STORAGE_HEADER_SIZE;
+        self.literals.insert(text.to_string(), address);
+        address
+    }
+
+    pub fn static_variant(
+        &mut self,
+        ty: TypeId,
+        variant: u32,
+        fields: &[Operand],
+    ) -> Result<Option<u32>, EmitError> {
+        let Shape::Sum { variants } = &self.layouts.get(ty).shape else {
+            return Err(EmitError::Internal(format!(
+                "type {} is not a sum type",
+                ty.0
+            )));
+        };
+        let layout = variants.get(variant as usize).ok_or_else(|| {
+            EmitError::Internal(format!("variant {variant} of type {} is missing", ty.0))
+        })?;
+        if layout.fields.len() != fields.len() {
+            return Err(EmitError::Internal(format!(
+                "variant {variant} of type {} takes {} fields, not {}",
+                ty.0,
+                layout.fields.len(),
+                fields.len()
+            )));
+        }
+        let mut bytes = vec![0u8; layout.size as usize];
+        bytes[..4].copy_from_slice(&variant.to_le_bytes());
+        for (field, operand) in layout.fields.iter().zip(fields) {
+            let at = field.offset as usize;
+            match (field.repr, operand) {
+                (Repr::Bool, Operand::Literal(Literal::Bool(value))) => {
+                    bytes[at] = u8::from(*value)
+                }
+                (Repr::Int, Operand::Literal(Literal::Int(value))) => {
+                    bytes[at..at + 8].copy_from_slice(&value.to_le_bytes());
+                }
+                (Repr::Float, Operand::Literal(Literal::Float(value))) => {
+                    bytes[at..at + 8].copy_from_slice(&value.to_le_bytes());
+                }
+                _ => return Ok(None),
+            }
+        }
+        let align = layout.align;
+        let key = (ty, bytes);
+        if let Some(&address) = self.variant_blocks.get(&key) {
+            return Ok(Some(address));
+        }
+        let address = self.module.add_static(&key.1, align);
+        self.variant_blocks.insert(key, address);
+        Ok(Some(address))
+    }
+
+    pub fn sync_out(&self, sink: &mut wasm_encoder::InstructionSink<'_>) {
+        let globals = self.globals;
+        for (global, field) in [
+            (globals.sp, offset::REGISTERS_SP),
+            (globals.limit, offset::REGISTERS_LIMIT),
+            (globals.base, offset::REGISTERS_BASE),
+        ] {
+            sink.global_get(globals.registers)
+                .global_get(global)
+                .i32_store(memory_argument(field, 2));
+        }
+    }
+
+    pub fn sync_in(&self, sink: &mut wasm_encoder::InstructionSink<'_>) {
+        let globals = self.globals;
+        for (global, field) in [
+            (globals.sp, offset::REGISTERS_SP),
+            (globals.limit, offset::REGISTERS_LIMIT),
+            (globals.base, offset::REGISTERS_BASE),
+        ] {
+            sink.global_get(globals.registers)
+                .i32_load(memory_argument(field, 2))
+                .global_set(global);
+        }
+    }
+
+    fn emit_shell(&mut self, init_args: u32) -> Result<(), EmitError> {
+        let main_task = self.emit_main_task()?;
+        let main_slot = self.module.add_table_entry(main_task);
+
+        let run_type = self.module.signature(&[ValType::I32], &[ValType::I32]);
+        let status_type = self.module.signature(&[], &[ValType::I32]);
+
+        let run_import = self.module.import_runtime(RuntimeImport::Run)?;
+        let run = self.module.declare_function(run_type);
+        let mut code = Code::default();
+        code.sink().local_get(0).return_call(run_import).end();
+        self.module.define_function(run, code.finish(Vec::new()))?;
+
+        let exit_import = self.module.import_runtime(RuntimeImport::ExitCode)?;
+        let exit_code = self.module.declare_function(status_type);
+        let mut code = Code::default();
+        code.sink().return_call(exit_import).end();
+        self.module
+            .define_function(exit_code, code.finish(Vec::new()))?;
+
+        let init = self.emit_init(init_args, main_slot)?;
+        self.module.export_function(export::INIT, init);
+        self.module.export_function(export::RUN, run);
+        self.module.export_function(export::EXIT_CODE, exit_code);
+        Ok(())
+    }
+
+    fn emit_main_task(&mut self) -> Result<u32, EmitError> {
+        let program = self.program;
+        let main = program.function(program.entry);
+        if !main.fails.is_empty() {
+            return Err(EmitError::NotImplemented {
+                feature: "the report of a failure that leaves main",
+                span: Some(main.span),
+            });
+        }
+        let exit_code = self.exit_code_layout(main)?;
+        let main_entry = self.functions[program.entry.0 as usize].entry;
+        let set_exit = self.module.import_runtime(RuntimeImport::SetExit)?;
+        let defect = self.module.import_host(HostImport::Defect)?;
+        let rule = self.module.link.rule(tero_rules::host::entry::EXIT_CODE);
+        let site = self.site(main.span);
+
+        let status_type = self.module.signature(&[], &[ValType::I32]);
+        let index = self.module.declare_function(status_type);
+        let mut code = Code::default();
+        let mut sink = code.sink();
+        self.sync_in(&mut sink);
+        sink.call(main_entry).local_set(0);
+        sink.local_get(0)
+            .i32_load(memory_argument(0, 2))
+            .i32_const(exit_code.success as i32)
+            .i32_eq()
+            .if_(BlockType::Empty)
+            .i32_const(0)
+            .call(set_exit)
+            .else_()
+            .local_get(0)
+            .i64_load(memory_argument(exit_code.code_offset, 3))
+            .local_tee(1)
+            .i64_const(1)
+            .i64_sub()
+            .i64_const(255)
+            .i64_ge_u()
+            .if_(BlockType::Empty)
+            .i32_const(rule)
+            .i32_const(site)
+            .call(defect)
+            .unreachable()
+            .end()
+            .local_get(1)
+            .i32_wrap_i64()
+            .call(set_exit)
+            .end();
+        self.sync_out(&mut sink);
+        sink.i32_const(status::READY).end();
+        let body = code.finish(vec![ValType::I32, ValType::I64]);
+        self.module.define_function(index, body)?;
+        Ok(index)
+    }
+
+    fn exit_code_layout(&self, main: &Function) -> Result<ExitCodeLayout, EmitError> {
+        let broken = || EmitError::Internal("main does not return an ExitCode".to_string());
+        let ty = self.program.type_def(main.result);
+        let TypeKind::Sum { variants } = &ty.kind else {
+            return Err(broken());
+        };
+        let Shape::Sum { variants: layouts } = &self.layouts.get(main.result).shape else {
+            return Err(broken());
+        };
+        let success = variants
+            .iter()
+            .position(|variant| variant.name == "Success" && variant.fields.is_empty())
+            .ok_or_else(broken)?;
+        let failure = variants
+            .iter()
+            .position(|variant| variant.name == "Failure" && variant.fields.len() == 1)
+            .ok_or_else(broken)?;
+        let code_offset = layouts[failure].fields[0].offset;
+        Ok(ExitCodeLayout {
+            success: success as u32,
+            code_offset,
+        })
+    }
+
+    fn emit_init(&mut self, init_args: u32, main_slot: u32) -> Result<u32, EmitError> {
+        let rt_init = self.module.import_runtime(RuntimeImport::Init)?;
+        let static_end = self.module.static_len();
+        let table_size = self.module.table_len();
+        let globals = self.globals;
+        let static_base = LINK_GLOBAL_STATIC_BASE;
+        let table_base = LINK_GLOBAL_TABLE_BASE;
+
+        let status_type = self.module.signature(&[], &[ValType::I32]);
+        let index = self.module.declare_function(status_type);
+        let mut code = Code::default();
+        let mut sink = code.sink();
+        let field = |name: u32| memory_argument(init_args + name, 2);
+        sink.global_get(static_base)
+            .i32_const(ABI_VERSION as i32)
+            .i32_store(field(offset_of!(InitArgs, abi_version) as u32));
+        sink.global_get(static_base)
+            .global_get(static_base)
+            .i32_store(field(offset_of!(InitArgs, static_base) as u32));
+        sink.global_get(static_base)
+            .global_get(static_base)
+            .i32_const(static_end as i32)
+            .i32_add()
+            .i32_store(field(offset_of!(InitArgs, static_end) as u32));
+        sink.global_get(static_base)
+            .global_get(table_base)
+            .i32_store(field(offset_of!(InitArgs, table_base) as u32));
+        sink.global_get(static_base)
+            .i32_const(table_size as i32)
+            .i32_store(field(offset_of!(InitArgs, table_size) as u32));
+        sink.global_get(static_base)
+            .global_get(table_base)
+            .i32_const(main_slot as i32)
+            .i32_add()
+            .i32_store(field(offset_of!(InitArgs, main_task) as u32));
+        for &(record, first_slot) in &self.host.patches {
+            sink.global_get(static_base)
+                .global_get(table_base)
+                .i32_const(first_slot as i32)
+                .i32_add()
+                .i32_store(memory_argument(record + offset::HANDLER_OPERATIONS, 2));
+        }
+        sink.global_get(static_base)
+            .i32_const(init_args as i32)
+            .i32_add()
+            .call(rt_init)
+            .local_tee(0)
+            .global_set(globals.registers)
+            .local_get(0)
+            .i32_eqz()
+            .end();
+        let body = code.finish(vec![ValType::I32]);
+        self.module.define_function(index, body)?;
+        Ok(index)
+    }
+}
+
+struct ExitCodeLayout {
+    success: u32,
+    code_offset: u32,
+}

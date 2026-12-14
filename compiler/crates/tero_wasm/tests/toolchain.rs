@@ -163,25 +163,3 @@ fn smoke_module_runs_under_the_web_host() {
 fn smoke_module_links_with_the_runtime_module() {
     run_on_the_web_host("smoke-linked.wasm", Some(runtime_module()));
 }
-
-#[test]
-fn emit_reports_what_is_missing_instead_of_panicking() {
-    let program = tero_core::Program {
-        types: Vec::new(),
-        capabilities: Vec::new(),
-        functions: Vec::new(),
-        handlers: Vec::new(),
-        machines: Vec::new(),
-        constants: Vec::new(),
-        entry: tero_core::FunctionId(0),
-        tests: Vec::new(),
-        suites: Vec::new(),
-        undecided: Vec::new(),
-    };
-    let sources = tero_base::SourceMap::default();
-    let error = tero_wasm::emit(&program, &sources).expect_err("not implemented yet");
-    assert!(matches!(
-        error,
-        EmitError::NotImplemented { span: None, .. }
-    ));
-}

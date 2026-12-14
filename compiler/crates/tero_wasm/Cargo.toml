@@ -8,6 +8,7 @@ publish.workspace = true
 tero_abi = { path = "../tero_abi" }
 tero_base = { path = "../tero_base" }
 tero_core = { path = "../tero_core" }
+tero_library = { path = "../tero_library" }
 tero_rules = { path = "../tero_rules" }
 wasm-encoder = { version = "0.263", default-features = false, features = ["std"] }
 
