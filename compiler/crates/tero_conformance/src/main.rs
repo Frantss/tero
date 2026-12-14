@@ -22,6 +22,18 @@ fn main() -> ExitCode {
             }
         };
     }
+    if let Some(at) = arguments
+        .iter()
+        .position(|argument| argument == "--diagnose")
+    {
+        return match arguments.get(at + 1) {
+            Some(key) => diagnose(&suite, key),
+            None => {
+                eprintln!("--diagnose needs an example key, such as 06-types#24");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let show_details = arguments.iter().any(|argument| argument == "--failures");
     let (reports, outcomes) = suite.report();
     print!("{}", render_report(&reports));
@@ -65,4 +77,28 @@ fn show(suite: &Suite, key: &str) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn diagnose(suite: &Suite, key: &str) -> ExitCode {
+    let Some((chapter, example)) = suite.examples().find(|(_, example)| example.key == key) else {
+        eprintln!("no example {key}");
+        return ExitCode::FAILURE;
+    };
+    let placed = match suite.place(chapter, example) {
+        Ok(placed) => placed,
+        Err(reason) => {
+            println!("{reason}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let compilation =
+        tero_driver::compile(&placed.project, placed.mode, tero_driver::Stop::AfterCheck);
+    println!(
+        "{key} {:?} completed {:?}",
+        example.expectation, compilation.completed
+    );
+    for diagnostic in &compilation.diagnostics {
+        println!("{}", diagnostic.render(&compilation.sources));
+    }
+    ExitCode::SUCCESS
 }
