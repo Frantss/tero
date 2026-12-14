@@ -87,3 +87,19 @@ fn an_offset_after_a_clock_or_a_date_breaks_forms_only_once() {
     assert_eq!(rules, [rule(tero_rules::lexical::time::FORMS_ONLY)]);
     assert_eq!(spans, [(12, 29)]);
 }
+
+#[test]
+fn a_leap_second_is_a_time_literal_as_temporal_reads_it() {
+    let compilation = compile_files(&[("app/values.tero", "let late = @23:59:60;\n")]);
+    assert_eq!(
+        rule_names(&compilation),
+        Vec::<String>::new(),
+        "{:?}",
+        rendered(&compilation)
+    );
+    let compilation = compile_files(&[("app/values.tero", "let late = @23:59:61;\n")]);
+    assert_eq!(
+        rule_names(&compilation),
+        [rule(tero_rules::lexical::time::CHECKED)]
+    );
+}

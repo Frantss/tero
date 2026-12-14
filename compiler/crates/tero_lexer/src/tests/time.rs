@@ -128,7 +128,7 @@ fn a_time_that_does_not_exist_breaks_time_checked() {
         "@25:00",
         "@24:00",
         "@09:60",
-        "@09:00:60",
+        "@09:00:61",
         "@2026-12-14T24:00",
         "@2026-12-14T09:00:00+24:00",
         "@2026-12-14T09:00:00+01:60",
@@ -225,4 +225,23 @@ fn an_at_sign_inside_a_string_is_text() {
         single_kind("\"@stripe/charges\""),
         TokenKind::String(_)
     ));
+}
+
+#[test]
+fn second_sixty_is_read_as_second_fifty_nine_as_temporal_reads_it() {
+    assert_eq!(
+        single_kind("@23:59:60"),
+        TokenKind::Time(TimeValue::Time(clock(23, 59, 59, 0)))
+    );
+    assert_eq!(
+        single_kind("@2016-12-31T23:59:60"),
+        TokenKind::Time(TimeValue::DateTime(
+            date(2016, 12, 31),
+            clock(23, 59, 59, 0)
+        ))
+    );
+    assert_eq!(
+        single_kind("@2016-12-31T23:59:60Z"),
+        single_kind("@2016-12-31T23:59:59Z")
+    );
 }

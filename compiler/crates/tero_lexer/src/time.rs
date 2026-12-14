@@ -235,16 +235,16 @@ fn checked_clock(clock: &RawClock) -> Result<TimeOfDay, String> {
             clock.minute
         ));
     }
-    if clock.second > 59 {
+    if clock.second > 60 {
         return Err(format!(
-            "second {:02} doesn't exist: seconds go from 00 to 59",
+            "second {:02} doesn't exist: seconds go from 00 to 60",
             clock.second
         ));
     }
     Ok(TimeOfDay {
         hour: clock.hour as u8,
         minute: clock.minute as u8,
-        second: clock.second as u8,
+        second: clock.second.min(59) as u8,
         nanosecond: clock.nanosecond,
     })
 }
