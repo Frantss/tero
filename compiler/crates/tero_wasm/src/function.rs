@@ -10,6 +10,7 @@ use tero_rules::RuleId;
 use wasm_encoder::{BlockType, InstructionSink, ValType};
 
 use crate::EmitError;
+use crate::constants::Immediate;
 use crate::failures::FailureState;
 use crate::layout::Repr;
 use crate::program::Emitter;
@@ -532,8 +533,44 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
                 Ok(repr)
             }
             Operand::Literal(literal) => self.literal(literal),
-            Operand::Constant(_) => Err(self.unsupported("constants")),
+            Operand::Constant(constant) => self.constant(*constant),
         }
+    }
+
+    fn constant(&mut self, constant: tero_core::ConstantId) -> Result<Repr, EmitError> {
+        let immediate = self.emitter.constant_immediate(constant)?;
+        let ty = self.emitter.program.constants[constant.0 as usize].ty;
+        let repr = self.emitter.layouts.repr(ty);
+        match immediate {
+            Immediate::Empty => {}
+            Immediate::Bool(value) => {
+                self.ins().i32_const(i32::from(value));
+            }
+            Immediate::Int(value) => {
+                self.ins().i64_const(value);
+            }
+            Immediate::Float(value) => {
+                self.ins().f64_const(value.into());
+            }
+            Immediate::Decimal(low, high) => {
+                self.ins().i64_const(low).i64_const(high);
+            }
+            Immediate::Tag(index) => {
+                self.ins().i32_const(index as i32);
+            }
+            Immediate::Pointer(offset) => self.static_address(offset),
+            Immediate::View(0) => {
+                self.ins().i64_const(0);
+            }
+            Immediate::View(view) => {
+                self.ins()
+                    .global_get(crate::LINK_GLOBAL_STATIC_BASE)
+                    .i64_extend_i32_u()
+                    .i64_const(view)
+                    .i64_add();
+            }
+        }
+        Ok(repr)
     }
 
     fn literal(&mut self, literal: &Literal) -> Result<Repr, EmitError> {

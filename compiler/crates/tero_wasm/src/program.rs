@@ -49,6 +49,7 @@ pub(crate) struct Emitter<'p> {
     pub storage: StorageState,
     literals: HashMap<String, u32>,
     time_blocks: HashMap<Vec<u8>, u32>,
+    pub constants: crate::constants::ConstantState,
     variant_blocks: HashMap<(TypeId, Vec<u8>), u32>,
     sites: HashMap<Span, i32>,
 }
@@ -127,6 +128,7 @@ impl<'p> Emitter<'p> {
             storage: StorageState::default(),
             literals: HashMap::new(),
             time_blocks: HashMap::new(),
+            constants: crate::constants::ConstantState::default(),
             variant_blocks: HashMap::new(),
             sites: HashMap::new(),
         };
@@ -479,6 +481,7 @@ impl<'p> Emitter<'p> {
 
     fn emit_init(&mut self, init_args: u32, main_slot: u32) -> Result<u32, EmitError> {
         let rt_init = self.module.import_runtime(RuntimeImport::Init)?;
+        let relocations = self.relocation_table();
         let static_end = self.module.static_len();
         let table_size = self.module.table_len();
         let globals = self.globals;
@@ -526,16 +529,78 @@ impl<'p> Emitter<'p> {
                 .i32_store(memory_argument(record + offset::HANDLER_OPERATIONS, 2));
         }
         self.emit_closure_patches(&mut sink);
+        if let Some((table, count)) = relocations {
+            sink.i32_const(0)
+                .local_set(1)
+                .block(BlockType::Empty)
+                .loop_(BlockType::Empty)
+                .local_get(1)
+                .i32_const(count as i32)
+                .i32_ge_u()
+                .br_if(1)
+                .global_get(static_base)
+                .global_get(static_base)
+                .i32_const(table as i32)
+                .i32_add()
+                .local_get(1)
+                .i32_const(2)
+                .i32_shl()
+                .i32_add()
+                .i32_load(memory_argument(0, 2))
+                .i32_add()
+                .local_set(2)
+                .local_get(2)
+                .local_get(2)
+                .i32_load(memory_argument(0, 2))
+                .global_get(static_base)
+                .i32_add()
+                .i32_store(memory_argument(0, 2))
+                .local_get(1)
+                .i32_const(1)
+                .i32_add()
+                .local_set(1)
+                .br(0)
+                .end()
+                .end();
+        }
         sink.global_get(static_base)
             .i32_const(init_args as i32)
             .i32_add()
             .call(rt_init)
             .local_tee(0)
-            .global_set(globals.registers)
-            .local_get(0)
-            .i32_eqz()
-            .end();
-        let body = code.finish(vec![ValType::I32]);
+            .global_set(globals.registers);
+        let rehash = if self.constants.rehash.is_empty() {
+            None
+        } else {
+            Some(self.module.import_runtime(RuntimeImport::MapRehash)?)
+        };
+        for constant in &self.constants.rehash {
+            sink.global_get(static_base)
+                .i64_extend_i32_u()
+                .i64_const(constant.view)
+                .i64_add()
+                .global_get(static_base)
+                .i32_const(constant.kind as i32)
+                .i32_add();
+            for slot in [
+                constant.functions.map(|functions| functions.equal_slot),
+                constant.functions.map(|functions| functions.hash_slot),
+            ] {
+                match slot {
+                    Some(slot) => {
+                        sink.global_get(table_base).i32_const(slot as i32).i32_add();
+                    }
+                    None => {
+                        sink.i32_const(0);
+                    }
+                }
+            }
+            if let Some(rehash) = rehash {
+                sink.call(rehash);
+            }
+        }
+        sink.local_get(0).i32_eqz().end();
+        let body = code.finish(vec![ValType::I32, ValType::I32, ValType::I32]);
         self.module.define_function(index, body)?;
         Ok(index)
     }
