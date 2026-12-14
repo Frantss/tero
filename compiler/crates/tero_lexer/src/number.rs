@@ -303,7 +303,12 @@ fn number_outcome(
         (b'f', Some(fraction)) => float_value(&integer_digits, fraction)
             .map(|value| TokenKind::Float { value })
             .ok_or_else(|| {
-                out_of_range(format!("the Float literal `{literal}` is too large for a Float"))
+                Rejection::unsupported(
+                    lexical::number::RANGE,
+                    start,
+                    end,
+                    "a Float literal whose nearest binary64 value is infinity",
+                )
             }),
         (_, fraction) => decimal_value(&integer_digits, fraction.unwrap_or(""))
             .map(TokenKind::Decimal)

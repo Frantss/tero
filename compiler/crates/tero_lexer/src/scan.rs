@@ -7,6 +7,7 @@ use crate::token::TokenKind;
 pub(crate) enum Reason {
     Broken,
     Undecided,
+    Unsupported,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,6 +47,21 @@ impl Rejection {
             start,
             end,
             message: construct.into(),
+        }
+    }
+
+    pub(crate) fn unsupported(
+        rule: RuleId,
+        start: usize,
+        end: usize,
+        what: impl Into<String>,
+    ) -> Rejection {
+        Rejection {
+            rule,
+            reason: Reason::Unsupported,
+            start,
+            end,
+            message: what.into(),
         }
     }
 

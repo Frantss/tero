@@ -373,3 +373,21 @@ fn a_name_that_is_never_imported_is_still_reported_at_each_use() {
         rendered(&compilation)
     );
 }
+
+#[test]
+fn a_float_literal_beyond_every_finite_value_is_unsupported_and_names_no_broken_rule() {
+    let digits = format!("2{}", "0".repeat(308));
+    let mut grouped = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index) % 3 == 0 {
+            grouped.push('_');
+        }
+        grouped.push(digit);
+    }
+    let text = format!("let big = {grouped}.0f;\n");
+    let diagnostic = single_diagnostic_in(&text);
+    assert_eq!(
+        diagnostic.code,
+        tero_base::Code::Unsupported(tero_rules::lexical::number::RANGE)
+    );
+}

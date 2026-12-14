@@ -60,6 +60,9 @@ impl<'a> Lexer<'a> {
         let diagnostic = match rejection.reason {
             Reason::Broken => Diagnostic::rule(rejection.rule, span, rejection.message),
             Reason::Undecided => Diagnostic::undecided(rejection.rule, span, &rejection.message),
+            Reason::Unsupported => {
+                Diagnostic::unsupported(rejection.rule, span, &rejection.message)
+            }
         };
         self.diagnostics.push(diagnostic);
     }

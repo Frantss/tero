@@ -139,8 +139,39 @@ fn float_literals_give_the_nearest_binary64_value() {
             value: "0.1".parse().unwrap()
         }
     );
-    let grouped = format!("999{}", "_999".repeat(120));
-    rejected_with(&format!("{grouped}.0f"), lexical::number::RANGE);
+}
+
+fn grouped_digits(digits: &str) -> String {
+    let mut groups: Vec<&str> = Vec::new();
+    let mut end = digits.len();
+    while end > 3 {
+        groups.push(&digits[end - 3..end]);
+        end -= 3;
+    }
+    groups.push(&digits[..end]);
+    groups.reverse();
+    groups.join("_")
+}
+
+#[test]
+fn the_largest_finite_float_is_accepted() {
+    let digits = format!("{:.0}", f64::MAX);
+    assert_eq!(
+        single_kind(&format!("{}.0f", grouped_digits(&digits))),
+        TokenKind::Float { value: f64::MAX }
+    );
+}
+
+#[test]
+fn a_float_literal_whose_nearest_value_is_infinity_is_unsupported_not_broken() {
+    let digits = format!("2{}", "0".repeat(308));
+    let text = format!("{}.0f", grouped_digits(&digits));
+    let diagnostic = super::rejection(&text);
+    assert_eq!(
+        diagnostic.code,
+        tero_base::Code::Unsupported(lexical::number::RANGE)
+    );
+    assert_eq!(covered(&text, &diagnostic), text);
 }
 
 #[test]
