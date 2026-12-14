@@ -15,6 +15,8 @@ pub(crate) enum Ctx {
     Divisor,
     FunctionResult,
     TasksFirstResult,
+    RejectType,
+    AfterDuration,
 }
 
 impl Checker<'_> {
@@ -85,6 +87,8 @@ impl Checker<'_> {
             Ctx::Guard => return tero_rules::matching::guard::BOOL,
             Ctx::Divisor => return tero_rules::expressions::arithmetic::DIVISOR,
             Ctx::TasksFirstResult => return tero_rules::tasks::first::RESULT,
+            Ctx::RejectType => return tero_rules::machines::reject::TYPE,
+            Ctx::AfterDuration => return tero_rules::machines::after::DURATION,
             Ctx::Default | Ctx::FunctionResult => {}
         }
         let actual = self.vars.deep(actual);

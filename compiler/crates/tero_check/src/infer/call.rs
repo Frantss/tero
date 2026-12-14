@@ -32,6 +32,21 @@ impl Checker<'_> {
         }
         match res {
             Some(Res::Local(local)) => self.call_value(expr, call, local),
+            Some(Res::MachineOp(op)) => {
+                let machine = call.namespace.as_ref().and_then(|namespace| {
+                    match res_of(self.input, namespace.name.id) {
+                        Some(Res::Def(def)) => Some(def),
+                        _ => None,
+                    }
+                });
+                match machine {
+                    Some(machine) => self.machine_call(expr, call, machine, op),
+                    None => {
+                        self.args_untyped(&call.args);
+                        (T::Error, Vec::new())
+                    }
+                }
+            }
             Some(Res::Def(def)) => match self.resolved.defs[def.0 as usize].kind {
                 DefKind::Function | DefKind::Operation { .. } => {
                     self.call_declared(expr, call, def, expected)
@@ -48,7 +63,7 @@ impl Checker<'_> {
         }
     }
 
-    fn args_untyped(&mut self, args: &[Expr]) {
+    pub(crate) fn args_untyped(&mut self, args: &[Expr]) {
         for arg in args {
             self.expr(arg, Some(&T::Error));
         }
@@ -105,7 +120,7 @@ impl Checker<'_> {
         (result, Vec::new())
     }
 
-    fn check_arguments(
+    pub(crate) fn check_arguments(
         &mut self,
         expr: &Expr,
         args: &[Expr],

@@ -165,6 +165,23 @@ pub enum TypeDefKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StateInfo {
+    pub def: DefId,
+    pub name: String,
+    pub is_start: bool,
+    pub is_final: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MachineInfo {
+    pub parameters: Vec<TyId>,
+    pub context: TyId,
+    pub event: TyId,
+    pub rejection: TyId,
+    pub states: Vec<StateInfo>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TypeDefInfo {
     pub params: u32,
     pub opaque: bool,
@@ -279,6 +296,7 @@ pub struct TypedProgram {
     pub types: TypeTable,
     pub builtins: Option<Builtins>,
     pub type_defs: HashMap<DefId, TypeDefInfo>,
+    pub machines: HashMap<DefId, MachineInfo>,
     pub signatures: HashMap<DefId, FnSig>,
     pub constant_types: HashMap<DefId, TyId>,
     pub expr_types: HashMap<NodeId, TyId>,

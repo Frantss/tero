@@ -61,7 +61,8 @@ impl Checker<'_> {
                         }
                         self.finish_body();
                     }
-                    Item::Type(_) | Item::Effect(_) | Item::Machine(_) | Item::Suite(_) => {}
+                    Item::Machine(decl) => self.check_machine(def, decl),
+                    Item::Type(_) | Item::Effect(_) | Item::Suite(_) => {}
                 }
             }
         }

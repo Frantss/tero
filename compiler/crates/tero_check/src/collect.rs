@@ -59,13 +59,26 @@ impl Checker<'_> {
     fn register_types(&mut self) {
         let input = self.input;
         let mut variant_defs: HashMap<(DefId, u32), DefId> = HashMap::new();
+        let mut state_defs: HashMap<(DefId, u32), DefId> = HashMap::new();
         for def in &self.resolved.defs {
-            if let DefKind::Variant { parent, index } = def.kind {
-                variant_defs.insert((parent, index), def.id);
+            match def.kind {
+                DefKind::Variant { parent, index } => {
+                    variant_defs.insert((parent, index), def.id);
+                }
+                DefKind::State { machine, index } => {
+                    state_defs.insert((machine, index), def.id);
+                }
+                _ => {}
             }
         }
         for (file_index, file) in input.program.files.iter().enumerate() {
             for (item_index, item) in file.items.iter().enumerate() {
+                if let Item::Machine(decl) = item {
+                    if let Some(def) = self.items.def_of(file_index, item_index, item) {
+                        self.register_machine_type(def, decl, &state_defs);
+                    }
+                    continue;
+                }
                 let Item::Type(decl) = item else { continue };
                 let Some(def) = self.items.def_of(file_index, item_index, item) else {
                     continue;
@@ -100,6 +113,81 @@ impl Checker<'_> {
                 );
             }
         }
+    }
+
+    fn register_machine_type(
+        &mut self,
+        def: DefId,
+        decl: &tero_ast::MachineDecl,
+        state_defs: &HashMap<(DefId, u32), DefId>,
+    ) {
+        let variants = decl
+            .states
+            .iter()
+            .enumerate()
+            .filter_map(|(index, state)| {
+                state_defs
+                    .get(&(def, index as u32))
+                    .map(|state_def| VariantInfo {
+                        def: *state_def,
+                        name: state.name.text.clone(),
+                        fields: Some(Vec::new()),
+                    })
+            })
+            .collect();
+        self.typed.type_defs.insert(
+            def,
+            TypeDefInfo {
+                params: 0,
+                opaque: false,
+                kind: TypeDefKind::Sum(variants),
+            },
+        );
+    }
+
+    fn collect_machine(&mut self, def: DefId, decl: &tero_ast::MachineDecl) {
+        let parameters = self.params_of(&decl.params);
+        let context = self.convert_type(&decl.context);
+        let event = self.convert_type(&decl.event);
+        let rejection = self.convert_type(&decl.rejection);
+        let mut states = Vec::new();
+        let mut variant_fields = Vec::new();
+        for state in &decl.states {
+            let state_def = self.resolved.member(def, &state.name.text);
+            variant_fields.push(if state.fields.is_empty() {
+                None
+            } else {
+                Some(self.convert_fields(&state.fields))
+            });
+            if let Some(state_def) = state_def {
+                states.push(tero_types::StateInfo {
+                    def: state_def,
+                    name: state.name.text.clone(),
+                    is_start: state.kind == tero_ast::StateKind::Start,
+                    is_final: state.kind == tero_ast::StateKind::Final,
+                });
+            }
+        }
+        if let Some(TypeDefKind::Sum(infos)) = self
+            .typed
+            .type_defs
+            .get_mut(&def)
+            .map(|info| &mut info.kind)
+        {
+            for (info, fields) in infos.iter_mut().zip(variant_fields) {
+                info.fields = fields;
+            }
+        }
+        self.typed.machines.insert(
+            def,
+            tero_types::MachineInfo {
+                parameters,
+                context,
+                event,
+                rejection,
+                states,
+            },
+        );
     }
 
     fn convert_fields(&mut self, fields: &[FieldDecl]) -> Vec<FieldInfo> {
@@ -330,6 +418,7 @@ impl Checker<'_> {
                     },
                 );
                 self.typed.bodies.insert(def, BodyFacts::default());
+                self.collect_machine(def, decl);
                 self.conv_owner = None;
             }
             Item::Suite(decl) => {

@@ -198,7 +198,9 @@ impl Checker<'_> {
         ) else {
             return T::Error;
         };
-        let DefKind::Variant { index, .. } = self.resolved.defs[variant_def.0 as usize].kind else {
+        let (DefKind::Variant { index, .. } | DefKind::State { index, .. }) =
+            self.resolved.defs[variant_def.0 as usize].kind
+        else {
             return T::Error;
         };
         let (own, target) = self.target_for(parent, scrutinee, pattern.span);

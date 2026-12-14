@@ -256,14 +256,30 @@ impl Checker<'_> {
                 }
                 _ => T::Error,
             },
+            Some(Res::Context) => self.machine_context(name.span),
             _ => T::Error,
         }
     }
 
     pub(crate) fn field_of(&self, base: &T, name: &str) -> FieldLookup {
-        let T::Named(def, args) = self.shallow(base) else {
+        let shown = self.shallow(base);
+        if let T::Final(machine) = shown {
+            return match self.snapshot_field(machine, name) {
+                Some((reference, ty)) => FieldLookup::Found(reference, ty),
+                None => FieldLookup::Missing,
+            };
+        }
+        let T::Named(def, args) = shown else {
             return FieldLookup::Missing;
         };
+        if def == self.b.snapshot
+            && let Some(T::Named(machine, _)) = args.first().map(|arg| self.shallow(arg))
+        {
+            return match self.snapshot_field(machine, name) {
+                Some((reference, ty)) => FieldLookup::Found(reference, ty),
+                None => FieldLookup::Missing,
+            };
+        }
         if [self.b.snapshot, self.b.machine, self.b.address].contains(&def) {
             return FieldLookup::Opaque;
         }
@@ -481,7 +497,7 @@ impl Checker<'_> {
         record_t
     }
 
-    fn field_values_only(&mut self, fields: &[FieldInit]) {
+    pub(crate) fn field_values_only(&mut self, fields: &[FieldInit]) {
         for field in fields {
             match field {
                 FieldInit::Field {
@@ -619,7 +635,9 @@ impl Checker<'_> {
             }
             return T::Error;
         };
-        let DefKind::Variant { index, .. } = self.resolved.defs[variant_def.0 as usize].kind else {
+        let (DefKind::Variant { index, .. } | DefKind::State { index, .. }) =
+            self.resolved.defs[variant_def.0 as usize].kind
+        else {
             return T::Error;
         };
         let arity = self

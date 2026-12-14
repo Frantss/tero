@@ -278,6 +278,14 @@ impl Checker<'_> {
             );
             return;
         }
+        if matches!(&shown, T::Named(def, _) if *def == self.b.address) {
+            self.report_undecided(
+                tero_rules::machines::address::EQUALITY,
+                span,
+                "`==` on an address",
+            );
+            return;
+        }
         let dependency = self.dependency(&shown);
         if dependency.definite {
             let message = format!(
