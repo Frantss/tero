@@ -14,8 +14,7 @@ const GENERATION: u32 = DONE_LIST + 4;
 const ACTIVE: u32 = GENERATION + 4;
 const FREE: u32 = ACTIVE + 4;
 const HALF: u32 = FREE + 4;
-const LAST_DURATION: u32 = (HALF + 4).next_multiple_of(8);
-const RUNNER: u32 = LAST_DURATION + 16;
+const RUNNER: u32 = (HALF + 4).next_multiple_of(8);
 const ARENA_SIZE: u32 = 208;
 const LEFT: u32 = (RUNNER + size_of::<TaskControlBlock>() as u32).next_multiple_of(8);
 const RIGHT: u32 = LEFT + ARENA_SIZE;
@@ -458,8 +457,6 @@ impl<P: Platform> Runtime<P> {
         if p.load(state + JOB_COUNT) == 0 {
             return Ok(());
         }
-        p.store_wide(m + LAST_DURATION, 0);
-        p.store_wide(m + LAST_DURATION + 8, 0);
         let now = p.steady_now();
         for i in 0..p.load(state + JOB_COUNT) {
             let spec = desc + p.load(state + JOBS) + i * JOB_SIZE;
@@ -580,20 +577,6 @@ impl<P: Platform> Runtime<P> {
             }
             if code == status::READY && p.load(scope + SCOPE_JOIN) == 0 {
                 let spec = p.load(job + JOB_DESC);
-                if p.load(spec + DURATION) != 0 {
-                    let ns =
-                        crate::time::compute::total(self.duration_at(p.load(job + WORK_INPUT)));
-                    let previous = i128::from(p.load_wide(m + LAST_DURATION))
-                        | (i128::from(p.load_wide(m + LAST_DURATION + 8)) << 64);
-                    if previous == ns {
-                        return Err(Stop::Undecided {
-                            rule: RuntimeRule::SameMoment,
-                            site: p.load(spec + SITE) as i32,
-                        });
-                    }
-                    p.store_wide(m + LAST_DURATION, ns as u64);
-                    p.store_wide(m + LAST_DURATION + 8, (ns >> 64) as u64);
-                }
                 let node = self.in_arena(m + QUEUE, || {
                     let n = self.allocate_block(NODE_SIZE, p.load(spec + SITE) as i32)?;
                     let result = if p.load(spec + DURATION) == 0 {

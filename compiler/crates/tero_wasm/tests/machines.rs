@@ -270,23 +270,14 @@ fn exercise() -> ExitCode {{
 
 #[test]
 fn timers_stop_on_open_durations_only_when_reached() {
-    for (name, ns, second, rule) in [
-        ("zero", 0, "", "machines.after.not_positive"),
-        ("negative", -1, "", "machines.after.not_positive"),
-        (
-            "same",
-            3,
-            "after context.limit => stay;",
-            "machines.after.same_moment",
-        ),
+    for (name, ns, rule) in [
+        ("zero", 0, "machines.after.not_positive"),
+        ("negative", -1, "machines.after.not_positive"),
     ] {
-        let timer = excerpt(REFERENCE, "type TimerEvent =", "```").replace(
-            "after context.limit => Idle;",
-            &format!("after context.limit => Idle;\n    {second}"),
-        );
+        let timer = excerpt(REFERENCE, "type TimerEvent =", "```");
         let (_, events) = native(
             name,
-            &timer,
+            timer,
             &format!(
                 r#"
     with Timer.run();
@@ -303,6 +294,156 @@ fn timers_stop_on_open_durations_only_when_reached() {
             "[{rule}] {events:?}"
         );
     }
+}
+
+const RACE: &str = r#"from "@tero/host" import { Clock, Console, native_clock, native_console };
+
+type RaceEvent =
+  | Go;
+
+type RaceContext = {
+  delay: Duration,
+};
+
+needs Clock
+machine Race(delay: Duration) -> Machine<RaceContext, RaceEvent, Never> {
+  initial {
+    return RaceContext { delay };
+  }
+
+  start state Racing {
+    after context.delay => Short;
+    after context.delay => Long;
+    on RaceEvent.Go => stay;
+  }
+
+  final state Short;
+  final state Long;
+}
+
+needs Race
+fn finish(race: Address<Race>) -> String {
+  let snapshot = Race.done(race);
+  return match snapshot.state {
+    Race.Short => "short",
+    Race.Long => "long",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  with Race.run();
+  let race = Race.start(Duration.seconds(1i));
+  Console.print(finish(race));
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn timers_that_pass_at_the_same_moment_take_the_outcome_written_first() {
+    let bytes = sample::fixture(RACE);
+    let (out, events) = printed(&run_everywhere(
+        "race-same-moment",
+        &bytes,
+        &Host::FakeClock,
+    ));
+    assert_eq!(out, "short\n", "[machines.after.same_moment]");
+    assert_eq!(
+        events,
+        [
+            r#"{"event":"wake","nanos":"1000000000"}"#.to_string(),
+            exit_line(0)
+        ]
+    );
+    let swapped = RACE
+        .replace(
+            "after context.delay => Short;",
+            "after context.delay => TEMP;",
+        )
+        .replace(
+            "after context.delay => Long;",
+            "after context.delay => Short;",
+        )
+        .replace(
+            "after context.delay => TEMP;",
+            "after context.delay => Long;",
+        );
+    let (out, _) = printed(&run_everywhere(
+        "race-swapped",
+        &sample::fixture(&swapped),
+        &Host::FakeClock,
+    ));
+    assert_eq!(out, "long\n", "[machines.after.same_moment]");
+}
+
+#[test]
+fn three_timers_of_one_state_take_the_first_and_every_state_entered_again_does_the_same() {
+    let source = r#"from "@tero/host" import { Clock, Console, native_clock, native_console };
+
+type Unit2 =
+  | Go;
+
+type Pace = {
+  step: Duration,
+};
+
+needs Clock
+machine Relay(step: Duration) -> Machine<Pace, Unit2, Never> {
+  initial {
+    return Pace { step };
+  }
+
+  start state First {
+    after context.step => Second;
+    after context.step => Lost;
+    after context.step => Lost;
+    on Unit2.Go => stay;
+  }
+
+  state Second {
+    after context.step => Third;
+    after context.step => Lost;
+    on Unit2.Go => stay;
+  }
+
+  state Third {
+    after context.step => Home;
+    after context.step => Lost;
+    after context.step => Lost;
+    on Unit2.Go => stay;
+  }
+
+  final state Home;
+  final state Lost;
+}
+
+needs Relay
+fn arrive(relay: Address<Relay>) -> String {
+  let snapshot = Relay.done(relay);
+  return match snapshot.state {
+    Relay.Home => "home",
+    Relay.Lost => "lost",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  with Relay.run();
+  let relay = Relay.start(Duration.milliseconds(5i));
+  Console.print(arrive(relay));
+  return ExitCode.Success;
+}
+"#;
+    let (out, events) = printed(&run_everywhere(
+        "three-timers",
+        &sample::fixture(source),
+        &Host::FakeClock,
+    ));
+    assert_eq!(out, "home\n", "[machines.after.same_moment]");
+    let wakes = events.iter().filter(|event| event.contains("wake")).count();
+    assert_eq!(wakes, 3, "{events:?}");
 }
 
 #[test]
