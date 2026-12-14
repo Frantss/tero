@@ -196,6 +196,17 @@ pub extern "C" fn rt_time(operation: i32, a: i64, b: i64, c: u32, site: i32) -> 
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rt_time_field(kind: i32, value: u32, field: u32, site: i32) -> i64 {
+    let op = settle(
+        tero_abi::TimeField::ALL
+            .get(field as usize)
+            .copied()
+            .ok_or_else(Stop::corrupt),
+    );
+    settle(runtime().time_field(kind, value, op, site))
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn rt_wait(duration: u32, site: i32) -> i32 {
     i32::from(settle(runtime().wait_duration(duration, site)))
 }

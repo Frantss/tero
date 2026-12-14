@@ -348,6 +348,38 @@ impl FunctionEmitter<'_, '_> {
 }
 
 impl FunctionEmitter<'_, '_> {
+    pub(crate) fn time_field(
+        &mut self,
+        value: &tero_core::Operand,
+        ty: tero_core::TypeId,
+        field: u32,
+    ) -> Result<Repr, EmitError> {
+        use tero_library::FieldKind;
+        let tero_core::TypeKind::Time(kind) = self.emitter.program.type_def(ty).kind else {
+            return Err(EmitError::Internal("invalid time receiver".into()));
+        };
+        let def = tero_core::time_kind_fields(kind)
+            .get(field as usize)
+            .ok_or_else(|| EmitError::Internal("missing time field".into()))?;
+        let op = tero_abi::TimeField::named(def.name)
+            .ok_or_else(|| self.unsupported("unknown time getter"))?;
+        let site = self.emitter.site(self.span);
+        self.ins().i32_const(abi_kind(kind));
+        self.operand(value)?;
+        self.ins().i32_const(op as i32).i32_const(site);
+        self.call_runtime(tero_abi::RuntimeImport::TimeField)?;
+        let repr = match def.kind {
+            FieldKind::Int => Repr::Int,
+            FieldKind::Bool => Repr::Bool,
+            FieldKind::String => Repr::View,
+            FieldKind::TimeZone => Repr::Pointer,
+        };
+        if matches!(repr, Repr::Bool | Repr::Pointer) {
+            self.ins().i32_wrap_i64();
+        }
+        Ok(repr)
+    }
+
     pub(crate) fn time_call(
         &mut self,
         call: &tero_core::Call,

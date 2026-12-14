@@ -453,6 +453,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
                 fields,
             } => self.variant(*ty, *variant, fields).map(Some),
             Expr::InjectUnion { member, value, .. } => self.inject_union(*member, value).map(Some),
+            Expr::TimeField { value, ty, field } => self.time_field(value, *ty, *field).map(Some),
             Expr::Field { value, ty, field } => self.field_read(value, *ty, *field).map(Some),
             Expr::VariantField {
                 value,
@@ -871,7 +872,7 @@ fn unsupported_name(expr: &Expr) -> &'static str {
         Expr::Field { .. } | Expr::VariantField { .. } | Expr::UnionMember { .. } => {
             "field and member reads"
         }
-        Expr::TimeField { .. } => "time field reads",
+        Expr::TimeField { .. } => "time getter",
         Expr::ArrayItem { .. } | Expr::ArraySlice { .. } => "array reads",
         Expr::MatchTemplate { .. } => "template matching",
         Expr::Array { .. } => "array literals",

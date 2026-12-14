@@ -1,4 +1,5 @@
 pub(crate) mod compute;
+mod fields;
 use core::fmt::{self, Write};
 use core::mem::{offset_of, size_of};
 

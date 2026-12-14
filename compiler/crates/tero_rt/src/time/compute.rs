@@ -4,7 +4,7 @@ use crate::{Platform, Runtime, Stop};
 use tero_abi::{InternalError, TIME_ZONE_NAMED, TIME_ZONE_OFFSET, TimeOp, View, time_kind::*};
 use tero_num::time::{NANOSECONDS_PER_DAY as DAY, days_from_civil, days_in_month, split_epoch};
 
-const SECOND: i128 = 1_000_000_000;
+pub(super) const SECOND: i128 = 1_000_000_000;
 const LIMIT: i128 = 100_000_000 * DAY;
 const UNITS: [i128; 7] = [DAY, 3600 * SECOND, 60 * SECOND, SECOND, 1_000_000, 1000, 1];
 type Duration = [i64; 10];
@@ -59,7 +59,7 @@ fn zone_rules() -> Stop {
 }
 
 impl<P: Platform> Runtime<P> {
-    fn time_zone(&self, at: u32) -> Result<Zone, Stop> {
+    pub(super) fn time_zone(&self, at: u32) -> Result<Zone, Stop> {
         if self.platform.load(at) == TIME_ZONE_OFFSET {
             return Ok(Zone::Fixed(self.platform.load(at + 4) as i32));
         }
@@ -98,7 +98,7 @@ impl<P: Platform> Runtime<P> {
         Ok(())
     }
 
-    fn plain_ns(&self, at: u32, kind: i32) -> i128 {
+    pub(super) fn plain_ns(&self, at: u32, kind: i32) -> i128 {
         let p = &self.platform;
         if matches!(kind, INSTANT | ZONED_DATE_TIME) {
             return epoch_nanoseconds(p.bytes(at, 16));
@@ -119,7 +119,7 @@ impl<P: Platform> Runtime<P> {
         duration_fields(self.platform.bytes(at, 80))
     }
 
-    fn write_value(&self, kind: i32, value: Parsed, site: i32) -> Result<u32, Stop> {
+    pub(super) fn write_value(&self, kind: i32, value: Parsed, site: i32) -> Result<u32, Stop> {
         match value {
             Parsed::NeedsRules | Parsed::Zone(Zone::Named) => return Err(zone_rules()),
             Parsed::Duration(d) if !valid(d) => return Ok(0),
