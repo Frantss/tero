@@ -1,0 +1,1120 @@
+mod support;
+
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+
+use support::*;
+use tero_base::{Decimal, decimal, text};
+
+const INT_FUNCTIONS: &str = "
+fn max() -> Int {
+  return 9_223_372_036_854_775_807i;
+}
+
+fn min() -> Int {
+  return -9_223_372_036_854_775_807i - 1i;
+}
+
+fn add(a: Int, b: Int) -> Int {
+  return a + b;
+}
+
+fn subtract(a: Int, b: Int) -> Int {
+  return a - b;
+}
+
+fn multiply(a: Int, b: Int) -> Int {
+  return a * b;
+}
+
+fn negate(a: Int) -> Int {
+  return -a;
+}
+
+fn half(a: Int) -> Int {
+  return a / 2i;
+}
+
+fn over_seven(a: Int) -> Int {
+  return a / 7i;
+}
+";
+
+fn main_source(functions: &str, body: &str) -> String {
+    format!(
+        "from \"@tero/host\" import {{ Console, native_console }};\n\n{functions}\nfn main() -> ExitCode {{\n  with native_console();\n{body}  return ExitCode.Success;\n}}\n"
+    )
+}
+
+fn project_of(source: &str) -> tero_base::VirtualProject {
+    let mut project = program("hello");
+    project.insert("app/main.tero", source);
+    project
+}
+
+fn run_source(source: &str) -> Run {
+    let mut hasher = DefaultHasher::new();
+    source.hash(&mut hasher);
+    let name = format!("numbers-{:016x}", hasher.finish());
+    run_everywhere(&name, &compile_valid(&project_of(source)))
+}
+
+fn run(functions: &str, body: &str) -> Run {
+    run_source(&main_of(functions, body))
+}
+
+fn main_of(functions: &str, body: &str) -> String {
+    main_source(functions, body)
+}
+
+fn printed(lines: &[(&str, &str)]) -> (String, String) {
+    let mut body = String::new();
+    let mut expected = String::new();
+    for (index, (expression, shown)) in lines.iter().enumerate() {
+        body.push_str(&format!(
+            "  let r{index} = {expression};\n  Console.print(\"{{r{index}}}\");\n"
+        ));
+        expected.push_str(shown);
+        expected.push('\n');
+    }
+    (body, expected)
+}
+
+fn assert_prints(functions: &str, lines: &[(&str, &str)]) {
+    let (body, expected) = printed(lines);
+    let run = run(functions, &body);
+    assert_eq!(run.stdout, expected);
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+}
+
+fn position_of(source: &str, needle: &str) -> (usize, usize) {
+    let offset = source
+        .find(needle)
+        .unwrap_or_else(|| panic!("{needle:?} is not in the program"));
+    let line = source[..offset].matches('\n').count() + 1;
+    let column = source[..offset]
+        .rsplit('\n')
+        .next()
+        .unwrap()
+        .chars()
+        .count()
+        + 1;
+    (line, column)
+}
+
+fn defect_line(rule: &str, line: usize, column: usize) -> String {
+    format!(
+        r#"{{"event":"defect","end":{{"kind":"defect","defect":{{"rule":"{rule}","site":{{"path":"app/main.tero","line":{line},"column":{column}}}}}}}}}"#
+    )
+}
+
+fn assert_defect_at(functions: &str, body: &str, rule: &str, needle: &str) {
+    let source = main_of(functions, body);
+    let (line, column) = position_of(&source, needle);
+    let run = run_source(&source);
+    assert_eq!(run.end, defect_line(rule, line, column), "{body}");
+}
+
+#[test]
+fn checked_int_arithmetic_gives_exact_results_up_to_the_limits() {
+    assert_prints(
+        INT_FUNCTIONS,
+        &[
+            ("add(2i, 3i)", "5"),
+            ("add(-7i, 3i)", "-4"),
+            ("add(max(), 0i)", "9223372036854775807"),
+            ("add(max(), min())", "-1"),
+            ("add(min(), max())", "-1"),
+            ("subtract(2i, 3i)", "-1"),
+            ("subtract(0i, max())", "-9223372036854775807"),
+            ("subtract(min(), 0i)", "-9223372036854775808"),
+            ("subtract(-1i, min())", "9223372036854775807"),
+            ("subtract(max(), max())", "0"),
+            ("multiply(6i, 7i)", "42"),
+            ("multiply(-6i, 7i)", "-42"),
+            (
+                "multiply(3_037_000_499i, 3_037_000_499i)",
+                "9223372030926249001",
+            ),
+            ("multiply(max(), 1i)", "9223372036854775807"),
+            ("multiply(min(), 1i)", "-9223372036854775808"),
+            ("multiply(1i, min())", "-9223372036854775808"),
+            ("multiply(0i, min())", "0"),
+            ("multiply(min(), 0i)", "0"),
+            ("multiply(-1i, max())", "-9223372036854775807"),
+            (
+                "multiply(4_294_967_296i, -2_147_483_648i)",
+                "-9223372036854775808",
+            ),
+            ("half(7i)", "3"),
+            ("half(-7i)", "-3"),
+            ("over_seven(-50i)", "-7"),
+            ("half(min())", "-4611686018427387904"),
+            ("negate(5i)", "-5"),
+            ("negate(-5i)", "5"),
+            ("negate(0i)", "0"),
+            ("negate(max())", "-9223372036854775807"),
+        ],
+    );
+}
+
+#[test]
+fn int_overflow_at_each_operator_is_the_defect_with_the_operator_position() {
+    let overflow = "memory.defect.overflow";
+    let cases = [
+        ("add(max(), 1i)", "a + b"),
+        ("add(min(), -1i)", "a + b"),
+        ("subtract(min(), 1i)", "a - b"),
+        ("subtract(max(), -1i)", "a - b"),
+        ("subtract(0i, min())", "a - b"),
+        ("multiply(max(), 2i)", "a * b"),
+        ("multiply(min(), -1i)", "a * b"),
+        ("multiply(-1i, min())", "a * b"),
+        ("multiply(4_294_967_296i, 4_294_967_296i)", "a * b"),
+        ("multiply(3_037_000_500i, 3_037_000_500i)", "a * b"),
+        ("multiply(-4_294_967_296i, 2_147_483_649i)", "a * b"),
+    ];
+    for (expression, operator) in cases {
+        let body = format!("  let r = {expression};\n  Console.print(\"{{r}}\");\n");
+        assert_defect_at(INT_FUNCTIONS, &body, overflow, operator);
+    }
+}
+
+#[test]
+fn negating_the_smallest_int_is_its_own_defect() {
+    assert_defect_at(
+        INT_FUNCTIONS,
+        "  let r = negate(min());\n  Console.print(\"{r}\");\n",
+        "expressions.arithmetic.negate_overflow",
+        "-a",
+    );
+}
+
+#[test]
+fn a_defect_stops_the_program_before_any_later_output() {
+    let body =
+        "  Console.print(\"before\");\n  let r = add(max(), 1i);\n  Console.print(\"{r}\");\n";
+    let run = run(INT_FUNCTIONS, body);
+    assert_eq!(run.stdout, "before\n");
+    assert!(run.end.contains("memory.defect.overflow"), "{}", run.end);
+}
+
+const FLOAT_FUNCTIONS: &str = "
+fn add(a: Float, b: Float) -> Float {
+  return a + b;
+}
+
+fn subtract(a: Float, b: Float) -> Float {
+  return a - b;
+}
+
+fn multiply(a: Float, b: Float) -> Float {
+  return a * b;
+}
+
+fn quarter(a: Float) -> Float {
+  return a / 4.0f;
+}
+
+fn negate(a: Float) -> Float {
+  return -a;
+}
+
+fn less(a: Float, b: Float) -> Bool {
+  return a < b;
+}
+
+fn less_equal(a: Float, b: Float) -> Bool {
+  return a <= b;
+}
+
+fn greater(a: Float, b: Float) -> Bool {
+  return a > b;
+}
+
+fn greater_equal(a: Float, b: Float) -> Bool {
+  return a >= b;
+}
+
+fn same(a: Float, b: Float) -> Bool {
+  return a == b;
+}
+
+fn differs(a: Float, b: Float) -> Bool {
+  return a != b;
+}
+
+fn nan() -> Float {
+  return Float.sqrt(-1.0f);
+}
+
+fn infinity() -> Float {
+  return Float.power(10.0f, 400.0f);
+}
+
+fn zero() -> Float {
+  return 0.0f;
+}
+";
+
+#[test]
+fn float_arithmetic_is_ieee_and_prints_the_shortest_text() {
+    assert_prints(
+        FLOAT_FUNCTIONS,
+        &[
+            ("add(1.5f, 2.25f)", "3.75"),
+            ("add(0.1f, 0.2f)", "0.30000000000000004"),
+            ("subtract(0.5f, 1.75f)", "-1.25"),
+            ("multiply(1.5f, 1.5f)", "2.25"),
+            ("quarter(1.0f)", "0.25"),
+            ("negate(2.5f)", "-2.5"),
+            ("negate(-0.125f)", "0.125"),
+            ("multiply(0.5f, 0.0078125f)", "0.00390625"),
+        ],
+    );
+}
+
+#[test]
+fn float_comparison_follows_ieee_with_nan_and_signed_zero() {
+    assert_prints(
+        FLOAT_FUNCTIONS,
+        &[
+            ("less(1.5f, 2.5f)", "true"),
+            ("less(2.5f, 1.5f)", "false"),
+            ("less_equal(2.5f, 2.5f)", "true"),
+            ("greater(2.5f, 1.5f)", "true"),
+            ("greater_equal(1.5f, 2.5f)", "false"),
+            ("same(0.5f, 0.5f)", "true"),
+            ("same(zero(), negate(zero()))", "true"),
+            ("differs(zero(), negate(zero()))", "false"),
+            ("same(nan(), nan())", "false"),
+            ("differs(nan(), nan())", "true"),
+            ("less(nan(), 1.5f)", "false"),
+            ("less_equal(nan(), nan())", "false"),
+            ("greater(1.5f, nan())", "false"),
+            ("greater_equal(nan(), nan())", "false"),
+            ("same(infinity(), infinity())", "true"),
+            ("greater(infinity(), 1.5f)", "true"),
+            ("less(negate(infinity()), 1.5f)", "true"),
+        ],
+    );
+}
+
+#[test]
+fn float_overflow_is_infinity_and_not_a_defect() {
+    assert_prints(
+        FLOAT_FUNCTIONS,
+        &[
+            ("greater(multiply(infinity(), 2.0f), 1.5f)", "true"),
+            ("same(multiply(infinity(), 2.0f), infinity())", "true"),
+            (
+                "same(subtract(infinity(), infinity()), subtract(infinity(), infinity()))",
+                "false",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn float_text_forms_the_reference_leaves_open_stop_with_the_text_rule() {
+    let rule = "lexical.interpolation.text";
+    let cases = [
+        "3.0f",
+        "zero()",
+        "negate(zero())",
+        "nan()",
+        "infinity()",
+        "negate(infinity())",
+        "multiply(1.5f, 0.0000000001f)",
+        "multiply(1_000_000.5f, 10_000_000.0f)",
+    ];
+    for value in cases {
+        let body = format!("  let value = {value};\n  Console.print(\"{{value}}\");\n");
+        let source = main_of(FLOAT_FUNCTIONS, &body);
+        let (line, _) = position_of(&source, "Console.print");
+        let run = run_source(&source);
+        let prefix = format!(
+            r#"{{"event":"defect","end":{{"kind":"defect","defect":{{"rule":"{rule}","site":{{"path":"app/main.tero","line":"#
+        );
+        assert!(run.end.starts_with(&prefix), "{value}: {}", run.end);
+        let _ = line;
+        assert_eq!(run.stdout, "", "{value}");
+    }
+}
+
+const FLOAT_LIBRARY: &str = "
+fn int_value(a: Int) -> Float {
+  return Int.to_float(a);
+}
+
+fn root(a: Float) -> Float {
+  return Float.sqrt(a);
+}
+
+fn power(a: Float, b: Float) -> Float {
+  return Float.power(a, b);
+}
+
+fn exp(a: Float) -> Float {
+  return Float.exp(a);
+}
+
+fn ln(a: Float) -> Float {
+  return Float.ln(a);
+}
+
+fn round(a: Float) -> Float {
+  return Float.round(a);
+}
+
+fn floor(a: Float) -> Float {
+  return Float.floor(a);
+}
+
+fn ceil(a: Float) -> Float {
+  return Float.ceil(a);
+}
+
+fn truncate(a: Float) -> Float {
+  return Float.truncate(a);
+}
+
+fn absolute(a: Float) -> Float {
+  return Float.abs(a);
+}
+
+fn sign(a: Float) -> Float {
+  return Float.sign(a);
+}
+
+fn smaller(a: Float, b: Float) -> Float {
+  return Float.min(a, b);
+}
+
+fn larger(a: Float, b: Float) -> Float {
+  return Float.max(a, b);
+}
+
+fn before(a: Float, b: Float) -> Bool {
+  return Float.compare(a, b) == Ordering.Less;
+}
+
+fn level(a: Float, b: Float) -> Bool {
+  return Float.compare(a, b) == Ordering.Equal;
+}
+
+fn after(a: Float, b: Float) -> Bool {
+  return Float.compare(a, b) == Ordering.Greater;
+}
+
+fn same(a: Float, b: Float) -> Bool {
+  return a == b;
+}
+
+fn less(a: Float, b: Float) -> Bool {
+  return a < b;
+}
+
+fn nan() -> Float {
+  return Float.sqrt(-1.0f);
+}
+
+fn zero() -> Float {
+  return 0.0f;
+}
+
+fn negate(a: Float) -> Float {
+  return -a;
+}
+";
+
+#[test]
+fn the_float_functions_of_the_core_tier_give_the_reference_results() {
+    assert_prints(
+        FLOAT_LIBRARY,
+        &[
+            ("root(2.25f)", "1.5"),
+            ("power(2.0f, 0.5f)", "1.4142135623730951"),
+            ("power(2.0f, -1.0f)", "0.5"),
+            ("same(exp(1.0f), 2.7182818284590455f)", "true"),
+            ("same(exp(0.0f), 1.0f)", "true"),
+            ("less(2.71828f, exp(1.0f))", "true"),
+            ("less(exp(1.0f), 2.71829f)", "true"),
+            ("same(ln(1.0f), zero())", "true"),
+            ("same(ln(0.0f), negate(power(10.0f, 400.0f)))", "true"),
+            ("same(nan(), ln(negate(1.0f)))", "false"),
+            ("same(round(2.5f), 3.0f)", "true"),
+            ("same(round(negate(2.5f)), negate(3.0f))", "true"),
+            ("same(round(0.49999999999999994f), 0.0f)", "true"),
+            ("same(floor(2.7f), 2.0f)", "true"),
+            ("same(floor(negate(2.2f)), negate(3.0f))", "true"),
+            ("same(ceil(2.2f), 3.0f)", "true"),
+            ("same(truncate(negate(2.7f)), negate(2.0f))", "true"),
+            ("absolute(negate(2.5f))", "2.5"),
+            ("same(sign(negate(7.5f)), negate(1.0f))", "true"),
+            ("same(sign(0.25f), 1.0f)", "true"),
+            ("same(sign(zero()), zero())", "true"),
+            ("same(sign(negate(zero())), negate(zero()))", "true"),
+            ("same(sign(nan()), sign(nan()))", "false"),
+            ("smaller(1.5f, 2.5f)", "1.5"),
+            ("larger(1.5f, 2.5f)", "2.5"),
+            ("same(smaller(nan(), 1.5f), 1.5f)", "false"),
+            ("same(larger(1.5f, nan()), 1.5f)", "false"),
+            ("before(negate(zero()), zero())", "true"),
+            ("level(zero(), zero())", "true"),
+            ("after(nan(), power(10.0f, 400.0f))", "true"),
+            ("level(nan(), nan())", "true"),
+            ("before(1.5f, nan())", "true"),
+            ("before(2.5f, 1.5f)", "false"),
+            ("after(2.5f, 1.5f)", "true"),
+            ("same(int_value(3i), 3.0f)", "true"),
+        ],
+    );
+}
+
+const DECIMAL_FUNCTIONS: &str = "
+fn add(a: Decimal, b: Decimal) -> Decimal {
+  return a + b;
+}
+
+fn subtract(a: Decimal, b: Decimal) -> Decimal {
+  return a - b;
+}
+
+fn multiply(a: Decimal, b: Decimal) -> Decimal {
+  return a * b;
+}
+
+fn third(a: Decimal) -> Decimal {
+  return a / 3.0d;
+}
+
+fn quarter(a: Decimal) -> Decimal {
+  return a / 4.0d;
+}
+
+fn negate(a: Decimal) -> Decimal {
+  return -a;
+}
+
+fn same(a: Decimal, b: Decimal) -> Bool {
+  return a == b;
+}
+
+fn differs(a: Decimal, b: Decimal) -> Bool {
+  return a != b;
+}
+
+fn less(a: Decimal, b: Decimal) -> Bool {
+  return a < b;
+}
+
+fn less_equal(a: Decimal, b: Decimal) -> Bool {
+  return a <= b;
+}
+
+fn greater(a: Decimal, b: Decimal) -> Bool {
+  return a > b;
+}
+
+fn greater_equal(a: Decimal, b: Decimal) -> Bool {
+  return a >= b;
+}
+
+fn round(a: Decimal, places: Int) -> Decimal {
+  return Decimal.round(a, places);
+}
+
+fn floor(a: Decimal) -> Decimal {
+  return Decimal.floor(a);
+}
+
+fn ceil(a: Decimal) -> Decimal {
+  return Decimal.ceil(a);
+}
+
+fn truncate(a: Decimal) -> Decimal {
+  return Decimal.truncate(a);
+}
+
+fn from_int(a: Int) -> Decimal {
+  return Int.to_decimal(a);
+}
+
+fn text(a: Decimal) -> String {
+  return Decimal.to_string(a);
+}
+
+fn max() -> Int {
+  return 9_223_372_036_854_775_807i;
+}
+
+fn min() -> Int {
+  return -9_223_372_036_854_775_807i - 1i;
+}
+";
+
+#[test]
+fn decimal_arithmetic_is_exact_and_keeps_the_scale() {
+    assert_prints(
+        DECIMAL_FUNCTIONS,
+        &[
+            ("add(1.10d, 2.205d)", "3.305"),
+            ("add(0.1d, 0.2d)", "0.3"),
+            ("subtract(1.00d, 2.5d)", "-1.50"),
+            ("multiply(2.50d, 1.2d)", "3.000"),
+            ("multiply(-1.5d, 2.0d)", "-3.00"),
+            ("third(1.0d)", "0.3333333333333333333333333333"),
+            ("third(2.0d)", "0.6666666666666666666666666667"),
+            ("quarter(10.0d)", "2.5"),
+            ("negate(2.50d)", "-2.50"),
+            ("negate(-1.5d)", "1.5"),
+            ("negate(0.00d)", "0.00"),
+            (
+                "add(999_999_999_999_999_999_999_999_999.9d, 0.0d)",
+                "999999999999999999999999999.9",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn decimal_comparison_is_by_value_and_not_by_scale() {
+    assert_prints(
+        DECIMAL_FUNCTIONS,
+        &[
+            ("same(1.0d, 1.00d)", "true"),
+            ("same(1.0d, 1.01d)", "false"),
+            ("differs(2.5d, 2.50d)", "false"),
+            ("differs(2.5d, 2.51d)", "true"),
+            ("less(1.0d, 1.5d)", "true"),
+            ("less(1.5d, 1.5d)", "false"),
+            ("less_equal(1.5d, 1.50d)", "true"),
+            ("greater(-1.0d, -1.5d)", "true"),
+            ("greater_equal(-1.5d, -1.0d)", "false"),
+            ("less(-1.0d, 1.0d)", "true"),
+            ("same(0.0d, negate(0.0d))", "true"),
+            ("less(negate(0.0d), 0.0d)", "false"),
+        ],
+    );
+}
+
+#[test]
+fn the_decimal_functions_of_the_core_tier_give_the_reference_results() {
+    assert_prints(
+        DECIMAL_FUNCTIONS,
+        &[
+            ("round(2.345d, 2i)", "2.34"),
+            ("round(2.355d, 2i)", "2.36"),
+            ("round(2.5d, 2i)", "2.50"),
+            ("round(-2.345d, 2i)", "-2.34"),
+            ("round(2.5d, 0i)", "2"),
+            ("round(3.5d, 0i)", "4"),
+            ("floor(2.7d)", "2"),
+            ("floor(-2.5d)", "-3"),
+            ("ceil(2.1d)", "3"),
+            ("ceil(-2.1d)", "-2"),
+            ("truncate(-2.9d)", "-2"),
+            ("from_int(-42i)", "-42"),
+            ("from_int(0i)", "0"),
+            ("from_int(max())", "9223372036854775807"),
+            ("from_int(min())", "-9223372036854775808"),
+            ("text(2.50d)", "2.50"),
+            ("text(negate(0.00d))", "0.00"),
+        ],
+    );
+}
+
+#[test]
+fn a_decimal_result_too_large_is_the_precision_defect_at_the_operator() {
+    let rule = "types.decimal.precision";
+    let cases = [
+        (
+            "multiply(999_999_999_999_999_999_999_999_999.9d, 100.0d)",
+            "a * b",
+        ),
+        (
+            "multiply(-999_999_999_999_999_999_999_999_999.9d, 100.0d)",
+            "a * b",
+        ),
+        (
+            "multiply(1_000_000_000_000_000.0d, 1_000_000_000_000_000_000.0d)",
+            "a * b",
+        ),
+    ];
+    for (expression, operator) in cases {
+        let body = format!("  let r = {expression};\n  Console.print(\"{{r}}\");\n");
+        assert_defect_at(DECIMAL_FUNCTIONS, &body, rule, operator);
+    }
+}
+
+#[test]
+fn rounding_to_places_outside_zero_to_twenty_eight_is_its_defect() {
+    for places in ["29i", "-1i"] {
+        let body = format!("  let r = round(1.5d, {places});\n  Console.print(\"{{r}}\");\n");
+        assert_defect_at(
+            DECIMAL_FUNCTIONS,
+            &body,
+            "prelude.decimal.round",
+            "Decimal.round(a, places)",
+        );
+    }
+}
+
+const INT_LIBRARY: &str = "
+fn max() -> Int {
+  return 9_223_372_036_854_775_807i;
+}
+
+fn min() -> Int {
+  return -9_223_372_036_854_775_807i - 1i;
+}
+
+fn absolute(a: Int) -> Int {
+  return Int.abs(a);
+}
+
+fn remainder_two(a: Int) -> Int {
+  return Int.remainder(a, 2i);
+}
+
+fn remainder_seven(a: Int) -> Int {
+  return Int.remainder(a, 7i);
+}
+
+fn text(a: Int) -> String {
+  return Int.to_string(a);
+}
+
+fn float_text(a: Float) -> String {
+  return Float.to_string(a);
+}
+
+fn to_float(a: Int) -> Float {
+  return Int.to_float(a);
+}
+
+fn same(a: Float, b: Float) -> Bool {
+  return a == b;
+}
+";
+
+#[test]
+fn the_int_functions_of_the_core_tier_give_the_reference_results() {
+    assert_prints(
+        INT_LIBRARY,
+        &[
+            ("absolute(-5i)", "5"),
+            ("absolute(5i)", "5"),
+            ("absolute(0i)", "0"),
+            ("absolute(max())", "9223372036854775807"),
+            ("absolute(-max())", "9223372036854775807"),
+            ("remainder_two(-7i)", "-1"),
+            ("remainder_two(7i)", "1"),
+            ("remainder_seven(-50i)", "-1"),
+            ("remainder_seven(min())", "-1"),
+            ("remainder_seven(14i)", "0"),
+            ("text(min())", "-9223372036854775808"),
+            ("text(0i)", "0"),
+            ("float_text(2.75f)", "2.75"),
+            ("same(to_float(3i), 3.0f)", "true"),
+            (
+                "same(to_float(max()), 9_223_372_036_854_775_808.0f)",
+                "true",
+            ),
+            (
+                "same(to_float(-9_007_199_254_740_993i), -9_007_199_254_740_992.0f)",
+                "true",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn int_abs_of_the_smallest_int_is_the_int_defect_at_the_call() {
+    assert_defect_at(
+        INT_LIBRARY,
+        "  let r = absolute(min());\n  Console.print(\"{r}\");\n",
+        "prelude.int.defects",
+        "Int.abs(a)",
+    );
+}
+
+#[test]
+fn float_to_string_of_a_whole_number_stops_with_the_text_rule() {
+    assert_defect_at(
+        INT_LIBRARY,
+        "  let r = float_text(3.0f);\n  Console.print(r);\n",
+        "lexical.interpolation.text",
+        "Float.to_string(a)",
+    );
+}
+
+#[test]
+fn functions_that_return_an_option_compile_and_run() {
+    let body = "  let _ = Int.parse(\"12\");\n  let _ = Int.parse(\"1x\");\n  let _ = Float.parse(\"1.5\");\n  let _ = Decimal.parse(\"2.50\");\n  let _ = Float.to_int(3.0f);\n  let _ = Decimal.to_int(2.5d);\n  Console.print(\"ok\");\n";
+    let run = run("", body);
+    assert_eq!(run.stdout, "ok\n");
+    assert_eq!(run.end, exit_line(0));
+}
+
+struct Sequence(u64);
+
+impl Sequence {
+    fn next(&mut self) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        self.0 >> 11
+    }
+
+    fn below(&mut self, limit: u64) -> u64 {
+        self.next() % limit
+    }
+}
+
+fn grouped(digits: &str) -> String {
+    let mut out = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push('_');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+fn int_literal(value: i64) -> String {
+    let sign = if value < 0 { "-" } else { "" };
+    format!("{sign}{}i", grouped(&value.unsigned_abs().to_string()))
+}
+
+fn decimal_literal(value: Decimal) -> String {
+    let digits = value.coefficient.to_string();
+    let scale = usize::from(value.scale);
+    let padded = format!("{digits:0>width$}", width = scale + 1);
+    let (whole, fraction) = padded.split_at(padded.len() - scale);
+    let sign = if value.negative { "-" } else { "" };
+    format!("{sign}{}.{fraction}d", grouped(whole))
+}
+
+fn float_literal(value: f64) -> String {
+    let shown = format!("{value}");
+    let (whole, fraction) = shown.split_once('.').unwrap_or((&shown, "0"));
+    let (sign, whole) = whole
+        .strip_prefix('-')
+        .map_or(("", whole), |rest| ("-", rest));
+    format!("{sign}{}.{fraction}f", grouped(whole))
+}
+
+fn random_decimal(sequence: &mut Sequence) -> Decimal {
+    let digits = 1 + sequence.below(28) as u32;
+    let mut coefficient = u128::from(sequence.next()) * u128::from(sequence.next());
+    coefficient %= 10u128.pow(digits);
+    let scale = 1 + sequence.below(28) as u8;
+    Decimal {
+        negative: coefficient != 0 && sequence.below(2) == 0,
+        coefficient,
+        scale,
+    }
+}
+
+fn random_int(sequence: &mut Sequence) -> i64 {
+    let bits = 1 + sequence.below(63);
+    let magnitude = (sequence.next() << 13 | sequence.next()) >> (64 - bits);
+    let value = magnitude as i64;
+    if sequence.below(2) == 0 {
+        -value
+    } else {
+        value
+    }
+}
+
+fn random_float(sequence: &mut Sequence) -> f64 {
+    let thousandths = sequence.below(2_000_000_000) as i64 - 1_000_000_000;
+    thousandths as f64 / 1000.0
+}
+
+const CASES_PER_PROGRAM: usize = 250;
+
+struct Differential {
+    functions: String,
+    cases: Vec<(String, String)>,
+}
+
+impl Differential {
+    fn new() -> Differential {
+        Differential {
+            functions: String::new(),
+            cases: Vec::new(),
+        }
+    }
+
+    fn declare(&mut self, name: &str, parameters: &str, result: &str, expression: &str) {
+        self.functions.push_str(&format!(
+            "fn {name}({parameters}) -> {result} {{\n  return {expression};\n}}\n\n"
+        ));
+    }
+
+    fn case(&mut self, call: &str, constant: &str) {
+        self.cases.push((call.to_string(), constant.to_string()));
+    }
+
+    fn compile_time(chunk: &[(String, String)]) -> Vec<String> {
+        let mut constants = String::new();
+        let mut body = String::new();
+        for (index, (_, constant)) in chunk.iter().enumerate() {
+            constants.push_str(&format!("let c{index} = {constant};\n"));
+            body.push_str(&format!("  Console.print(\"{{c{index}}}\");\n"));
+        }
+        let compilation = tero_driver::compile(
+            &project_of(&main_source(&constants, &body)),
+            tero_base::BuildMode::Program,
+            tero_driver::Stop::AfterLower,
+        );
+        assert!(
+            compilation.diagnostics.is_empty(),
+            "{} diagnostics, the first: {:?}",
+            compilation.diagnostics.len(),
+            compilation.diagnostics.first()
+        );
+        let core = compilation.core.expect("lowered");
+        (0..chunk.len())
+            .map(|index| {
+                let name = format!("c{index}");
+                let constant = core
+                    .constants
+                    .iter()
+                    .find(|constant| constant.name == name)
+                    .unwrap_or_else(|| panic!("{name} was not evaluated"));
+                text::interpolation_text(&constant.value)
+                    .unwrap_or_else(|error| panic!("{name}: {error:?} {:?}", constant.value))
+            })
+            .collect()
+    }
+
+    fn run_time(&self, chunk: &[(String, String)]) -> Vec<String> {
+        let mut body = String::new();
+        for (index, (call, _)) in chunk.iter().enumerate() {
+            body.push_str(&format!(
+                "  let r{index} = {call};\n  Console.print(\"{{r{index}}}\");\n"
+            ));
+        }
+        let run = run_source(&main_source(&self.functions, &body));
+        assert_eq!(run.stderr, "");
+        assert_eq!(run.end, exit_line(0));
+        run.stdout.lines().map(str::to_string).collect()
+    }
+
+    fn assert_identical(self) {
+        for chunk in self.cases.chunks(CASES_PER_PROGRAM) {
+            let compiled = Differential::compile_time(chunk);
+            let produced = self.run_time(chunk);
+            assert_eq!(produced.len(), compiled.len());
+            for (index, (run, compiled)) in produced.iter().zip(&compiled).enumerate() {
+                assert_eq!(run, compiled, "{}", chunk[index].1);
+            }
+        }
+    }
+}
+
+#[test]
+fn decimal_operations_give_the_same_result_at_compile_time_and_in_the_wasm_runtime() {
+    let mut sequence = Sequence(0x5eed);
+    let mut cases = Differential::new();
+    cases.declare("add", "a: Decimal, b: Decimal", "Decimal", "a + b");
+    cases.declare("subtract", "a: Decimal, b: Decimal", "Decimal", "a - b");
+    cases.declare("multiply", "a: Decimal, b: Decimal", "Decimal", "a * b");
+    cases.declare("same", "a: Decimal, b: Decimal", "Bool", "a == b");
+    cases.declare("less", "a: Decimal, b: Decimal", "Bool", "a < b");
+    cases.declare("greater_equal", "a: Decimal, b: Decimal", "Bool", "a >= b");
+    cases.declare("negate", "a: Decimal", "Decimal", "-a");
+    cases.declare("floor", "a: Decimal", "Decimal", "Decimal.floor(a)");
+    cases.declare("ceil", "a: Decimal", "Decimal", "Decimal.ceil(a)");
+    cases.declare("truncate", "a: Decimal", "Decimal", "Decimal.truncate(a)");
+    cases.declare(
+        "round",
+        "a: Decimal, places: Int",
+        "Decimal",
+        "Decimal.round(a, places)",
+    );
+    cases.declare("text", "a: Decimal", "String", "Decimal.to_string(a)");
+    cases.declare("divide_by_three", "a: Decimal", "Decimal", "a / 3.0d");
+    cases.declare(
+        "divide_by_seven_tenths",
+        "a: Decimal",
+        "Decimal",
+        "a / 0.7d",
+    );
+    cases.declare(
+        "divide_by_big",
+        "a: Decimal",
+        "Decimal",
+        "a / 123_456_789.123456789d",
+    );
+    let mut kept = 0;
+    while kept < 400 {
+        let first = random_decimal(&mut sequence);
+        let second = random_decimal(&mut sequence);
+        let (a, b) = (decimal_literal(first), decimal_literal(second));
+        let both = |op: &str| format!("{op}({a}, {b})");
+        if decimal::add(first, second).is_ok() {
+            cases.case(&both("add"), &format!("{a} + {b}"));
+        }
+        if decimal::subtract(first, second).is_ok() {
+            cases.case(&both("subtract"), &format!("{a} - {b}"));
+        }
+        if decimal::multiply(first, second).is_ok() {
+            cases.case(&both("multiply"), &format!("{a} * {b}"));
+        }
+        cases.case(&both("same"), &format!("{a} == {b}"));
+        cases.case(&both("less"), &format!("{a} < {b}"));
+        cases.case(&both("greater_equal"), &format!("{a} >= {b}"));
+        cases.case(&format!("negate({a})"), &format!("-{a}"));
+        cases.case(&format!("floor({a})"), &format!("Decimal.floor({a})"));
+        cases.case(&format!("ceil({a})"), &format!("Decimal.ceil({a})"));
+        cases.case(&format!("truncate({a})"), &format!("Decimal.truncate({a})"));
+        cases.case(&format!("text({a})"), &format!("Decimal.to_string({a})"));
+        let places = sequence.below(29);
+        if decimal::round(first, places as i64, decimal::Rounding::HalfEven).is_ok() {
+            cases.case(
+                &format!("round({a}, {places}i)"),
+                &format!("Decimal.round({a}, {places}i)"),
+            );
+        }
+        for (name, divisor) in [
+            ("divide_by_three", "3.0d"),
+            ("divide_by_seven_tenths", "0.7d"),
+            ("divide_by_big", "123_456_789.123456789d"),
+        ] {
+            let parsed = decimal::parse(divisor.trim_end_matches('d').replace('_', "").as_bytes())
+                .expect("a decimal");
+            if decimal::divide(first, parsed).is_ok() {
+                cases.case(&format!("{name}({a})"), &format!("{a} / {divisor}"));
+            }
+        }
+        kept += 1;
+    }
+    cases.assert_identical();
+}
+
+#[test]
+fn int_operations_give_the_same_result_at_compile_time_and_in_the_wasm_runtime() {
+    let mut sequence = Sequence(0x1234_5678);
+    let mut cases = Differential::new();
+    cases.declare("add", "a: Int, b: Int", "Int", "a + b");
+    cases.declare("subtract", "a: Int, b: Int", "Int", "a - b");
+    cases.declare("multiply", "a: Int, b: Int", "Int", "a * b");
+    cases.declare("negate", "a: Int", "Int", "-a");
+    cases.declare("absolute", "a: Int", "Int", "Int.abs(a)");
+    cases.declare("half", "a: Int", "Int", "a / 2i");
+    cases.declare("over_seven", "a: Int", "Int", "a / 7i");
+    cases.declare("over_big", "a: Int", "Int", "a / 1_000_003i");
+    cases.declare("remainder_seven", "a: Int", "Int", "Int.remainder(a, 7i)");
+    cases.declare(
+        "remainder_big",
+        "a: Int",
+        "Int",
+        "Int.remainder(a, 1_000_003i)",
+    );
+    cases.declare("same", "a: Int, b: Int", "Bool", "a == b");
+    cases.declare("less", "a: Int, b: Int", "Bool", "a < b");
+    cases.declare("less_equal", "a: Int, b: Int", "Bool", "a <= b");
+    cases.declare("text", "a: Int", "String", "Int.to_string(a)");
+    cases.declare("as_decimal", "a: Int", "Decimal", "Int.to_decimal(a)");
+    for _ in 0..300 {
+        let first = random_int(&mut sequence);
+        let second = random_int(&mut sequence);
+        let (a, b) = (int_literal(first), int_literal(second));
+        let both = |op: &str| format!("{op}({a}, {b})");
+        if first.checked_add(second).is_some() {
+            cases.case(&both("add"), &format!("{a} + {b}"));
+        }
+        if first.checked_sub(second).is_some() {
+            cases.case(&both("subtract"), &format!("{a} - {b}"));
+        }
+        if first.checked_mul(second).is_some() {
+            cases.case(&both("multiply"), &format!("{a} * {b}"));
+        }
+        cases.case(&both("same"), &format!("{a} == {b}"));
+        cases.case(&both("less"), &format!("{a} < {b}"));
+        cases.case(&both("less_equal"), &format!("{a} <= {b}"));
+        cases.case(&format!("negate({a})"), &format!("-{a}"));
+        cases.case(&format!("absolute({a})"), &format!("Int.abs({a})"));
+        cases.case(&format!("half({a})"), &format!("{a} / 2i"));
+        cases.case(&format!("over_seven({a})"), &format!("{a} / 7i"));
+        cases.case(&format!("over_big({a})"), &format!("{a} / 1_000_003i"));
+        cases.case(
+            &format!("remainder_seven({a})"),
+            &format!("Int.remainder({a}, 7i)"),
+        );
+        cases.case(
+            &format!("remainder_big({a})"),
+            &format!("Int.remainder({a}, 1_000_003i)"),
+        );
+        cases.case(&format!("text({a})"), &format!("Int.to_string({a})"));
+        cases.case(&format!("as_decimal({a})"), &format!("Int.to_decimal({a})"));
+    }
+    cases.assert_identical();
+}
+
+#[test]
+fn float_operations_give_the_same_result_at_compile_time_and_in_the_wasm_runtime() {
+    let mut sequence = Sequence(0xf10a7);
+    let mut cases = Differential::new();
+    cases.declare("add", "a: Float, b: Float", "Float", "a + b");
+    cases.declare("subtract", "a: Float, b: Float", "Float", "a - b");
+    cases.declare("multiply", "a: Float, b: Float", "Float", "a * b");
+    cases.declare("negate", "a: Float", "Float", "-a");
+    cases.declare("quarter", "a: Float", "Float", "a / 4.0f");
+    cases.declare("over_big", "a: Float", "Float", "a / 7_654.321f");
+    cases.declare("root", "a: Float", "Float", "Float.sqrt(a)");
+    cases.declare("absolute", "a: Float", "Float", "Float.abs(a)");
+    cases.declare("same", "a: Float, b: Float", "Bool", "a == b");
+    cases.declare("less", "a: Float, b: Float", "Bool", "a < b");
+    cases.declare("greater_equal", "a: Float, b: Float", "Bool", "a >= b");
+    cases.declare("text", "a: Float", "String", "Float.to_string(a)");
+    let mut kept = 0;
+    for _ in 0..300 {
+        let first = random_float(&mut sequence);
+        let second = random_float(&mut sequence);
+        let (a, b) = (float_literal(first), float_literal(second));
+        let both = |op: &str| format!("{op}({a}, {b})");
+        let prints = |value: f64| text::float_text(value).is_ok();
+        if prints(first + second) {
+            cases.case(&both("add"), &format!("{a} + {b}"));
+        }
+        if prints(first - second) {
+            cases.case(&both("subtract"), &format!("{a} - {b}"));
+        }
+        if prints(first * second) {
+            cases.case(&both("multiply"), &format!("{a} * {b}"));
+        }
+        if prints(-first) {
+            cases.case(&format!("negate({a})"), &format!("-{a}"));
+        }
+        if prints(first / 4.0) {
+            cases.case(&format!("quarter({a})"), &format!("{a} / 4.0f"));
+        }
+        if prints(first / 7_654.321) {
+            cases.case(&format!("over_big({a})"), &format!("{a} / 7_654.321f"));
+        }
+        if first > 0.0 && prints(first.sqrt()) {
+            cases.case(&format!("root({a})"), &format!("Float.sqrt({a})"));
+        }
+        if prints(first.abs()) {
+            cases.case(&format!("absolute({a})"), &format!("Float.abs({a})"));
+        }
+        cases.case(&both("same"), &format!("{a} == {b}"));
+        cases.case(&both("less"), &format!("{a} < {b}"));
+        cases.case(&both("greater_equal"), &format!("{a} >= {b}"));
+        if prints(first) {
+            cases.case(&format!("text({a})"), &format!("Float.to_string({a})"));
+        }
+        kept += 1;
+    }
+    assert_eq!(kept, 300);
+    cases.assert_identical();
+}
