@@ -30,6 +30,25 @@ pub(crate) fn flat(types: &[TypeDef], ty: TypeId) -> bool {
     }
 }
 
+fn holds_effects(types: &[TypeDef], ty: TypeId, seen: &mut HashSet<TypeId>) -> bool {
+    if !seen.insert(ty) {
+        return false;
+    }
+    match &types[ty.0 as usize].kind {
+        TypeKind::Function { .. } | TypeKind::Address(_) => true,
+        TypeKind::Record { fields } => fields.iter().any(|f| holds_effects(types, f.ty, seen)),
+        TypeKind::Sum { variants } => variants
+            .iter()
+            .any(|v| v.fields.iter().any(|f| holds_effects(types, f.ty, seen))),
+        TypeKind::Union { members } => members.iter().any(|m| holds_effects(types, *m, seen)),
+        TypeKind::Array(item) | TypeKind::Set(item) => holds_effects(types, *item, seen),
+        TypeKind::Map(key, value) => {
+            holds_effects(types, *key, seen) || holds_effects(types, *value, seen)
+        }
+        _ => false,
+    }
+}
+
 fn is_string(types: &[TypeDef], ty: TypeId) -> bool {
     matches!(types[ty.0 as usize].kind, TypeKind::String)
 }
@@ -154,10 +173,29 @@ impl LastUse<'_> {
         }
     }
 
+    fn keeps_nothing(&self, call: &crate::Call) -> bool {
+        matches!(call.callee, Callee::Function(_) | Callee::Intrinsic(_))
+            && call.evidence.is_empty()
+            && call.on_failure.is_empty()
+            && is_scalar_type(self.types, call.result)
+            && call.args.iter().all(|argument| match argument {
+                Operand::Local { local, .. } => !holds_effects(
+                    self.types,
+                    self.locals[local.0 as usize].ty,
+                    &mut HashSet::new(),
+                ),
+                _ => true,
+            })
+    }
+
     fn call(&mut self, call: &mut crate::Call, live: &mut HashSet<LocalId>, tail: bool) {
         self.routes(&mut call.on_failure, live);
+        let reads_only = self.keeps_nothing(call);
         for argument in call.args.iter_mut().rev() {
-            if tail || matches!(call.callee, Callee::Function(id) if self.copies.contains(&id)) {
+            if tail
+                || reads_only
+                || matches!(call.callee, Callee::Function(id) if self.copies.contains(&id))
+            {
                 self.read(argument, live);
             } else {
                 self.retain(argument, live);

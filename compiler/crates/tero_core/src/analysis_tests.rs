@@ -868,10 +868,34 @@ fn peek() -> Function {
         "peek",
         FunctionKind::Declared,
         vec![("a", INTS)],
+        INTS,
+        vec![],
+        block(vec![], yield_(Expr::Operand(last(0)))),
+    )
+}
+
+fn measure() -> Function {
+    function(
+        "measure",
+        FunctionKind::Declared,
+        vec![("a", INTS)],
         INT,
         vec![],
         block(vec![], yield_(Expr::Operand(int(0)))),
     )
+}
+
+fn measure_with() -> Function {
+    let mut f = function(
+        "measure_with",
+        FunctionKind::Declared,
+        vec![("a", INTS), ("f", TypeId(8))],
+        INT,
+        vec![],
+        block(vec![], yield_(Expr::Operand(int(0)))),
+    );
+    f.instance.callback_suspends = vec![false];
+    f
 }
 
 fn held_loop() -> Function {
@@ -879,7 +903,7 @@ fn held_loop() -> Function {
         "hold",
         vec![("acc", INTS), ("i", INT), ("n", INT), ("held", INTS)],
         vec![
-            local("probe", INT, Ownership::Scalar),
+            local("probe", INTS, Ownership::Borrowed),
             local("next", INTS, Ownership::Owned),
             local("step", INT, Ownership::Scalar),
         ],
@@ -887,7 +911,7 @@ fn held_loop() -> Function {
         vec![
             let_(
                 5,
-                Expr::Call(call(Callee::Function(FunctionId(3)), vec![read(3)], INT)),
+                Expr::Call(call(Callee::Function(FunctionId(3)), vec![read(3)], INTS)),
             ),
             let_(
                 6,
@@ -895,7 +919,7 @@ fn held_loop() -> Function {
                     op: GrowOp::Append,
                     ty: INTS,
                     base: read(0),
-                    args: vec![read(5)],
+                    args: vec![int(1)],
                     consumes: false,
                 },
             ),
@@ -1193,4 +1217,141 @@ fn the_validator_derives_whether_a_string_concat_consumes_its_base() {
         *consumes = false;
     });
     assert!(copied.contains("consumes requires"), "{copied}");
+}
+
+fn grow_after(
+    call_for: impl Fn() -> Expr,
+    seen: LocalDecl,
+    extra: Option<(&str, TypeId)>,
+    helpers: Vec<Function>,
+) -> Program {
+    let mut params = vec![("acc", INTS), ("i", INT), ("n", INT)];
+    params.extend(extra);
+    let k = params.len() as u32;
+    let mut tail_args = vec![read(k + 2), read(k + 3), read(2)];
+    if extra.is_some() {
+        tail_args.push(read(3));
+    }
+    let mut functions = vec![counting_loop(
+        "grow",
+        params,
+        vec![
+            seen,
+            local("next", INTS, Ownership::Owned),
+            local("step", INT, Ownership::Scalar),
+        ],
+        read(0),
+        vec![
+            let_(k + 1, call_for()),
+            let_(
+                k + 2,
+                Expr::Grow {
+                    op: GrowOp::Append,
+                    ty: INTS,
+                    base: read(0),
+                    args: vec![int(1)],
+                    consumes: false,
+                },
+            ),
+            let_(
+                k + 3,
+                Expr::Prim {
+                    op: PrimOp::IntAdd,
+                    args: vec![read(1), int(1)],
+                    defect: None,
+                },
+            ),
+        ],
+        tail(1, tail_args, INTS),
+        INTS,
+    )];
+    if extra.is_some() {
+        functions[0].instance.callback_suspends = vec![false];
+    }
+    functions.extend(helpers);
+    finalized(functions)
+}
+
+fn the_grow_of(program: &mut Program) -> &mut Expr {
+    let BlockEnd::Yield(expr) = &mut program.functions[1].body.end else {
+        panic!()
+    };
+    let Expr::If { otherwise, .. } = expr.as_mut() else {
+        panic!()
+    };
+    otherwise
+        .statements
+        .iter_mut()
+        .find_map(|statement| match statement {
+            Stmt::Let { value, .. } if matches!(value, Expr::Grow { .. }) => Some(value),
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn a_call_that_keeps_nothing_does_not_stop_a_later_grow_from_consuming() {
+    let program = grow_after(
+        || Expr::Call(call(Callee::Function(FunctionId(2)), vec![read(0)], INT)),
+        local("seen", INT, Ownership::Scalar),
+        None,
+        vec![measure()],
+    );
+    let printed = crate::print_program(&program);
+    assert!(printed.contains("consumes true"), "{printed}");
+    assert_eq!(
+        modes_of(&program.functions[1]),
+        vec![
+            ArgMode::Reuses(LocalId(0)),
+            ArgMode::Scalar,
+            ArgMode::Scalar
+        ]
+    );
+    validate(&program).unwrap();
+}
+
+#[test]
+fn a_call_that_can_return_its_argument_still_stops_a_later_grow_from_consuming() {
+    let mut program = grow_after(
+        || Expr::Call(call(Callee::Function(FunctionId(2)), vec![read(0)], INTS)),
+        local("seen", INTS, Ownership::Borrowed),
+        None,
+        vec![peek()],
+    );
+    assert!(!crate::print_program(&program).contains("consumes true"));
+    assert_eq!(ownership(&program.functions[1], 0), Ownership::Owned);
+    validate(&program).unwrap();
+    let Expr::Grow { base, consumes, .. } = the_grow_of(&mut program) else {
+        unreachable!()
+    };
+    *base = last(0);
+    *consumes = true;
+    let refused = validate(&program).unwrap_err();
+    assert!(refused.contains("shared"), "{refused}");
+}
+
+#[test]
+fn a_scalar_call_that_is_given_a_function_value_still_stops_a_later_grow_from_consuming() {
+    let mut program = grow_after(
+        || {
+            Expr::Call(call(
+                Callee::Function(FunctionId(2)),
+                vec![read(0), read(3)],
+                INT,
+            ))
+        },
+        local("seen", INT, Ownership::Scalar),
+        Some(("f", TypeId(8))),
+        vec![measure_with()],
+    );
+    assert!(!crate::print_program(&program).contains("consumes true"));
+    assert_eq!(ownership(&program.functions[1], 0), Ownership::Owned);
+    validate(&program).unwrap();
+    let Expr::Grow { base, consumes, .. } = the_grow_of(&mut program) else {
+        unreachable!()
+    };
+    *base = last(0);
+    *consumes = true;
+    let refused = validate(&program).unwrap_err();
+    assert!(refused.contains("shared"), "{refused}");
 }
