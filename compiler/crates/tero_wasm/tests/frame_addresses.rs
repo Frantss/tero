@@ -12,6 +12,7 @@ const ARRAY: TypeId = TypeId(7);
 const MAP: TypeId = TypeId(8);
 const SET: TypeId = TypeId(9);
 const CALLBACK: TypeId = TypeId(10);
+const BOXED: TypeId = TypeId(11);
 const CONSOLE_RECORD: EvidenceRef = EvidenceRef::Installed(RegionId(0));
 
 fn probe(name: &str, ty: Option<TypeId>) -> Function {
@@ -79,6 +80,15 @@ impl Fixture {
                 TypeKind::Function {
                     params: vec![],
                     result: INT,
+                },
+            ),
+            (
+                "Boxed",
+                TypeKind::Record {
+                    fields: vec![FieldDef {
+                        name: "point".into(),
+                        ty: POINT,
+                    }],
                 },
             ),
         ] {
@@ -386,4 +396,145 @@ fn slices_starting_at_zero_never_grant_ownership_over_their_base() {
             "[memory.value.semantics] {error}"
         );
     }
+}
+
+#[test]
+fn o4_a_projection_and_a_capturing_closure_survive_the_last_tail_frame() {
+    let mut f = Fixture::default();
+    let address = f.add(probe("probe_storage_address", Some(POINT)));
+    let top = f.add(probe("probe_stack_top", None));
+    let mut read_x = function(
+        declared("read_x", &[], &[("point", POINT)], 0, INT, None),
+        block(vec![], yield_expr(x(local(0)))),
+    );
+    read_x.kind = FunctionKind::FunctionValue;
+    read_x.captures = vec![LocalId(0)];
+    let reader = FunctionId(f.add(read_x));
+    let mut walk = |name, input, ty, finish| {
+        let id = f.functions.len() as u32 + 1;
+        f.add(function(
+            declared(
+                name,
+                &[("input", input), ("again", BOOL)],
+                &[("temporary", ARRAY)],
+                0,
+                ty,
+                Some(id),
+            ),
+            block(
+                vec![let_(
+                    2,
+                    Expr::Array {
+                        ty: ARRAY,
+                        items: vec![Element::Item(int(123)); 64],
+                    },
+                )],
+                yield_expr(if_(
+                    local(1),
+                    block(
+                        vec![],
+                        tail_call(
+                            id,
+                            vec![local(0), boolean(false)],
+                            vec![],
+                            vec![ArgMode::Borrowed, ArgMode::Scalar],
+                            ty,
+                        ),
+                    ),
+                    block(vec![], yield_expr(finish)),
+                    ty,
+                )),
+            ),
+        ))
+    };
+    let identity = walk("identity", POINT, POINT, Expr::Operand(local(0)));
+    let project = walk(
+        "project",
+        BOXED,
+        POINT,
+        Expr::Field {
+            ty: BOXED,
+            value: local(0),
+            field: 0,
+        },
+    );
+    let capture = walk(
+        "capture",
+        POINT,
+        CALLBACK,
+        Expr::Closure {
+            function: reader,
+            captures: vec![local(0)],
+            evidence: vec![],
+        },
+    );
+    let p = f.bind(POINT, point(int(47)));
+    let boxed = f.bind(
+        BOXED,
+        Expr::Record {
+            ty: BOXED,
+            fields: vec![p.clone()],
+        },
+    );
+    let before = f.bind(INT, read(address, vec![p.clone()]));
+    let start = f.bind(INT, read(top, vec![]));
+    let from = |id, ty| Expr::Call(call(id, vec![p.clone(), boolean(true)], vec![], ty));
+    let same = f.bind(POINT, from(identity, POINT));
+    let returned = f.bind(INT, read(address, vec![same]));
+    let projection = f.bind(
+        POINT,
+        Expr::Call(call(project, vec![boxed, boolean(true)], vec![], POINT)),
+    );
+    let projected = f.bind(INT, read(address, vec![projection]));
+    let callback = f.bind(CALLBACK, from(capture, CALLBACK));
+    let callback_address = f.add(probe("probe_storage_address", Some(CALLBACK)));
+    let block = f.bind(INT, read(callback_address, vec![callback.clone()]));
+    let end = f.bind(INT, read(top, vec![]));
+    let mut invoke = call(0, vec![], vec![], INT);
+    invoke.callee = tero_core::Callee::Closure(callback);
+    let from_closure = f.bind(INT, Expr::Call(invoke));
+    let after = f.bind(INT, read(address, vec![p.clone()]));
+    let original = f.bind(INT, x(p));
+    let seen = f.run(
+        "o4",
+        vec![
+            before,
+            start,
+            returned,
+            projected,
+            block,
+            end,
+            from_closure,
+            after,
+            original,
+        ],
+    );
+    let [
+        before,
+        start,
+        returned,
+        projected,
+        block,
+        end,
+        from_closure,
+        after,
+        original,
+    ] = seen[..]
+    else {
+        panic!("return observations")
+    };
+    assert_eq!(
+        (returned, after),
+        (before, before),
+        "[memory.value.semantics]"
+    );
+    assert!(
+        before < start && start <= block && block < end,
+        "[memory.scope.return]"
+    );
+    assert_eq!(
+        (projected, from_closure, original),
+        (before, 47, 47),
+        "[memory.copy.invisible]"
+    );
 }
