@@ -3,7 +3,7 @@ mod common;
 use std::collections::BTreeSet;
 
 use common::*;
-use tero_library::StdModule;
+use tero_library::{INTERNAL_FUNCTIONS, StdModule, is_internal};
 
 const INFERRED_FROM_NAMES: &[(&str, &str)] = &[
     (
@@ -191,8 +191,13 @@ fn no_prelude_function_exists_that_the_reference_does_not_list() {
     let inferred: BTreeSet<&str> = INFERRED_FROM_NAMES.iter().map(|(name, _)| *name).collect();
     let mut unlisted = Vec::new();
     let mut seen_inferred = BTreeSet::new();
+    let mut seen_internal = BTreeSet::new();
     for (name, signature) in library_functions(StdModule::Prelude) {
         if listed.contains(&signature) {
+            continue;
+        }
+        if is_internal(StdModule::Prelude, &name) {
+            seen_internal.insert(name);
             continue;
         }
         if inferred.contains(name.as_str()) && mentioned.contains(&name) {
@@ -209,6 +214,18 @@ fn no_prelude_function_exists_that_the_reference_does_not_list() {
         seen_inferred,
         inferred.iter().map(|name| name.to_string()).collect()
     );
+    let internal: BTreeSet<String> = INTERNAL_FUNCTIONS
+        .iter()
+        .filter(|(module, _)| *module == StdModule::Prelude)
+        .map(|(_, name)| name.to_string())
+        .collect();
+    assert_eq!(seen_internal, internal);
+    for name in &internal {
+        assert!(
+            !chapter.contains(name.as_str()),
+            "the Reference names the internal function {name}"
+        );
+    }
 }
 
 #[test]

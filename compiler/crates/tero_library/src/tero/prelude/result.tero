@@ -1,13 +1,16 @@
 fails E
 fn Result.all<T, E>(results: Array<Result<T, E>>) -> Array<T> {
-  let values = Array.reduce(results, Array.empty<T>(), (kept, result) => match result {
-    Result.Ok { value } => Array.append(kept, value),
-    Result.Err { error } => Array.reduce([error], kept, (same, dropped) => same),
-  });
-  return match Array.find(results, (result) => Result.is_err(result)) {
-    Option.Some { value: Result.Err { error } } => fail error,
-    Option.Some { value: Result.Ok { ... } } => values,
-    Option.None => values,
+  return try result_all_loop(results, Array.empty<T>());
+}
+
+fails E
+fn result_all_loop<T, E>(results: Array<Result<T, E>>, kept: Array<T>) -> Array<T> {
+  return match results {
+    [first, ...rest] => match first {
+      Result.Ok { value } => try result_all_loop(rest, Array.append(kept, value)),
+      Result.Err { error } => fail error,
+    },
+    [] => kept,
   };
 }
 

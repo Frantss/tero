@@ -1,7 +1,14 @@
 fn Set.empty<T>() -> Set<T>;
 
 fn Set.from_array<T>(items: Array<T>) -> Set<T> {
-  return Array.reduce(items, Set.empty<T>(), (unique, item) => Set.insert(unique, item));
+  return set_insert_all(items, Set.empty<T>());
+}
+
+fn set_insert_all<T>(items: Array<T>, built: Set<T>) -> Set<T> {
+  return match items {
+    [first, ...rest] => set_insert_all(rest, Set.insert(built, first)),
+    [] => built,
+  };
 }
 
 fn Set.to_array<T>(set: Set<T>) -> Array<T>;
@@ -19,21 +26,31 @@ fn Set.insert<T>(set: Set<T>, item: T) -> Set<T>;
 fn Set.remove<T>(set: Set<T>, item: T) -> Set<T>;
 
 fn Set.union<T>(set: Set<T>, other: Set<T>) -> Set<T> {
-  return Array.reduce(Set.to_array(other), set, (combined, item) => Set.insert(combined, item));
+  let items = Set.to_array(other);
+  let combined = set_insert_all(items, set);
+  return combined;
 }
 
 fn Set.intersection<T>(set: Set<T>, other: Set<T>) -> Set<T> {
-  return Array.reduce(Set.to_array(set), Set.empty<T>(), (shared, item) => match Set.contains(other, item) {
-    true => Set.insert(shared, item),
-    false => shared,
-  });
+  let items = Set.to_array(set);
+  let shared = set_select_loop(items, other, true, Set.empty<T>());
+  return shared;
 }
 
 fn Set.difference<T>(set: Set<T>, other: Set<T>) -> Set<T> {
-  return Array.reduce(Set.to_array(set), Set.empty<T>(), (remaining, item) => match Set.contains(other, item) {
-    true => remaining,
-    false => Set.insert(remaining, item),
-  });
+  let items = Set.to_array(set);
+  let remaining = set_select_loop(items, other, false, Set.empty<T>());
+  return remaining;
+}
+
+fn set_select_loop<T>(items: Array<T>, other: Set<T>, wanted: Bool, kept: Set<T>) -> Set<T> {
+  return match items {
+    [first, ...rest] => match Set.contains(other, first) == wanted {
+      true => set_select_loop(rest, other, wanted, Set.insert(kept, first)),
+      false => set_select_loop(rest, other, wanted, kept),
+    },
+    [] => kept,
+  };
 }
 
 fn Set.is_subset<T>(set: Set<T>, other: Set<T>) -> Bool {

@@ -1,7 +1,14 @@
 fn Map.empty<K, V>() -> Map<K, V>;
 
 fn Map.from_array<K, V>(entries: Array<Entry<K, V>>) -> Map<K, V> {
-  return Array.reduce(entries, Map.empty<K, V>(), (built, entry) => Map.insert(built, entry.key, entry.value));
+  return map_insert_all(entries, Map.empty<K, V>());
+}
+
+fn map_insert_all<K, V>(entries: Array<Entry<K, V>>, built: Map<K, V>) -> Map<K, V> {
+  return match entries {
+    [first, ...rest] => map_insert_all(rest, Map.insert(built, first.key, first.value)),
+    [] => built,
+  };
 }
 
 fn Map.size<K, V>(map: Map<K, V>) -> Int;
@@ -31,12 +38,23 @@ fn Map.values<K, V>(map: Map<K, V>) -> Array<V> {
 fn Map.entries<K, V>(map: Map<K, V>) -> Array<Entry<K, V>>;
 
 fn Map.filter<K, V>(map: Map<K, V>, test: (K, V) => Bool) -> Map<K, V> {
-  return Array.reduce(Map.entries(map), Map.empty<K, V>(), (kept, entry) => match test(entry.key, entry.value) {
-    true => Map.insert(kept, entry.key, entry.value),
-    false => kept,
-  });
+  let entries = Map.entries(map);
+  let kept = map_filter_loop(entries, test, Map.empty<K, V>());
+  return kept;
+}
+
+fn map_filter_loop<K, V>(entries: Array<Entry<K, V>>, test: (K, V) => Bool, kept: Map<K, V>) -> Map<K, V> {
+  return match entries {
+    [first, ...rest] => match test(first.key, first.value) {
+      true => map_filter_loop(rest, test, Map.insert(kept, first.key, first.value)),
+      false => map_filter_loop(rest, test, kept),
+    },
+    [] => kept,
+  };
 }
 
 fn Map.merge<K, V>(map: Map<K, V>, other: Map<K, V>) -> Map<K, V> {
-  return Array.reduce(Map.entries(other), map, (merged, entry) => Map.insert(merged, entry.key, entry.value));
+  let entries = Map.entries(other);
+  let merged = map_insert_all(entries, map);
+  return merged;
 }
