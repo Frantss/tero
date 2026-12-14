@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use tero_ast::{CapabilityRef, FileAst, Item, NodeId};
+use tero_ast::{CapabilityRef, Item, NodeId};
 use tero_base::Span;
 use tero_resolve::{Def, DefId, DefKind, ItemRef, Res};
 use tero_types::{CallInfo, CapRef, FnSig, Ty, TyId, TypeDefKind, TypedProgram};
@@ -17,7 +17,6 @@ pub(crate) enum FailureKind {
 }
 
 pub(crate) struct ItemSite<'a> {
-    pub file: &'a FileAst,
     pub item: &'a Item,
     pub def: Option<DefId>,
 }
@@ -64,7 +63,6 @@ impl<'a> Ctx<'a> {
                     item_index: item_index as u32,
                 };
                 sites.push(ItemSite {
-                    file,
                     item,
                     def: self.by_item.get(&item_ref).copied(),
                 });
@@ -170,14 +168,7 @@ impl<'a> Ctx<'a> {
         matches!(self.typed.types.get(ty), Ty::Function { .. })
     }
 
-    pub fn is_user_item(&self, site: &ItemSite) -> bool {
-        self.input.is_user_file(site.file.file)
-    }
-
     pub fn is_main(&self, def: &Def) -> bool {
-        def.kind == DefKind::Function
-            && def.namespace.is_none()
-            && def.name == "main"
-            && self.input.is_user_file(def.file)
+        def.kind == DefKind::Function && def.namespace.is_none() && def.name == "main"
     }
 }

@@ -13,9 +13,6 @@ pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &
     let ctx = Ctx::new(input, typed);
     check_mains(&ctx, diagnostics);
     for site in ctx.sites() {
-        if !ctx.is_user_item(&site) {
-            continue;
-        }
         let main = match site.item {
             Item::Function(_) => site.def.is_some_and(|def| ctx.is_main(ctx.def(def))),
             _ => false,

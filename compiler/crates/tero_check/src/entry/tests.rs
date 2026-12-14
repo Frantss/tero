@@ -114,7 +114,7 @@ const SERVE: &str =
     "Http.serve(80i, (_) => Response { status: 200i, headers: [], body: \"hello\" })";
 
 #[test]
-fn library_code_may_put_host_handlers_in_place_and_call_serve() {
+fn library_code_is_held_to_the_entry_point_rules_like_user_code() {
     let library = format!(
         "from \"@tero/host\" import {{ Http, Response, ServeFailure, native_console }};\n\nfn greet_library() -> Unit {{\n  with native_console();\n}}\n\nneeds Http\nfails ServeFailure\nfn serve_library() -> Unit {{\n  try {SERVE};\n}}\n"
     );
@@ -124,7 +124,10 @@ fn library_code_may_put_host_handlers_in_place_and_call_serve() {
             &[("app/main.tero", &source)],
             &[(StdModule::Host, "@tero/host/extra.tero", &library)],
         ),
-        &[],
+        &[
+            (REAL_HANDLERS, "with native_console()"),
+            (SERVER_MAIN, SERVE),
+        ],
     );
 }
 
