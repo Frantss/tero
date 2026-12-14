@@ -293,6 +293,7 @@ impl<'a> Machine<'a> {
     }
 
     pub(super) fn eval(&mut self, expr: &'a Expr, env: &mut Env<'a>) -> Outcome<Rt<'a>> {
+        crate::work::work!(CONSTANTS);
         self.at(expr.span);
         match &expr.kind {
             ExprKind::Literal(literal) => self.literal(literal, env).map(Rt::Value),

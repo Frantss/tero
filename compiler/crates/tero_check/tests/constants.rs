@@ -656,7 +656,10 @@ fn repeated_references_share_one_node_per_declaration() {
             let prev = i - 1;
             source.push_str(&format!("let r{i} = [r{prev},r{prev}];\n"));
         }
+        tero_check::work_counters::take_constant_steps();
         let root = only(&source, &format!("r{n}"));
+        let steps = tero_check::work_counters::take_constant_steps();
+        assert_eq!(steps, 3 * n + 2, "[bindings.constant.compile_time]");
         let mut nodes = std::collections::HashSet::new();
         let mut work = vec![&root];
         let mut visits = 0;

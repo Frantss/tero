@@ -3,11 +3,16 @@ pub mod counters {
     use std::cell::Cell;
 
     thread_local! {
+        pub(crate) static CONSTANTS: Cell<usize> = const { Cell::new(0) };
         pub(crate) static ESCAPE: Cell<usize> = const { Cell::new(0) };
         pub(crate) static GUARDS: Cell<usize> = const { Cell::new(0) };
         pub(crate) static LITERALS: Cell<usize> = const { Cell::new(0) };
         pub(crate) static OBLIGATIONS: Cell<usize> = const { Cell::new(0) };
         pub(crate) static RECORDS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    pub fn take_constant_steps() -> usize {
+        CONSTANTS.replace(0)
     }
 
     pub const NAMES: [&str; 5] = ["escape", "guards", "literals", "obligations", "records"];

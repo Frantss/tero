@@ -12,6 +12,16 @@ use crate::layout::{Repr, Shape};
 use crate::program::Emitter;
 use crate::time::{name_offset, time_block};
 
+#[cfg(feature = "probes")]
+thread_local! {
+    static STEPS:std::cell::Cell<usize>=const{std::cell::Cell::new(0)};
+}
+
+#[cfg(feature = "probes")]
+pub fn take_constant_steps() -> usize {
+    STEPS.replace(0)
+}
+
 const LINEAR_SCAN_ENTRIES: usize = 8;
 
 #[derive(Clone, Copy, Debug)]
@@ -97,6 +107,8 @@ impl Emitter<'_> {
         let mut jobs = vec![Job::Visit(constant.ty, &constant.value)];
         let mut results = Vec::new();
         while let Some(job) = jobs.pop() {
+            #[cfg(feature = "probes")]
+            STEPS.set(STEPS.get() + 1);
             match job {
                 Job::Visit(ty, value) => {
                     if let Some(node) = value.node_id() {

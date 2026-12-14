@@ -19,6 +19,8 @@ mod time;
 mod typefns;
 mod values;
 
+#[cfg(feature = "probes")]
+pub use constants::take_constant_steps;
 pub use error::EmitError;
 pub use layout::{BlockLayout, FieldLayout, Layouts, Repr, Shape, Slot, TypeLayout};
 pub use link::{LinkInfo, Site, push_string};

@@ -218,7 +218,13 @@ fn a_doubling_array_emits_two_slots_and_two_relocations_per_step() {
         let mut source = doubling(n, "let r0 = [1i];");
         source.push_str(&format!("fn main() -> ExitCode {{with native_console(); let n=Array.length(r{n}); Console.print(\"{{n}}\"); return ExitCode.Success;}}"));
         let (program, sources) = lower(&source);
+        tero_wasm::take_constant_steps();
         let bytes = tero_wasm::emit(&program, &sources).unwrap();
+        assert_eq!(
+            tero_wasm::take_constant_steps(),
+            2 * (3 * n + 3),
+            "[bindings.constant.compile_time]"
+        );
         assert_eq!(node.run(&bytes), "2", "[bindings.constant.form]");
         let size: usize = wasmparser::Parser::new(0)
             .parse_all(&bytes)
