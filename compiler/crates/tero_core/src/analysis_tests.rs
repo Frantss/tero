@@ -1418,3 +1418,76 @@ fn a_record_that_shares_an_owned_array_is_borrowed() {
     assert_eq!(ownership(&program.functions[1], 1), Ownership::Borrowed);
     validate(&program).unwrap();
 }
+
+#[test]
+fn a_field_of_unknown_origin_is_copied_instead_of_the_record_that_takes_it() {
+    let make = function(
+        "make",
+        FunctionKind::Declared,
+        vec![("i", INT)],
+        INTS,
+        vec![local("items", INTS, Ownership::Owned)],
+        block(
+            vec![let_(
+                1,
+                Expr::Array {
+                    ty: INTS,
+                    items: vec![Element::Item(read(0))],
+                },
+            )],
+            yield_(Expr::Operand(read(1))),
+        ),
+    );
+    let go = counting_loop(
+        "go",
+        vec![("acc", PAIR), ("i", INT), ("n", INT)],
+        vec![
+            local("rest", INTS, Ownership::Borrowed),
+            local("next", PAIR, Ownership::Owned),
+            local("step", INT, Ownership::Scalar),
+        ],
+        read(0),
+        vec![
+            let_(
+                4,
+                Expr::Call(call(Callee::Function(FunctionId(2)), vec![read(1)], INTS)),
+            ),
+            let_(
+                5,
+                Expr::RecordUpdate {
+                    ty: PAIR,
+                    base: read(0),
+                    fields: vec![(1, read(4))],
+                    consumes: false,
+                },
+            ),
+            let_(
+                6,
+                Expr::Prim {
+                    op: PrimOp::IntAdd,
+                    args: vec![read(1), int(1)],
+                    defect: None,
+                },
+            ),
+        ],
+        tail(1, vec![read(5), read(6), read(2)], PAIR),
+        PAIR,
+    );
+    let program = finalized(vec![go, make]);
+    assert_eq!(
+        modes_of(&program.functions[1]),
+        vec![
+            ArgMode::Reuses(LocalId(0)),
+            ArgMode::Scalar,
+            ArgMode::Scalar
+        ]
+    );
+    let copies: Vec<_> = program
+        .functions
+        .iter()
+        .filter(|f| f.instance.source == "$copy")
+        .map(|f| f.result)
+        .collect();
+    assert_eq!(copies, vec![INTS]);
+    validate(&program).unwrap();
+}

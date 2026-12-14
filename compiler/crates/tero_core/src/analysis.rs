@@ -487,6 +487,29 @@ fn operand_prov(prov: &[Prov], operand: &Operand) -> Prov {
     }
 }
 
+fn independent_base(prov: &[Prov], types: &Properties, base: &Operand, ty: TypeId) -> bool {
+    match operand_prov(prov, base) {
+        Prov::Fresh | Prov::Static | Prov::Depends(_) => true,
+        Prov::Unknown | Prov::Never => types.flat(ty),
+    }
+}
+
+fn standalone(prov: &[Prov], locals: &[LocalDecl], types: &Properties, value: &Operand) -> bool {
+    match value {
+        Operand::Local { local, .. } => {
+            types.scalar(locals[local.0 as usize].ty)
+                || matches!(prov[local.0 as usize], Prov::Static | Prov::Depends(_))
+        }
+        _ => true,
+    }
+}
+
+fn transferable(prov: &[Prov], locals: &[LocalDecl], types: &Properties, value: &Operand) -> bool {
+    standalone(prov, locals, types, value)
+        || matches!(value, Operand::Local { last_use: true, .. }
+            if operand_prov(prov, value) == Prov::Fresh)
+}
+
 impl Deriver<'_> {
     fn block(&mut self, block: &Block) -> Prov {
         work!(ANALYSIS, 1 + block.statements.len());
@@ -521,26 +544,15 @@ impl Deriver<'_> {
     }
 
     fn independent_base(&self, base: &Operand, ty: TypeId) -> bool {
-        match operand_prov(self.prov, base) {
-            Prov::Fresh | Prov::Static | Prov::Depends(_) => true,
-            Prov::Unknown | Prov::Never => self.types.flat(ty),
-        }
+        independent_base(self.prov, self.types, base, ty)
     }
 
     fn standalone(&self, value: &Operand) -> bool {
-        match value {
-            Operand::Local { local, .. } => {
-                self.types.scalar(self.locals[local.0 as usize].ty)
-                    || matches!(self.prov[local.0 as usize], Prov::Static | Prov::Depends(_))
-            }
-            _ => true,
-        }
+        standalone(self.prov, self.locals, self.types, value)
     }
 
     fn transferable(&self, value: &Operand) -> bool {
-        self.standalone(value)
-            || matches!(value, Operand::Local { last_use: true, .. }
-                if operand_prov(self.prov, value) == Prov::Fresh)
+        transferable(self.prov, self.locals, self.types, value)
     }
 
     fn expr(&mut self, expr: &Expr) -> Prov {
@@ -970,6 +982,7 @@ fn constant_scalars(types: &Properties, constants: &[Constant]) -> Vec<bool> {
 enum CopySite {
     Argument(usize),
     Capture(usize, usize),
+    Element(usize, usize),
 }
 
 impl CopySite {
@@ -983,12 +996,112 @@ impl CopySite {
                 };
                 &mut captures[i]
             }
+            Self::Element(..) => unreachable!(),
         }
+    }
+}
+
+fn element_operands(expr: &mut Expr) -> Vec<&mut Operand> {
+    match expr {
+        Expr::Record { fields, .. }
+        | Expr::Variant { fields, .. }
+        | Expr::Set { items: fields, .. }
+        | Expr::Grow { args: fields, .. }
+        | Expr::Closure {
+            captures: fields, ..
+        } => fields.iter_mut().collect(),
+        Expr::Map { entries, .. } => entries.iter_mut().flat_map(|(k, v)| [k, v]).collect(),
+        Expr::Array { items, .. } => items
+            .iter_mut()
+            .map(|(Element::Item(v) | Element::Spread(v))| v)
+            .collect(),
+        Expr::RecordUpdate { fields, .. } => fields.iter_mut().map(|(_, v)| v).collect(),
+        _ => Vec::new(),
+    }
+}
+
+struct Elements<'a> {
+    prov: &'a [Prov],
+    locals: &'a [LocalDecl],
+    types: &'a Properties,
+}
+
+impl Elements<'_> {
+    fn copies(
+        &self,
+        statements: &[Stmt],
+        local: LocalId,
+        sites: &mut Vec<(CopySite, TypeId)>,
+    ) -> bool {
+        work!(ANALYSIS, 1);
+        let Some(index) = statements
+            .iter()
+            .position(|s| matches!(s, Stmt::Let { local: l, .. } if *l == local))
+        else {
+            return false;
+        };
+        let Stmt::Let { value, .. } = &statements[index] else {
+            return false;
+        };
+        let operands: Vec<&Operand> = match value {
+            Expr::Record { fields, .. }
+            | Expr::Variant { fields, .. }
+            | Expr::Set { items: fields, .. } => fields.iter().collect(),
+            Expr::Map { entries, .. } => entries.iter().flat_map(|(k, v)| [k, v]).collect(),
+            Expr::Array { items, .. } => {
+                let mut operands = Vec::new();
+                for item in items {
+                    match item {
+                        Element::Item(v) => operands.push(v),
+                        Element::Spread(_) => return false,
+                    }
+                }
+                operands
+            }
+            Expr::Closure {
+                captures, evidence, ..
+            } if evidence.is_empty() => captures.iter().collect(),
+            Expr::Grow {
+                base, args, ty, op, ..
+            } if independent_base(self.prov, self.types, base, *ty)
+                && !(*op == GrowOp::Concat && self.types.strings[ty.0 as usize]) =>
+            {
+                args.iter().collect()
+            }
+            Expr::RecordUpdate {
+                base, fields, ty, ..
+            } if independent_base(self.prov, self.types, base, *ty) => {
+                fields.iter().map(|(_, v)| v).collect()
+            }
+            _ => return false,
+        };
+        let start = sites.len();
+        for (position, operand) in operands.into_iter().enumerate() {
+            if transferable(self.prov, self.locals, self.types, operand) {
+                continue;
+            }
+            let Operand::Local {
+                local: inner,
+                last_use,
+            } = operand
+            else {
+                continue;
+            };
+            if *last_use && self.copies(&statements[..index], *inner, sites) {
+                continue;
+            }
+            sites.push((
+                CopySite::Element(index, position),
+                self.locals[inner.0 as usize].ty,
+            ));
+        }
+        sites.len() > start
     }
 }
 
 struct TailArguments {
     capture_copies: Vec<(CopySite, TypeId)>,
+    element_copies: Vec<Option<Vec<(CopySite, TypeId)>>>,
     target: FunctionId,
     modes: Vec<Option<ArgMode>>,
 }
@@ -1005,7 +1118,12 @@ fn tail_arguments(
     let origins_of = origins(function);
     let mut found = Vec::new();
     let locals = &function.locals;
-    each_tail_call(&mut function.body, &mut |tail, _| {
+    each_tail_call(&mut function.body, &mut |tail, statements| {
+        let elements = Elements {
+            prov: &prov,
+            locals,
+            types,
+        };
         let mut occurrences: HashMap<LocalId, usize> = HashMap::new();
         let captures = tail
             .call
@@ -1051,8 +1169,23 @@ fn tail_arguments(
                     }
                 }
             }
+            let element_copies = tail
+                .call
+                .args
+                .iter()
+                .zip(&modes)
+                .map(|(argument, mode)| match (argument, mode) {
+                    (Operand::Local { local, .. }, None) => {
+                        let mut sites = Vec::new();
+                        (elements.copies(statements, *local, &mut sites) && sites.len() == 1)
+                            .then_some(sites)
+                    }
+                    _ => None,
+                })
+                .collect();
             found.push(TailArguments {
                 capture_copies,
+                element_copies,
                 target: *target,
                 modes,
             });
@@ -1103,7 +1236,11 @@ fn settle_ownership(
                 let mut sites = call.capture_copies;
                 for (position, (mode, param)) in call.modes.iter().zip(&target.params).enumerate() {
                     let ownership = target.locals[param.0 as usize].ownership;
-                    if ownership != Ownership::Scalar
+                    if ownership == Ownership::Owned
+                        && let Some(elements) = &call.element_copies[position]
+                    {
+                        sites.extend(elements.iter().copied());
+                    } else if ownership != Ownership::Scalar
                         && (mode.is_none()
                             || (*mode == Some(ArgMode::Borrowed) && ownership == Ownership::Owned))
                     {
@@ -1180,21 +1317,21 @@ fn insert_copies(
         let mut plan = calls.iter();
         let Function { locals, body, .. } = function;
         each_tail_call(body, &mut |tail, statements| {
-            for &(position, ty) in plan.next().unwrap() {
+            let span = tail.call.span;
+            let mut copy = |ty: TypeId, argument: Operand, locals: &mut Vec<LocalDecl>| {
                 let function = *copy_ids.entry(ty).or_insert_with(|| {
                     let id = FunctionId((offset + added.len()) as u32);
-                    added.push(copy_function(ty, types, tail.call.span));
+                    added.push(copy_function(ty, types, span));
                     id
                 });
-                let argument = position.operand(tail).clone();
                 let local = LocalId(locals.len() as u32);
                 locals.push(LocalDecl {
                     name: "_copy".to_string(),
                     ty,
                     ownership: Ownership::Owned,
-                    span: tail.call.span,
+                    span,
                 });
-                statements.push(Stmt::Let {
+                let statement = Stmt::Let {
                     local,
                     value: Expr::Call(Call {
                         callee: Callee::Function(function),
@@ -1204,14 +1341,47 @@ fn insert_copies(
                         on_failure: Vec::new(),
                         suspends: false,
                         defects: Vec::new(),
-                        span: tail.call.span,
+                        span,
                     }),
-                    span: tail.call.span,
-                });
-                *position.operand(tail) = Operand::Local {
-                    local,
-                    last_use: false,
+                    span,
                 };
+                (
+                    statement,
+                    Operand::Local {
+                        local,
+                        last_use: false,
+                    },
+                )
+            };
+            let mut elements = Vec::new();
+            for &(site, ty) in plan.next().unwrap() {
+                if let CopySite::Element(index, position) = site {
+                    elements.push((index, position, ty));
+                    continue;
+                }
+                let (statement, copied) = copy(ty, site.operand(tail).clone(), locals);
+                statements.push(statement);
+                *site.operand(tail) = copied;
+            }
+            elements.sort_by_key(|&(index, position, _)| std::cmp::Reverse((index, position)));
+            elements.dedup_by_key(|&mut (index, position, _)| (index, position));
+            let mut pending = elements.into_iter().peekable();
+            while let Some((index, position, ty)) = pending.next() {
+                let mut copies = Vec::new();
+                let mut next = Some((position, ty));
+                while let Some((position, ty)) = next {
+                    let Stmt::Let { value, .. } = &mut statements[index] else {
+                        unreachable!()
+                    };
+                    let operand = element_operands(value).swap_remove(position);
+                    let (statement, copied) = copy(ty, operand.clone(), locals);
+                    *operand = copied;
+                    copies.push(statement);
+                    next = pending
+                        .next_if(|&(at, _, _)| at == index)
+                        .map(|(_, position, ty)| (position, ty));
+                }
+                statements.splice(index..index, copies);
             }
         });
     }

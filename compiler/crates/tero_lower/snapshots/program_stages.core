@@ -138,28 +138,28 @@ fn f5 array_map_loop<Int, String>(l0: Array<Int>, l1: (Int) => String, l2: Array
   local l3 first: Int scalar
   local l4 rest: Array<Int> borrowed
   local l5 _call: String borrowed
-  local l6 _call: Array<String> borrowed
-  local l7 _copy: Array<String> owned
+  local l6 _call: Array<String> owned
+  local l7 _copy: String owned
   body source {
     yield switch l0: Array<Int> -> Array<String> {
       case length 1+ source {
         let l3 = array_item l0 front 0 of Array<Int>
         let l4 = array_slice l0! skip 1..0 of Array<Int>
         let l5 = call closure l1(l3!) -> String
-        let l6 = grow append Array<String> base l2! args [l5!] consumes true
-        let l7 = call f6(l6!) -> Array<String>
-        tailcall call f5(l4!, l1, l7!) -> Array<String> modes [borrowed, borrowed, fresh]
+        let l7 = call f6(l5!) -> String
+        let l6 = grow append Array<String> base l2! args [l7!] consumes true
+        tailcall call f5(l4!, l1, l6!) -> Array<String> modes [borrowed, borrowed, reuses l2]
       }
       default source {
         yield l2!
       }
     }
   }
-fn f6 copy<Array>(l0: Array<String>) -> Array<String>
+fn f6 copy<String>(l0: String) -> String
   kind Declared; suspends false; tail_group -
-  instance $copy <Array<String>> []
+  instance $copy <String> []
   evidence []; captures []; fails []
-  local l0 value: Array<String> borrowed
+  local l0 value: String borrowed
   body source {
     yield l0!
   }

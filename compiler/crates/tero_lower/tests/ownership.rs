@@ -103,12 +103,33 @@ fn returned_closure_keeps_its_capture_alive() {
 }
 
 #[test]
-fn sibling_tail_argument_keeps_accumulator_alive() {
+fn sibling_tail_argument_takes_its_own_copy_of_the_accumulator() {
     let p = project(&format!(
         "{TYPES}
 fn step(w: W, acc: P, i: Int) -> Int {{
   let previous = w.inner.x;
   return step(W {{ inner: acc }}, P {{ ...acc, x: i }}, i + previous);
+}}
+fn main() -> ExitCode {{
+  let a = P {{ x: 1i, y: 2i }};
+  return ExitCode.Failure {{ code: step(W {{ inner: a }}, a, 1i) }};
+}}"
+    ));
+    let text = print_program(&p);
+    assert!(
+        text.contains("record W (l8!)") && text.contains("base l1! set [0: l2] consumes true"),
+        "[memory.reuse.in_place]\n{text}"
+    );
+}
+
+#[test]
+fn sibling_tail_argument_keeps_accumulator_alive() {
+    let p = project(&format!(
+        "{TYPES}
+fn wrap(p: P) -> W {{ return W {{ inner: p }}; }}
+fn step(w: W, acc: P, i: Int) -> Int {{
+  let previous = w.inner.x;
+  return step(wrap(acc), P {{ ...acc, x: i }}, i + previous);
 }}
 fn main() -> ExitCode {{
   let a = P {{ x: 1i, y: 2i }};
