@@ -17,3 +17,4 @@ tero_check = { path = "../tero_check" }
 tero_parser = { path = "../tero_parser" }
 tero_project = { path = "../tero_project" }
 tero_resolve = { path = "../tero_resolve" }
+tero_wasm = { path = "../tero_wasm" }

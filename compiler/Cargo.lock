@@ -142,6 +142,7 @@ dependencies = [
  "tero_project",
  "tero_resolve",
  "tero_rules",
+ "tero_wasm",
 ]
 
 [[package]]

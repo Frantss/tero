@@ -1,0 +1,186 @@
+mod runtime;
+
+use runtime::run;
+
+const HEAD: &str = "from \"@tero/host\" import { Console, native_console };\n\nfn text(flag: Bool) -> String {\n  return match flag {\n    true => \"true\",\n    false => \"false\",\n  };\n}\n\nfn number(option: Option<Int>) -> String {\n  return match option {\n    Option.Some { value } => \"some {value}\",\n    Option.None => \"none\",\n  };\n}\n\n";
+
+fn lines(name: &str, statements: &str) -> Vec<String> {
+    let source = format!(
+        "{HEAD}fn main() -> ExitCode {{\n  with native_console();\n  {statements}\n  return ExitCode.Success;\n}}\n"
+    );
+    let outcome = run(name, &source);
+    assert_eq!(outcome.exit_code, 0, "{name}");
+    outcome.lines
+}
+
+fn expect(name: &str, statements: &str, expected: &[&str]) {
+    assert_eq!(lines(name, statements), expected, "{name}");
+}
+
+#[test]
+fn any_calls_its_function_for_every_item_in_order() {
+    expect(
+        "any",
+        "let found = Array.any([1i, 2i, 3i, 4i], (n) => {\n    Console.print(\"visit {n}\");\n    return n == 2i;\n  });\n  Console.print(text(found));",
+        &["visit 1", "visit 2", "visit 3", "visit 4", "true"],
+    );
+    expect(
+        "any_empty",
+        "let found = Array.any(Array.empty<Int>(), (n) => {\n    Console.print(\"visit {n}\");\n    return true;\n  });\n  Console.print(text(found));",
+        &["false"],
+    );
+}
+
+#[test]
+fn all_calls_its_function_for_every_item_in_order() {
+    expect(
+        "all",
+        "let every = Array.all([1i, 2i, 3i, 4i], (n) => {\n    Console.print(\"visit {n}\");\n    return n < 3i;\n  });\n  Console.print(text(every));",
+        &["visit 1", "visit 2", "visit 3", "visit 4", "false"],
+    );
+    expect(
+        "all_empty",
+        "let every = Array.all(Array.empty<Int>(), (n) => n > 0i);\n  Console.print(text(every));",
+        &["true"],
+    );
+}
+
+#[test]
+fn find_calls_its_function_for_every_item_in_order() {
+    expect(
+        "find",
+        "let found = Array.find([1i, 2i, 3i, 4i], (n) => {\n    Console.print(\"visit {n}\");\n    return n >= 2i;\n  });\n  Console.print(number(found));",
+        &["visit 1", "visit 2", "visit 3", "visit 4", "some 2"],
+    );
+    expect(
+        "find_none",
+        "let found = Array.find([1i, 2i], (n) => {\n    Console.print(\"visit {n}\");\n    return n > 5i;\n  });\n  Console.print(number(found));",
+        &["visit 1", "visit 2", "none"],
+    );
+}
+
+#[test]
+fn find_index_calls_its_function_for_every_item_in_order() {
+    expect(
+        "find_index",
+        "let found = Array.find_index([5i, 6i, 7i, 8i], (n) => {\n    Console.print(\"visit {n}\");\n    return n >= 7i;\n  });\n  Console.print(number(found));",
+        &["visit 5", "visit 6", "visit 7", "visit 8", "some 2"],
+    );
+}
+
+#[test]
+fn take_while_calls_its_function_for_every_item_in_order() {
+    expect(
+        "take_while",
+        "let kept = Array.take_while([1i, 2i, 3i, 1i], (n) => {\n    Console.print(\"visit {n}\");\n    return n < 3i;\n  });\n  let kept_count = Array.length(kept);\n  Console.print(\"kept {kept_count}\");",
+        &["visit 1", "visit 2", "visit 3", "visit 1", "kept 2"],
+    );
+}
+
+#[test]
+fn drop_while_calls_its_function_for_every_item_in_order() {
+    expect(
+        "drop_while",
+        "let kept = Array.drop_while([1i, 2i, 3i, 1i], (n) => {\n    Console.print(\"visit {n}\");\n    return n < 3i;\n  });\n  let kept_count = Array.length(kept);\n  Console.print(\"kept {kept_count}\");",
+        &["visit 1", "visit 2", "visit 3", "visit 1", "kept 2"],
+    );
+}
+
+#[test]
+fn the_other_visiting_functions_call_their_function_once_per_item_in_order() {
+    expect(
+        "map",
+        "let out = Array.map([1i, 2i, 3i], (n) => {\n    Console.print(\"visit {n}\");\n    return n * 2i;\n  });\n  let length_count = Array.length(out);\n  Console.print(\"length {length_count}\");",
+        &["visit 1", "visit 2", "visit 3", "length 3"],
+    );
+    expect(
+        "map_indexed",
+        "let out = Array.map_indexed([7i, 8i], (n, i) => {\n    Console.print(\"visit {n} at {i}\");\n    return n;\n  });\n  let length_count = Array.length(out);\n  Console.print(\"length {length_count}\");",
+        &["visit 7 at 0", "visit 8 at 1", "length 2"],
+    );
+    expect(
+        "filter",
+        "let out = Array.filter([1i, 2i, 3i], (n) => {\n    Console.print(\"visit {n}\");\n    return n != 2i;\n  });\n  let length_count = Array.length(out);\n  Console.print(\"length {length_count}\");",
+        &["visit 1", "visit 2", "visit 3", "length 2"],
+    );
+    expect(
+        "flat_map",
+        "let out = Array.flat_map([1i, 2i], (n) => {\n    Console.print(\"visit {n}\");\n    return [n, n];\n  });\n  let length_count = Array.length(out);\n  Console.print(\"length {length_count}\");",
+        &["visit 1", "visit 2", "length 4"],
+    );
+    expect(
+        "reduce",
+        "let out = Array.reduce([1i, 2i, 3i], 0i, (total, n) => {\n    Console.print(\"visit {total} {n}\");\n    return total + n;\n  });\n  Console.print(\"total {out}\");",
+        &["visit 0 1", "visit 1 2", "visit 3 3", "total 6"],
+    );
+    expect(
+        "each",
+        "Array.each([1i, 2i, 3i], (n) => Console.print(\"visit {n}\"));",
+        &["visit 1", "visit 2", "visit 3"],
+    );
+    expect(
+        "partition",
+        "let out = Array.partition([1i, 2i, 3i], (n) => {\n    Console.print(\"visit {n}\");\n    return n > 1i;\n  });\n  let matching_count = Array.length(out.matching);\n  Console.print(\"matching {matching_count}\");",
+        &["visit 1", "visit 2", "visit 3", "matching 2"],
+    );
+    expect(
+        "zip_with",
+        "let out = Array.zip_with([1i, 2i, 3i], [10i, 20i], (a, b) => {\n    Console.print(\"visit {a} {b}\");\n    return a + b;\n  });\n  let length_count = Array.length(out);\n  Console.print(\"length {length_count}\");",
+        &["visit 1 10", "visit 2 20", "length 2"],
+    );
+    expect(
+        "map_filter",
+        "let out = Map.filter(#{ 1i: 10i, 2i: 20i, 3i: 30i }, (k, v) => {\n    Console.print(\"visit {k} {v}\");\n    return k != 2i;\n  });\n  let size_count = Map.size(out);\n  Console.print(\"size {size_count}\");",
+        &["visit 1 10", "visit 2 20", "visit 3 30", "size 2"],
+    );
+}
+
+#[test]
+fn a_function_over_an_option_or_a_result_calls_its_function_once_or_not_at_all() {
+    expect(
+        "option_map",
+        "let some = Option.map(Option.Some { value: 4i }, (n) => {\n    Console.print(\"visit {n}\");\n    return n;\n  });\n  let none = Option.map(Option.None, (n) => {\n    Console.print(\"visit {n}\");\n    return n;\n  });\n  Console.print(number(some));\n  Console.print(number(none));",
+        &["visit 4", "some 4", "none"],
+    );
+}
+
+#[test]
+fn a_comparison_function_orders_the_result_whatever_the_number_of_calls() {
+    expect(
+        "sort",
+        "let out = Array.sort([3i, 1i, 2i], (a, b) => Int.compare(a, b));\n  Console.print(number(Array.first(out)));\n  Console.print(number(Array.last(out)));",
+        &["some 1", "some 3"],
+    );
+}
+
+#[test]
+fn the_number_of_calls_grows_with_the_items_and_no_faster() {
+    let functions = [
+        "any",
+        "all",
+        "find",
+        "find_index",
+        "take_while",
+        "drop_while",
+        "filter",
+        "map",
+        "each",
+    ];
+    for function in functions {
+        let mut calls = Vec::new();
+        for size in [100i64, 400i64] {
+            let callback = "(n) => {\n    Console.print(\"v\");\n    return n < 50i;\n  }";
+            let statements = match function {
+                "each" => format!(
+                    "Array.each(Array.range(0i, {size}i), (n) => {{\n    Console.print(\"v\");\n    let _ = n;\n  }});"
+                ),
+                "map" => format!("let _ = Array.map(Array.range(0i, {size}i), {callback});"),
+                name => format!("let _ = Array.{name}(Array.range(0i, {size}i), {callback});"),
+            };
+            let printed = lines(&format!("scale_{function}_{size}"), &statements);
+            assert!(printed.iter().all(|line| line == "v" || line.is_empty()));
+            calls.push(printed.len() as i64);
+        }
+        assert_eq!(calls, [100, 400], "{function}");
+    }
+}
