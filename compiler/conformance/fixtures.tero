@@ -1,0 +1,27 @@
+type InvoiceId = brand String;
+
+type Invoice = {
+  id: InvoiceId,
+  amount: Decimal,
+  due_date: Date,
+};
+
+type Stage =
+  | NotDue
+  | Gentle
+  | Firm
+  | Final { sent_on: Date };
+
+type Email = {
+  to: String,
+  body: String,
+};
+
+type MailFailure =
+  | Rejected { reason: String }
+  | Unreachable;
+
+effect Mailer {
+  fails MailFailure
+  send(email: Email) -> Unit;
+}
