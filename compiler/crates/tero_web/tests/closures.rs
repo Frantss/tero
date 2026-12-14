@@ -156,3 +156,104 @@ fn main() -> ExitCode {
 fn a_function_value_is_passed_down_a_recursion() {
     assert_prints("closures-walk", WALK, &["- a", "- b", "- c"]);
 }
+
+const SCALARS: &str = r#"from "@tero/host" import { Console, native_console };
+
+fn shout(text: String) -> String {
+  return "{text}!";
+}
+
+fn apply(change: (String) => String, text: String) -> String {
+  return change(text);
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let count = 3i;
+  let flag = true;
+  let label = "n";
+  Console.print(apply((name) => "{label} {count} {flag} {name}", "x"));
+  Console.print(apply((name) => shout(name), "hey"));
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn function_values_capture_scalars_and_hand_over_to_functions() {
+    assert_prints("closures-scalars", SCALARS, &["n 3 true x", "hey!"]);
+}
+
+const PARAMETER_EVIDENCE: &str = r#"from "@tero/host" import { Console, native_console };
+
+fn announce(act: (String) => Unit, text: String) -> Unit {
+  act(text);
+}
+
+needs Console
+fn report(topic: String) -> Unit {
+  announce((line) => Console.print("{topic}: {line}"), "ready");
+  announce((line) => Console.print("{topic}: {line} again"), "steady");
+  Console.print("{topic} done");
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  report("stage");
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn a_function_value_uses_a_capability_its_function_needs() {
+    assert_prints(
+        "closures-parameter-evidence",
+        PARAMETER_EVIDENCE,
+        &["stage: ready", "stage: steady again", "stage done"],
+    );
+}
+
+const LIBRARY: &str = r#"from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode {
+  with native_console();
+  let prefix = "item";
+  let labels = Array.map(["a", "b", "c"], (name) => "{prefix} {name}");
+  Console.print(String.join(labels, ", "));
+  let kept = Array.filter(["a", "bb", "c"], (name) => name != "bb");
+  Console.print(String.join(kept, ", "));
+  let joined = Array.reduce(["x", "y"], "", (all, name) => "{all}{prefix}{name};");
+  Console.print(joined);
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+#[ignore = "needs the storage intrinsics of B8 and the owned tail arguments of B9"]
+fn the_library_maps_filters_and_reduces_with_a_capturing_function_value() {
+    assert_prints(
+        "closures-library",
+        LIBRARY,
+        &["item a, item b, item c", "a, c", "itemx;itemy;"],
+    );
+}
+
+const PIPE: &str = r#"from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode {
+  with native_console();
+  let prefix = "@";
+  let skip = "bob";
+  let handles = ["ann", "bob", "cy"]
+    |> Array.filter(%, (name) => name != skip)
+    |> Array.map(%, (name) => "{prefix}{name}")
+    |> Array.reverse(%);
+  Console.print(String.join(handles, " "));
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+#[ignore = "needs the storage intrinsics of B8 and the owned tail arguments of B9"]
+fn a_pipe_runs_several_library_calls_that_take_function_values() {
+    assert_prints("closures-pipe", PIPE, &["@cy @ann"]);
+}
