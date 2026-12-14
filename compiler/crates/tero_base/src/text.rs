@@ -6,7 +6,7 @@ mod time;
 
 pub use tero_num::text::{
     FLOAT_TEXT_CAPACITY, Fixed, INT_TEXT_CAPACITY, ShortestDigits, UndecidedFloatText, bool_text,
-    float_text, int_text, shortest_digits,
+    float_literal_text, float_text, int_text, shortest_digits,
 };
 pub use time::{
     write_date, write_date_time, write_duration, write_instant, write_month_day, write_time,

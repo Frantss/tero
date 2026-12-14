@@ -1,5 +1,7 @@
 mod support;
 
+use std::sync::Arc;
+
 use tero_base::{CalendarDate, Decimal, DurationValue, TimeOfDay, TimeValue, Value};
 use tero_resolve::DefKind;
 
@@ -7,7 +9,6 @@ use support::{Outcome, check_files, check_source};
 
 const COMPILE_TIME: &str = "[bindings.constant.compile_time]";
 const VALUE: &str = "[bindings.constant.value]";
-const FLOAT_TEXT: &str = "[lexical.interpolation.text] unsupported";
 const COLLECTIONS: &str = "[expressions.comparison.collections] undecided";
 const DUPLICATE: &str = "[types.map.duplicate] undecided";
 
@@ -265,13 +266,79 @@ fn a_float_prints_the_shortest_text_where_the_form_is_not_in_question() {
 }
 
 #[test]
-fn a_float_whose_text_form_the_reference_leaves_open_is_unsupported() {
-    rejects(
-        "let far = 1.0e21f;\n",
-        &["[lexical.number.exponent] undecided"],
+fn a_float_prints_the_shortest_text_float_parse_reads_back() {
+    let source = "let whole = Float.to_string(2.0f);\nlet hundred = Float.to_string(100.0f);\nlet thousand = Float.to_string(1_000.0f);\nlet small = Float.to_string(0.001f);\nlet tiny = Float.to_string(0.000000015f);\nlet zero = Float.to_string(0.0f);\n";
+    assert_eq!(only(source, "whole"), text("2"));
+    assert_eq!(only(source, "hundred"), text("100"));
+    assert_eq!(only(source, "thousand"), text("1e3"));
+    assert_eq!(only(source, "small"), text("1e-3"));
+    assert_eq!(only(source, "tiny"), text("15e-9"));
+    assert_eq!(only(source, "zero"), text("0"));
+}
+
+fn plain_literal(value: f64) -> String {
+    let written = format!("{value}");
+    let (whole, fraction) = written.split_once('.').unwrap_or((&written, "0"));
+    let mut grouped = String::new();
+    for (index, digit) in whole.chars().enumerate() {
+        if index > 0 && (whole.len() - index).is_multiple_of(3) {
+            grouped.push('_');
+        }
+        grouped.push(digit);
+    }
+    format!("{grouped}.{fraction}f")
+}
+
+#[test]
+fn a_constant_float_text_reads_back_through_float_parse() {
+    let mut state = 0x2545_F491_4F6C_DD1Du64;
+    let mut values = vec![
+        0.0,
+        1.0,
+        100.0,
+        1000.0,
+        0.001,
+        0.5,
+        123456789.0,
+        0.1,
+        5e-324,
+        f64::MAX,
+    ];
+    for _ in 0..200 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let value = f64::from_bits(state);
+        if value.is_finite() {
+            values.push(value.abs());
+        }
+        values.push((state % 1_000_000) as f64 / 1_000.0);
+    }
+    let mut source = String::new();
+    for (index, value) in values.iter().enumerate() {
+        let literal = plain_literal(*value);
+        source.push_str(&format!(
+            "let back_{index} = Float.parse(Float.to_string({literal}));\n"
+        ));
+    }
+    let outcome = check_source(&source);
+    assert_eq!(
+        outcome.rules(),
+        Vec::<String>::new(),
+        "{}",
+        outcome.render()
     );
-    rejects("let text = Float.to_string(100.0f);\n", &[FLOAT_TEXT]);
-    rejects("let text = Float.to_string(2.0f);\n", &[FLOAT_TEXT]);
+    for (index, expected) in values.iter().enumerate() {
+        assert_eq!(
+            value_in(&outcome, &format!("back_{index}")),
+            Some(Value::Variant {
+                index: 0,
+                fields: Arc::new(vec![Value::Float(*expected)])
+            }),
+            "{}",
+            plain_literal(*expected)
+        );
+    }
 }
 
 #[test]
@@ -720,4 +787,26 @@ fn type_inference_follows_a_deep_forward_reference_chain_iteratively() {
         matches!(cursor, Value::Variant { index: 0, .. }),
         "[bindings.constant.form]"
     );
+}
+
+#[test]
+fn a_float_inside_a_shared_compound_constant_keeps_its_value_and_its_text() {
+    let source = "type Reading = {\n  ratio: Float,\n  samples: Array<Float>,\n};\n\nlet samples = [0.001f, 1_000.0f, 0.5f];\nlet reading = Reading { ratio: 2.0f, samples };\nlet copy = reading;\nlet first = Array.first(samples);\nlet shown = Float.to_string(0.001f);\nlet whole = Float.to_string(2.0f);\n";
+    let array = Value::Array(Arc::new(vec![
+        Value::Float(0.001),
+        Value::Float(1000.0),
+        Value::Float(0.5),
+    ]));
+    let record = Value::Record(Arc::new(vec![Value::Float(2.0), array.clone()]));
+    assert_eq!(only(source, "reading"), record);
+    assert_eq!(only(source, "copy"), record);
+    assert_eq!(
+        only(source, "first"),
+        Value::Variant {
+            index: 0,
+            fields: Arc::new(vec![Value::Float(0.001)])
+        }
+    );
+    assert_eq!(only(source, "shown"), text("1e-3"));
+    assert_eq!(only(source, "whole"), text("2"));
 }

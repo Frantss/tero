@@ -3,7 +3,8 @@ use core::fmt::{self, Write};
 mod float;
 
 pub use float::{
-    FLOAT_TEXT_CAPACITY, ShortestDigits, UndecidedFloatText, float_text, shortest_digits,
+    FLOAT_TEXT_CAPACITY, ShortestDigits, UndecidedFloatText, float_literal_text, float_text,
+    shortest_digits,
 };
 
 pub const INT_TEXT_CAPACITY: usize = 20;

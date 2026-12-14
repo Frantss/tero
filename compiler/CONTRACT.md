@@ -2699,6 +2699,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [lexical.number.exponent] | R | An exponent is rejected (lexer). |
 | [lexical.string.close_brace] | R | A `}` that closes no interpolation is rejected (lexer). |
 | [lexical.string.unicode_escape] | — | Covered by the Draft [lexical.string.escape_closed]. |
+| [lexical.interpolation.text] | O | Provisional, followed: a Float gives the shortest text that `Float.parse` reads back as the same value, with an exponent where that is shorter (`0.0f` gives `0`, `-0.0f` gives `-0`, `1.5f` gives `1.5`, `0.001f` gives `1e-3`, `1.5e-10f` gives `15e-11`). `Float.parse` accepts no text for NaN or an infinity, so their text stays undecided: the program stops with this rule at run time, and the constant evaluator reports `Diagnostic::unsupported` (question 10 of BACKEND.md). A failure or test report writes a Float in literal syntax (a point, grouped digits, no exponent), so a value whose literal needs more than 39 bytes stops the same way. |
 | [lexical.multi_line.blank_lines] | R | Rejected when counting blank or whitespace-only lines would change the common indentation (lexer). |
 | [lexical.multi_line.escapes] | R | A backslash or a backtick inside a backtick string is rejected (lexer). |
 | [lexical.multi_line.mixed_indent] | R | Indentation that mixes tabs and spaces is rejected (lexer). |

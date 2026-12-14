@@ -156,14 +156,41 @@ mod tests {
     }
 
     #[test]
-    fn text_refuses_the_forms_the_reference_does_not_fix() {
+    fn text_refuses_only_nan_and_the_infinities() {
         assert_eq!(text(2.5).expect("plain").as_str(), "2.5");
         assert_eq!(text(-0.125).expect("plain").as_str(), "-0.125");
         assert_eq!(text(f64::NAN), Err(UndecidedFloatText::NotANumber));
         assert_eq!(text(f64::INFINITY), Err(UndecidedFloatText::Infinity));
-        assert_eq!(text(3.0), Err(UndecidedFloatText::WholeNumber));
-        assert_eq!(text(-0.0), Err(UndecidedFloatText::WholeNumber));
-        assert_eq!(text(1.5e-10), Err(UndecidedFloatText::Exponent));
-        assert_eq!(text(1.5e300), Err(UndecidedFloatText::WholeNumber));
+        assert_eq!(text(3.0).unwrap().as_str(), "3");
+        assert_eq!(text(-0.0).unwrap().as_str(), "-0");
+        assert_eq!(text(1.5e-10).unwrap().as_str(), "15e-11");
+        assert_eq!(text(1.5e300).unwrap().as_str(), "15e299");
+    }
+
+    #[test]
+    fn text_reads_back_through_parse_as_the_same_value() {
+        let mut state = 0x9E37_79B9_7F4A_7C15u64;
+        let mut values = vec![
+            0.0,
+            -0.0,
+            f64::MAX,
+            f64::MIN,
+            f64::MIN_POSITIVE,
+            f64::from_bits(1),
+        ];
+        for _ in 0..100_000 {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            values.push(f64::from_bits(state));
+        }
+        for exponent in -320..=308 {
+            values.push(1.5 * 10f64.powi(exponent));
+        }
+        for value in values.into_iter().filter(|value| value.is_finite()) {
+            let written = text(value).expect("a finite value has text");
+            let read = parse(written.as_str().as_bytes()).expect("Float.parse accepts the text");
+            assert_eq!(read.to_bits(), value.to_bits(), "{}", written.as_str());
+        }
     }
 }

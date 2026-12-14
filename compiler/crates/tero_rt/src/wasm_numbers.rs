@@ -59,6 +59,17 @@ pub extern "C" fn rt_write_float(value: f64, site: i32) -> i32 {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rt_write_float_literal(value: f64, site: i32) -> i32 {
+    match tero_num::text::float_literal_text(value) {
+        Ok(text) => {
+            settle(runtime().write_text(text.as_bytes(), site));
+            number_status::OK
+        }
+        Err(_) => number_status::DEFECT,
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn rt_write_decimal(low: i64, high: i64, site: i32) {
     settle(runtime().write_text(decimal::text((low, high)).as_bytes(), site));
 }

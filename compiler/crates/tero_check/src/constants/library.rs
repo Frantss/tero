@@ -138,7 +138,7 @@ pub(super) fn call(machine: &mut Machine, function: Fun, args: Vec<Value>) -> Ou
             .map_err(|_| {
                 Failure::unsupported_for(
                     tero_rules::lexical::interpolation::TEXT,
-                    "the text of a Float whose form the Reference doesn't fix",
+                    "the text of NaN or an infinity",
                 )
             }),
         (Fun::FloatParse, [Value::String(text)]) => {

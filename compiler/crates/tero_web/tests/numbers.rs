@@ -277,7 +277,7 @@ fn float_arithmetic_is_ieee_and_prints_the_shortest_text() {
             ("quarter(1.0f)", "0.25"),
             ("negate(2.5f)", "-2.5"),
             ("negate(-0.125f)", "0.125"),
-            ("multiply(0.5f, 0.0078125f)", "0.00390625"),
+            ("multiply(0.5f, 0.0078125f)", "390625e-8"),
         ],
     );
 }
@@ -324,18 +324,9 @@ fn float_overflow_is_infinity_and_not_a_defect() {
 }
 
 #[test]
-fn float_text_forms_the_reference_leaves_open_stop_with_the_text_rule() {
+fn the_text_of_nan_and_the_infinities_stops_with_the_text_rule() {
     let rule = "lexical.interpolation.text";
-    let cases = [
-        "3.0f",
-        "zero()",
-        "negate(zero())",
-        "nan()",
-        "infinity()",
-        "negate(infinity())",
-        "multiply(1.5f, 0.0000000001f)",
-        "multiply(1_000_000.5f, 10_000_000.0f)",
-    ];
+    let cases = ["nan()", "infinity()", "negate(infinity())"];
     for value in cases {
         let body = format!("  let value = {value};\n  Console.print(\"{{value}}\");\n");
         let source = main_of(FLOAT_FUNCTIONS, &body);
@@ -348,6 +339,84 @@ fn float_text_forms_the_reference_leaves_open_stop_with_the_text_rule() {
         let _ = line;
         assert_eq!(run.stdout, "", "{value}");
     }
+}
+
+const FLOAT_TEXT_FUNCTIONS: &str = "
+fn text_of(a: Float) -> String {
+  return Float.to_string(a);
+}
+
+fn reads_back(a: Float) -> Bool {
+  return match Float.parse(Float.to_string(a)) {
+    Option.Some { value } => value == a,
+    Option.None => false,
+  };
+}
+";
+
+#[test]
+fn float_text_is_the_shortest_text_float_parse_reads_back() {
+    let functions = format!("{FLOAT_FUNCTIONS}{FLOAT_TEXT_FUNCTIONS}");
+    assert_prints(
+        &functions,
+        &[
+            ("text_of(3.0f)", "3"),
+            ("text_of(zero())", "0"),
+            ("text_of(negate(zero()))", "-0"),
+            ("text_of(100.0f)", "100"),
+            ("text_of(1_000.0f)", "1e3"),
+            ("text_of(0.001f)", "1e-3"),
+            ("text_of(0.01f)", "0.01"),
+            ("text_of(1.5f)", "1.5"),
+            ("text_of(multiply(1.5f, 1_000_000.0f))", "15e5"),
+            ("text_of(negate(0.5f))", "-0.5"),
+            ("text_of(0.000000000000000000000000000000001f)", "1e-33"),
+        ],
+    );
+}
+
+#[test]
+fn float_text_reads_back_as_the_same_value_at_run_time() {
+    let mut state = 0x9E37_79B9_7F4A_7C15u64;
+    let mut values = vec![
+        f64::MAX,
+        f64::MIN,
+        f64::MIN_POSITIVE,
+        f64::from_bits(1),
+        f64::from_bits(0x000F_FFFF_FFFF_FFFF),
+        f64::EPSILON,
+        9_007_199_254_740_993.0,
+        1e21,
+        1e22,
+        0.1 + 0.2,
+    ];
+    for exponent in (-320..=300).step_by(20) {
+        values.push(1.5 * 10f64.powi(exponent));
+    }
+    while values.len() < 120 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let value = f64::from_bits(state);
+        if value.is_finite() {
+            values.push(value);
+        }
+    }
+    let mut body = String::new();
+    let mut expected = String::new();
+    for (index, value) in values.iter().enumerate() {
+        let literal = float_literal(*value);
+        body.push_str(&format!(
+            "  let ok{index} = reads_back({literal});\n  Console.print(\"{{ok{index}}}\");\n  let text{index} = text_of({literal});\n  Console.print(text{index});\n"
+        ));
+        expected.push_str(&format!(
+            "true\n{}\n",
+            text::float_text(*value).expect("finite").as_str()
+        ));
+    }
+    let run = run(&format!("{FLOAT_FUNCTIONS}{FLOAT_TEXT_FUNCTIONS}"), &body);
+    assert_eq!(run.stdout, expected);
+    assert_eq!(run.end, exit_line(0));
 }
 
 const FLOAT_LIBRARY: &str = "
@@ -776,10 +845,11 @@ fn int_abs_of_the_smallest_int_is_the_int_defect_at_the_call() {
 }
 
 #[test]
-fn float_to_string_of_a_whole_number_stops_with_the_text_rule() {
+fn float_to_string_of_a_whole_number_gives_its_digits_and_of_nan_stops_with_the_text_rule() {
+    assert_prints(INT_LIBRARY, &[("float_text(3.0f)", "3")]);
     assert_defect_at(
-        INT_LIBRARY,
-        "  let r = float_text(3.0f);\n  Console.print(r);\n",
+        &format!("{INT_LIBRARY}\nfn not_a_number() -> Float {{\n  return Float.sqrt(-1.0f);\n}}\n"),
+        "  let r = float_text(not_a_number());\n  Console.print(r);\n",
         "lexical.interpolation.text",
         "Float.to_string(a)",
     );
@@ -1761,11 +1831,44 @@ fn the_report_of_a_failure_writes_decimals_and_floats_in_literal_syntax() {
 }
 
 #[test]
-fn the_report_of_a_failure_holding_a_whole_float_stops_with_the_text_rule() {
-    let run = failure_of("ratio: Float", "ratio: 2.0f");
+fn the_report_of_a_failure_writes_a_whole_float_with_a_point_and_groups_its_digits() {
+    let run = failure_of(
+        "small: Float, large: Float",
+        "small: 2.0f, large: 1_234_567.0f",
+    );
+    assert_eq!(
+        run.stderr,
+        "Bad.Over { small: 2.0f, large: 1_234_567.0f }\n"
+    );
+    assert_eq!(run.end, exit_line(1));
+}
+
+#[test]
+fn the_report_of_a_failure_holding_a_float_with_no_literal_form_stops_with_the_text_rule() {
+    let run = failure_of(
+        "ratio: Float",
+        "ratio: 1_000_000_000_000_000_000_000_000_000_000.0f",
+    );
     assert!(
         run.end.contains("lexical.interpolation.text"),
         "{}",
         run.end
     );
+}
+
+#[test]
+fn a_float_in_a_shared_constant_is_printed_and_reported_in_the_same_forms() {
+    let source = "type Reading = {\n  ratio: Float,\n  samples: Array<Float>,\n};\n\nlet reading = Reading { ratio: 2.0f, samples: [0.001f, 1_000.0f] };\nlet again = reading;\n\ntype Bad = | Over { reading: Reading };\n\nfails Bad\nfn main() -> ExitCode {\n  let value = again.ratio;\n  Console.print(\"{value}\");\n  let small = Float.to_string(0.001f);\n  Console.print(small);\n  fail Bad.Over { reading: again };\n}\n";
+    let run = run_source(
+        &format!("from \"@tero/host\" import {{ Console, native_console }};\n\n{source}").replace(
+            "fn main() -> ExitCode {\n",
+            "fn main() -> ExitCode {\n  with native_console();\n",
+        ),
+    );
+    assert_eq!(run.stdout, "2\n1e-3\n");
+    assert_eq!(
+        run.stderr,
+        "Bad.Over { reading: Reading { ratio: 2.0f, samples: [0.001f, 1_000.0f] } }\n"
+    );
+    assert_eq!(run.end, exit_line(1));
 }

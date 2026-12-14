@@ -2,7 +2,7 @@
 
 use core::mem::{offset_of, size_of};
 
-pub const ABI_VERSION: u32 = 3;
+pub const ABI_VERSION: u32 = 4;
 
 pub const ALLOC_ALIGN: u32 = 8;
 pub const SEGMENT_SIZE: u32 = 65_536;
@@ -158,6 +158,7 @@ pub enum RuntimeImport {
     MapEntries,
     SetToArray,
     WriteFloat,
+    WriteFloatLiteral,
     WriteDecimal,
     Decimal,
     DecimalCompare,
@@ -171,7 +172,7 @@ pub enum RuntimeImport {
 }
 
 impl RuntimeImport {
-    pub const ALL: [RuntimeImport; 57] = [
+    pub const ALL: [RuntimeImport; 58] = [
         RuntimeImport::Init,
         RuntimeImport::Run,
         RuntimeImport::ExitCode,
@@ -219,6 +220,7 @@ impl RuntimeImport {
         RuntimeImport::MapEntries,
         RuntimeImport::SetToArray,
         RuntimeImport::WriteFloat,
+        RuntimeImport::WriteFloatLiteral,
         RuntimeImport::WriteDecimal,
         RuntimeImport::Decimal,
         RuntimeImport::DecimalCompare,
@@ -358,6 +360,9 @@ impl RuntimeImport {
                 spec("rt_set_to_array", &[I64, I32, I32], &[I64], Milestone::M2)
             }
             RuntimeImport::WriteFloat => spec("rt_write_float", &[F64, I32], &[I32], Milestone::M2),
+            RuntimeImport::WriteFloatLiteral => {
+                spec("rt_write_float_literal", &[F64, I32], &[I32], Milestone::M2)
+            }
             RuntimeImport::WriteDecimal => {
                 spec("rt_write_decimal", &[I64, I64, I32], &[], Milestone::M2)
             }
@@ -421,6 +426,7 @@ impl RuntimeImport {
                 | RuntimeImport::MapEntries
                 | RuntimeImport::SetToArray
                 | RuntimeImport::WriteFloat
+                | RuntimeImport::WriteFloatLiteral
                 | RuntimeImport::WriteDecimal
                 | RuntimeImport::WriteTime
         )

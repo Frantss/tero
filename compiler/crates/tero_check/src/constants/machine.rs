@@ -854,7 +854,7 @@ fn interpolated(value: &Value) -> Outcome<String> {
         text::TextError::NotPrintable => Failure::reported(),
         text::TextError::Float(_) => Failure::unsupported_for(
             tero_rules::lexical::interpolation::TEXT,
-            "the text of a Float whose form the Reference doesn't fix",
+            "the text of NaN or an infinity",
         ),
     })
 }

@@ -139,7 +139,7 @@ impl<'a, 'p> Gen<'a, 'p> {
         let write_float = self
             .emitter
             .module
-            .import_runtime(RuntimeImport::WriteFloat)?;
+            .import_runtime(RuntimeImport::WriteFloatLiteral)?;
         self.sync_out();
         self.ins()
             .local_get(value)

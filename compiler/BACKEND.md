@@ -132,7 +132,8 @@ The emitter imports a function only when the program uses it. `ModuleBuilder` re
 | `rt_stack_grow`* | `(size: i32, site: i32) -> i32` | Slow path of a data-stack allocation: link a new segment, return the block address. | M1 |
 | `rt_stack_reset`* | `(mark: i32)` | Slow path of a scope release across segments. | M1 |
 | `rt_write_int`* | `(value: i64, site: i32)` | Append the decimal text of `value` at the stack top and advance `$sp` by its exact length (1 to 20 bytes). The caller reserves 20 bytes per Int before the call, so text built in one storage stays contiguous. | M1 |
-| `rt_write_float`* | `(value: f64, site: i32) -> i32` | Append the text of a Float at the stack top and advance `$sp` (the caller reserves 40 bytes). Returns `number_status::OK`, or `DEFECT` for a form the Reference doesn't fix: a whole number, an exponent, NaN, an infinity, -0 ([lexical.interpolation.text]). The caller raises that defect. | M2 |
+| `rt_write_float`* | `(value: f64, site: i32) -> i32` | Append the text of a Float at the stack top and advance `$sp` (the caller reserves 40 bytes). The text is the shortest one that `Float.parse` reads back as the same value, with an exponent where that is shorter (`0.001` gives `1e-3`, `3.0` gives `3`, `-0.0` gives `-0`). Returns `number_status::OK`, or `DEFECT` for NaN and the infinities, for which `Float.parse` accepts no text ([lexical.interpolation.text]). The caller raises that defect. | M2 |
+| `rt_write_float_literal`* | `(value: f64, site: i32) -> i32` | As `rt_write_float`, but in Tero literal syntax for a failure or test report: a point with at least one digit after it, the whole part grouped by `_` in threes, no exponent, no suffix (the caller writes `f`). Returns `DEFECT` for NaN, the infinities and a value whose literal needs more than 39 bytes. | M2 |
 | `rt_write_decimal`* | `(low: i64, high: i64, site: i32)` | Append the text of a Decimal, scale kept (the caller reserves 32 bytes). | M2 |
 | `rt_decimal` | `(op: i32, a_low: i64, a_high: i64, b_low: i64, b_high: i64) -> i32` | A `DecimalOp`. Returns the address of a `NumberResult` in runtime memory, valid until the next number call: `low` and `high` hold a Decimal (or the Int of `ToInt` in `low`; `Normalize` removes trailing zeros so that equal values have one form), `status` is `number_status`. For `Round` `b_low` is the places. | M2 |
 | `rt_decimal_compare` | `(a_low: i64, a_high: i64, b_low: i64, b_high: i64) -> i32` | -1, 0 or 1 by numeric value ([types.equality.decimal]). | M2 |
@@ -999,7 +1000,7 @@ Run worker (`run-worker.ts`), one per run:
 | [memory.eval.statements] | Draft | Statements run top to bottom, each to its end. |
 | [expressions.arithmetic.negate_overflow] | Draft | Defect on unary `-` of the smallest Int. |
 | [capabilities.with.statement_cleanup], [capabilities.with.setup] | Draft | Followed (5.3). |
-| [lexical.interpolation.text] | Provisional | Followed. A Float is written as the shortest text that reads back, with a point and digits on both sides and no exponent, when its form is fixed. A whole number, a number that needs an exponent, NaN, an infinity and -0 stop the program with this rule at the interpolation or the `Float.to_string` call, as the compile-time evaluator does (question 10). |
+| [lexical.interpolation.text] | Provisional | Followed. A Float is written as the shortest text that `Float.parse` reads back as the same value, with an exponent where that is shorter. NaN and the infinities stop the program with this rule at the interpolation or the `Float.to_string` call, as the compile-time evaluator does (CONTRACT §8). |
 | [host.entry.exit_code] | Provisional | A code outside 1 to 255 is that defect, at `main`'s site (2.9). |
 
 ## 10. Tracks
@@ -1037,7 +1038,7 @@ Each has the choice this backend made until the owner decides.
 7. **Cleanups during cancellation**: may a cleanup that runs because of cancellation wait and call capabilities? Choice: yes, and the task is not cancelled again inside it ([tasks.cancel.stop] against [capabilities.cleanup.runs]).
 8. **[host.wasm]**: confirm the browser's capabilities (section 9 row).
 9. **[tasks.memory.separate]** says captures are copied into a task. The backend lets child tasks borrow them, because the parent waits and values are immutable, so no program can tell. Confirm that the rule describes what a program sees, not the mechanism.
-10. **Float text**: [lexical.interpolation.text] says "shortest text that reads back", but not the form: `1.0` or `1`, when to use an exponent, and how NaN and infinity are written.
+10. **Float text**: settled by [lexical.interpolation.text] and [prelude.float.text]. Only NaN and the infinities have no text that `Float.parse` accepts; they stop the program.
 11. **Stack overflow position**: the engine reports a wasm call-stack overflow without a position. Is a defect without a position acceptable?
 12. **A program that waits forever** (no ready task, no host operation, no timer, `main` not ended): the playground reports `stalled`. Is that a defect, and which rule?
 13. **Duplicate map keys at run time** ([types.map.duplicate]): first position, last value?
