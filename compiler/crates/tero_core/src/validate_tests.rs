@@ -950,3 +950,32 @@ fn a_time_field_has_the_type_the_library_table_gives_it() {
     refused(&time_read(date, date, 0, BOOL), "type");
     refused(&time_read(zoned, zoned, 19, INT), "type");
 }
+
+fn transferred(items: Operand, pair: Ownership) -> Program {
+    main_with(
+        vec![owned("items", INTS), local("pair", PAIR, pair)],
+        vec![
+            let_(
+                0,
+                Expr::Array {
+                    ty: INTS,
+                    items: vec![Element::Item(int(1))],
+                },
+            ),
+            let_(
+                1,
+                Expr::Record {
+                    ty: PAIR,
+                    fields: vec![int(2), items],
+                },
+            ),
+        ],
+    )
+}
+
+#[test]
+fn a_constructor_owns_what_it_takes_at_an_owned_last_use() {
+    validate(&transferred(last(0), Ownership::Owned)).unwrap();
+    validate(&transferred(read(0), Ownership::Borrowed)).unwrap();
+    refused(&transferred(read(0), Ownership::Owned), "ownership of l1");
+}

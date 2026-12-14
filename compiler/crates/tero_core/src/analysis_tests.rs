@@ -1355,3 +1355,66 @@ fn a_scalar_call_that_is_given_a_function_value_still_stops_a_later_grow_from_co
     let refused = validate(&program).unwrap_err();
     assert!(refused.contains("shared"), "{refused}");
 }
+
+fn packed(array: Operand) -> Program {
+    let f = function(
+        "pack",
+        FunctionKind::Declared,
+        vec![],
+        PAIR,
+        vec![
+            local("items", INTS, Ownership::Borrowed),
+            local("pair", PAIR, Ownership::Borrowed),
+        ],
+        block(
+            vec![
+                let_(
+                    0,
+                    Expr::Array {
+                        ty: INTS,
+                        items: vec![Element::Item(int(1))],
+                    },
+                ),
+                let_(
+                    1,
+                    Expr::Record {
+                        ty: PAIR,
+                        fields: vec![int(2), array],
+                    },
+                ),
+            ],
+            yield_(Expr::Operand(read(1))),
+        ),
+    );
+    program_with(vec![f])
+}
+
+#[test]
+fn a_record_that_takes_the_last_use_of_an_owned_array_is_owned() {
+    let mut program = packed(read(0));
+    finalize_ownership(&mut program.functions, &program.types, &program.constants);
+    let pack = &program.functions[1];
+    assert_eq!(ownership(pack, 0), Ownership::Owned);
+    assert_eq!(ownership(pack, 1), Ownership::Owned);
+    validate(&program).unwrap();
+}
+
+#[test]
+fn a_record_that_shares_an_owned_array_is_borrowed() {
+    let mut program = packed(read(0));
+    let Stmt::Let { value, .. } = &mut program.functions[1].body.statements[1] else {
+        unreachable!()
+    };
+    *value = Expr::Record {
+        ty: PAIR,
+        fields: vec![int(2), read(0)],
+    };
+    program.functions[1].body.end = yield_(Expr::Array {
+        ty: INTS,
+        items: vec![Element::Spread(read(0))],
+    });
+    program.functions[1].result = INTS;
+    finalize_ownership(&mut program.functions, &program.types, &program.constants);
+    assert_eq!(ownership(&program.functions[1], 1), Ownership::Borrowed);
+    validate(&program).unwrap();
+}

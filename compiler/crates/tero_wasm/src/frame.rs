@@ -473,6 +473,37 @@ impl FunctionEmitter<'_, '_> {
         Some((prefix, *local, args.first()?, tail))
     }
 
+    pub(super) fn transferred_spine<'b>(&self, block: &'b Block) -> Option<(&'b TailCall, u32)> {
+        let kept = self.kept?;
+        let BlockEnd::TailCall(tail) = &block.end else {
+            return None;
+        };
+        let Stmt::Let { local, .. } = block.statements.last()? else {
+            return None;
+        };
+        let source = Operand::Local {
+            local: *local,
+            last_use: true,
+        };
+        if !tail.call.on_failure.is_empty()
+            || !self.extends_owned_spine(block.statements.last()?, &source, tail)
+        {
+            return None;
+        }
+        let mut held = tail
+            .call
+            .args
+            .iter()
+            .zip(&tail.arg_modes)
+            .filter(|(_, mode)| !matches!(mode, ArgMode::Scalar | ArgMode::Borrowed));
+        match (held.next(), held.next()) {
+            (Some((Operand::Local { local: id, .. }, ArgMode::Fresh)), None) if id == local => {
+                Some((tail, kept))
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn extends_owned_spine(
         &self,
         statement: &Stmt,

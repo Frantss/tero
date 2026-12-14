@@ -537,6 +537,12 @@ impl Deriver<'_> {
         }
     }
 
+    fn transferable(&self, value: &Operand) -> bool {
+        self.standalone(value)
+            || matches!(value, Operand::Local { last_use: true, .. }
+                if operand_prov(self.prov, value) == Prov::Fresh)
+    }
+
     fn expr(&mut self, expr: &Expr) -> Prov {
         match expr {
             Expr::Operand(operand) => {
@@ -590,21 +596,22 @@ impl Deriver<'_> {
             Expr::Record { fields, .. }
             | Expr::Variant { fields, .. }
             | Expr::Set { items: fields, .. } => {
-                Prov::allocation(fields.iter().all(|v| self.standalone(v)))
+                Prov::allocation(fields.iter().all(|v| self.transferable(v)))
             }
             Expr::Map { entries, .. } => Prov::allocation(
                 entries
                     .iter()
-                    .all(|(k, v)| self.standalone(k) && self.standalone(v)),
+                    .all(|(k, v)| self.transferable(k) && self.transferable(v)),
             ),
             Expr::Array { items, .. } => Prov::allocation(items.iter().all(|elem| match elem {
-                Element::Item(v) => self.standalone(v),
+                Element::Item(v) => self.transferable(v),
                 Element::Spread(_) => false,
             })),
             Expr::RecordUpdate {
                 base, fields, ty, ..
             } => Prov::allocation(
-                self.independent_base(base, *ty) && fields.iter().all(|(_, v)| self.standalone(v)),
+                self.independent_base(base, *ty)
+                    && fields.iter().all(|(_, v)| self.transferable(v)),
             ),
             Expr::Grow {
                 base, args, ty, op, ..
@@ -612,14 +619,14 @@ impl Deriver<'_> {
                 let bytes = *op == GrowOp::Concat && self.types.strings[ty.0 as usize];
                 Prov::allocation(
                     self.independent_base(base, *ty)
-                        && (bytes || args.iter().all(|v| self.standalone(v))),
+                        && (bytes || args.iter().all(|v| self.transferable(v))),
                 )
             }
             Expr::Closure {
                 captures, evidence, ..
-            } => {
-                Prov::allocation(evidence.is_empty() && captures.iter().all(|v| self.standalone(v)))
-            }
+            } => Prov::allocation(
+                evidence.is_empty() && captures.iter().all(|v| self.transferable(v)),
+            ),
             Expr::Interpolate { .. } | Expr::TimeField { .. } => Prov::Fresh,
             Expr::InjectUnion { .. }
             | Expr::MatchTemplate { .. }

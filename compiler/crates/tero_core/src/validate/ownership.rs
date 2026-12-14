@@ -159,9 +159,17 @@ impl Proof<'_> {
     fn store<'a>(&mut self, inputs: impl IntoIterator<Item = &'a Operand>) -> Checked<bool> {
         let mut separate = true;
         for value in inputs {
-            separate &= self.read(value, true)? == Storage::Outside;
+            separate &= self.stored(value)?;
         }
         Ok(separate)
+    }
+
+    fn stored(&mut self, value: &Operand) -> Checked<bool> {
+        Ok(match self.read(value, true)? {
+            Storage::Outside => true,
+            Storage::Private(_) => matches!(value, Operand::Local { last_use: true, .. }),
+            Storage::Uncertain | Storage::Diverges => false,
+        })
     }
 
     fn exit(&mut self, exit: FailExit) -> Checked {
@@ -411,8 +419,7 @@ impl Proof<'_> {
                 let mut safe = true;
                 for element in items {
                     let (Element::Item(v) | Element::Spread(v)) = element;
-                    safe &= self.read(v, true)? == Storage::Outside
-                        && matches!(element, Element::Item(_));
+                    safe &= self.stored(v)? && matches!(element, Element::Item(_));
                 }
                 safe
             }

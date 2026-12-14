@@ -13,7 +13,7 @@ fn f0 main() -> ExitCode
   instance main <> []
   evidence []; captures []; fails []
   local l0 _array: Array<Int> owned
-  local l1 one: Box borrowed
+  local l1 one: Box owned
   local l2 equal: Bool scalar
   local l3 _variant: ExitCode owned
   body source {

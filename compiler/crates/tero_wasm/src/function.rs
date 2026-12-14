@@ -49,7 +49,7 @@ pub(crate) struct FunctionEmitter<'e, 'p> {
     pub local_map: Vec<u32>,
     pub evidence_start: u32,
     base_local: Option<u32>,
-    kept: Option<u32>,
+    pub(crate) kept: Option<u32>,
     mark: Option<u32>,
     may_allocate: bool,
     pub(crate) regions: HashMap<RegionId, u32>,
@@ -329,6 +329,24 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             let repr = self.operand(source)?;
             self.store_local(local, repr)?;
             self.tail_call(tail, true, pinned)?;
+            None
+        } else if let Some((tail, spine)) = self.transferred_spine(block) {
+            let (variant, prefix) = block
+                .statements
+                .split_last()
+                .unwrap_or_else(|| unreachable!());
+            for statement in prefix {
+                self.statement(statement)?;
+            }
+            let clean = self.new_local(ValType::I32);
+            let sp = self.emitter.globals.sp;
+            self.ins()
+                .global_get(sp)
+                .local_get(spine)
+                .i32_eq()
+                .local_set(clean);
+            self.statement(variant)?;
+            self.tail_call(tail, false, Some(clean))?;
             None
         } else {
             for statement in &block.statements {
