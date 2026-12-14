@@ -1,0 +1,703 @@
+use tero_base::{FileId, Span};
+use tero_library::{HostCapability, IntrinsicFunction};
+
+use crate::tests::{block, call, function, int, let_, local, program_with, read, yield_};
+use crate::*;
+
+const BOOL: TypeId = TypeId(0);
+const INT: TypeId = TypeId(1);
+const UNIT: TypeId = TypeId(3);
+const EXIT: TypeId = TypeId(4);
+const INTS: TypeId = TypeId(5);
+const PAIR: TypeId = TypeId(6);
+const OOPS: TypeId = TypeId(7);
+
+fn span() -> Span {
+    Span::start_of(FileId(0))
+}
+
+fn refused(program: &Program, expected: &str) {
+    match validate(program) {
+        Ok(()) => panic!("expected the validator to refuse: {expected}"),
+        Err(message) => assert!(
+            message.contains(expected),
+            "message {message:?} does not contain {expected:?}"
+        ),
+    }
+}
+
+fn success() -> BlockEnd {
+    yield_(Expr::Variant {
+        ty: EXIT,
+        variant: 0,
+        fields: vec![],
+    })
+}
+
+fn main_with(locals: Vec<LocalDecl>, statements: Vec<Stmt>) -> Program {
+    let mut program = program_with(vec![]);
+    program.functions[0].locals = locals;
+    program.functions[0].body = block(statements, success());
+    program
+}
+
+fn scalar(name: &str, ty: TypeId) -> LocalDecl {
+    local(name, ty, Ownership::Scalar)
+}
+
+fn owned(name: &str, ty: TypeId) -> LocalDecl {
+    local(name, ty, Ownership::Owned)
+}
+
+fn console() -> Capability {
+    Capability {
+        name: "Console".into(),
+        tag: None,
+        host: Some(HostCapability::Console),
+        operations: vec![OperationSig {
+            name: "print".into(),
+            declaration_index: 0,
+            type_args: vec![],
+            implicit_evidence: vec![],
+            params: vec![INT],
+            result: UNIT,
+            fails: vec![],
+        }],
+    }
+}
+
+fn with_console(mut program: Program) -> Program {
+    program.capabilities.push(console());
+    program.handlers.push(Handler {
+        name: "native_console".into(),
+        capability: CapabilityId(0),
+        kind: HandlerKind::Host(HostCapability::Console),
+        span: span(),
+    });
+    program
+}
+
+fn print_call(evidence: EvidenceRef) -> Call {
+    let mut c = call(
+        Callee::Operation {
+            capability: CapabilityId(0),
+            operation: 0,
+            handler: evidence,
+        },
+        vec![int(1)],
+        UNIT,
+    );
+    c.defects = tero_library::host_defects(HostCapability::Console).to_vec();
+    c
+}
+
+fn constants_for_pair(program: &mut Program) {
+    program.constants.push(Constant {
+        name: "empty".into(),
+        ty: INTS,
+        value: tero_base::Value::Array(vec![]),
+    });
+}
+
+#[test]
+fn record_and_variant_values_match_their_types() {
+    let record = |fields: Vec<Operand>| {
+        main_with(
+            vec![owned("p", PAIR)],
+            vec![let_(0, Expr::Record { ty: PAIR, fields })],
+        )
+    };
+    refused(&record(vec![int(1)]), "wrong number of fields");
+    refused(&record(vec![int(1), int(2)]), "operand has type");
+    let variant = |variant: u32, fields: Vec<Operand>| {
+        main_with(
+            vec![owned("e", EXIT)],
+            vec![let_(
+                0,
+                Expr::Variant {
+                    ty: EXIT,
+                    variant,
+                    fields,
+                },
+            )],
+        )
+    };
+    refused(&variant(5, vec![]), "out of range");
+    refused(&variant(1, vec![]), "wrong number of fields");
+}
+
+#[test]
+fn projections_stay_inside_their_types() {
+    let project = |expr: Expr| {
+        let mut program = main_with(
+            vec![owned("p", PAIR), scalar("x", INT)],
+            vec![
+                let_(
+                    0,
+                    Expr::Record {
+                        ty: PAIR,
+                        fields: vec![int(1), Operand::Constant(ConstantId(0))],
+                    },
+                ),
+                let_(1, expr),
+            ],
+        );
+        constants_for_pair(&mut program);
+        program
+    };
+    refused(
+        &project(Expr::Field {
+            value: read(0),
+            ty: PAIR,
+            field: 9,
+        }),
+        "field is out of range",
+    );
+    refused(
+        &project(Expr::Field {
+            value: read(0),
+            ty: INTS,
+            field: 0,
+        }),
+        "not a record",
+    );
+    refused(
+        &project(Expr::VariantField {
+            value: read(0),
+            ty: EXIT,
+            variant: 1,
+            field: 4,
+        }),
+        "out of range",
+    );
+    refused(
+        &project(Expr::UnionMember {
+            value: read(0),
+            ty: PAIR,
+            member: 0,
+        }),
+        "not a union",
+    );
+    refused(
+        &project(Expr::ArrayItem {
+            value: read(0),
+            ty: PAIR,
+            index: ArrayIndex::FromFront(0),
+        }),
+        "not an array",
+    );
+}
+
+#[test]
+fn collection_expressions_match_their_element_types() {
+    let with = |expr: Expr| main_with(vec![owned("a", INTS)], vec![let_(0, expr)]);
+    refused(
+        &with(Expr::Array {
+            ty: INTS,
+            items: vec![Element::Item(Operand::Literal(Literal::Bool(true)))],
+        }),
+        "operand has type",
+    );
+    refused(
+        &with(Expr::Map {
+            ty: INTS,
+            entries: vec![],
+        }),
+        "not a map",
+    );
+    refused(
+        &with(Expr::Set {
+            ty: INTS,
+            items: vec![],
+        }),
+        "not a set",
+    );
+    refused(
+        &with(Expr::RecordUpdate {
+            ty: INTS,
+            base: int(0),
+            fields: vec![],
+            consumes: false,
+        }),
+        "not a record",
+    );
+    refused(
+        &with(Expr::Interpolate {
+            parts: vec![TextPart::Value {
+                value: int(1),
+                ty: BOOL,
+            }],
+        }),
+        "operand has type",
+    );
+}
+
+#[test]
+fn conditions_and_switched_values_have_their_types() {
+    let branch = || block(vec![], yield_(Expr::Operand(int(1))));
+    let mut program = main_with(
+        vec![scalar("r", INT)],
+        vec![let_(
+            0,
+            Expr::If {
+                condition: int(1),
+                then: branch(),
+                otherwise: branch(),
+                result: INT,
+            },
+        )],
+    );
+    refused(&program, "if condition");
+    program.functions[0].body.statements = vec![let_(
+        0,
+        Expr::Switch(Switch {
+            on: int(1),
+            on_type: BOOL,
+            cases: vec![],
+            default: Some(branch()),
+            result: INT,
+        }),
+    )];
+    refused(&program, "switch");
+}
+
+fn closure_function(kind: FunctionKind) -> Function {
+    let mut f = function(
+        "closure",
+        kind,
+        vec![("n", INT)],
+        INT,
+        vec![],
+        block(vec![], yield_(Expr::Operand(int(1)))),
+    );
+    f.instance.source = "closure".into();
+    f
+}
+
+#[test]
+fn a_closure_names_a_function_value_and_supplies_what_it_captures() {
+    let build = |kind: FunctionKind, captures: Vec<Operand>, evidence: Vec<EvidenceRef>| {
+        let mut program = program_with(vec![closure_function(kind)]);
+        program.types.push(TypeDef {
+            name: "callback".into(),
+            kind: TypeKind::Function {
+                params: vec![INT],
+                result: INT,
+            },
+        });
+        program.functions[0].locals = vec![owned("f", TypeId(8))];
+        program.functions[0].body = block(
+            vec![let_(
+                0,
+                Expr::Closure {
+                    function: FunctionId(1),
+                    captures,
+                    evidence,
+                },
+            )],
+            success(),
+        );
+        program
+    };
+    refused(
+        &build(FunctionKind::Declared, vec![], vec![]),
+        "makes a function value",
+    );
+    refused(
+        &build(FunctionKind::FunctionValue, vec![int(1)], vec![]),
+        "wrong number of captures",
+    );
+    refused(
+        &build(
+            FunctionKind::FunctionValue,
+            vec![],
+            vec![EvidenceRef::Param(0)],
+        ),
+        "wrong number of evidence",
+    );
+}
+
+fn with_expr(handler: u32, region: u32, scope: ScopeKind, suspends: bool) -> With {
+    let mut body = block(vec![], yield_(Expr::Operand(int(1))));
+    body.scope = scope;
+    With {
+        region: RegionId(region),
+        handler: HandlerId(handler),
+        args: vec![],
+        evidence: vec![],
+        setup_failure: vec![],
+        suspends,
+        body,
+        result: INT,
+        span: span(),
+    }
+}
+
+#[test]
+fn a_with_names_a_handler_and_a_source_scope_body() {
+    let build = |with: With| {
+        with_console(main_with(
+            vec![scalar("r", INT)],
+            vec![let_(0, Expr::With(with))],
+        ))
+    };
+    refused(
+        &build(with_expr(4, 0, ScopeKind::Source, false)),
+        "handler is out of range",
+    );
+    refused(
+        &build(with_expr(0, 0, ScopeKind::Synthetic, false)),
+        "source scope",
+    );
+}
+
+#[test]
+fn one_region_is_not_used_by_two_regions_of_a_function() {
+    let mut outer = with_expr(0, 0, ScopeKind::Source, false);
+    let inner = with_expr(0, 0, ScopeKind::Source, false);
+    outer.body = block(
+        vec![Stmt::Let {
+            local: LocalId(1),
+            value: Expr::With(inner),
+            span: span(),
+        }],
+        yield_(Expr::Operand(int(2))),
+    );
+    let program = with_console(main_with(
+        vec![scalar("r", INT), scalar("s", INT)],
+        vec![let_(0, Expr::With(outer))],
+    ));
+    refused(&program, "used twice");
+}
+
+#[test]
+fn a_catch_body_is_a_source_scope() {
+    let mut body = block(vec![], yield_(Expr::Operand(int(1))));
+    body.scope = ScopeKind::Synthetic;
+    let program = main_with(
+        vec![scalar("r", INT)],
+        vec![let_(
+            0,
+            Expr::Catch(Catch {
+                region: RegionId(0),
+                body,
+                handled: vec![OOPS],
+                error: OOPS,
+                result: INT,
+            }),
+        )],
+    );
+    refused(&program, "source scope");
+}
+
+#[test]
+fn a_fail_end_names_a_failure_the_exit_accepts() {
+    let mut program = program_with(vec![]);
+    program.functions[0].locals = vec![scalar("e", OOPS)];
+    program.functions[0].body = block(
+        vec![let_(
+            0,
+            Expr::Variant {
+                ty: OOPS,
+                variant: 0,
+                fields: vec![],
+            },
+        )],
+        BlockEnd::Fail {
+            value: Operand::Local {
+                local: LocalId(0),
+                last_use: true,
+            },
+            failure: OOPS,
+            exit: FailExit::Function,
+            span: span(),
+        },
+    );
+    refused(&program, "fails line");
+}
+
+fn failing_callee() -> Function {
+    let mut f = function(
+        "failing",
+        FunctionKind::Declared,
+        vec![],
+        INT,
+        vec![scalar("e", OOPS)],
+        block(
+            vec![let_(
+                0,
+                Expr::Variant {
+                    ty: OOPS,
+                    variant: 0,
+                    fields: vec![],
+                },
+            )],
+            BlockEnd::Fail {
+                value: Operand::Local {
+                    local: LocalId(0),
+                    last_use: true,
+                },
+                failure: OOPS,
+                exit: FailExit::Function,
+                span: span(),
+            },
+        ),
+    );
+    f.fails = vec![OOPS];
+    f
+}
+
+fn mapped_program(mapper: Function, route_suspends: bool, caller_suspends: bool) -> Program {
+    let mut c = call(Callee::Function(FunctionId(1)), vec![], INT);
+    c.on_failure = vec![FailRoute {
+        failure: OOPS,
+        action: FailAction::Map {
+            mapper: FunctionId(2),
+            captures: vec![],
+            evidence: vec![],
+            mapped: OOPS,
+            exit: FailExit::Function,
+            suspends: route_suspends,
+        },
+    }];
+    let mut caller = function(
+        "caller",
+        FunctionKind::Declared,
+        vec![],
+        INT,
+        vec![],
+        block(vec![], yield_(Expr::Call(c))),
+    );
+    caller.fails = vec![OOPS];
+    caller.suspends = caller_suspends;
+    program_with(vec![failing_callee(), mapper, caller])
+}
+
+fn mapper(kind: FunctionKind, param: TypeId, suspends: bool) -> Function {
+    let mut f = function(
+        "mapper",
+        kind,
+        vec![("error", param)],
+        OOPS,
+        vec![scalar("e", OOPS)],
+        block(
+            vec![let_(
+                1,
+                Expr::Variant {
+                    ty: OOPS,
+                    variant: 0,
+                    fields: vec![],
+                },
+            )],
+            yield_(Expr::Operand(Operand::Local {
+                local: LocalId(1),
+                last_use: true,
+            })),
+        ),
+    );
+    f.suspends = suspends;
+    f
+}
+
+#[test]
+fn a_mapper_route_names_a_function_value_that_takes_the_failure() {
+    refused(
+        &mapped_program(mapper(FunctionKind::Declared, OOPS, false), false, false),
+        "a mapper is a function value",
+    );
+    refused(
+        &mapped_program(
+            mapper(FunctionKind::FunctionValue, INT, false),
+            false,
+            false,
+        ),
+        "one parameter",
+    );
+}
+
+#[test]
+fn a_mapper_that_suspends_needs_a_route_and_a_function_that_say_so() {
+    refused(
+        &mapped_program(
+            mapper(FunctionKind::FunctionValue, OOPS, true),
+            false,
+            false,
+        ),
+        "Map.suspends",
+    );
+    refused(
+        &mapped_program(mapper(FunctionKind::FunctionValue, OOPS, true), true, false),
+        "the function says it does not",
+    );
+}
+
+#[test]
+fn a_with_whose_handler_setup_suspends_says_so() {
+    let mut program = main_with(vec![scalar("r", INT)], vec![]);
+    let mut setup = function(
+        "setup",
+        FunctionKind::HandlerSetup(HandlerId(0)),
+        vec![],
+        UNIT,
+        vec![],
+        block(
+            vec![],
+            yield_(Expr::Operand(Operand::Literal(Literal::Unit))),
+        ),
+    );
+    setup.suspends = true;
+    program.functions.push(setup);
+    program.capabilities.push(console());
+    program.handlers.push(Handler {
+        name: "slow".into(),
+        capability: CapabilityId(0),
+        kind: HandlerKind::Defined {
+            setup: FunctionId(1),
+            environment: UNIT,
+            operations: vec![],
+            cleanup: None,
+        },
+        span: span(),
+    });
+    program.capabilities[0].operations.clear();
+    program.functions[0].body.statements = vec![let_(
+        0,
+        Expr::With(with_expr(0, 0, ScopeKind::Source, false)),
+    )];
+    refused(&program, "With.suspends");
+}
+
+#[test]
+fn a_defined_handler_has_one_operation_function_per_slot_of_the_right_kind() {
+    let mut program = with_console(program_with(vec![]));
+    let setup = function(
+        "setup",
+        FunctionKind::HandlerSetup(HandlerId(1)),
+        vec![],
+        UNIT,
+        vec![],
+        block(
+            vec![],
+            yield_(Expr::Operand(Operand::Literal(Literal::Unit))),
+        ),
+    );
+    program.functions.push(setup);
+    program.capabilities.push(Capability {
+        name: "Log".into(),
+        tag: None,
+        host: None,
+        operations: vec![OperationSig {
+            name: "line".into(),
+            declaration_index: 0,
+            type_args: vec![],
+            implicit_evidence: vec![],
+            params: vec![],
+            result: UNIT,
+            fails: vec![],
+        }],
+    });
+    program.handlers.push(Handler {
+        name: "log".into(),
+        capability: CapabilityId(1),
+        kind: HandlerKind::Defined {
+            setup: FunctionId(1),
+            environment: UNIT,
+            operations: vec![],
+            cleanup: None,
+        },
+        span: span(),
+    });
+    refused(&program, "operation functions for");
+    if let HandlerKind::Defined { operations, .. } = &mut program.handlers[1].kind {
+        operations.push(FunctionId(1));
+    }
+    refused(&program, "operation 0 has the wrong kind");
+}
+
+#[test]
+fn a_host_handler_belongs_to_the_host_capability_it_names() {
+    let mut program = with_console(program_with(vec![]));
+    program.handlers[0].kind = HandlerKind::Host(HostCapability::Clock);
+    refused(&program, "host handler");
+}
+
+#[test]
+fn the_operations_of_a_capability_are_sorted_by_declaration_index() {
+    let mut program = with_console(program_with(vec![]));
+    let mut second = program.capabilities[0].operations[0].clone();
+    second.declaration_index = 0;
+    program.capabilities[0].operations[0].declaration_index = 3;
+    program.capabilities[0].operations.push(second);
+    refused(&program, "not sorted");
+}
+
+#[test]
+fn call_defects_are_the_catalogue_of_the_callee() {
+    let operation = |defects: Vec<RuleId>| {
+        let mut c = print_call(EvidenceRef::Param(0));
+        c.defects = defects;
+        let mut program = with_console(program_with(vec![]));
+        program.functions[0].evidence = vec![CapabilityId(0)];
+        program.functions[0].locals = vec![scalar("u", UNIT)];
+        program.functions[0].body = block(vec![let_(0, Expr::Call(c))], success());
+        program
+    };
+    refused(&operation(vec![]), "host catalogue");
+    refused(&operation(tero_core_universal()), "universal defect");
+    let mut c = call(
+        Callee::Intrinsic(IntrinsicFunction::IntAbs),
+        vec![int(-1)],
+        INT,
+    );
+    c.defects = vec![];
+    let mut program = program_with(vec![]);
+    program.functions[0].locals = vec![scalar("x", INT)];
+    program.functions[0].body = block(vec![let_(0, Expr::Call(c))], success());
+    refused(&program, "catalogue");
+}
+
+fn tero_core_universal() -> Vec<RuleId> {
+    UNIVERSAL_DEFECTS.to_vec()
+}
+
+#[test]
+fn evidence_refers_to_a_parameter_or_an_installed_region() {
+    let build = |evidence: EvidenceRef| {
+        let mut program = with_console(program_with(vec![]));
+        program.functions[0].locals = vec![scalar("u", UNIT)];
+        program.functions[0].body =
+            block(vec![let_(0, Expr::Call(print_call(evidence)))], success());
+        program
+    };
+    refused(&build(EvidenceRef::Param(3)), "does not exist");
+    refused(&build(EvidenceRef::Installed(RegionId(0))), "not installed");
+}
+
+#[test]
+fn a_function_body_is_a_source_scope() {
+    let mut program = program_with(vec![]);
+    program.functions[0].body.scope = ScopeKind::Synthetic;
+    refused(&program, "source scope");
+}
+
+#[test]
+fn test_and_suite_entries_name_functions_of_their_kind() {
+    let mut program = program_with(vec![]);
+    program.tests.push(TestEntry {
+        name: "t".into(),
+        integration: false,
+        function: FunctionId(0),
+        span: span(),
+    });
+    refused(&program, "kind Test");
+    let mut program = program_with(vec![]);
+    program.suites.push(SuiteDef {
+        name: "s".into(),
+        params: vec![],
+        cases: vec![SuiteCase {
+            name: "c".into(),
+            function: FunctionId(0),
+        }],
+    });
+    refused(&program, "SuiteCase");
+}

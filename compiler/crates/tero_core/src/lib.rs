@@ -6,6 +6,8 @@ mod validate;
 mod analysis_tests;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod validate_tests;
 
 pub use analysis::{
     assign_tail_groups, derive_consumes, derive_ownership, finalize_ownership, is_scalar_type,
