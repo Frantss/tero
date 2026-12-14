@@ -78,7 +78,7 @@ fn operation(name: &str, index: u32, params: &[TypeId], result: TypeId) -> Opera
 }
 
 pub fn program(functions: Vec<Function>, entry: u32) -> Program {
-    Program {
+    let mut built = Program {
         types: vec![
             type_def("Unit", TypeKind::Unit),
             type_def("String", TypeKind::String),
@@ -125,7 +125,9 @@ pub fn program(functions: Vec<Function>, entry: u32) -> Program {
         tests: Vec::new(),
         suites: Vec::new(),
         undecided: Vec::new(),
-    }
+    };
+    built.finalize();
+    built
 }
 
 pub fn local(index: u32) -> Operand {

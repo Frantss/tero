@@ -236,11 +236,13 @@ fn mutual_recursion() -> Program {
     };
     let statements = [(true, true), (true, false), (false, true)]
         .iter()
-        .flat_map(|(first, second)| {
+        .enumerate()
+        .flat_map(|(index, (first, second))| {
             let target = 1;
+            let result = 1 + index as u32;
             vec![
                 let_(
-                    1,
+                    result,
                     Expr::Call(call(
                         target,
                         vec![boolean(*first), boolean(*second)],
@@ -248,11 +250,15 @@ fn mutual_recursion() -> Program {
                         STRING,
                     )),
                 ),
-                print(INSTALLED, local(1)),
+                print(INSTALLED, local(result)),
             ]
         })
         .collect();
-    let main = console_main(&[("result", STRING)], statements, exit_success());
+    let main = console_main(
+        &[("first", STRING), ("second", STRING), ("third", STRING)],
+        statements,
+        exit_success(),
+    );
     program(
         vec![
             main,
@@ -540,19 +546,27 @@ fn undecided_program(reached: bool) -> Program {
     } else {
         do_(if_(
             boolean(false),
-            block(vec![], yield_expr(undecided)),
+            block(
+                vec![do_(undecided)],
+                yield_operand(Operand::Literal(Literal::Unit)),
+            ),
             block(vec![], yield_operand(Operand::Literal(Literal::Unit))),
             UNIT,
         ))
     };
-    program(
+    let mut built = program(
         vec![console_main(
             &[],
             vec![print(INSTALLED, string("before")), statement],
             exit_success(),
         )],
         0,
-    )
+    );
+    built.undecided.push(tero_core::UndecidedUse {
+        rule: tero_rules::expressions::comparison::COLLECTIONS,
+        span: span(MAIN_START + 4, MAIN_START + 8),
+    });
+    built
 }
 
 #[test]
@@ -593,7 +607,7 @@ fn a_program_with_no_entry_function_is_an_internal_error_not_a_panic() {
 }
 
 #[test]
-fn reading_a_line_gives_none() {
+fn reading_a_line_waits_and_the_emitter_does_not_lower_suspendable_functions_yet() {
     let read = Expr::Call(Call {
         callee: tero_core::Callee::Operation {
             capability: CONSOLE,
@@ -604,19 +618,27 @@ fn reading_a_line_gives_none() {
         evidence: vec![],
         result: OPTION_STRING,
         on_failure: vec![],
-        suspends: false,
-        defects: vec![],
+        suspends: true,
+        defects: tero_library::host_defects(tero_library::HostCapability::Console).to_vec(),
         span: main_span(),
     });
-    let main = console_main(
+    let mut main = console_main(
         &[("line", OPTION_STRING)],
         vec![let_(1, read)],
         exit_success(),
     );
-    let bytes = emit_valid(&program(vec![main], 0));
-    assert_eq!(
-        run_everywhere("read-line", &bytes, &Host::Web),
-        [exit_line(0)]
+    main.suspends = true;
+    let error =
+        tero_wasm::emit(&program(vec![main], 0), &sources()).expect_err("suspendable functions");
+    assert!(
+        matches!(
+            error,
+            EmitError::NotImplemented {
+                feature: "suspendable functions",
+                ..
+            }
+        ),
+        "{error:?}"
     );
 }
 
