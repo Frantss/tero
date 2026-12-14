@@ -14,7 +14,6 @@ const LAMBDA: &str = "[failures.lambda.no_fail]";
 const CLEANUP: &str = "[capabilities.cleanup.no_fail]";
 const OPERATION_FAILS: &str = "[capabilities.handler.operation_fails]";
 const WITH_FAILS: &str = "[capabilities.with.fails]";
-const UNION_MEMBERS: &str = "[failures.union.members]";
 const UNION_FAIL: &str = "[failures.union.fail] undecided";
 const FAIL_FORM: &str = "[failures.fail.form]";
 
@@ -322,18 +321,6 @@ fn fail_is_a_statement_or_a_match_arms_value() {
     app(
         "fails MailFailure\nfn pick() -> Unit {\n  let nothing = fail MailFailure.Unreachable;\n}",
         &[(FAIL_FORM, "fail MailFailure.Unreachable")],
-    );
-}
-
-#[test]
-fn every_member_of_a_union_is_a_sum_type() {
-    app(
-        "type Outcome = {\n  priced: Result<Int, MailFailure | StoreFailure>,\n};",
-        &[],
-    );
-    app(
-        "type Outcome = {\n  priced: Result<Int, MailFailure | Pair>,\n};",
-        &[(UNION_MEMBERS, "Pair")],
     );
 }
 

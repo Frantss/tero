@@ -19,7 +19,6 @@ pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &
         let ctx = Ctx::new(input, typed);
         let facts = bodies(&ctx, diagnostics);
         lines::operation_lines(&ctx, diagnostics);
-        lines::union_members(&ctx, diagnostics);
         facts
     };
     for (def, fails) in facts {
