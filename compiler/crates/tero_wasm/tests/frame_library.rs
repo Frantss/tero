@@ -123,10 +123,13 @@ fn main() -> ExitCode {
   check("smallest", Int.smallest(ids(items)) == Option.Some { value: 0i });
   check("largest", Int.largest(ids(items)) == Option.Some { value: n - 1i });
   let floats = Array.map(items, (a) => Int.to_float(key(a)));
+  check("integer text", Array.all(ids(items), (i) => Int.parse(Int.to_string(i)) == Option.Some { value: i }));
+  check("float text", Array.all(floats, (x) => Float.parse(Float.to_string(x + 0.5f)) == Option.Some { value: x + 0.5f }));
   check("float sum", Float.sum(floats) == Int.to_float(SUM));
   check("float smallest", Float.smallest(floats) == Option.Some { value: 0.0f });
   check("float largest", Float.largest(floats) == Option.Some { value: Int.to_float(n - 1i) });
   let decimals = Array.map(items, (a) => Int.to_decimal(key(a)));
+  check("decimal text", Array.all(decimals, (x) => Decimal.parse(Decimal.to_string(x)) == Option.Some { value: x }));
   check("decimal sum", Decimal.sum(decimals) == Int.to_decimal(SUM));
   return ExitCode.Success;
 }
