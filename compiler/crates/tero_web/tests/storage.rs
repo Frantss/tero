@@ -198,3 +198,73 @@ fn a_text_longer_than_the_largest_string_is_the_memory_defect_at_the_call() {
     assert_eq!(stdout, "");
     assert_eq!(end, memory_defect(5, 13));
 }
+
+fn generated_inserts(prefix: &str, count: u32, key: impl Fn(u32) -> String) -> String {
+    let mut body = String::new();
+    let mut previous = prefix.to_string();
+    for index in 0..count {
+        let current = format!("step_{index}");
+        body.push_str(&format!(
+            "  let {current} = Set.insert({previous}, {});\n",
+            key(index)
+        ));
+        previous = current;
+    }
+    body.push_str(&format!(
+        "  let size = Set.size({previous});\n  Console.print(\"{{size}}\");\n"
+    ));
+    body
+}
+
+#[test]
+fn int_keys_find_their_repeats_through_the_hashed_index() {
+    let mut body = String::from("  let start = Set.empty<Int>();\n");
+    body.push_str(&generated_inserts("start", 120, |index| {
+        format!("{}i", (index * 7) % 50)
+    }));
+    assert_eq!(printed("int-set", &body), "50\n");
+}
+
+#[test]
+fn string_keys_find_their_repeats_through_the_hashed_index() {
+    let mut body = String::from("  let start = Set.empty<String>();\n");
+    body.push_str(&generated_inserts("start", 90, |index| {
+        format!("\"key {}\"", (index * 11) % 30)
+    }));
+    assert_eq!(printed("string-set", &body), "30\n");
+}
+
+#[test]
+fn float_keys_are_equal_by_value_so_zero_and_negative_zero_are_one_key() {
+    let mut body = String::from("  let start = Set.empty<Float>();\n");
+    body.push_str(&generated_inserts("start", 40, |index| match index {
+        0 => "0.0f".to_string(),
+        1 => "-0.0f".to_string(),
+        _ => format!("{}.5f", index % 12),
+    }));
+    assert_eq!(printed("float-set", &body), "13\n");
+}
+
+#[test]
+fn a_map_with_many_keys_forgets_exactly_the_removed_ones() {
+    let mut body = String::from("  let start = Map.empty<String, Int>();\n");
+    let mut previous = "start".to_string();
+    for index in 0..40 {
+        let current = format!("step_{index}");
+        body.push_str(&format!(
+            "  let {current} = Map.insert({previous}, \"key {index}\", {index}i);\n"
+        ));
+        previous = current;
+    }
+    for index in (0..40).step_by(4) {
+        let current = format!("cut_{index}");
+        body.push_str(&format!(
+            "  let {current} = Map.remove({previous}, \"key {index}\");\n"
+        ));
+        previous = current;
+    }
+    body.push_str(&format!(
+        "  let size = Map.size({previous});\n  Console.print(\"{{size}}\");\n"
+    ));
+    assert_eq!(printed("map-removals", &body), "30\n");
+}
