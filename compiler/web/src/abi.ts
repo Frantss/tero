@@ -59,7 +59,7 @@ export const RUNTIME_RULES = {
   LateValue: "tasks.within.late_value",
   ClockNotPositive: "host.clock.not_positive",
 } as const;
-export const HOST_IMPORTS = ["write", "defect", "internal_error", "steady_now", "wall_now", "op_start", "op_cancel"] as const;
+export const HOST_IMPORTS = ["write", "defect", "undecided", "internal_error", "steady_now", "wall_now", "op_start", "op_cancel"] as const;
 export const OutputKind = {
   Module: 0,
   Diagnostics: 1,

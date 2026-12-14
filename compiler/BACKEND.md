@@ -115,6 +115,7 @@ The emitter imports a function only when the program uses it. `ModuleBuilder` re
 | Name | Signature | Meaning | Since |
 |---|---|---|---|
 | `write` | `(stream: i32, address: i32, len: i32)` | Write UTF-8 bytes to stdout (1) or stderr (2). | M1 |
+| `undecided` | `(rule: i32, site: i32)` | Stop at an Open rule. Report `undecided` with the rule and source location. Never returns. | M3 |
 | `defect` | `(rule: i32, site: i32)` | Stop the program with a defect. Never returns: the host throws. | M1 |
 | `internal_error` | `(code: i32)` | Stop the program with a bug report. Never returns. | M1 |
 | `steady_now` | `() -> i64` | Steady time in nanoseconds ([host.clock.steady]). | M3 |
@@ -980,7 +981,7 @@ Run worker (`run-worker.ts`), one per run:
 | [memory.machine.free] | Open | Tombstone with the final snapshot until the machine's scope ends (section 7). Owner. |
 | [memory.defect.report] | Open | Playground: rule ID and `path:line:column`, no exit status (2.10). Native: undecided. Owner. |
 | [memory.defect.proven] | Open | No compile-time diagnostic; the defect happens at run time. |
-| Every rule in `Program.undecided` | Open | `Expr::Undecided` compiles to a stop that reports its Open rule and span through `tero_host.defect`, like a defect (`CONTRACT.md` 6.9). A program that never reaches it runs normally. |
+| Every rule in `Program.undecided` | Open | `Expr::Undecided` compiles to a stop that reports its Open rule and span through `tero_host.undecided` (`CONTRACT.md` 6.9). A program that never reaches it runs normally. |
 | [failures.defect.list] | Open | Only the rules in the Reference are defects; anything else that stops the program is an internal error (2.10). |
 | [functions.tail.handlers] | Open | The front end makes no `TailCall` under a `With`; the backend makes an ordinary call. |
 | [functions.tail.function_values] | Open | Closure calls are ordinary calls, never `return_call_indirect`. |
@@ -988,7 +989,7 @@ Run worker (`run-worker.ts`), one per run:
 | [capabilities.cleanup.defect] | Open | No cleanup runs after a defect: the host stops the run at once. Owner. |
 | [host.cancel.signal] | Open | The Stop button is a hard stop with no cleanups (2.8). Owner. |
 | [host.wasm] | Open | M1: `Console` only; `read_line` gives `Option.None` (end of input, [host.console.read_line]). M3 proposal: `Clock`, `Tasks`, `Random` ([host.random.native] through `crypto.getRandomValues`), `Args` and `Env` from the page. Owner. |
-| [host.clock.not_positive] | Open | M3: `wait` with zero or a negative duration yields once and returns. Owner. |
+| [host.clock.not_positive] | Open | Stop as undecided on a zero or negative wait. |
 | [host.clock.exact_duration] | Draft | A duration with calendar units given to `wait`, a timer or `Tasks.within` is that defect. |
 | [host.console.no_fail] | Provisional | Writes to the page cannot fail; the playground never reports this defect. |
 | [types.map.duplicate] | Open | At run time a duplicate key in a map value keeps the first position and the last value; a set keeps the first item. Owner. |

@@ -78,6 +78,7 @@ const fn spec(
 pub enum HostImport {
     Write,
     Defect,
+    Undecided,
     InternalError,
     SteadyNow,
     WallNow,
@@ -86,9 +87,10 @@ pub enum HostImport {
 }
 
 impl HostImport {
-    pub const ALL: [HostImport; 7] = [
+    pub const ALL: [HostImport; 8] = [
         HostImport::Write,
         HostImport::Defect,
+        HostImport::Undecided,
         HostImport::InternalError,
         HostImport::SteadyNow,
         HostImport::WallNow,
@@ -99,6 +101,7 @@ impl HostImport {
     pub const fn spec(self) -> FunctionSpec {
         match self {
             HostImport::Write => spec("write", &[I32, I32, I32], &[], Milestone::M1),
+            HostImport::Undecided => spec("undecided", &[I32, I32], &[], Milestone::M3),
             HostImport::Defect => spec("defect", &[I32, I32], &[], Milestone::M1),
             HostImport::InternalError => spec("internal_error", &[I32], &[], Milestone::M1),
             HostImport::SteadyNow => spec("steady_now", &[], &[I64], Milestone::M3),
