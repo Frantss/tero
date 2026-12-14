@@ -7,6 +7,7 @@ mod run;
 mod runtime;
 mod stack;
 mod storage;
+mod string;
 mod task;
 
 #[cfg(test)]
