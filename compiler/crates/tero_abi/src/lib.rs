@@ -165,10 +165,12 @@ pub enum RuntimeImport {
     FloatCompare,
     Parse,
     Sum,
+    WriteTime,
+    DurationCompare,
 }
 
 impl RuntimeImport {
-    pub const ALL: [RuntimeImport; 54] = [
+    pub const ALL: [RuntimeImport; 56] = [
         RuntimeImport::Init,
         RuntimeImport::Run,
         RuntimeImport::ExitCode,
@@ -223,6 +225,8 @@ impl RuntimeImport {
         RuntimeImport::FloatCompare,
         RuntimeImport::Parse,
         RuntimeImport::Sum,
+        RuntimeImport::WriteTime,
+        RuntimeImport::DurationCompare,
     ];
 
     pub const fn spec(self) -> FunctionSpec {
@@ -373,6 +377,10 @@ impl RuntimeImport {
             }
             RuntimeImport::Parse => spec("rt_parse", &[I32, I64], &[I32], Milestone::M2),
             RuntimeImport::Sum => spec("rt_sum", &[I32, I64], &[I32], Milestone::M2),
+            RuntimeImport::WriteTime => spec("rt_write_time", &[I32, I32, I32], &[], Milestone::M2),
+            RuntimeImport::DurationCompare => {
+                spec("rt_duration_compare", &[I32, I32], &[I32], Milestone::M2)
+            }
         }
     }
 
@@ -409,6 +417,7 @@ impl RuntimeImport {
                 | RuntimeImport::SetToArray
                 | RuntimeImport::WriteFloat
                 | RuntimeImport::WriteDecimal
+                | RuntimeImport::WriteTime
         )
     }
 }
@@ -518,6 +527,8 @@ pub enum NumberKind {
 }
 
 pub const FLOAT_TEXT_MAX_BYTES: u32 = 40;
+pub const TIME_TEXT_MAX_BYTES: u32 = 192;
+pub const DURATION_UNORDERED: i32 = 2;
 pub const DECIMAL_TEXT_MAX_BYTES: u32 = 32;
 pub const DECIMAL_SCALE_SHIFT: u32 = 32;
 pub const DECIMAL_SCALE_MASK: u64 = 0xff;
@@ -768,6 +779,18 @@ pub struct DurationRecord {
     pub milliseconds: i64,
     pub microseconds: i64,
     pub nanoseconds: i64,
+}
+
+pub mod time_kind {
+    pub const INSTANT: i32 = 0;
+    pub const ZONED_DATE_TIME: i32 = 1;
+    pub const DATE_TIME: i32 = 2;
+    pub const DATE: i32 = 3;
+    pub const TIME: i32 = 4;
+    pub const YEAR_MONTH: i32 = 5;
+    pub const MONTH_DAY: i32 = 6;
+    pub const DURATION: i32 = 7;
+    pub const TIME_ZONE: i32 = 8;
 }
 
 pub const TIME_ZONE_OFFSET: u32 = 0;

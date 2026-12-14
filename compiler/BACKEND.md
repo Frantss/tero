@@ -140,6 +140,8 @@ The emitter imports a function only when the program uses it. `ModuleBuilder` re
 | `rt_float_compare` | `(a: f64, b: f64) -> i32` | -1, 0 or 1 in the total order of [prelude.float.compare]. | M2 |
 | `rt_parse` | `(kind: i32, text: i64) -> i32` | `Int.parse`, `Float.parse` or `Decimal.parse` of a String view. Returns a `NumberResult`: `ABSENT` for `Option.None`; a Float is in `low` as bits. | M2 |
 | `rt_sum` | `(kind: i32, items: i64) -> i32` | `Int.sum` or `Decimal.sum` of an Array view. Returns a `NumberResult`; `DEFECT` when the sum is out of range. | M2 |
+| `rt_write_time`* | `(kind: i32, value: i32, site: i32)` | Append the Temporal text of the time value whose block is at `value` and advance `$sp` by its exact length. `kind` is a `time_kind`. The caller reserves `TIME_TEXT_MAX_BYTES` (192), plus the length of the zone name for `ZonedDateTime` and `TimeZone`. | M2 |
+| `rt_duration_compare` | `(left: i32, right: i32) -> i32` | The order of two `DurationRecord` blocks by length, a day being 24 hours ([expressions.comparison.duration_order]): -1, 0 or 1. `DURATION_UNORDERED` (2) when a duration has years, months or weeks and the two are not equal unit by unit: the caller raises the defect at its site. | M2 |
 | `rt_next_deadline` | `() -> i64` | The steady time of the next timer, or -1. | M3 |
 | `rt_op_buffer` | `(ticket: i32, len: i32) -> i32` | Space for the answer of a host operation, on the waiting task's stack. | M3 |
 | `rt_op_complete` | `(ticket: i32, status: i32)` | The host operation ended; make its task ready. | M3 |
@@ -373,6 +375,8 @@ A function value is a `Pointer` to a closure block:
 ### 3.5 Time types
 
 Every time type is a `Pointer` to a block that the runtime defines as a `#[repr(C)]` struct in `tero_abi` (`InstantRecord`, `DateRecord`, `TimeRecord`, `DateTimeRecord`, `YearMonthRecord`, `MonthDayRecord`, `DurationRecord`, `TimeZoneRecord`, `ZonedDateTimeRecord`). Equality is field by field ([types.equality.time]). The text form is Temporal's ([lexical.interpolation.text]).
+
+Conventions of the blocks. Every `reserved` field is zero. An `Instant` holds `seconds` as the floor of its epoch nanoseconds divided by 10^9, and `nanosecond` from 0 to 999 999 999. A `ZonedDateTime` is an `InstantRecord` at offset 0 and a `TimeZoneRecord` at offset 16, whose `offset_seconds` is the UTC offset at that moment. A `TimeZoneRecord` has `kind` `TIME_ZONE_OFFSET` when its identifier is a fixed UTC offset such as `+01:00`, and `TIME_ZONE_NAMED` otherwise. Its `name` is the view of the identifier, in static data or in a storage of its own, so a `TimeZone` and a `ZonedDateTime` hold an address and move with `copy` and `relocate` like a record that holds a String. Two zones are equal when their kinds and names are equal; two `ZonedDateTime` values are equal when their moments and zones are equal, and ordered by moment. A time value built from a literal is a block in static data when it holds no name, and a block on the data stack when it holds one.
 
 ### 3.6 Static data
 
