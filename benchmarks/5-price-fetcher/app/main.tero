@@ -1,0 +1,54 @@
+from "@tero/host" import { Args, Console, native_args, native_clock, native_console, native_http, native_signals, native_tasks };
+from "pricing" import { FetchOutcome, PriceFetch, PriceReport, ProductId, SupplierId, UserStop, fetch_until_stopped, live_price_board };
+from "adapters" import { http_suppliers, interrupt_stop };
+
+fn main() -> ExitCode {
+  with native_clock();
+  with native_tasks();
+  with native_http();
+  with native_signals();
+  with native_console();
+  with native_args();
+  with http_suppliers();
+  with interrupt_stop();
+  with live_price_board();
+  with PriceFetch.run();
+  return fetch_and_report(Args.list());
+}
+
+needs Console, PriceFetch, Tasks, UserStop
+fn fetch_and_report(arguments: Array<String>) -> ExitCode {
+  let products = Array.map(arguments, (text) => ProductId { value: text });
+  return match Array.is_empty(products) {
+    true => usage(),
+    false => print_outcome(fetch_until_stopped(products, known_suppliers())),
+  };
+}
+
+fn known_suppliers() -> Array<SupplierId> {
+  return [
+    SupplierId { value: "acme" },
+    SupplierId { value: "globex" },
+    SupplierId { value: "initech" },
+  ];
+}
+
+needs Console
+fn usage() -> ExitCode {
+  Console.write_line("usage: price_fetcher PRODUCT...");
+  return ExitCode.Failure { code: 64i };
+}
+
+needs Console
+fn print_outcome(outcome: FetchOutcome) -> ExitCode {
+  return match outcome {
+    FetchOutcome.Finished { report } => {
+      Console.write_line(PriceReport.text(report));
+      return ExitCode.Success;
+    },
+    FetchOutcome.Cancelled => {
+      Console.write_line("cancelled: all requests stopped");
+      return ExitCode.Failure { code: 130i };
+    },
+  };
+}

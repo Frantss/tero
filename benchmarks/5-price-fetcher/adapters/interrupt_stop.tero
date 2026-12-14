@@ -1,0 +1,9 @@
+from "@tero/host" import { Signals };
+from "pricing" import { UserStop };
+
+needs Signals
+handler interrupt_stop() -> UserStop {
+  requested() {
+    Signals.interrupted();
+  }
+}

@@ -1,0 +1,84 @@
+from "@tero/host" import { Clock };
+
+effect PriceBoard {
+  collect(products: Array<ProductId>, suppliers: Array<SupplierId>) -> PriceReport;
+}
+
+effect UserStop {
+  requested() -> Unit;
+}
+
+needs Clock, Tasks, Suppliers
+handler live_price_board() -> PriceBoard {
+  collect(products, suppliers) {
+    return collect_prices(products, suppliers);
+  }
+}
+
+type FetchEvent =
+  | Cancel;
+
+type FetchContext = {
+  products: Array<ProductId>,
+  suppliers: Array<SupplierId>,
+  report: PriceReport,
+};
+
+needs PriceBoard
+machine PriceFetch(
+  products: Array<ProductId>,
+  suppliers: Array<SupplierId>,
+) -> Machine<FetchContext, FetchEvent, Never> {
+  initial {
+    return FetchContext { products, suppliers, report: PriceReport { prices: [] } };
+  }
+
+  start state Fetching {
+    work catch PriceBoard.collect(context.products, context.suppliers) {
+      Result.Ok { value } => Done set { report: value },
+    }
+    on FetchEvent.Cancel => Cancelled;
+  }
+
+  final state Done;
+  final state Cancelled;
+}
+
+type FetchOutcome =
+  | Finished { report: PriceReport }
+  | Cancelled;
+
+type Watch =
+  | Stop
+  | Completion;
+
+needs PriceFetch, Tasks, UserStop
+fn fetch_until_stopped(products: Array<ProductId>, suppliers: Array<SupplierId>) -> FetchOutcome {
+  let fetch = PriceFetch.start(products, suppliers);
+  Tasks.first([Watch.Stop, Watch.Completion], 2i, (watch) => Watch.follow(watch, fetch));
+  let ended = PriceFetch.wait(fetch);
+  return match ended.state {
+    PriceFetch.Done => FetchOutcome.Finished { report: ended.context.report },
+    PriceFetch.Cancelled => FetchOutcome.Cancelled,
+  };
+}
+
+needs PriceFetch, UserStop
+fn Watch.follow(watch: Watch, fetch: Address<PriceFetch>) -> Result<Unit, MachineEnded> {
+  return match watch {
+    Watch.Stop => await_stop(fetch),
+    Watch.Completion => await_completion(fetch),
+  };
+}
+
+needs PriceFetch, UserStop
+fn await_stop(fetch: Address<PriceFetch>) -> Result<Unit, MachineEnded> {
+  UserStop.requested();
+  return catch PriceFetch.send(fetch, FetchEvent.Cancel);
+}
+
+needs PriceFetch
+fn await_completion(fetch: Address<PriceFetch>) -> Result<Unit, MachineEnded> {
+  PriceFetch.wait(fetch);
+  return Result.Ok { value: () };
+}

@@ -1,0 +1,192 @@
+from "@tero/host" import { Clock };
+from "@tero/test" import { Expect, fake_clock, fake_tasks };
+
+type Listed =
+  | Price { amount: Decimal, delay: Duration }
+  | Down
+  | Refuses { reason: String };
+
+type Listing = {
+  product: ProductId,
+  supplier: SupplierId,
+  answer: Listed,
+};
+
+needs Clock
+handler fake_suppliers(listings: Array<Listing>) -> Suppliers {
+  price(product, supplier) {
+    let listed = Array.find(listings, (listing) => listing.product == product and listing.supplier == supplier);
+    return match listed {
+      Option.Some { value: Listing { answer: Listed.Price { amount, delay }, ... } } => {
+        Clock.wait(delay);
+        return amount;
+      },
+      Option.Some { value: Listing { answer: Listed.Refuses { reason }, ... } } => fail SupplierFailure.Refused { reason },
+      Option.Some { value: Listing { answer: Listed.Down, ... } } | Option.None => fail SupplierFailure.Unavailable,
+    };
+  }
+}
+
+needs Clock
+handler stop_after(delay: Duration) -> UserStop {
+  requested() {
+    Clock.wait(delay);
+  }
+}
+
+fn apple() -> ProductId {
+  return ProductId { value: "apple" };
+}
+
+fn acme() -> SupplierId {
+  return SupplierId { value: "acme" };
+}
+
+fn globex() -> SupplierId {
+  return SupplierId { value: "globex" };
+}
+
+fn quick(amount: Decimal) -> Listed {
+  return Listed.Price { amount, delay: Duration.milliseconds(100i) };
+}
+
+fn offered(price: Decimal) -> Answer {
+  return Answer.Offered { offer: Offer { product: apple(), supplier: acme(), price } };
+}
+
+fn has_offer(chosen: ProductPrice) -> Bool {
+  return match chosen {
+    ProductPrice.Cheapest { ... } => true,
+    ProductPrice.NoAnswer { ... } => false,
+  };
+}
+
+fn at_most(chosen: ProductPrice, price: Decimal) -> Bool {
+  return match chosen {
+    ProductPrice.Cheapest { offer, ... } => offer.price <= price,
+    ProductPrice.NoAnswer { ... } => false,
+  };
+}
+
+test "each product gets the cheapest answer" {
+  with fake_clock(@2026-12-14T08:00:00Z);
+  with fake_tasks();
+  let listings = [
+    Listing { product: apple(), supplier: acme(), answer: quick(1.20d) },
+    Listing { product: apple(), supplier: globex(), answer: quick(0.95d) },
+  ];
+  with fake_suppliers(listings);
+  let report = collect_prices([apple()], [acme(), globex()]);
+  let expected = [
+    ProductPrice.Cheapest {
+      offer: Offer { product: apple(), supplier: globex(), price: 0.95d },
+      misses: [],
+    },
+  ];
+  try Expect.equal(report.prices, expected);
+}
+
+test "a product with no answers is reported with every failure" {
+  with fake_clock(@2026-12-14T08:00:00Z);
+  with fake_tasks();
+  let listings = [
+    Listing { product: apple(), supplier: acme(), answer: Listed.Down },
+    Listing { product: apple(), supplier: globex(), answer: Listed.Refuses { reason: "out of stock" } },
+  ];
+  with fake_suppliers(listings);
+  let report = collect_prices([apple()], [acme(), globex()]);
+  let unavailable = MissReason.Failed { failure: SupplierFailure.Unavailable };
+  let refused = MissReason.Failed { failure: SupplierFailure.Refused { reason: "out of stock" } };
+  let expected = [
+    ProductPrice.NoAnswer {
+      product: apple(),
+      misses: [
+        Miss { product: apple(), supplier: acme(), reason: unavailable },
+        Miss { product: apple(), supplier: globex(), reason: refused },
+      ],
+    },
+  ];
+  try Expect.equal(report.prices, expected);
+}
+
+test "a supplier slower than two seconds is reported as too slow" {
+  with fake_clock(@2026-12-14T08:00:00Z);
+  with fake_tasks();
+  let slow = Listed.Price { amount: 0.50d, delay: Duration.seconds(3i) };
+  let listings = [
+    Listing { product: apple(), supplier: acme(), answer: quick(1.20d) },
+    Listing { product: apple(), supplier: globex(), answer: slow },
+  ];
+  with fake_suppliers(listings);
+  let report = collect_prices([apple()], [acme(), globex()]);
+  let too_slow = MissReason.TooSlow { limit: Duration.seconds(2i) };
+  let expected = [
+    ProductPrice.Cheapest {
+      offer: Offer { product: apple(), supplier: acme(), price: 1.20d },
+      misses: [Miss { product: apple(), supplier: globex(), reason: too_slow }],
+    },
+  ];
+  try Expect.equal(report.prices, expected);
+}
+
+suite AnswerWithinLimit(delay: Duration, answered: Bool) {
+  "a supplier counts only when it answers within the limit" {
+    with fake_clock(@2026-12-14T08:00:00Z);
+    with fake_tasks();
+    let listings = [Listing { product: apple(), supplier: acme(), answer: Listed.Price { amount: 1.0d, delay } }];
+    with fake_suppliers(listings);
+    let report = collect_prices([apple()], [acme()]);
+    try Expect.equal(Array.any(report.prices, (price) => has_offer(price)), answered);
+  }
+}
+
+test "the two-second limit decides which answers count" {
+  check AnswerWithinLimit(Duration.seconds(1i), true);
+  check AnswerWithinLimit(Duration.seconds(3i), false);
+}
+
+test "a stop from the user ends the fetch" {
+  with fake_clock(@2026-12-14T08:00:00Z);
+  with fake_tasks();
+  let listings = [
+    Listing { product: apple(), supplier: acme(), answer: Listed.Price { amount: 1.0d, delay: Duration.seconds(1i) } },
+  ];
+  with fake_suppliers(listings);
+  with stop_after(Duration.milliseconds(500i));
+  with live_price_board();
+  with PriceFetch.run();
+  let outcome = fetch_until_stopped([apple()], [acme()]);
+  try Expect.equal(outcome, FetchOutcome.Cancelled);
+}
+
+test "without a stop the fetch finishes with a report" {
+  with fake_clock(@2026-12-14T08:00:00Z);
+  with fake_tasks();
+  let listings = [Listing { product: apple(), supplier: acme(), answer: quick(1.0d) }];
+  with fake_suppliers(listings);
+  with stop_after(Duration.hours(1i));
+  with live_price_board();
+  with PriceFetch.run();
+  let outcome = fetch_until_stopped([apple()], [acme()]);
+  let offer = Offer { product: apple(), supplier: acme(), price: 1.0d };
+  let expected = FetchOutcome.Finished {
+    report: PriceReport { prices: [ProductPrice.Cheapest { offer, misses: [] }] },
+  };
+  try Expect.equal(outcome, expected);
+}
+
+suite CheapestIsLowest(prices: Array<Decimal>) {
+  "no offered price is below the chosen one" {
+    let chosen = ProductPrice.of(apple(), Array.map(prices, (price) => offered(price)));
+    try Expect.is_true(Array.all(prices, (price) => at_most(chosen, price)));
+  }
+
+  "a product without offers is reported, not dropped" {
+    let chosen = ProductPrice.of(apple(), Array.map(prices, (price) => offered(price)));
+    try Expect.equal(has_offer(chosen), not Array.is_empty(prices));
+  }
+}
+
+test "the chosen price is the lowest offered price" {
+  check CheapestIsLowest(any Array<Decimal>);
+}

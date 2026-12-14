@@ -1,0 +1,27 @@
+from "@tero/host" import { Http, HttpFailure, HttpResponse };
+from "pricing" import { SupplierFailure, Suppliers };
+
+needs Http
+handler http_suppliers() -> Suppliers {
+  price(product, supplier) {
+    let fetched = catch Http.get("https://{supplier}.example.com/prices/{product}");
+    return try price_from(fetched);
+  }
+}
+
+fails SupplierFailure
+fn price_from(fetched: Result<HttpResponse, HttpFailure>) -> Decimal {
+  return match fetched {
+    Result.Ok { value: HttpResponse { status: 200i, body, ... } } => try price_from_body(body),
+    Result.Ok { value: HttpResponse { status, ... } } => fail SupplierFailure.Refused { reason: "status {status}" },
+    Result.Err { ... } => fail SupplierFailure.Unavailable,
+  };
+}
+
+fails SupplierFailure
+fn price_from_body(body: String) -> Decimal {
+  return match Decimal.parse(String.trim(body)) {
+    Option.Some { value } when value > 0.0d => value,
+    Option.Some { ... } | Option.None => fail SupplierFailure.Refused { reason: "unreadable price {body}" },
+  };
+}

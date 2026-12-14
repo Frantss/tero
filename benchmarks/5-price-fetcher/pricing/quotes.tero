@@ -1,0 +1,127 @@
+from "@tero/host" import { Clock };
+
+type ProductId = brand String;
+
+type SupplierId = brand String;
+
+type SupplierFailure =
+  | Unavailable
+  | Refused { reason: String };
+
+effect Suppliers {
+  fails SupplierFailure
+  price(product: ProductId, supplier: SupplierId) -> Decimal;
+}
+
+type QuoteRequest = { product: ProductId, supplier: SupplierId };
+
+type Offer = { product: ProductId, supplier: SupplierId, price: Decimal };
+
+type MissReason =
+  | Failed { failure: SupplierFailure }
+  | TooSlow { limit: Duration };
+
+type Miss = { product: ProductId, supplier: SupplierId, reason: MissReason };
+
+type Answer =
+  | Offered { offer: Offer }
+  | Missed { miss: Miss };
+
+type ProductPrice =
+  | Cheapest { offer: Offer, misses: Array<Miss> }
+  | NoAnswer { product: ProductId, misses: Array<Miss> };
+
+type PriceReport = { prices: Array<ProductPrice> };
+
+needs Clock, Tasks, Suppliers
+fn collect_prices(products: Array<ProductId>, suppliers: Array<SupplierId>) -> PriceReport {
+  let requests = QuoteRequest.all(products, suppliers);
+  let answers = Tasks.all(requests, 5i, (request) => ask_supplier(request));
+  return PriceReport { prices: Array.map(products, (product) => ProductPrice.of(product, answers)) };
+}
+
+needs Clock, Tasks, Suppliers
+fn ask_supplier(request: QuoteRequest) -> Answer {
+  let priced = catch Tasks.within(
+    Duration.seconds(2i),
+    () => catch Suppliers.price(request.product, request.supplier),
+  );
+  return Answer.of(request, priced);
+}
+
+fn QuoteRequest.all(products: Array<ProductId>, suppliers: Array<SupplierId>) -> Array<QuoteRequest> {
+  return Array.flat_map(products, (product) => Array.map(suppliers, (supplier) => QuoteRequest { product, supplier }));
+}
+
+fn Answer.of(request: QuoteRequest, priced: Result<Result<Decimal, SupplierFailure>, TimedOut>) -> Answer {
+  let QuoteRequest { product, supplier } = request;
+  return match priced {
+    Result.Ok { value: Result.Ok { value } } => Answer.Offered { offer: Offer { product, supplier, price: value } },
+    Result.Ok { value: Result.Err { error } } => Answer.Missed {
+      miss: Miss { product, supplier, reason: MissReason.Failed { failure: error } },
+    },
+    Result.Err { error: TimedOut.After { limit } } => Answer.Missed {
+      miss: Miss { product, supplier, reason: MissReason.TooSlow { limit } },
+    },
+  };
+}
+
+fn Answer.offer_for(answer: Answer, product: ProductId) -> Option<Offer> {
+  return match answer {
+    Answer.Offered { offer } when offer.product == product => Option.Some { value: offer },
+    Answer.Offered { ... } | Answer.Missed { ... } => Option.None,
+  };
+}
+
+fn Answer.miss_for(answer: Answer, product: ProductId) -> Option<Miss> {
+  return match answer {
+    Answer.Missed { miss } when miss.product == product => Option.Some { value: miss },
+    Answer.Missed { ... } | Answer.Offered { ... } => Option.None,
+  };
+}
+
+fn Offer.cheaper(best: Offer, offer: Offer) -> Offer {
+  return match offer.price < best.price {
+    true => offer,
+    false => best,
+  };
+}
+
+fn ProductPrice.of(product: ProductId, answers: Array<Answer>) -> ProductPrice {
+  let offers = Array.filter_map(answers, (answer) => Answer.offer_for(answer, product));
+  let misses = Array.filter_map(answers, (answer) => Answer.miss_for(answer, product));
+  return match offers {
+    [first, ...rest] => ProductPrice.Cheapest {
+      offer: Array.reduce(rest, first, (best, offer) => Offer.cheaper(best, offer)),
+      misses,
+    },
+    [] => ProductPrice.NoAnswer { product, misses },
+  };
+}
+
+fn PriceReport.text(report: PriceReport) -> String {
+  return report.prices
+    |> Array.flat_map(%, (price) => ProductPrice.lines(price))
+    |> String.join(%, "\n");
+}
+
+fn ProductPrice.lines(price: ProductPrice) -> Array<String> {
+  return match price {
+    ProductPrice.Cheapest { offer, misses } => [
+      "{offer.product}: {offer.price} from {offer.supplier}",
+      ...Array.map(misses, (miss) => Miss.line(miss)),
+    ],
+    ProductPrice.NoAnswer { product, misses } => [
+      "{product}: no answer",
+      ...Array.map(misses, (miss) => Miss.line(miss)),
+    ],
+  };
+}
+
+fn Miss.line(miss: Miss) -> String {
+  return match miss.reason {
+    MissReason.Failed { failure: SupplierFailure.Unavailable } => "  {miss.supplier}: unavailable",
+    MissReason.Failed { failure: SupplierFailure.Refused { reason } } => "  {miss.supplier}: refused, {reason}",
+    MissReason.TooSlow { limit } => "  {miss.supplier}: no answer within {limit}",
+  };
+}
