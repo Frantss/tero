@@ -643,7 +643,7 @@ impl Checker<'_> {
                 expr.span,
                 format!("`{}` takes {arity} type argument(s)", type_name.text),
             );
-            self.fresh_args(parent, VarOrigin::Variant, expr.span)
+            vec![T::Error; arity]
         };
         let value_t = T::Named(parent, args.clone());
         if let Some(expected) = expected {
