@@ -1,29 +1,36 @@
-use tero_ast::{Block, Body, Expr, ExprKind, FieldInit, Item, Name, Stmt};
+use std::collections::{BTreeSet, HashMap};
+
+use tero_ast::{Block, Body, Expr, ExprKind, FieldInit, Item, LetStmt, Name, PatternKind, Stmt};
 use tero_base::{Diagnostic, Diagnostics, Span};
-use tero_resolve::Res;
+use tero_resolve::{DefId, LocalId, Res};
+use tero_types::{CallTarget, CapRef, Ty, TyId};
 
 use super::index::Ctx;
 use super::shape::{Child, Node, children, visit_expr};
 
 pub(super) fn check(ctx: &Ctx, diagnostics: &mut Diagnostics) {
     for site in ctx.sites() {
-        let mut walker = Walker { ctx, diagnostics };
+        let mut walker = Walker {
+            ctx,
+            diagnostics,
+            locals: HashMap::new(),
+        };
         match site.item {
             Item::Function(function) => {
                 if let Some(body) = &function.body {
-                    walker.block(body, true);
+                    walker.block(body, Flow::Escapes);
                 }
             }
             Item::Handler(handler) => {
                 if let Some(body) = &handler.body {
                     for setup in &body.setup {
-                        walker.body(&setup.value, false);
+                        walker.body(&setup.value, Flow::Discarded);
                     }
                     for operation in &body.operations {
-                        walker.block(&operation.body, true);
+                        walker.block(&operation.body, Flow::Escapes);
                     }
                     if let Some(cleanup) = &body.cleanup {
-                        walker.block(cleanup, false);
+                        walker.block(cleanup, Flow::Discarded);
                     }
                 }
             }
@@ -32,57 +39,150 @@ pub(super) fn check(ctx: &Ctx, diagnostics: &mut Diagnostics) {
     }
 }
 
+#[derive(Clone)]
+enum Flow {
+    Discarded,
+    Escapes,
+    FromFunctionValue,
+    LeavesRegion(BTreeSet<CapRef>),
+}
+
+#[derive(Clone, Default)]
+struct Reach {
+    capabilities: BTreeSet<CapRef>,
+    parameter: bool,
+}
+
+impl Reach {
+    fn merge(&mut self, other: Reach) {
+        self.capabilities.extend(other.capabilities);
+        self.parameter |= other.parameter;
+    }
+
+    fn is_empty(&self) -> bool {
+        self.capabilities.is_empty() && !self.parameter
+    }
+}
+
 struct Walker<'c, 'a> {
     ctx: &'c Ctx<'a>,
     diagnostics: &'c mut Diagnostics,
+    locals: HashMap<LocalId, Reach>,
 }
 
 impl Walker<'_, '_> {
-    fn block(&mut self, block: &Block, returns: bool) {
+    fn block(&mut self, block: &Block, flow: Flow) {
+        let flow = self.flow_out_of(block, flow);
         for stmt in &block.statements {
             match stmt {
-                Stmt::Let(binding) => self.body(&binding.value, false),
-                Stmt::Return { value, .. } => self.expr(value, returns),
+                Stmt::Let(binding) => {
+                    self.body(&binding.value, Flow::Discarded);
+                    self.remember(binding);
+                }
+                Stmt::Return { value, .. } => self.expr(value, flow.clone()),
                 Stmt::With(clause) => {
                     for argument in super::shape::clause_arguments(clause) {
-                        self.expr(argument, false);
+                        self.expr(argument, Flow::Discarded);
                     }
                 }
-                Stmt::Fail { value, .. } | Stmt::Expr(value) => self.expr(value, false),
+                Stmt::Fail { value, .. } | Stmt::Expr(value) => self.expr(value, Flow::Discarded),
             }
         }
     }
 
-    fn body(&mut self, body: &Body, escaping: bool) {
-        match body {
-            Body::Expr(expr) => self.expr(expr, escaping),
-            Body::Block(block) => self.block(block, escaping),
+    fn flow_out_of(&self, block: &Block, flow: Flow) -> Flow {
+        let mut provided = BTreeSet::new();
+        for stmt in &block.statements {
+            if let Stmt::With(clause) = stmt {
+                provided.extend(self.provided_by(clause.id));
+            }
+        }
+        match flow {
+            Flow::Discarded if provided.is_empty() => Flow::Discarded,
+            Flow::Discarded => Flow::LeavesRegion(provided),
+            Flow::LeavesRegion(mut outer) => {
+                outer.extend(provided);
+                Flow::LeavesRegion(outer)
+            }
+            other => other,
         }
     }
 
-    fn expr(&mut self, expr: &Expr, escaping: bool) {
-        if escaping {
-            self.escaping_position(expr);
+    fn provided_by(&self, clause: tero_ast::NodeId) -> BTreeSet<CapRef> {
+        self.ctx
+            .typed
+            .withs
+            .get(&clause)
+            .map(|info| info.provides.iter().copied().collect())
+            .unwrap_or_default()
+    }
+
+    fn remember(&mut self, binding: &LetStmt) {
+        let PatternKind::Bind(name) = &binding.pattern.kind else {
+            return;
+        };
+        let Some(local) = self.ctx.input.resolved.binders.get(&name.id).copied() else {
+            return;
+        };
+        let reach = self.reach_body(&binding.value);
+        if !reach.is_empty() {
+            self.locals.insert(local, reach);
         }
+    }
+
+    fn body(&mut self, body: &Body, flow: Flow) {
+        match body {
+            Body::Expr(expr) => self.expr(expr, flow),
+            Body::Block(block) => self.block(block, flow),
+        }
+    }
+
+    fn expr(&mut self, expr: &Expr, flow: Flow) {
         match &expr.kind {
-            ExprKind::Paren(inner) => self.expr(inner, escaping),
+            ExprKind::Paren(inner) => return self.expr(inner, flow),
             ExprKind::Match(matched) => {
                 for scrutinee in &matched.scrutinees {
-                    self.expr(scrutinee, false);
+                    self.expr(scrutinee, Flow::Discarded);
                 }
                 for arm in &matched.arms {
                     if let Some(guard) = &arm.guard {
-                        self.expr(guard, false);
+                        self.expr(guard, Flow::Discarded);
                     }
-                    self.body(&arm.body, escaping);
+                    self.body(&arm.body, flow.clone());
                 }
+                return;
             }
             ExprKind::With { clause, body } => {
                 for argument in super::shape::clause_arguments(clause) {
-                    self.expr(argument, false);
+                    self.expr(argument, Flow::Discarded);
                 }
-                self.block(body, escaping);
+                let flow = match flow {
+                    Flow::Discarded => Flow::LeavesRegion(self.provided_by(clause.id)),
+                    Flow::LeavesRegion(mut outer) => {
+                        outer.extend(self.provided_by(clause.id));
+                        Flow::LeavesRegion(outer)
+                    }
+                    other => other,
+                };
+                return self.block(body, flow);
             }
+            ExprKind::CatchBlock(block) => return self.block(block, flow),
+            ExprKind::Try { call, otherwise } => {
+                self.expr(call, Flow::Discarded);
+                if let Some(otherwise) = otherwise {
+                    self.expr(otherwise, flow);
+                }
+                return;
+            }
+            _ => {}
+        }
+        match &flow {
+            Flow::Escapes => self.escaping_position(expr),
+            Flow::FromFunctionValue => self.returned_from_function_value(expr),
+            Flow::LeavesRegion(region) => self.region_exit(expr, region),
+            Flow::Discarded => {}
+        }
+        match &expr.kind {
             ExprKind::Record { fields, .. } => self.stored_fields(fields),
             ExprKind::Variant {
                 fields: Some(fields),
@@ -91,33 +191,153 @@ impl Walker<'_, '_> {
             ExprKind::Array(items) => {
                 for item in items {
                     match item {
-                        tero_ast::ArrayItem::Item(value) => self.expr(value, true),
-                        tero_ast::ArrayItem::Spread { value, .. } => self.expr(value, false),
+                        tero_ast::ArrayItem::Item(value) => self.expr(value, Flow::Escapes),
+                        tero_ast::ArrayItem::Spread { value, .. } => {
+                            self.expr(value, Flow::Discarded)
+                        }
                     }
                 }
             }
             ExprKind::Map(entries) => {
                 for entry in entries {
-                    self.expr(&entry.key, true);
-                    self.expr(&entry.value, true);
+                    self.expr(&entry.key, Flow::Escapes);
+                    self.expr(&entry.value, Flow::Escapes);
                 }
             }
             ExprKind::Set(items) => {
                 for item in items {
-                    self.expr(item, true);
+                    self.expr(item, Flow::Escapes);
                 }
             }
-            ExprKind::Function { body, .. } => self.body(body, false),
+            ExprKind::Function { body, .. } => self.function_body(body),
             _ => {
+                self.argument_flows(expr);
                 for child in children(expr) {
                     match child {
-                        Child::Expr(inner) => self.expr(inner, false),
-                        Child::Body(body, _) => self.body(body, false),
-                        Child::Block(block, _) => self.block(block, false),
+                        Child::Expr(inner) => self.expr(inner, Flow::Discarded),
+                        Child::Body(body, _) => self.body(body, Flow::Discarded),
+                        Child::Block(block, _) => self.block(block, Flow::Discarded),
                     }
                 }
             }
         }
+    }
+
+    fn function_body(&mut self, body: &Body) {
+        match body {
+            Body::Expr(expr) => self.expr(expr, Flow::FromFunctionValue),
+            Body::Block(block) => self.block(block, Flow::FromFunctionValue),
+        }
+    }
+
+    fn reach_body(&self, body: &Body) -> Reach {
+        match body {
+            Body::Expr(expr) => self.reach(expr),
+            Body::Block(block) => self.reach_block(block),
+        }
+    }
+
+    fn reach_block(&self, block: &Block) -> Reach {
+        let mut reach = Reach::default();
+        for stmt in &block.statements {
+            if let Stmt::Return { value, .. } = stmt {
+                reach.merge(self.reach(value));
+            }
+        }
+        reach
+    }
+
+    fn reach(&self, expr: &Expr) -> Reach {
+        match &expr.kind {
+            ExprKind::Paren(inner) => self.reach(inner),
+            ExprKind::Name(name) => match self.ctx.input.resolved.res(name.id) {
+                Some(Res::Local(local)) => self.local_reach(local),
+                _ => Reach::default(),
+            },
+            ExprKind::Function { .. } => self.function_reach(expr),
+            ExprKind::Match(matched) => {
+                let mut reach = Reach::default();
+                for arm in &matched.arms {
+                    reach.merge(self.reach_body(&arm.body));
+                }
+                reach
+            }
+            ExprKind::With { body, .. } | ExprKind::CatchBlock(body) => self.reach_block(body),
+            ExprKind::Try {
+                otherwise: Some(otherwise),
+                ..
+            } => self.reach(otherwise),
+            _ => Reach::default(),
+        }
+    }
+
+    fn local_reach(&self, local: LocalId) -> Reach {
+        if let Some(reach) = self.locals.get(&local) {
+            return reach.clone();
+        }
+        let info = self.ctx.input.resolved.local(local);
+        let parameter = matches!(
+            info.kind,
+            tero_resolve::LocalKind::Parameter
+                | tero_resolve::LocalKind::FunctionValueParameter
+                | tero_resolve::LocalKind::OperationParameter
+        );
+        let function_typed = self
+            .ctx
+            .typed
+            .local_types
+            .get(&local)
+            .is_some_and(|ty| self.ctx.is_function_type(*ty));
+        Reach {
+            capabilities: BTreeSet::new(),
+            parameter: parameter && function_typed,
+        }
+    }
+
+    fn function_reach(&self, function: &Expr) -> Reach {
+        let mut reach = Reach::default();
+        if let Some(facts) = self.ctx.typed.function_values.get(&function.id) {
+            reach.capabilities.extend(facts.uses.iter().copied());
+        }
+        for capture in self.captures(function) {
+            reach.merge(self.local_reach(capture.local));
+        }
+        reach
+    }
+
+    fn captures(&self, function: &Expr) -> Vec<Capture> {
+        let ctx = self.ctx;
+        let mut captured = Vec::new();
+        visit_expr(function, &mut |node| {
+            let (id, name, span) = match node {
+                Node::Expr(Expr {
+                    kind: ExprKind::Name(name),
+                    span,
+                    ..
+                }) => (name.id, name, *span),
+                Node::Expr(Expr {
+                    kind: ExprKind::Call(call),
+                    ..
+                }) if call.namespace.is_none() => (call.name.id, &call.name, call.name.span),
+                Node::Shorthand(name) => (name.id, name, name.span),
+                Node::Expr(_) => return,
+            };
+            let Some(Res::Local(local)) = ctx.input.resolved.res(id) else {
+                return;
+            };
+            let info = ctx.input.resolved.local(local);
+            let outside = info.span.file != function.span.file
+                || info.span.start < function.span.start
+                || info.span.end > function.span.end;
+            if outside {
+                captured.push(Capture {
+                    local,
+                    span,
+                    name: name.text.clone(),
+                });
+            }
+        });
+        captured
     }
 
     fn stored_fields(&mut self, fields: &[FieldInit]) {
@@ -125,9 +345,9 @@ impl Walker<'_, '_> {
             match field {
                 FieldInit::Field {
                     value: Some(value), ..
-                } => self.expr(value, true),
+                } => self.expr(value, Flow::Escapes),
                 FieldInit::Field { name, value: None } => self.stored_name(name, name.span),
-                FieldInit::Spread { value, .. } => self.expr(value, false),
+                FieldInit::Spread { value, .. } => self.expr(value, Flow::Discarded),
             }
         }
     }
@@ -175,55 +395,166 @@ impl Walker<'_, '_> {
             ));
             return;
         }
-        let ctx = self.ctx;
-        let mut captured: Option<(Span, String)> = None;
-        visit_expr(function, &mut |node| {
-            if captured.is_some() {
-                return;
-            }
-            let (id, name, span) = match node {
-                Node::Expr(Expr {
-                    kind: ExprKind::Name(name),
-                    span,
-                    ..
-                }) => (name.id, name, *span),
-                Node::Expr(Expr {
-                    kind: ExprKind::Call(call),
-                    ..
-                }) if call.namespace.is_none() => (call.name.id, &call.name, call.name.span),
-                Node::Shorthand(name) => (name.id, name, name.span),
-                Node::Expr(_) => return,
-            };
-            let Some(Res::Local(local)) = ctx.input.resolved.res(id) else {
-                return;
-            };
-            let info = ctx.input.resolved.local(local);
-            let outside = info.span.file != function.span.file
-                || info.span.start < function.span.start
-                || info.span.end > function.span.end;
-            let parameter = matches!(
-                info.kind,
-                tero_resolve::LocalKind::Parameter
-                    | tero_resolve::LocalKind::FunctionValueParameter
-            );
-            let function_typed = ctx
-                .typed
-                .local_types
-                .get(&local)
-                .is_some_and(|ty| ctx.is_function_type(*ty));
-            if outside && parameter && function_typed {
-                captured = Some((span, name.text.clone()));
-            }
+        let captures = self.captures(function);
+        let captured_parameter = captures.iter().find(|capture| {
+            self.ctx.input.resolved.local(capture.local).kind != tero_resolve::LocalKind::Let
+                && self.local_reach(capture.local).parameter
         });
-        if let Some((span, name)) = captured {
+        if let Some(capture) = captured_parameter {
             self.diagnostics.push(
                 Diagnostic::rule(
                     tero_rules::capabilities::lambda::ESCAPE_CHECK,
-                    span,
-                    format!("`{name}` is a function parameter, and a stored or returned function value can't capture it"),
+                    capture.span,
+                    format!("`{}` is a function parameter, and a stored or returned function value can't capture it", capture.name),
+                )
+                .with_label(function.span, "this function value is stored or returned"),
+            );
+            return;
+        }
+        let carried = captures
+            .iter()
+            .find(|capture| !self.local_reach(capture.local).is_empty());
+        if let Some(capture) = carried {
+            self.diagnostics.push(
+                Diagnostic::unsupported(
+                    tero_rules::capabilities::lambda::ESCAPE,
+                    capture.span,
+                    &format!("a stored or returned function value that calls `{}`, a function value that uses capabilities", capture.name),
                 )
                 .with_label(function.span, "this function value is stored or returned"),
             );
         }
     }
+
+    fn returned_from_function_value(&mut self, expr: &Expr) {
+        if !matches!(expr.kind, ExprKind::Name(_) | ExprKind::Function { .. }) {
+            return;
+        }
+        if !self.reach(expr).is_empty() {
+            self.diagnostics.push(Diagnostic::unsupported(
+                tero_rules::capabilities::lambda::ESCAPE,
+                expr.span,
+                "a function value that uses capabilities, returned from a function value",
+            ));
+        }
+    }
+
+    fn region_exit(&mut self, expr: &Expr, region: &BTreeSet<CapRef>) {
+        if !matches!(expr.kind, ExprKind::Name(_) | ExprKind::Function { .. }) {
+            return;
+        }
+        let reach = self.reach(expr);
+        if reach.capabilities.intersection(region).next().is_some() {
+            self.diagnostics.push(Diagnostic::unsupported(
+                tero_rules::capabilities::with::REGION,
+                expr.span,
+                "a function value that uses a handler, leaving the `with` region of that handler",
+            ));
+        }
+    }
+
+    fn argument_flows(&mut self, expr: &Expr) {
+        match &expr.kind {
+            ExprKind::Call(call) => {
+                for (index, argument) in call.args.iter().enumerate() {
+                    self.generic_argument(expr, index, argument);
+                }
+            }
+            ExprKind::Pipe { head, steps } => {
+                if let Some(Expr {
+                    kind: ExprKind::Call(call),
+                    ..
+                }) = steps.first()
+                {
+                    let step = &steps[0];
+                    for (index, argument) in call.args.iter().enumerate() {
+                        if matches!(argument.kind, ExprKind::Placeholder) {
+                            self.generic_argument_value(step, index, head);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn generic_argument(&mut self, call: &Expr, index: usize, argument: &Expr) {
+        if matches!(argument.kind, ExprKind::Placeholder) {
+            return;
+        }
+        self.generic_argument_value(call, index, argument);
+    }
+
+    fn generic_argument_value(&mut self, call: &Expr, index: usize, argument: &Expr) {
+        if !matches!(
+            argument.kind,
+            ExprKind::Name(_) | ExprKind::Function { .. } | ExprKind::Paren(_)
+        ) {
+            return;
+        }
+        let Some(info) = self.ctx.call(call.id) else {
+            return;
+        };
+        let def = match info.target {
+            CallTarget::Function(def) => def,
+            CallTarget::Operation { operation, .. } => operation,
+            _ => return,
+        };
+        let Some(signature) = self.ctx.signature(def) else {
+            return;
+        };
+        let Some(parameter) = signature.params.get(index) else {
+            return;
+        };
+        if self.ctx.is_function_type(*parameter)
+            || !self.comes_back(*parameter, signature.result)
+            || self.reach(argument).is_empty()
+        {
+            return;
+        }
+        self.diagnostics.push(Diagnostic::unsupported(
+            tero_rules::capabilities::lambda::ESCAPE,
+            argument.span,
+            "a function value that uses capabilities, or that was passed in, given where a type parameter takes its type",
+        ));
+    }
+}
+
+impl Walker<'_, '_> {
+    fn comes_back(&self, parameter: TyId, result: TyId) -> bool {
+        let mut given = Vec::new();
+        self.type_parameters(parameter, &mut given);
+        let mut returned = Vec::new();
+        self.type_parameters(result, &mut returned);
+        given.iter().any(|param| returned.contains(param))
+    }
+
+    fn type_parameters(&self, ty: TyId, found: &mut Vec<(DefId, u32)>) {
+        match self.ctx.typed.types.get(ty) {
+            Ty::Param { owner, index } => found.push((*owner, *index)),
+            Ty::Named { args, .. } => {
+                for arg in args {
+                    self.type_parameters(*arg, found);
+                }
+            }
+            Ty::Function { params, result } => {
+                for param in params {
+                    self.type_parameters(*param, found);
+                }
+                self.type_parameters(*result, found);
+            }
+            Ty::Union(members) => {
+                for member in members {
+                    self.type_parameters(*member, found);
+                }
+            }
+            Ty::FinalSnapshot { .. } | Ty::Error => {}
+        }
+    }
+}
+
+struct Capture {
+    local: LocalId,
+    span: Span,
+    name: String,
 }
