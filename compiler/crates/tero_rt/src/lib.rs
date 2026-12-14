@@ -1,6 +1,7 @@
 #![cfg_attr(target_arch = "wasm32", no_std)]
 
 mod int_text;
+mod map;
 mod platform;
 mod pool;
 mod run;
@@ -16,6 +17,7 @@ mod testing;
 mod wasm;
 
 pub use int_text::{IntText, MAX_INT_TEXT_LEN};
+pub use map::Callbacks;
 pub use platform::Platform;
 pub use pool::Pool;
 pub use runtime::{Runtime, Stop};
