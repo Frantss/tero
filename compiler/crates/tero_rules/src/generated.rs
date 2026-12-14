@@ -597,7 +597,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "machines.state.final", status: Status::Approved, kind: Kind::CompileError, section: "13.3 States" },
     RuleInfo { id: "machines.state.final_optional", status: Status::Approved, kind: Kind::Uncatalogued, section: "13.3 States" },
     RuleInfo { id: "machines.state.unique", status: Status::Draft, kind: Kind::CompileError, section: "13.3 States" },
-    RuleInfo { id: "machines.state.unreachable", status: Status::Open, kind: Kind::Uncatalogued, section: "13.3 States" },
+    RuleInfo { id: "machines.state.unreachable", status: Status::Provisional, kind: Kind::CompileError, section: "13.3 States" },
     RuleInfo { id: "machines.state.item_order", status: Status::Open, kind: Kind::Uncatalogued, section: "13.3 States" },
     RuleInfo { id: "machines.on.form", status: Status::Approved, kind: Kind::CompileError, section: "13.4 Handling events" },
     RuleInfo { id: "machines.on.when", status: Status::Approved, kind: Kind::Uncatalogued, section: "13.4 Handling events" },

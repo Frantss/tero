@@ -307,6 +307,7 @@ machines.state.start_one T12 M3
 machines.state.fields T12 M3
 machines.state.final T12 M3
 machines.state.unique T12 M3
+machines.state.unreachable T12 M3
 machines.on.form T12 M3
 machines.on.cover T12 M3
 machines.on.explicit T12 M3

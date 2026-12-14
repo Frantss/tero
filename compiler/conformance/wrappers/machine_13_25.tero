@@ -6,7 +6,8 @@ machine OrderWorkflow(order_id: OrderId, retry_delay: Duration) -> Machine<Order
 
   start state Created {
     on OrderEvent.Pay => Paying { attempt: 1i };
-    on OrderEvent.Ship | OrderEvent.Deliver => reject OrderRejection.NotPaid;
+    on OrderEvent.Ship => Paid;
+    on OrderEvent.Deliver => WaitingToRetry { attempt: 1i };
     on OrderEvent.Cancel => Cancelled;
   }
 

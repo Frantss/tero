@@ -214,3 +214,55 @@ fn a_region_runs_a_machine_and_names_what_the_machine_needs() {
         &["[machines.capability.run_needs]"],
     );
 }
+
+const UNREACHABLE: &str = "[machines.state.unreachable]";
+
+fn flow(states: &str) -> String {
+    program(
+        &format!(
+            "machine Flow() -> Machine<Unit, LampEvent, Refusal> {{\n  start state Start {{\n    on LampEvent.Toggle => stay;\n  }}\n\n{states}}}\n\n"
+        ),
+        "",
+    )
+}
+
+#[test]
+fn a_state_that_no_transition_reaches_is_a_compile_error_at_the_state() {
+    rejected(
+        &flow("  state Lost {\n    on LampEvent.Toggle => Start;\n  }\n"),
+        &[UNREACHABLE],
+    );
+}
+
+#[test]
+fn a_final_state_and_a_state_reached_only_from_unreachable_states_are_unreachable() {
+    rejected(
+        &flow(
+            "  state Lost {\n    on LampEvent.Toggle => Found;\n  }\n\n  state Found {\n    on LampEvent.Toggle => Lost;\n  }\n\n  final state Over;\n",
+        ),
+        &[UNREACHABLE, UNREACHABLE, UNREACHABLE],
+    );
+}
+
+#[test]
+fn stay_and_reject_reach_no_new_state() {
+    rejected(
+        &flow("  state Lost {\n    on LampEvent.Toggle => reject Refusal.NotNow;\n  }\n"),
+        &[UNREACHABLE],
+    );
+}
+
+#[test]
+fn on_lines_after_lines_and_work_arms_reach_states() {
+    accepted(&program(
+        "needs Clock\nmachine Flow() -> Machine<Unit, LampEvent, Refusal> {\n  start state Start {\n    after Duration.seconds(1i) => Timed;\n    on LampEvent.Toggle => Moved;\n  }\n\n  state Timed {\n    on LampEvent.Toggle => Start;\n  }\n\n  state Moved {\n    on LampEvent.Toggle => Over;\n  }\n\n  final state Over;\n}\n\n",
+        "",
+    ));
+}
+
+#[test]
+fn a_target_inside_a_match_outcome_reaches_its_state() {
+    accepted(&flow(
+        "  state Lost {\n    on LampEvent.Toggle => Start;\n  }\n",
+    ).replace("    on LampEvent.Toggle => stay;\n  }\n\n  state Lost", "    on LampEvent.Toggle => match true {\n      true => Lost,\n      false => stay,\n    };\n  }\n\n  state Lost"));
+}

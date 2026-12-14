@@ -228,3 +228,21 @@ fn the_escape_walk_grows_linearly_with_the_nesting() {
         .join()
         .unwrap();
 }
+
+#[test]
+fn the_reachability_walk_of_a_chain_of_states_grows_linearly() {
+    std::thread::Builder::new()
+        .stack_size(256 * 1024 * 1024)
+        .spawn(|| {
+            let machines = |n: usize| measure("machine_states", n)[5];
+            let (small, middle, large) = (machines(1_000), machines(2_000), machines(10_000));
+            assert_eq!(
+                large - small,
+                9 * (middle - small),
+                "[machines.state.unreachable] {small} {middle} {large}"
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

@@ -352,7 +352,7 @@ See [names.scope.state_field].
 
 [machines.state.unique] **Draft.** Two states of one machine with the same name are a compile error. Forced by: state names are bare inside the machine ([names.scope.state_name]), so a name must mean one state.
 
-[machines.state.unreachable] **Open.** Is a state that no transition can enter a compile error?
+[machines.state.unreachable] **Provisional.** A state that can't be reached from the start state is a compile error at that state, and the message names it. A state is reached when the target of an `on` line, an `after` line or a work arm of a reached state names it. A final state is a state like any other: one that no reached state names is unreachable. A state that only unreachable states name is unreachable. `stay` and `reject` reach no new state.
 
 [machines.state.item_order] **Open.** Must the `work`, `after` and `on` items of a state come in a fixed order?
 
@@ -383,6 +383,32 @@ start state Paying { attempt: Int } {
 // Invalid: [machines.state.final]
 final state Delivered {
   on OrderEvent.Cancel => reject OrderRejection.AlreadyShipped;
+}
+```
+
+```tero
+// Invalid: [machines.state.unreachable]
+needs Clock
+machine Timer(limit: Duration) -> Machine<TimerContext, TimerEvent, Never> {
+  initial {
+    return TimerContext { limit };
+  }
+
+  start state Idle {
+    on TimerEvent.Begin => Running;
+    on TimerEvent.Halt => stay;
+  }
+
+  state Running {
+    after context.limit => Idle;
+    on TimerEvent.Begin => stay;
+    on TimerEvent.Halt => Idle;
+  }
+
+  state Paused {
+    on TimerEvent.Begin => Running;
+    on TimerEvent.Halt => Idle;
+  }
 }
 ```
 

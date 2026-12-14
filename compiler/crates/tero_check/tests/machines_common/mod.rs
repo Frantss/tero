@@ -48,7 +48,7 @@ pub fn program(machines: &str, functions: &str) -> String {
 
 pub fn lamp(body: &str) -> String {
     format!(
-        "machine Lamp() -> Machine<Unit, LampEvent, Refusal> {{\n  start state Dark {{\n{body}  }}\n\n  state Lit {{\n    on LampEvent.Toggle => Dark;\n  }}\n}}\n\n"
+        "needs Clock\nmachine Lamp() -> Machine<Unit, LampEvent, Refusal> {{\n  start state Boot {{\n    after Duration.seconds(1i) => Lit;\n    on LampEvent.Toggle => Dark;\n  }}\n\n  state Dark {{\n{body}  }}\n\n  state Lit {{\n    on LampEvent.Toggle => Dark;\n  }}\n}}\n\n"
     )
 }
 

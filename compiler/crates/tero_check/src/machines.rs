@@ -49,6 +49,18 @@ pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &
     }
 }
 
+struct Targets(Vec<String>);
+
+impl Visit for Targets {
+    fn expr(&mut self, expr: &Expr) {
+        if let ExprKind::Transition(transition) = &expr.kind
+            && let tero_ast::TransitionTarget::State { name, .. } = &transition.target
+        {
+            self.0.push(name.text.clone());
+        }
+    }
+}
+
 struct Machine<'a> {
     input: &'a CheckInput<'a>,
     typed: &'a TypedProgram,
@@ -62,8 +74,70 @@ impl Machine<'_> {
         self.types();
         self.initial();
         self.states();
+        self.reachability();
         self.purity();
         self.needs();
+    }
+
+    /// Every state must be reachable from the start state through the targets of `on` lines,
+    /// `after` lines and work arms ([machines.state.unreachable]). `stay` and `reject` reach
+    /// nothing new. The walk visits each state and each target once.
+    fn reachability(&mut self) {
+        let states = &self.decl.states;
+        let Some(start) = states
+            .iter()
+            .position(|state| state.kind == StateKind::Start)
+        else {
+            return;
+        };
+        let index: std::collections::HashMap<&str, usize> = states
+            .iter()
+            .enumerate()
+            .map(|(position, state)| (state.name.text.as_str(), position))
+            .collect();
+        let mut seen = vec![false; states.len()];
+        seen[start] = true;
+        let mut pending = vec![start];
+        while let Some(current) = pending.pop() {
+            crate::work::work!(MACHINES);
+            let mut targets = Targets(Vec::new());
+            for item in &states[current].items {
+                match item {
+                    StateItem::On(on) => walk_expr(&mut targets, &on.outcome),
+                    StateItem::After(after) => walk_expr(&mut targets, &after.outcome),
+                    StateItem::Work(work) => {
+                        for arm in &work.arms {
+                            match &arm.body {
+                                Body::Expr(value) => walk_expr(&mut targets, value),
+                                Body::Block(block) => walk_block(&mut targets, block),
+                            }
+                        }
+                    }
+                }
+            }
+            for name in targets.0 {
+                crate::work::work!(MACHINES);
+                if let Some(&next) = index.get(name.as_str())
+                    && !seen[next]
+                {
+                    seen[next] = true;
+                    pending.push(next);
+                }
+            }
+        }
+        let unreachable: Vec<(Span, String)> = states
+            .iter()
+            .zip(&seen)
+            .filter(|(_, reached)| !**reached)
+            .map(|(state, _)| (state.name.span, state.name.text.clone()))
+            .collect();
+        for (span, name) in unreachable {
+            self.report(
+                tero_rules::machines::state::UNREACHABLE,
+                span,
+                &format!("no transition from the start state leads to the state `{name}`"),
+            );
+        }
     }
 
     fn is_named(&self, ty: TyId, def: DefId) -> bool {
