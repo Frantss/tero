@@ -212,6 +212,7 @@ dependencies = [
  "tero_core",
  "tero_library",
  "tero_rules",
+ "tero_wasm",
  "wasm-encoder",
  "wasmparser",
 ]

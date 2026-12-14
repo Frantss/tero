@@ -437,6 +437,10 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
     }
 
     fn call(&mut self, call: &Call) -> Result<Option<Repr>, EmitError> {
+        #[cfg(feature = "probes")]
+        if let Some(repr) = self.probe(call)? {
+            return Ok(Some(repr));
+        }
         if call.suspends {
             return Err(self.unsupported("suspendable calls"));
         }

@@ -4,6 +4,8 @@ mod handlers;
 mod layout;
 mod link;
 mod module;
+#[cfg(feature = "probes")]
+mod probes;
 mod program;
 mod text;
 mod typefns;

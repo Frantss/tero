@@ -4,6 +4,9 @@ edition.workspace = true
 version.workspace = true
 publish.workspace = true
 
+[features]
+probes = []
+
 [dependencies]
 tero_abi = { path = "../tero_abi" }
 tero_base = { path = "../tero_base" }
@@ -14,3 +17,4 @@ wasm-encoder = { version = "0.263", default-features = false, features = ["std"]
 
 [dev-dependencies]
 wasmparser = { version = "0.263", default-features = false, features = ["std", "validate", "features"] }
+tero_wasm = { path = ".", features = ["probes"] }
