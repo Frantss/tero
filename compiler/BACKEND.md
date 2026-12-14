@@ -788,7 +788,7 @@ Run worker (`run-worker.ts`), one per run:
 | [memory.eval.statements] | Draft | Statements run top to bottom, each to its end. |
 | [expressions.arithmetic.negate_overflow] | Draft | Defect on unary `-` of the smallest Int. |
 | [capabilities.with.statement_cleanup], [capabilities.with.setup] | Draft | Followed (5.3). |
-| [lexical.interpolation.text] | Provisional | Followed; the Float form is "shortest text that reads back", written as `Float.to_string` writes it (question 10). |
+| [lexical.interpolation.text] | Provisional | Followed. A Float is written as the shortest text that reads back, with a point and digits on both sides and no exponent, when its form is fixed. A whole number, a number that needs an exponent, NaN, an infinity and -0 stop the program with this rule at the interpolation or the `Float.to_string` call, as the compile-time evaluator does (question 10). |
 | [host.entry.exit_code] | Provisional | A code outside 1 to 255 is that defect, at `main`'s site (2.9). |
 
 ## 10. Tracks
