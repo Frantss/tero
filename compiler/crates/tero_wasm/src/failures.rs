@@ -34,9 +34,9 @@ pub(crate) struct FailureState {
     status: Option<u32>,
 }
 
-struct ResultVariants {
-    ok: (u32, BlockLayout),
-    err: (u32, BlockLayout),
+pub(crate) struct ResultVariants {
+    pub ok: (u32, BlockLayout),
+    pub err: (u32, BlockLayout),
 }
 
 impl FailureState {
@@ -160,7 +160,7 @@ impl FunctionEmitter<'_, '_> {
         }
     }
 
-    fn own_failure_status(&self, failure: TypeId) -> Result<i32, EmitError> {
+    pub(crate) fn own_failure_status(&self, failure: TypeId) -> Result<i32, EmitError> {
         self.function
             .fails
             .iter()
@@ -229,7 +229,11 @@ impl FunctionEmitter<'_, '_> {
         Ok(())
     }
 
-    fn error_member(&self, error: TypeId, failure: TypeId) -> Result<Option<u32>, EmitError> {
+    pub(crate) fn error_member(
+        &self,
+        error: TypeId,
+        failure: TypeId,
+    ) -> Result<Option<u32>, EmitError> {
         match &self.emitter.program.type_def(error).kind {
             TypeKind::Union { members } => members
                 .iter()
@@ -318,7 +322,7 @@ impl FunctionEmitter<'_, '_> {
         }
     }
 
-    fn result_variants(&self, result: TypeId) -> Result<ResultVariants, EmitError> {
+    pub(crate) fn result_variants(&self, result: TypeId) -> Result<ResultVariants, EmitError> {
         let broken = || EmitError::Internal("a catch does not give a Result".to_string());
         let TypeKind::Sum { variants } = &self.emitter.program.type_def(result).kind else {
             return Err(broken());
@@ -340,7 +344,7 @@ impl FunctionEmitter<'_, '_> {
         })
     }
 
-    fn allocate_variant(
+    pub(crate) fn allocate_variant(
         &mut self,
         variant: u32,
         layout: &BlockLayout,

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::mem::offset_of;
 
 use tero_abi::{
@@ -43,6 +43,10 @@ pub(crate) struct Emitter<'p> {
     pub module: ModuleBuilder,
     pub globals: Globals,
     pub functions: Vec<FunctionEntry>,
+    pub has_suspension: bool,
+    failing_groups: HashSet<u32>,
+    #[cfg(feature = "probes")]
+    pub state_steps: Option<u32>,
     pub host: HostState,
     pub closures: Closures,
     pub typefns: TypeFns,
@@ -119,10 +123,23 @@ impl<'p> Emitter<'p> {
             program,
             sources,
             layouts: Layouts::compute(program),
+            #[cfg(feature = "probes")]
+            state_steps: program
+                .functions
+                .iter()
+                .any(|f| f.name == "probe_state_steps")
+                .then(|| module.add_global(ValType::I32, true, &mutable_zero)),
             module,
             globals,
             functions: Vec::new(),
-            host: HostState::default(),
+            has_suspension: program.functions.iter().any(|f| f.suspends),
+            host: HostState::new(program),
+            failing_groups: program
+                .functions
+                .iter()
+                .filter(|f| !f.fails.is_empty())
+                .filter_map(|f| f.tail_group)
+                .collect(),
             closures: Closures::default(),
             typefns: TypeFns::default(),
             storage: StorageState::default(),
@@ -147,13 +164,21 @@ impl<'p> Emitter<'p> {
 
     fn declare_functions(&mut self) -> Result<(), EmitError> {
         for function in &self.program.functions {
-            let (params, results) = self.function_signature(function);
+            let (mut params, mut results) = self.function_signature(function);
+            if function.suspends {
+                params.extend([ValType::I32; 2]);
+                results = vec![ValType::I32];
+            }
             let entry_type = self.module.signature(&params, &results);
             let entry = self.module.declare_function(entry_type);
             let inner = if function.tail_group.is_some() {
                 let mut inner_params = params;
                 inner_params.push(ValType::I32);
-                let inner_results = self.inner_results(function);
+                let inner_results = if function.suspends {
+                    vec![ValType::I32]
+                } else {
+                    self.inner_results(function)
+                };
                 let inner_type = self.module.signature(&inner_params, &inner_results);
                 Some(self.module.declare_function(inner_type))
             } else {
@@ -166,12 +191,9 @@ impl<'p> Emitter<'p> {
 
     pub fn group_status(&self, function: &Function) -> bool {
         !function.fails.is_empty()
-            || (function.tail_group.is_some()
-                && self
-                    .program
-                    .functions
-                    .iter()
-                    .any(|f| f.tail_group == function.tail_group && !f.fails.is_empty()))
+            || function
+                .tail_group
+                .is_some_and(|g| self.failing_groups.contains(&g))
     }
 
     pub fn inner_results(&self, function: &Function) -> Vec<ValType> {
@@ -373,7 +395,11 @@ impl<'p> Emitter<'p> {
         let mut code = Code::default();
         let mut sink = code.sink();
         self.sync_in(&mut sink);
-        sink.call(main_entry).local_set(0);
+        if main.suspends {
+            self.start_or_resume(&mut sink, main_entry)?;
+        } else {
+            sink.call(main_entry).local_set(0);
+        }
         if !main.fails.is_empty() {
             sink.local_set(2).local_get(2).if_(BlockType::Empty);
             self.emit_main_failure_report(&mut sink, main)?;
@@ -409,7 +435,11 @@ impl<'p> Emitter<'p> {
         }
         self.sync_out(&mut sink);
         sink.i32_const(status::READY).end();
-        let body = code.finish(vec![ValType::I32, ValType::I64, ValType::I32, ValType::I64]);
+        let mut locals = vec![ValType::I32, ValType::I64, ValType::I32, ValType::I64];
+        if main.suspends {
+            locals.extend([ValType::I32; 3]);
+        }
+        let body = code.finish(locals);
         self.module.define_function(index, body)?;
         Ok(index)
     }

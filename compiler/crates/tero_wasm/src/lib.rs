@@ -14,6 +14,7 @@ mod module;
 #[cfg(feature = "probes")]
 mod probes;
 mod program;
+mod suspend;
 mod text;
 mod time;
 mod typefns;

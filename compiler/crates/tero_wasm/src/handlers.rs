@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use tero_abi::{HANDLER_EVIDENCE_OFFSET, HostImport, Stream, VIEW_MAX_LEN, offset};
 use tero_core::{
@@ -20,14 +20,31 @@ const NEWLINE: &str = "\n";
 
 #[derive(Default)]
 pub(crate) struct HostState {
+    pub waiting: HashSet<(CapabilityId, u32)>,
     records: HashMap<HandlerId, u32>,
     tables: HashMap<CapabilityId, u32>,
     defined: HashMap<HandlerId, u32>,
     pub patches: Vec<(u32, u32)>,
 }
 
+impl HostState {
+    pub fn new(program: &tero_core::Program) -> Self {
+        let mut state = Self::default();
+        for handler in &program.handlers {
+            if let HandlerKind::Defined { operations, .. } = &handler.kind {
+                for (i, &target) in operations.iter().enumerate() {
+                    if program.function(target).suspends {
+                        state.waiting.insert((handler.capability, i as u32));
+                    }
+                }
+            }
+        }
+        state
+    }
+}
+
 impl Emitter<'_> {
-    fn host_record(&mut self, handler: HandlerId) -> Result<u32, EmitError> {
+    pub(crate) fn host_record(&mut self, handler: HandlerId) -> Result<u32, EmitError> {
         if let Some(&record) = self.host.records.get(&handler) {
             return Ok(record);
         }
@@ -63,9 +80,13 @@ impl Emitter<'_> {
         }
         let program = self.program;
         let mut first = None;
-        for signature in &program.capabilities[capability.0 as usize].operations {
+        for (i, signature) in program.capabilities[capability.0 as usize]
+            .operations
+            .iter()
+            .enumerate()
+        {
             let function = self.console_operation(signature, span)?;
-            let slot = self.module.add_table_entry(function);
+            let slot = self.operation_slot(capability, i, signature, function, false)?;
             first.get_or_insert(slot);
         }
         let first = first.unwrap_or_else(|| self.module.table_len());
@@ -92,11 +113,7 @@ impl Emitter<'_> {
     }
 
     pub fn operation_type(&mut self, signature: &OperationSig) -> Result<u32, EmitError> {
-        let mut params = vec![ValType::I32];
-        for &param in &signature.params {
-            params.extend_from_slice(self.layouts.repr(param).wasm());
-        }
-        params.extend(signature.implicit_evidence.iter().map(|_| ValType::I32));
+        let params = self.operation_params(signature);
         let mut results = Vec::new();
         if !signature.fails.is_empty() {
             results.push(ValType::I32);
@@ -127,14 +144,41 @@ impl Emitter<'_> {
             )));
         }
         let mut first = None;
-        for (signature, function) in signatures.iter().zip(operations) {
+        for (i, (signature, function)) in signatures.iter().zip(operations).enumerate() {
             let wrapper = self.operation_wrapper(signature, *function)?;
-            let slot = self.module.add_table_entry(wrapper);
+            let slot = self.operation_slot(
+                definition.capability,
+                i,
+                signature,
+                wrapper,
+                program.function(*function).suspends,
+            )?;
             first.get_or_insert(slot);
         }
         let first = first.unwrap_or_else(|| self.module.table_len());
         self.host.defined.insert(handler, first);
         Ok(first)
+    }
+
+    fn operation_slot(
+        &mut self,
+        capability: CapabilityId,
+        index: usize,
+        signature: &OperationSig,
+        entry: u32,
+        suspends: bool,
+    ) -> Result<u32, EmitError> {
+        let target = if !suspends && self.host.waiting.contains(&(capability, index as u32)) {
+            self.async_adapter(
+                entry,
+                self.operation_params(signature),
+                self.layouts.repr(signature.result),
+                !signature.fails.is_empty(),
+            )?
+        } else {
+            entry
+        };
+        Ok(self.module.add_table_entry(target))
     }
 
     fn operation_wrapper(
@@ -144,7 +188,13 @@ impl Emitter<'_> {
     ) -> Result<u32, EmitError> {
         let program = self.program;
         let target = program.function(function);
-        let type_index = self.operation_type(signature)?;
+        let type_index = if target.suspends {
+            let mut params = self.operation_params(signature);
+            params.extend([ValType::I32; 2]);
+            self.module.signature(&params, &[ValType::I32])
+        } else {
+            self.operation_type(signature)?
+        };
         let index = self.module.declare_function(type_index);
         let environment = target
             .params
@@ -173,6 +223,9 @@ impl Emitter<'_> {
         for position in 0..target.evidence.len() as u32 {
             sink.local_get(0)
                 .i32_load(memory_argument(HANDLER_EVIDENCE_OFFSET + 4 * position, 2));
+        }
+        if target.suspends {
+            sink.local_get(given).local_get(given + 1);
         }
         sink.return_call(entry).end();
         self.module
@@ -257,9 +310,6 @@ impl Emitter<'_> {
 
 impl FunctionEmitter<'_, '_> {
     pub(crate) fn with(&mut self, with: &With) -> Result<Option<Repr>, EmitError> {
-        if with.suspends {
-            return Err(self.unsupported("with regions that suspend"));
-        }
         let program = self.emitter.program;
         match &program.handler(with.handler).kind {
             HandlerKind::Host(_) => {}

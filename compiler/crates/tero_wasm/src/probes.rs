@@ -14,6 +14,14 @@ impl FunctionEmitter<'_, '_> {
         let program = self.emitter.program;
         let function = program.function(*id);
         match function.name.as_str() {
+            "probe_state_steps" => {
+                let steps = self
+                    .emitter
+                    .state_steps
+                    .ok_or_else(|| self.unsupported("missing state step counter"))?;
+                self.ins().global_get(steps).i64_extend_i32_u();
+                return Ok(Some(Repr::Int));
+            }
             "probe_begin" | "probe_live" | "probe_peak" => {
                 let sp = self.emitter.globals.sp;
                 let op = match function.name.as_str() {
@@ -38,7 +46,12 @@ impl FunctionEmitter<'_, '_> {
                     .ok_or_else(|| self.unsupported("missing probe parameter"))?;
                 let ty = self.function.locals[param.0 as usize].ty;
                 let value = self.local_map[param.0 as usize];
-                self.ins().local_get(value);
+                if self.machine.active {
+                    self.ins().local_get(0);
+                    self.load_top(self.emitter.layouts.repr(ty), value);
+                } else {
+                    self.ins().local_get(value);
+                }
                 if self.emitter.layouts.repr(ty) == Repr::View {
                     self.ins().i32_wrap_i64();
                 }
@@ -224,5 +237,35 @@ impl FunctionEmitter<'_, '_> {
             .memory_fill(0)
             .local_get(moved);
         Ok(repr)
+    }
+}
+
+impl crate::program::Emitter<'_> {
+    pub(crate) fn cancel_probe(
+        &mut self,
+        sink: &mut wasm_encoder::InstructionSink<'_>,
+        code: u32,
+    ) -> Result<(), EmitError> {
+        use crate::function::Code;
+        use tero_abi::status;
+        use wasm_encoder::BlockType;
+        let cancel =
+            self.module
+                .add_global(ValType::I32, true, &wasm_encoder::ConstExpr::i32_const(0));
+        let request = self.module.signature(&[], &[]);
+        let index = self.module.declare_function(request);
+        let mut body = Code::default();
+        body.sink().i32_const(1).global_set(cancel).end();
+        self.module
+            .define_function(index, body.finish(Vec::new()))?;
+        self.module.export_function("probe_cancel", index);
+        sink.global_get(cancel)
+            .if_(BlockType::Empty)
+            .i32_const(0)
+            .global_set(cancel)
+            .i32_const(status::CANCELLED)
+            .local_set(code)
+            .end();
+        Ok(())
     }
 }

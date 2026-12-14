@@ -95,6 +95,16 @@ impl Emitter<'_> {
         let layout = self.closure_layout(id);
         let entry = self.functions[id.0 as usize].entry;
         let slot = self.module.add_table_entry(entry);
+        if self.has_suspension {
+            let f = self.program.function(id);
+            let asynchronous = if f.suspends {
+                entry
+            } else {
+                let (params, _) = self.function_signature(f);
+                self.async_adapter(entry, params, self.layouts.repr(f.result), false)?
+            };
+            self.module.add_table_entry(asynchronous);
+        }
         let copy = self.closure_copy_function(&layout, span)?;
         let relocate = self.closure_relocate_function(&layout, span)?;
         let copy_slot = self.module.add_table_entry(copy);

@@ -417,10 +417,22 @@ fn main() -> ExitCode {
 
 #[test]
 fn o7_all_modes_and_a_pending_mapper_survive_ten_thousand_transfers() {
+    check_transfers(ALL_MODES);
+}
+
+#[test]
+fn o7_suspension_keeps_all_five_modes_and_pending_mappers() {
+    check_transfers(&ALL_MODES.replace(
+        "  let saved = [n];",
+        "  let _ = Console.read_line();\n  let saved = [n];",
+    ));
+}
+
+fn check_transfers(source: &str) {
     let mut node = Node::new();
     let mut peaks = Vec::new();
     for (depth, n) in [("100i", 100), ("10_000i", 10000)] {
-        let (p, sources) = lower(&format!("{PRELUDE}\n{}", ALL_MODES.replace("DEPTH", depth)));
+        let (p, sources) = lower(&format!("{PRELUDE}\n{}", source.replace("DEPTH", depth)));
         let dump = p.dump();
         let step = dump
             .lines()

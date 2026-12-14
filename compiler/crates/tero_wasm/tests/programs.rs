@@ -618,7 +618,7 @@ fn a_program_with_no_entry_function_is_an_internal_error_not_a_panic() {
 }
 
 #[test]
-fn reading_a_line_waits_and_the_emitter_does_not_lower_suspendable_functions_yet() {
+fn a_waiting_console_operation_returns_none_on_the_web() {
     let read = Expr::Call(Call {
         callee: tero_core::Callee::Operation {
             capability: CONSOLE,
@@ -639,18 +639,7 @@ fn reading_a_line_waits_and_the_emitter_does_not_lower_suspendable_functions_yet
         exit_success(),
     );
     main.suspends = true;
-    let error =
-        tero_wasm::emit(&program(vec![main], 0), &sources()).expect_err("suspendable functions");
-    assert!(
-        matches!(
-            error,
-            EmitError::NotImplemented {
-                feature: "suspendable functions",
-                ..
-            }
-        ),
-        "{error:?}"
-    );
+    reported_lines(&program(vec![main], 0), "read_line", &[], 0);
 }
 
 use tero_core::Call;

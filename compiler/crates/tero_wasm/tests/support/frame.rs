@@ -59,6 +59,12 @@ pub struct Node {
 #[allow(dead_code)]
 impl Node {
     pub fn new() -> Self {
+        Self::spawn(None)
+    }
+    pub fn stepping(cancel: u32) -> Self {
+        Self::spawn(Some(cancel))
+    }
+    fn spawn(cancel: Option<u32>) -> Self {
         let mut process = Command::new("node")
             .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web"))
             .args([
@@ -68,6 +74,7 @@ impl Node {
                 include_str!("frame.mjs"),
             ])
             .arg(optimized_runtime())
+            .args(cancel.map(|i| i.to_string()))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()

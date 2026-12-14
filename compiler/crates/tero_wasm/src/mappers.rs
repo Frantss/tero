@@ -6,12 +6,12 @@ use tero_abi::{MapperFrame, Route, RouteTable, RuntimeImport, offset, status};
 use tero_core::{BlockEnd, Call, Expr, FailAction, FailExit, Function, Operand, TypeId};
 use wasm_encoder::{BlockType, ValType};
 
-const PREVIOUS: u32 = offset_of!(MapperFrame, previous) as u32;
+pub(crate) const PREVIOUS: u32 = offset_of!(MapperFrame, previous) as u32;
 const BASE: u32 = offset_of!(MapperFrame, base) as u32;
-const ROUTES: u32 = offset_of!(MapperFrame, routes) as u32;
+pub(crate) const ROUTES: u32 = offset_of!(MapperFrame, routes) as u32;
 const SOURCE: u32 = offset_of!(MapperFrame, source) as u32;
 const TARGET: u32 = offset_of!(MapperFrame, target) as u32;
-const CLOSURES: u32 = size_of::<MapperFrame>() as u32;
+pub(crate) const CLOSURES: u32 = size_of::<MapperFrame>() as u32;
 
 pub(super) struct MapperScope {
     head: u32,
@@ -31,7 +31,7 @@ impl FunctionEmitter<'_, '_> {
         self.emitter.module.add_static(&bytes, 4)
     }
 
-    fn mapper_head(&mut self) -> u32 {
+    pub(crate) fn mapper_head(&mut self) -> u32 {
         let registers = self.emitter.globals.registers;
         let head = self.new_local(ValType::I32);
         self.ins()
@@ -72,7 +72,7 @@ impl FunctionEmitter<'_, '_> {
                     evidence,
                     mapped,
                     exit: FailExit::Function,
-                    suspends: false,
+                    ..
                 } => {
                     let f = self.emitter.program.function(*mapper);
                     if !f.fails.is_empty() {
@@ -87,9 +87,7 @@ impl FunctionEmitter<'_, '_> {
                     *mapped
                 }
                 _ => {
-                    return Err(
-                        self.unsupported("a tail mapper without a synchronous function exit")
-                    );
+                    return Err(self.unsupported("a tail mapper without a function exit"));
                 }
             };
             let target = self
@@ -238,7 +236,11 @@ impl FunctionEmitter<'_, '_> {
         Ok(())
     }
 
-    fn release_mappers(&mut self, head: u32, mutation: Mutation) -> Result<(), EmitError> {
+    pub(crate) fn release_mappers(
+        &mut self,
+        head: u32,
+        mutation: Mutation,
+    ) -> Result<(), EmitError> {
         if self.emitter.mutation != Some(mutation) {
             self.ins().local_get(head);
             self.call_runtime(RuntimeImport::MapperRelease)?;
@@ -246,7 +248,7 @@ impl FunctionEmitter<'_, '_> {
         Ok(())
     }
 
-    fn renumber(&mut self, frame: u32, index: u32) {
+    pub(crate) fn renumber(&mut self, frame: u32, index: u32) {
         let token = self.new_local(ValType::I32);
         self.ins()
             .local_get(frame)
@@ -280,6 +282,36 @@ impl FunctionEmitter<'_, '_> {
             .end();
     }
 
+    pub(crate) fn load_mapper(
+        &mut self,
+        frame: u32,
+        slot: u32,
+        closure: u32,
+        copy: u32,
+    ) -> Result<(), EmitError> {
+        let g = self.emitter.globals;
+        self.ins()
+            .local_get(frame)
+            .local_get(slot)
+            .i32_const(4)
+            .i32_mul()
+            .i32_add()
+            .i32_load(memory_argument(CLOSURES, 2))
+            .local_tee(closure)
+            .global_get(g.pool)
+            .i32_ge_u()
+            .if_(BlockType::Empty)
+            .local_get(closure)
+            .global_get(g.pool)
+            .i32_const(-1)
+            .i32_const(0)
+            .call(copy)
+            .local_set(closure);
+        self.call_runtime(RuntimeImport::CopyEnd)?;
+        self.ins().end();
+        Ok(())
+    }
+
     fn apply_route(&mut self, frame: u32, routes: u32, index: u32) -> Result<(), EmitError> {
         let route = self.new_local(ValType::I32);
         let slot = self.new_local(ValType::I32);
@@ -302,26 +334,9 @@ impl FunctionEmitter<'_, '_> {
             .local_tee(slot)
             .i32_const(0)
             .i32_ge_s()
-            .if_(BlockType::Empty)
-            .local_get(frame)
-            .local_get(slot)
-            .i32_const(4)
-            .i32_mul()
-            .i32_add()
-            .i32_load(memory_argument(CLOSURES, 2))
-            .local_tee(closure)
-            .global_get(g.pool)
-            .i32_ge_u()
-            .if_(BlockType::Empty)
-            .local_get(closure)
-            .global_get(g.pool)
-            .i32_const(-1)
-            .i32_const(0)
-            .call(copy)
-            .local_set(closure);
-        self.call_runtime(RuntimeImport::CopyEnd)?;
+            .if_(BlockType::Empty);
+        self.load_mapper(frame, slot, closure, copy)?;
         self.ins()
-            .end()
             .global_get(g.registers)
             .local_get(closure)
             .global_get(g.registers)

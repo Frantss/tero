@@ -42,16 +42,17 @@ pub(crate) struct FunctionEmitter<'e, 'p> {
     pub emitter: &'e mut Emitter<'p>,
     pub function: &'p Function,
     pub id: FunctionId,
-    code: Code,
-    extra_locals: Vec<ValType>,
-    parameter_locals: u32,
+    pub(crate) code: Code,
+    pub(crate) machine: crate::suspend::Machine,
+    pub(crate) extra_locals: Vec<ValType>,
+    pub(crate) parameter_locals: u32,
     pub local_map: Vec<u32>,
     pub evidence_start: u32,
     base_local: Option<u32>,
     kept: Option<u32>,
     mark: Option<u32>,
     may_allocate: bool,
-    regions: HashMap<RegionId, u32>,
+    pub(crate) regions: HashMap<RegionId, u32>,
     pub failures: FailureState,
     pub depth: u32,
     loop_depth: Option<u32>,
@@ -64,6 +65,9 @@ pub(crate) fn emit_function(emitter: &mut Emitter<'_>, id: FunctionId) -> Result
     let function = program.function(id);
     reject_unsupported(function)?;
     let entry = emitter.functions[id.0 as usize];
+    if function.suspends {
+        return crate::suspend::emit(emitter, id, entry);
+    }
     match entry.inner {
         None => {
             let body = FunctionEmitter::new(emitter, id, false).emit()?;
@@ -79,9 +83,7 @@ pub(crate) fn emit_function(emitter: &mut Emitter<'_>, id: FunctionId) -> Result
 }
 
 fn reject_unsupported(function: &Function) -> Result<(), EmitError> {
-    let feature = if function.suspends {
-        "suspendable functions"
-    } else if matches!(
+    let feature = if matches!(
         function.kind,
         FunctionKind::MachineInitial(_)
             | FunctionKind::MachineOnEvent { .. }
@@ -131,7 +133,11 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         self.ins().end();
         Ok(self.code.finish(self.extra_locals))
     }
-    fn new(emitter: &'e mut Emitter<'p>, id: FunctionId, inner: bool) -> FunctionEmitter<'e, 'p> {
+    pub(crate) fn new(
+        emitter: &'e mut Emitter<'p>,
+        id: FunctionId,
+        inner: bool,
+    ) -> FunctionEmitter<'e, 'p> {
         let program: &'p tero_core::Program = emitter.program;
         let function = program.function(id);
         let closure = function.kind == FunctionKind::FunctionValue;
@@ -167,6 +173,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             function,
             id,
             code: Code::default(),
+            machine: Default::default(),
             extra_locals,
             parameter_locals,
             local_map,
@@ -305,6 +312,9 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
     }
 
     pub(crate) fn mark_local(&mut self) -> u32 {
+        if self.machine.active {
+            return self.frame_mark();
+        }
         match self.mark {
             Some(mark) => mark,
             None => {
@@ -394,7 +404,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         Ok(())
     }
 
-    fn block_end(&mut self, end: &BlockEnd) -> Result<Option<Repr>, EmitError> {
+    pub(crate) fn block_end(&mut self, end: &BlockEnd) -> Result<Option<Repr>, EmitError> {
         match end {
             BlockEnd::Yield(expr) => self.expr(expr),
             BlockEnd::TailCall(tail) => {
@@ -427,7 +437,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         }
     }
 
-    fn expr(&mut self, expr: &Expr) -> Result<Option<Repr>, EmitError> {
+    pub(crate) fn expr(&mut self, expr: &Expr) -> Result<Option<Repr>, EmitError> {
         match expr {
             Expr::Operand(operand) => self.operand(operand).map(Some),
             Expr::Prim { op, args, defect } if self.is_structural_operation(*op) => {
@@ -527,6 +537,11 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
                 let ty = self.function.locals[local.0 as usize].ty;
                 let repr = self.emitter.layouts.repr(ty);
                 let first = self.local_map[local.0 as usize];
+                if self.machine.active {
+                    self.ins().local_get(0);
+                    self.load_top(repr, first);
+                    return Ok(repr);
+                }
                 for index in 0..repr.wasm().len() as u32 {
                     self.ins().local_get(first + index);
                 }
@@ -638,15 +653,12 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         Ok(repr)
     }
 
-    fn call(&mut self, call: &Call) -> Result<Option<Repr>, EmitError> {
+    pub(crate) fn call(&mut self, call: &Call) -> Result<Option<Repr>, EmitError> {
         self.may_allocate |= !matches!(&call.callee, Callee::Operation { .. })
             || self.emitter.holds_addresses(call.result);
         #[cfg(feature = "probes")]
         if let Some(repr) = self.probe(call)? {
             return Ok(Some(repr));
-        }
-        if call.suspends {
-            return Err(self.unsupported("suspendable calls"));
         }
         match &call.callee {
             Callee::Function(target) => {
@@ -676,7 +688,10 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         }
     }
 
-    pub fn evidence_local(&self, evidence: EvidenceRef) -> Result<u32, EmitError> {
+    pub fn evidence_local(&mut self, evidence: EvidenceRef) -> Result<u32, EmitError> {
+        if self.machine.active {
+            return self.frame_evidence(evidence);
+        }
         match evidence {
             EvidenceRef::Param(index) if (index as usize) < self.function.evidence.len() => {
                 Ok(self.evidence_start + index)
@@ -730,9 +745,6 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         let Callee::Function(target) = &call.callee else {
             return Err(self.unsupported("a tail call that is not to a function"));
         };
-        if call.suspends {
-            return Err(self.unsupported("a tail call that suspends"));
-        }
         let args = self.tail_arguments(tail, *target, independent, pinned)?;
         for arg in args {
             self.restore_values(&arg);

@@ -462,7 +462,7 @@ impl FunctionEmitter<'_, '_> {
         Ok(result)
     }
 
-    fn case_test(
+    pub(crate) fn case_test(
         &mut self,
         test: &CaseTest,
         subject: u32,

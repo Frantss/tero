@@ -778,39 +778,27 @@ A failure is a status plus a value:
 
 ### 5.6 Suspendable functions
 
-A function with `Function.suspends == true` is a **state machine** whose frame is on the task's data stack.
+`Function.suspends` selects the calling convention. A direct function keeps its wasm locals and its existing signature. A suspendable function has a frame on the task's data stack:
 
 ```
 FrameHeader { body: table index of f$body, resume_point, parent: frame address, result_slot: address }
-[ one slot per Core local, in Function.locals order ]
+mark, saved mapper head, cleanup owner, deferred cancellation
+failure, union member, cleanup stop depth, continuation after cleanup
+result and scratch (16 bytes each)
+aligned slots in Function.locals order, evidence, installed handler records' addresses
 ```
 
-Two wasm functions:
+`f$enter(params..., evidence..., result_slot, parent) -> i32` saves the parameters, captures and evidence, sets `TaskControlBlock.innermost` and tail-calls state zero. `f$body(frame, resume_point, code) -> i32` dispatches by indexing a contiguous run of state functions in the table. Each state takes `(frame, code)`. Straight-line expressions share the direct emitter. Branches and joins tail-call the next state directly. Resuming skips the code before the wait, including any tests that selected a branch.
 
-- `f$enter(params..., evidence..., result_slot: i32, parent: i32) -> i32 status` allocates the frame, stores the parameters and evidence in their slots, and tail-calls `f$body(frame, 0, READY)`.
-- `f$body(frame: i32, resume_point: i32, code: i32) -> i32 status` runs the body.
+Before entering a child, the parent saves its continuation number and passes the address of the destination slot. The call is a wasm tail call, even for a non-tail Tero call. A completed child sets `innermost` to its parent before releasing its frame. The task-entry loop dispatches the parent with `READY` (result in the slot), `FAILED_BASE + i` (value in `Registers.failure`) or `CANCELLED`. The root result slot is reserved on the initial segment and recorded in `TaskControlBlock.result_slot`.
 
-Statuses (`tero_abi::status`): `READY` (0), `PENDING` (1), `CANCELLED` (2), `FAILED_BASE + i` (16 and up). The result goes to `result_slot` (a slot in the parent's frame, or in the task control block for a task's first frame). A failure value goes to `Registers.failure`.
+A capability call checks fuel before invoking the operation. Exhaustion saves the state immediately before the operation, marks the task ready and returns `PENDING` to the runtime. The next run resumes the innermost frame. No wasm operand or native call chain survives the yield. The web `Console.read_line` implementation still returns `None`; a yield before the call is distinct from waiting for host input.
 
-**Locals live in the frame.** In a suspendable function every Core local is a frame slot. Liveness analysis that keeps some in wasm locals is a later optimisation.
-
-**Resume points.** Every call with `suspends == true`, and every `With` or `FailAction::Map` with `suspends == true`, is a resume point. Resume points are numbered 1, 2, ... in source order.
-
-**Structured re-entry.** Core blocks are trees and Tero has no loops, so each statement, each `If` branch and each `Switch` case covers a contiguous range of resume points. `f$body` is emitted from the Core tree with one guard per construct that contains resume points: when `resume_point` is not 0, a statement outside the range is skipped, and `If` and `Switch` take the branch whose range holds `resume_point` instead of testing their condition. No CFG and no relooper are needed, and direct functions share the same expression emitter. Core IR operands are locals or literals, so no wasm operand is pending at a resume point.
-
-**A call at a resume point:**
-
-1. Fast path: call `g$enter(args..., result_slot = this local's slot, parent = frame)`. On `READY`, read the slot and continue. On a failure, route it.
-2. On `PENDING`: store `resume_point` in the frame and return `PENDING`. Each parent does the same. The leaf that first returned `PENDING` has already stored its frame in `TaskControlBlock.innermost`.
-3. On resume, the scheduler calls the innermost frame's body with `(frame, its resume_point, READY)`. When a body returns `READY` or a failure, the scheduler reads that frame's `parent` (saved before the call) and calls the parent's body with the child's status as `code`. The wasm stack never holds more than one Tero frame on resume.
-
-**Tail calls from a suspendable function.** Pop the frame (keep the header fields in wasm locals first). To a suspendable callee: `return_call g$enter(args..., result_slot, parent)`, so the callee inherits the parent and the slot. To a direct callee: call it, store the result in `result_slot`, return `READY` (one wasm frame, bounded, because a direct callee cannot call back into suspendable code).
-
-**Entry from direct code** never happens: a function that calls a suspendable function is suspendable.
+**Tail transfers** keep the parent, result slot and group mark in wasm locals while compacting arguments and saving mappers (section 4). The next inner entry reuses that mark. A fallible group has one extra frame per external entry, not per transfer. It holds the pending mapper cursor, failure and index across calls to mappers. The cursor advances before each call. Success, failure and cancellation all restore the saved mapper head.
 
 ### 5.7 Specialisation by callback suspension
 
-The front end specialises each function with function-typed parameters by `InstanceKey.callback_suspends`, one bit per parameter. The backend emits each instance as it is given and does not specialise again. A function value whose function is suspendable has the closure signature `(closure: i32, params..., result_slot: i32, parent: i32) -> i32 status`; only an instance whose bit is set calls it that way.
+The front end specialises by `InstanceKey.callback_suspends`. Direct calls through a function value use its code slot. In modules with suspension the adjacent slot accepts `(closure, params..., result_slot, parent) -> i32 status`. It points to the suspendable entry or to an adapter for a direct callback. This also lets a pending mapper be either kind. A capability operation uses the suspendable signature if any implementation of that slot can wait; direct implementations of the same slot use adapters.
 
 ### 5.8 Cancellation
 
@@ -819,7 +807,7 @@ Cancellation is a resume code, not a failure:
 - The scheduler resumes a cancelled task's innermost frame with `code = CANCELLED`. The body jumps to the cancel path of that resume point: it runs the cleanups of the `With` regions active there, innermost first ([tasks.cancel.cleanup], [capabilities.cleanup.order]), releases its frame and returns `CANCELLED`. The scheduler passes `CANCELLED` to the parent, and so on up to the frame that owns the cancelled scope (`TaskControlBlock.cancel_until`): `Tasks.within`'s frame turns it into the failure `TimedOut`; a `Tasks.first` child simply ends.
 - A `Catch` tests only failure statuses, so it never sees `CANCELLED`.
 - **Where a task stops.** The runtime is single-threaded ([tasks.parallel] allows it). A task can be cancelled only while it is not running: parked in a capability call that waits, ready after such a call ended, or preempted at a safe point. Every one of these points is a capability call (section 2.6). So the cancelled task stops at a capability call and runs no more code, as [tasks.cancel.stop] and [tasks.within.stop_point] require. A synchronous capability call in a suspendable function is a safe point because the fuel check precedes it. A multi-core runtime would need a check at every capability call; this design keeps `Callee::Operation` and `Callee::Machine` visible in the emitter so that check can be added in one place.
-- A cleanup that itself waits runs to its end: the task is not cancelled again inside a cleanup. Section 11, question 7.
+- A cleanup that itself waits runs to its end. Its descendants inherit the outermost cleanup owner's frame address. A cancellation delivered there sets a deferred bit on that owner. On return the owner continues unwinding the remaining outer regions. Section 11, question 7.
 
 ## 6. The runtime module
 
