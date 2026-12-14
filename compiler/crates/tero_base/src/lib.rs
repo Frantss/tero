@@ -1,6 +1,7 @@
 pub mod calendar;
 pub use tero_num::decimal;
 mod diagnostic;
+pub mod keys;
 mod source;
 mod span;
 pub mod text;

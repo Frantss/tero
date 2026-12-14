@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::mem::offset_of;
 
 use tero_abi::{MapHeader, STORAGE_HEADER_SIZE, VIEW_STORAGE_START};
@@ -36,6 +36,8 @@ pub(crate) struct Rehash {
 pub(crate) struct ConstantState {
     placed: HashMap<u32, Immediate>,
     nodes: HashMap<(TypeId, NodeId), Immediate>,
+    pub shared: Vec<(u32, Value)>,
+    repeated: HashSet<u32>,
     relocations: Vec<u32>,
     pub rehash: Vec<Rehash>,
 }
@@ -99,6 +101,11 @@ impl Emitter<'_> {
                 Job::Visit(ty, value) => {
                     if let Some(node) = value.node_id() {
                         if let Some(&placed) = self.constants.nodes.get(&(ty, node)) {
+                            if let Immediate::Pointer(address) = placed
+                                && self.constants.repeated.insert(address)
+                            {
+                                self.constants.shared.push((address, value.clone()));
+                            }
                             results.push(placed);
                             continue;
                         }

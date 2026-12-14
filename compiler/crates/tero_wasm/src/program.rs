@@ -139,6 +139,7 @@ impl<'p> Emitter<'p> {
         for index in 0..program.functions.len() {
             function::emit_function(&mut emitter, FunctionId(index as u32))?;
         }
+        emitter.index_shared_keys()?;
         emitter.emit_pending_typefns()?;
         emitter.emit_shell(init_args)?;
         Ok(emitter)

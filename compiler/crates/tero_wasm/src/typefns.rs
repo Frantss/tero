@@ -1,6 +1,7 @@
 mod copy;
 mod equality;
 mod literal;
+mod static_keys;
 mod time;
 mod walk;
 
@@ -43,6 +44,7 @@ pub(crate) struct TypeFns {
     declared: HashMap<(Kind, TypeId, bool), u32>,
     pending: Vec<Pending>,
     empty_block: Option<u32>,
+    static_key: Option<u32>,
 }
 
 impl<'p> Emitter<'p> {

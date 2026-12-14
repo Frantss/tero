@@ -311,3 +311,40 @@ fn main() -> ExitCode {
         "[bindings.constant.form]"
     );
 }
+
+#[test]
+fn rehash_and_lookup_handle_shared_key_subtrees() {
+    let mut source = String::from(
+        r#"from "@tero/host" import { Console, native_console };
+type Tree = | Leaf { n: Int } | Pair { left: Tree, right: Tree };
+"#,
+    );
+    for prefix in ["a", "b"] {
+        source.push_str(&format!("let {prefix}0 = Tree.Leaf {{ n: 1i }};\n"));
+        for i in 1..=70 {
+            let prev = i - 1;
+            source.push_str(&format!(
+                "let {prefix}{i} = Tree.Pair {{ left: {prefix}{prev}, right: {prefix}{prev} }};\n"
+            ));
+        }
+    }
+    source.push_str(
+        r#"
+let table = #{a1: 1i,a2: 2i,a3: 3i,a4: 4i,a5: 5i,a6: 6i,a7: 7i,a8: 8i,a70: 70i};
+fn leaf(n: Int) -> Tree { return Tree.Leaf { n }; }
+fn main() -> ExitCode {
+    with native_console();
+    let dynamic = Tree.Pair { left: leaf(1i), right: leaf(1i) };
+    let small = Option.value_or(Map.get(table,dynamic),0i);
+    let mixed = Tree.Pair { left: a69, right: b69 };
+    let mixed_result = Option.value_or(Map.get(table,mixed),0i);
+    let big = Option.value_or(Map.get(table,b70),0i);
+    Console.print("{small} {big} {mixed_result}");
+    return ExitCode.Success;
+}
+"#,
+    );
+    let (program, sources) = lower(&source);
+    let bytes = tero_wasm::emit(&program, &sources).unwrap();
+    assert_eq!(frame::Node::new().run(&bytes), "1 70 70", "[types.map.key]");
+}

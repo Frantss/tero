@@ -7,13 +7,16 @@ use crate::EmitError;
 use crate::layout::{BlockLayout, FieldLayout, Repr, Shape};
 use crate::program::memory_argument;
 
-const HASH_PRIME: i64 = 0x0100_0000_01b3;
+use super::static_keys::HASH_PRIME;
 
 impl<'a, 'p> Gen<'a, 'p> {
     pub(super) fn equal(&mut self, ty: TypeId) -> Result<(), EmitError> {
         let layout = self.emitter.layouts.get(ty).clone();
         let first = 0;
         let second = layout.repr.wasm().len() as u32;
+        if layout.repr == Repr::Pointer {
+            self.shared_equal(first, second);
+        }
         match (layout.repr, &layout.shape) {
             (Repr::Empty, _) => {
                 self.ins().i32_const(1);
@@ -387,7 +390,7 @@ impl<'a, 'p> Gen<'a, 'p> {
     pub(super) fn mix(&mut self, hash: u32) {
         self.ins()
             .local_get(hash)
-            .i64_xor()
+            .i64_add()
             .i64_const(HASH_PRIME)
             .i64_mul()
             .local_set(hash);
@@ -397,6 +400,9 @@ impl<'a, 'p> Gen<'a, 'p> {
         let layout = self.emitter.layouts.get(ty).clone();
         let value = 0;
         let seed = layout.repr.wasm().len() as u32;
+        if layout.repr == Repr::Pointer {
+            self.shared_hash(value, seed);
+        }
         let hash = self.local(ValType::I64);
         self.ins().local_get(seed).local_set(hash);
         match (layout.repr, &layout.shape) {
