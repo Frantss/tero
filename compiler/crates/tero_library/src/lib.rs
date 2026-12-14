@@ -1,4 +1,7 @@
+mod fields;
 mod intrinsic;
+
+pub use fields::{FieldKind, TimeField, time_fields};
 
 pub use intrinsic::{
     HostCapability, INTRINSICS, Intrinsic, IntrinsicEntry, IntrinsicFunction, IntrinsicType,
