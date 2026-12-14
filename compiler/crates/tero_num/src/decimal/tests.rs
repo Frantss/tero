@@ -119,6 +119,7 @@ fn expected_fit(
     magnitude: &Big,
     scale: i32,
     inexact: bool,
+    rounds: bool,
 ) -> Result<Decimal, DecimalError> {
     if magnitude.is_empty() {
         if scale > 28 {
@@ -133,6 +134,13 @@ fn expected_fit(
     let mut digits: Vec<u8> = big_text(magnitude).bytes().collect();
     let mut scale = scale;
     if digits.len() > 28 {
+        if !rounds {
+            return Err(if digits.len() as i32 - scale > 28 {
+                DecimalError::TooLarge
+            } else {
+                DecimalError::Inexact
+            });
+        }
         let tail = digits.split_off(28);
         let first = tail[0] - b'0';
         let rest_nonzero = inexact || tail[1..].iter().any(|digit| *digit != b'0');
@@ -196,7 +204,7 @@ fn oracle_add(left: Decimal, right: Decimal) -> Result<Decimal, DecimalError> {
     } else {
         (right_negative, big_subtract(&right_big, &left_big))
     };
-    expected_fit(negative, &magnitude, i32::from(scale), false)
+    expected_fit(negative, &magnitude, i32::from(scale), false, false)
 }
 
 fn oracle_multiply(left: Decimal, right: Decimal) -> Result<Decimal, DecimalError> {
@@ -207,6 +215,7 @@ fn oracle_multiply(left: Decimal, right: Decimal) -> Result<Decimal, DecimalErro
         left_negative != right_negative,
         &magnitude,
         i32::from(left.scale) + i32::from(right.scale),
+        false,
         false,
     )
 }
@@ -229,7 +238,13 @@ fn oracle_divide(left: Decimal, right: Decimal) -> Result<Decimal, DecimalError>
             scale -= 1;
         }
     }
-    expected_fit(left_negative != right_negative, &quotient, scale, !exact)
+    expected_fit(
+        left_negative != right_negative,
+        &quotient,
+        scale,
+        !exact,
+        true,
+    )
 }
 
 fn oracle_round(value: Decimal, places: u8, half_up: bool) -> Result<Decimal, DecimalError> {
@@ -239,7 +254,7 @@ fn oracle_round(value: Decimal, places: u8, half_up: bool) -> Result<Decimal, De
         if widened.len() > 28 {
             return Err(DecimalError::TooLarge);
         }
-        return expected_fit(value.negative, &widened, i32::from(places), false);
+        return expected_fit(value.negative, &widened, i32::from(places), false, true);
     }
     let divisor = big_shift(&big_from(1), usize::from(value.scale - places));
     let (quotient, remainder) = big_divide(&digits, &divisor);
@@ -254,7 +269,7 @@ fn oracle_round(value: Decimal, places: u8, half_up: bool) -> Result<Decimal, De
     } else {
         quotient
     };
-    expected_fit(value.negative, &rounded, i32::from(places), false)
+    expected_fit(value.negative, &rounded, i32::from(places), false, true)
 }
 
 fn oracle_compare(left: Decimal, right: Decimal) -> Ordering {
@@ -573,7 +588,7 @@ fn division_rounds_the_28th_digit_half_to_even() {
 }
 
 #[test]
-fn the_twenty_eight_digit_boundary_is_exact_then_rounds_then_fails() {
+fn the_twenty_eight_digit_boundary_is_exact_then_unsupported_then_fails() {
     let nines = dec(false, 10u128.pow(28) - 1, 0);
     assert_eq!(add(nines, dec(false, 1, 0)), Err(DecimalError::TooLarge));
     assert_eq!(
@@ -585,19 +600,23 @@ fn the_twenty_eight_digit_boundary_is_exact_then_rounds_then_fails() {
         "9999999999999999999999999999"
     );
     assert_eq!(
-        shown(add(parsed("99999999999999999999999999.99"), parsed("0.01"))),
-        "100000000000000000000000000.0"
+        add(parsed("99999999999999999999999999.99"), parsed("0.01")),
+        Err(DecimalError::Inexact)
     );
     assert_eq!(
-        shown(add(parsed("999999999999999999999999999.9"), parsed("0.15"))),
-        "1000000000000000000000000000"
+        add(parsed("999999999999999999999999999.9"), parsed("0.15")),
+        Err(DecimalError::Inexact)
     );
     assert_eq!(
-        shown(multiply(
+        multiply(
             parsed("1.000000000000000000000000001"),
             parsed("1.000000000000000000000000001")
-        )),
-        "1.000000000000000000000000002"
+        ),
+        Err(DecimalError::Inexact)
+    );
+    assert_eq!(
+        shown(add(parsed("9999999999999999999999999.99"), parsed("0.01"))),
+        "10000000000000000000000000.00"
     );
 }
 

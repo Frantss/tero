@@ -1,3 +1,4 @@
+use tero_ast::visit::{Visit, walk_expr};
 use tero_ast::{ArrayItem, Expr, ExprKind, FieldInit, Literal, Name, TextPart};
 use tero_base::Span;
 use tero_resolve::{DefKind, Res};
@@ -5,10 +6,61 @@ use tero_types::CallTarget;
 
 use super::machine::Machine;
 
-pub(super) fn check(machine: &Machine, expr: &Expr) -> Vec<(Span, String)> {
+pub(super) struct Violations {
+    pub(super) broken: Vec<(Span, String)>,
+    pub(super) unlisted: Vec<(Span, String)>,
+}
+
+pub(super) fn check(machine: &Machine, expr: &Expr) -> Violations {
     let mut found = Vec::new();
     visit(machine, expr, &mut found);
-    found
+    let mut unlisted = Vec::new();
+    unlisted_forms(expr, &mut unlisted);
+    Violations {
+        broken: found,
+        unlisted,
+    }
+}
+
+fn unlisted_forms(expr: &Expr, found: &mut Vec<(Span, String)>) {
+    let mut finder = UnlistedFinder { found };
+    walk_expr(&mut finder, expr);
+}
+
+struct UnlistedFinder<'f> {
+    found: &'f mut Vec<(Span, String)>,
+}
+
+impl Visit for UnlistedFinder<'_> {
+    fn expr(&mut self, expr: &Expr) {
+        let what = match &expr.kind {
+            ExprKind::Unary { .. } | ExprKind::Binary { .. } => "an operator",
+            ExprKind::Pipe { .. } => "a pipe",
+            ExprKind::Field { .. } => "a field read",
+            ExprKind::Literal(Literal::String(text))
+                if text
+                    .parts
+                    .iter()
+                    .any(|part| matches!(part, TextPart::Interpolation { .. })) =>
+            {
+                "an interpolation"
+            }
+            _ => return,
+        };
+        if self
+            .found
+            .iter()
+            .any(|(span, _)| span.start <= expr.span.start && expr.span.end <= span.end)
+        {
+            return;
+        }
+        self.found.push((
+            expr.span,
+            format!(
+                "{what} in a constant: the Reference lists literals, constructors, other constants and pure prelude functions and doesn't say whether this form is allowed"
+            ),
+        ));
+    }
 }
 
 fn constant_name(machine: &Machine, name: &Name, found: &mut Vec<(Span, String)>) {

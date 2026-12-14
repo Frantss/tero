@@ -148,7 +148,7 @@ fn a_pattern_of_another_type_is_rejected() {
 #[test]
 fn constants_are_typed_from_other_constants() {
     accepts(
-        "let base = 3i;\nlet doubled = base + base;\n\nfn read() -> Int {\n  return doubled;\n}\n",
+        "let base = 3i;\nlet magnitude = Int.abs(base);\n\nfn read() -> Int {\n  return magnitude;\n}\n",
     );
     rejects(
         "let base = 3i;\nlet text = base + \"x\";\n",

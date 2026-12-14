@@ -20,6 +20,7 @@ const QUOTIENT_DIGITS: u32 = MAX_DIGITS + 2;
 pub enum DecimalError {
     TooLarge,
     ScaleAboveLimit,
+    Inexact,
     DivisionByZero,
     PlacesOutOfRange,
 }
@@ -71,9 +72,17 @@ fn fit(
     mut magnitude: Wide,
     mut scale: i32,
     inexact: bool,
+    rounds: bool,
 ) -> Result<Decimal, DecimalError> {
     let digits = magnitude.digits();
     if digits > MAX_DIGITS {
+        if !rounds {
+            return Err(if digits as i32 - scale > MAX_DIGITS as i32 {
+                DecimalError::TooLarge
+            } else {
+                DecimalError::Inexact
+            });
+        }
         let drop = digits - MAX_DIGITS;
         let mut previous = 0u64;
         let mut below = inexact;
@@ -128,7 +137,7 @@ pub fn add(left: Decimal, right: Decimal) -> Result<Decimal, DecimalError> {
     } else {
         (is_negative(right), right_magnitude.subtract(left_magnitude))
     };
-    fit(negative, magnitude, i32::from(scale), false)
+    fit(negative, magnitude, i32::from(scale), false, false)
 }
 
 pub fn subtract(left: Decimal, right: Decimal) -> Result<Decimal, DecimalError> {
@@ -143,6 +152,7 @@ pub fn multiply(left: Decimal, right: Decimal) -> Result<Decimal, DecimalError> 
         magnitude,
         scale,
         false,
+        false,
     )
 }
 
@@ -153,7 +163,7 @@ pub fn divide(left: Decimal, right: Decimal) -> Result<Decimal, DecimalError> {
     let negative = is_negative(left) != is_negative(right);
     let ideal_scale = (i32::from(left.scale) - i32::from(right.scale)).max(0);
     if left.coefficient == 0 {
-        return fit(false, Wide::ZERO, ideal_scale, false);
+        return fit(false, Wide::ZERO, ideal_scale, false, true);
     }
     let left_digits = Wide::from_u128(left.coefficient).digits();
     let right_digits = Wide::from_u128(right.coefficient).digits();
@@ -172,7 +182,7 @@ pub fn divide(left: Decimal, right: Decimal) -> Result<Decimal, DecimalError> {
             scale -= 1;
         }
     }
-    fit(negative, quotient, scale, !exact)
+    fit(negative, quotient, scale, !exact, true)
 }
 
 pub fn compare(left: Decimal, right: Decimal) -> Ordering {

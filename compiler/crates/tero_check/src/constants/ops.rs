@@ -16,6 +16,10 @@ pub(super) fn decimal_failure(error: DecimalError) -> Failure {
             tero_rules::types::decimal::PRECISION,
             "a Decimal result whose scale is above 28",
         ),
+        DecimalError::Inexact => Failure::unsupported_for(
+            tero_rules::types::decimal::PRECISION,
+            "a Decimal result of `+`, `-` or `*` that needs more than 28 significant digits",
+        ),
         DecimalError::DivisionByZero => Failure::compile_time("division by zero"),
         DecimalError::PlacesOutOfRange => Failure::compile_time(
             "Decimal.round takes places from 0 to 28 ([prelude.decimal.round])",

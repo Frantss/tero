@@ -340,8 +340,8 @@ fn a_duration_constant_that_does_not_fit_its_fields_is_a_compile_time_failure() 
         &["[bindings.constant.compile_time] app/case.tero:1"],
     );
     rejects(
-        "let smallest = Duration.nanoseconds(-9_223_372_036_854_775_807i - 1i);\nlet opposite = Duration.negated(smallest);\n",
-        &["[bindings.constant.compile_time] app/case.tero:2"],
+        "let nearly = Duration.negated(Duration.nanoseconds(9_223_372_036_854_775_807i));\nlet smallest = Duration.subtract(nearly, Duration.nanoseconds(1i));\nlet opposite = Duration.negated(smallest);\n",
+        &["[bindings.constant.compile_time] app/case.tero:3"],
     );
     accepts(
         "let one = Duration.add(Duration.nanoseconds(4_000_000_000_000_000_000i), Duration.nanoseconds(4_000_000_000_000_000_000i));\nlet opposite = Duration.negated(one);\n",
@@ -379,4 +379,38 @@ fn a_handler_reached_only_through_a_handler_group_is_reachable() {
             "{expected} in {names:?}"
         );
     }
+}
+#[test]
+fn an_operator_a_field_read_a_pipe_or_an_interpolation_in_a_constant_is_unsupported() {
+    rejects(
+        "let total = 1i + 2i;\n",
+        &["[bindings.constant.value] unsupported app/case.tero:1"],
+    );
+    rejects(
+        "let low = -1i;\n",
+        &["[bindings.constant.value] unsupported app/case.tero:1"],
+    );
+    rejects(
+        "type Pair = { left: Int };\nlet pair = Pair { left: 1i };\nlet left = pair.left;\n",
+        &["[bindings.constant.value] unsupported app/case.tero:3"],
+    );
+    rejects(
+        "let size = [1i] |> Array.length(%) |> Int.abs(%);\n",
+        &["[bindings.constant.value] unsupported app/case.tero:1"],
+    );
+    rejects(
+        "let name = \"a\";\nlet greeting = \"hello {name}\";\n",
+        &["[bindings.constant.value] unsupported app/case.tero:2"],
+    );
+    accepts(
+        "type Pair = { left: Int };\nlet pair = Pair { left: 1i };\nlet size = Array.length([1i, 2i]);\nlet text = \"plain\";\n",
+    );
+}
+
+#[test]
+fn a_decimal_sum_or_product_beyond_28_digits_is_unsupported_not_rounded() {
+    rejects(
+        "let sum = Decimal.sum([999_999_999_999_999_999_999_999_999.9d, 0.15d]);\n",
+        &["[types.decimal.precision] unsupported app/case.tero:1"],
+    );
 }

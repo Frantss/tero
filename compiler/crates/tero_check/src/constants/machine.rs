@@ -349,8 +349,15 @@ impl<'a> Machine<'a> {
             return Err(Failure::reported());
         }
         let violations = form::check(self, &decl.value);
-        if !violations.is_empty() {
-            for (span, message) in violations {
+        for (span, message) in violations.unlisted {
+            self.diagnostics.push(Diagnostic::unsupported(
+                tero_rules::bindings::constant::VALUE,
+                span,
+                &message,
+            ));
+        }
+        if !violations.broken.is_empty() {
+            for (span, message) in violations.broken {
                 self.diagnostics.push(Diagnostic::rule(
                     tero_rules::bindings::constant::VALUE,
                     span,
