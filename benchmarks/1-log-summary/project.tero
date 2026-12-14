@@ -1,0 +1,13 @@
+from "@tero/build" import { Project };
+
+type Layer =
+  | App
+  | Domain;
+
+fn project() -> Project<Layer> {
+  return Project {
+    name: "log_summary",
+    layers: [Layer.App, Layer.Domain],
+    packages: [],
+  };
+}

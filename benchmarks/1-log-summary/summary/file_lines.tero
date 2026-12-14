@@ -1,0 +1,20 @@
+from "@tero/host" import { Fs, FsFailure };
+
+effect LogLines {
+  fails FsFailure
+  next() -> Option<String>;
+}
+
+needs Fs
+fails FsFailure
+handler file_lines(path: String) -> LogLines {
+  let file = try Fs.open(path);
+
+  next() {
+    return try Fs.read_line(file);
+  }
+
+  cleanup {
+    Fs.close(file);
+  }
+}

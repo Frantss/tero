@@ -1,0 +1,92 @@
+from "@tero/host" import { FsFailure };
+from "@tero/test" import { Expect, fake_fs };
+
+fn error_tally(messages: Array<String>) -> Tally {
+  return Array.reduce(messages, Tally.empty(), (tally, message) => Tally.add(tally, Line.Entry { level: Level.Error, message }));
+}
+
+test "counts each level across every file" {
+  with fake_fs(
+    #{
+      "api.log": `
+        2026-12-13T10:00:00Z INFO started
+        2026-12-13T10:00:01Z ERROR disk full
+        2026-12-13T10:00:02Z WARN slow response
+        `,
+      "worker.log": `
+        2026-12-13T10:00:03Z ERROR disk full
+        not a log line
+        `,
+    },
+  );
+  let tally = try Tally.of_files(["api.log", "worker.log"]);
+  try Expect.equal(
+    tally,
+    Tally {
+      files: 2i,
+      info: 1i,
+      warning: 1i,
+      error: 2i,
+      malformed: 1i,
+      errors_by_message: #{ "disk full": 2i },
+    },
+  );
+}
+
+test "a file that can't be read fails the whole summary" {
+  with fake_fs(#{ "api.log": "2026-12-13T10:00:00Z INFO started" });
+  let read = try catch<FsFailure> Tally.of_files(["api.log", "missing.log"]);
+  try Expect.equal(read, Result.Err { error: FsFailure.NotFound { path: "missing.log" } });
+}
+
+test "the most frequent error comes first" {
+  let top = Tally.top_errors(error_tally(["timeout", "disk full", "timeout"]));
+  try Expect.equal(Array.get(top, 0i), Option.Some { value: MessageCount { message: "timeout", count: 2i } });
+}
+
+test "the report keeps at most ten error messages" {
+  let tally = error_tally(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"]);
+  try Expect.equal(Array.length(Tally.top_errors(tally)), 10i);
+}
+
+suite ShareOf(count: Int, total: Int, expected: String) {
+  "gives the expected share" {
+    try Expect.equal(Tally.share(count, total), expected);
+  }
+}
+
+test "shares are whole percentages, and input with no entries has none" {
+  check ShareOf(1i, 4i, "25%");
+  check ShareOf(1i, 3i, "33%");
+  check ShareOf(0i, 0i, "n/a");
+}
+
+test "the report shows counts, shares and the top errors" {
+  let tally = error_tally(["disk full", "disk full", "timeout"]);
+  try Expect.equal(
+    Tally.render(tally),
+    `
+    files: 0
+    entries: 3, malformed lines: 0
+    info: 0 (0%)
+    warning: 0 (0%)
+    error: 3 (100%)
+    top errors:
+      2  disk full
+      1  timeout
+    `,
+  );
+}
+
+suite CountsAddUp(lines: Array<Line>) {
+  "every line that isn't blank is counted once" {
+    let tally = Array.reduce(lines, Tally.empty(), (sum, line) => Tally.add(sum, line));
+    let counted = tally.info + tally.warning + tally.error + tally.malformed;
+    let expected = Array.length(Array.filter(lines, (line) => line != Line.Blank));
+    try Expect.equal(counted, expected);
+  }
+}
+
+test "every line is counted once" {
+  check CountsAddUp(any Array<Line>);
+}

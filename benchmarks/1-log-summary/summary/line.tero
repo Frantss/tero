@@ -1,0 +1,35 @@
+type Level =
+  | Info
+  | Warning
+  | Error;
+
+type Line =
+  | Entry { level: Level, message: String }
+  | Blank
+  | Malformed { text: String };
+
+fn Line.parse(text: String) -> Line {
+  return match text {
+    "" => Line.Blank,
+    "{stamp} {level_name} {message}" => Line.entry(stamp, level_name, message, text),
+    _ => Line.Malformed { text },
+  };
+}
+
+fn Line.entry(stamp: String, level_name: String, message: String, text: String) -> Line {
+  let stamp_read = catch Instant.from(stamp);
+  return match stamp_read, Level.from_name(level_name) {
+    Result.Ok { ... }, Option.Some { value } => Line.Entry { level: value, message },
+    Result.Ok { ... }, Option.None => Line.Malformed { text },
+    Result.Err { ... }, Option.Some { ... } | Option.None => Line.Malformed { text },
+  };
+}
+
+fn Level.from_name(name: String) -> Option<Level> {
+  return match name {
+    "INFO" => Option.Some { value: Level.Info },
+    "WARN" | "WARNING" => Option.Some { value: Level.Warning },
+    "ERROR" => Option.Some { value: Level.Error },
+    _ => Option.None,
+  };
+}

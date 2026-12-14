@@ -1,0 +1,48 @@
+type MessageCount = {
+  message: String,
+  count: Int,
+};
+
+fn MessageCount.before(first: MessageCount, second: MessageCount) -> Bool {
+  return match first.count == second.count {
+    true => first.message < second.message,
+    false => first.count > second.count,
+  };
+}
+
+fn Tally.top_errors(tally: Tally) -> Array<MessageCount> {
+  return tally.errors_by_message
+    |> Map.to_array(%, (message, count) => MessageCount { message, count })
+    |> Array.sort(%, (first, second) => MessageCount.before(first, second))
+    |> Array.take(%, 10i);
+}
+
+fn Tally.share(count: Int, total: Int) -> String {
+  return match NonZero.from(total) {
+    Option.Some { value } => {
+      let percent = count * 100i / value;
+      return "{percent}%";
+    },
+    Option.None => "n/a",
+  };
+}
+
+fn Tally.render(tally: Tally) -> String {
+  let entries = tally.info + tally.warning + tally.error;
+  let info_share = Tally.share(tally.info, entries);
+  let warning_share = Tally.share(tally.warning, entries);
+  let error_share = Tally.share(tally.error, entries);
+  let top = Array.map(Tally.top_errors(tally), (entry) => "  {entry.count}  {entry.message}");
+  return String.join(
+    [
+      "files: {tally.files}",
+      "entries: {entries}, malformed lines: {tally.malformed}",
+      "info: {tally.info} ({info_share})",
+      "warning: {tally.warning} ({warning_share})",
+      "error: {tally.error} ({error_share})",
+      "top errors:",
+      ...top,
+    ],
+    "\n",
+  );
+}

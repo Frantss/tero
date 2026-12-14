@@ -1,0 +1,24 @@
+from "@tero/test" import { Expect };
+
+suite ParsesTo(text: String, expected: Line) {
+  "parses to the expected line" {
+    try Expect.equal(Line.parse(text), expected);
+  }
+}
+
+test "a line with a time, a known level and a message is an entry" {
+  check ParsesTo("2026-12-13T10:00:00Z INFO started", Line.Entry { level: Level.Info, message: "started" });
+  check ParsesTo("2026-12-13T10:00:00Z WARN slow response", Line.Entry { level: Level.Warning, message: "slow response" });
+  check ParsesTo("2026-12-13T10:00:00Z WARNING slow response", Line.Entry { level: Level.Warning, message: "slow response" });
+  check ParsesTo("2026-12-13T10:00:00Z ERROR disk full", Line.Entry { level: Level.Error, message: "disk full" });
+}
+
+test "a line that doesn't fit the format is kept as malformed" {
+  check ParsesTo("disk full", Line.Malformed { text: "disk full" });
+  check ParsesTo("yesterday ERROR disk full", Line.Malformed { text: "yesterday ERROR disk full" });
+  check ParsesTo("2026-12-13T10:00:00Z DEBUG cache hit", Line.Malformed { text: "2026-12-13T10:00:00Z DEBUG cache hit" });
+}
+
+test "an empty line is blank" {
+  check ParsesTo("", Line.Blank);
+}

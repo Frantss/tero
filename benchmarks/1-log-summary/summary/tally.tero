@@ -1,0 +1,77 @@
+from "@tero/host" import { Fs, FsFailure };
+
+type Tally = {
+  files: Int,
+  info: Int,
+  warning: Int,
+  error: Int,
+  malformed: Int,
+  errors_by_message: Map<String, Int>,
+};
+
+type SummaryFailure =
+  | NoFiles;
+
+fn Tally.empty() -> Tally {
+  return Tally {
+    files: 0i,
+    info: 0i,
+    warning: 0i,
+    error: 0i,
+    malformed: 0i,
+    errors_by_message: #{},
+  };
+}
+
+fn Tally.add(tally: Tally, line: Line) -> Tally {
+  return match line {
+    Line.Entry { level: Level.Info, ... } => Tally { ...tally, info: tally.info + 1i },
+    Line.Entry { level: Level.Warning, ... } => Tally { ...tally, warning: tally.warning + 1i },
+    Line.Entry { level: Level.Error, message } => Tally {
+      ...tally,
+      error: tally.error + 1i,
+      errors_by_message: Map.update(tally.errors_by_message, message, 1i, (count) => count + 1i),
+    },
+    Line.Blank => tally,
+    Line.Malformed { ... } => Tally { ...tally, malformed: tally.malformed + 1i },
+  };
+}
+
+needs Fs
+fails FsFailure, SummaryFailure
+fn Tally.of_files(paths: Array<String>) -> Tally {
+  return match paths {
+    [] => fail SummaryFailure.NoFiles,
+    _ => try Tally.read_files(Tally.empty(), paths),
+  };
+}
+
+needs Fs
+fails FsFailure
+fn Tally.read_files(tally: Tally, paths: Array<String>) -> Tally {
+  return match paths {
+    [path, ...rest] => {
+      let counted = try Tally.read_file(tally, path);
+      return try Tally.read_files(counted, rest);
+    },
+    [] => tally,
+  };
+}
+
+needs Fs
+fails FsFailure
+fn Tally.read_file(tally: Tally, path: String) -> Tally {
+  with try file_lines(path);
+  let counted = try Tally.read_lines(tally);
+  return Tally { ...counted, files: counted.files + 1i };
+}
+
+needs LogLines
+fails FsFailure
+fn Tally.read_lines(tally: Tally) -> Tally {
+  let read = try LogLines.next();
+  return match read {
+    Option.Some { value } => try Tally.read_lines(Tally.add(tally, Line.parse(value))),
+    Option.None => tally,
+  };
+}

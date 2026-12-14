@@ -1,0 +1,31 @@
+from "@tero/host" import { Args, Console, Fs, FsFailure, native_args, native_console, native_fs };
+from "summary" import { SummaryFailure, Tally };
+
+fn main() -> ExitCode {
+  with native_args();
+  with native_fs();
+  with native_console();
+  return run();
+}
+
+needs Args, Console, Fs
+fn run() -> ExitCode {
+  let paths = Args.all();
+  let outcome = catch Tally.of_files(paths);
+  return match outcome {
+    Result.Ok { value } => {
+      Console.print(Tally.render(value));
+      return ExitCode.Success;
+    },
+    Result.Err { error: SummaryFailure.NoFiles } => report_failure("usage: log_summary FILE...", 2i),
+    Result.Err { error: FsFailure.NotFound { path } } => report_failure("{path}: no such file", 1i),
+    Result.Err { error: FsFailure.Denied { path } } => report_failure("{path}: permission denied", 1i),
+    Result.Err { error: FsFailure.Broken { path, reason } } => report_failure("{path}: {reason}", 1i),
+  };
+}
+
+needs Console
+fn report_failure(message: String, code: Int) -> ExitCode {
+  Console.print_error(message);
+  return ExitCode.Failure { code };
+}

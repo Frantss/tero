@@ -1,0 +1,18 @@
+from "@tero/host" import { Console, Fs };
+from "@tero/test" import { Expect, fake_args, fake_console, fake_fs };
+
+needs Console, Fs
+suite ExitCodeFor(arguments: Array<String>, expected: ExitCode) {
+  "gives the expected exit code" {
+    with fake_args(arguments);
+    try Expect.equal(run(), expected);
+  }
+}
+
+test "the exit code is zero only when every named file was read" {
+  with fake_fs(#{ "api.log": "2026-12-13T10:00:00Z INFO started" });
+  with fake_console([]);
+  check ExitCodeFor(["api.log"], ExitCode.Success);
+  check ExitCodeFor([], ExitCode.Failure { code: 2i });
+  check ExitCodeFor(["api.log", "missing.log"], ExitCode.Failure { code: 1i });
+}
