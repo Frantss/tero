@@ -105,7 +105,7 @@ fn main() -> ExitCode {
 }
 
 #[test]
-fn equality_on_a_type_holding_an_array_is_undecided() {
+fn equality_on_a_type_holding_an_array_is_an_ordinary_comparison() {
     let program = lowered(
         r#"type Box = {
   items: Array<Int>,
@@ -122,8 +122,11 @@ fn main() -> ExitCode {
 }
 "#,
     );
-    snapshot("undecided_equality", &program);
-    assert_eq!(program.undecided.len(), 1);
+    snapshot("collection_equality", &program);
+    assert!(
+        program.undecided.is_empty(),
+        "[expressions.comparison.collections]"
+    );
 }
 
 #[test]
@@ -286,30 +289,20 @@ fn main() -> ExitCode {
 }
 
 #[test]
-fn a_named_constant_is_reflexive_unless_it_contains_nan() {
+fn equality_on_collections_lowers_to_the_same_comparison_whether_or_not_an_operand_is_a_constant() {
     let source = r#"
 let one = [1i];
 let other = [1i];
-let nan = [Float.sqrt(Option.value_or(Float.parse("-1.0"), 0.0f))];
 fn main() -> ExitCode {
     let _ = one == one;
     let _ = one != one;
     let _ = one == other;
-    let _ = nan == nan;
     return ExitCode.Success;
 }
 "#;
     let program = lowered(source);
-    assert_eq!(
-        program.undecided.len(),
-        2,
+    assert!(
+        program.undecided.is_empty(),
         "[expressions.comparison.collections]"
     );
-    for (use_, expected) in program.undecided.iter().zip(["one == other", "nan == nan"]) {
-        assert_eq!(
-            &source[use_.span.start as usize..use_.span.end as usize],
-            expected,
-            "[expressions.comparison.nan]"
-        );
-    }
 }

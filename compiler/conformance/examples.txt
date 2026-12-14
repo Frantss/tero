@@ -20,10 +20,10 @@
 05-names-and-scopes#17 7abd5efc wrap matched_keyword
 07-expressions#4 0220d24c wrap due_flag
 07-expressions#5 3350494d wrap inside_range
-07-expressions#19 740ed151 import @tero/host Clock
-07-expressions#20 5317ef34 import @tero/host Clock
-07-expressions#32 a58443cf import @tero/host Clock
-07-expressions#36 bd9244ce import @tero/host Clock
+07-expressions#20 740ed151 import @tero/host Clock
+07-expressions#21 5317ef34 import @tero/host Clock
+07-expressions#33 a58443cf import @tero/host Clock
+07-expressions#37 bd9244ce import @tero/host Clock
 08-bindings#10 c3c045d6 reference-error Response is never declared, and a function in the namespace of a type from another module breaks [functions.namespace.owner_module]
 08-bindings#16 f7aa7e68 place app/example.tero
 08-bindings#17 7c62e17e place app/example.tero

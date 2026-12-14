@@ -1,8 +1,10 @@
 use std::cmp::Ordering;
+use std::collections::HashMap;
 
 use tero_ast::{BinaryOp, UnaryOp};
 use tero_base::Value;
 use tero_base::decimal::{self, DecimalError};
+use tero_base::keys::KeyClasses;
 
 use super::failure::{Failure, Outcome};
 use super::time;
@@ -106,13 +108,87 @@ pub(super) fn binary(op: BinaryOp, left: Value, right: Value) -> Outcome<Value> 
 pub(super) fn equal(left: &Value, right: &Value) -> Outcome<bool> {
     left.compare_with(right, |a, b| match (a, b) {
         (Value::Decimal(x), Value::Decimal(y)) => Ok(Some(decimal::equals(*x, *y))),
-        (Value::Array(_) | Value::Map(_) | Value::Set(_), _)
-        | (_, Value::Array(_) | Value::Map(_) | Value::Set(_)) => Err(Failure::undecided(
-            tero_rules::expressions::comparison::COLLECTIONS,
-            "`==` on an array, a map or a set",
-        )),
+        (Value::Set(left), Value::Set(right)) => Ok(Some(same_members(
+            left.iter().map(|item| (item, None)).collect(),
+            right.iter().map(|item| (item, None)).collect(),
+        )?)),
+        (Value::Map(left), Value::Map(right)) => Ok(Some(same_members(
+            left.iter().map(|(key, value)| (key, Some(value))).collect(),
+            right
+                .iter()
+                .map(|(key, value)| (key, Some(value)))
+                .collect(),
+        )?)),
         _ => Ok(None),
     })
+}
+
+#[cfg(test)]
+static FALLBACK_PAIRS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+type Member<'a> = (&'a Value, Option<&'a Value>);
+
+fn same_members(left: Vec<Member<'_>>, right: Vec<Member<'_>>) -> Outcome<bool> {
+    if left.len() != right.len() {
+        return Ok(false);
+    }
+    let mut classes = KeyClasses::default();
+    let mut table: HashMap<usize, Option<&Value>> = HashMap::new();
+    let mut indexed = true;
+    for (key, value) in &right {
+        match classes.intern(key) {
+            Some(id) => {
+                if classes.is_reflexive(id) {
+                    table.insert(id, *value);
+                }
+            }
+            None => {
+                indexed = false;
+                break;
+            }
+        }
+    }
+    let mut found = Vec::with_capacity(left.len());
+    if indexed {
+        for (key, value) in &left {
+            let Some(id) = classes.intern(key) else {
+                indexed = false;
+                break;
+            };
+            let Some(&other) = table.get(&id).filter(|_| classes.is_reflexive(id)) else {
+                return Ok(false);
+            };
+            found.push((other, *value));
+        }
+    }
+    if indexed {
+        for (other, value) in found {
+            if let (Some(other), Some(value)) = (other, value)
+                && !equal(other, value)?
+            {
+                return Ok(false);
+            }
+        }
+        return Ok(true);
+    }
+    for (key, value) in &left {
+        let mut matched = false;
+        for (other_key, other_value) in &right {
+            #[cfg(test)]
+            FALLBACK_PAIRS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if equal(key, other_key)? {
+                matched = match (value, other_value) {
+                    (Some(value), Some(other)) => equal(value, other)?,
+                    _ => true,
+                };
+                break;
+            }
+        }
+        if !matched {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 pub(super) fn order(left: &Value, right: &Value) -> Outcome<Option<Ordering>> {
@@ -124,4 +200,49 @@ pub(super) fn order(left: &Value, right: &Value) -> Outcome<Option<Ordering>> {
         (Value::Time(left), Value::Time(right)) => Some(time::order(left, right)?),
         _ => return Err(Failure::reported()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::Ordering::Relaxed;
+
+    use super::*;
+
+    fn ints(range: impl Iterator<Item = i64>) -> Vec<Value> {
+        range.map(Value::Int).collect()
+    }
+
+    #[test]
+    fn equal_sets_and_maps_of_scalars_compare_with_work_that_grows_with_their_size() {
+        for size in [1_000i64, 100_000] {
+            let before = FALLBACK_PAIRS.load(Relaxed);
+            let forward = Value::Set(Arc::new(ints(0..size)));
+            let backward = Value::Set(Arc::new(ints((0..size).rev())));
+            assert!(equal(&forward, &backward).unwrap(), "{size}");
+            let rows = |order: Vec<i64>| {
+                Value::Map(Arc::new(
+                    order
+                        .into_iter()
+                        .map(|key| (Value::Int(key), Value::Int(key * 2)))
+                        .collect(),
+                ))
+            };
+            let first = rows((0..size).collect());
+            let second = rows((0..size).rev().collect());
+            assert!(equal(&first, &second).unwrap(), "{size}");
+            assert_eq!(
+                FALLBACK_PAIRS.load(Relaxed),
+                before,
+                "[expressions.comparison.collections] {size} items need no pairwise search"
+            );
+        }
+    }
+
+    #[test]
+    fn sets_that_differ_in_one_item_are_unequal() {
+        let left = Value::Set(Arc::new(ints(0..100)));
+        let right = Value::Set(Arc::new(ints((1..101).rev())));
+        assert!(!equal(&left, &right).unwrap());
+    }
 }

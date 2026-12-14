@@ -9,7 +9,6 @@ use support::{Outcome, check_files, check_source};
 
 const COMPILE_TIME: &str = "[bindings.constant.compile_time]";
 const VALUE: &str = "[bindings.constant.value]";
-const COLLECTIONS: &str = "[expressions.comparison.collections] undecided";
 const DUPLICATE: &str = "[types.map.duplicate] undecided";
 
 fn value_in(outcome: &Outcome, name: &str) -> Option<Value> {
@@ -445,11 +444,23 @@ fn equal_keys_in_a_computed_map_or_set_are_left_undecided() {
 }
 
 #[test]
-fn comparing_arrays_maps_and_sets_is_left_undecided() {
-    rejects(
-        "let found = Array.contains([[1i]], [1i]);\n",
-        &[COLLECTIONS],
-    );
+fn arrays_compare_in_order_and_maps_and_sets_by_content() {
+    let source = "let same_rows = Array.contains([#{1i: \"x\", 2i: \"y\"}], #{2i: \"y\", 1i: \"x\"});\nlet other_value = Array.contains([#{1i: \"x\"}], #{1i: \"y\"});\nlet same_order = Array.contains([[1i, 2i]], [2i, 1i]);\nlet same_items = Array.contains([#[1i, 2i, 3i]], #[3i, 1i, 2i]);\nlet fewer = Array.contains([#[1i]], #[1i, 2i]);\nlet nested = Array.contains([[#{1i: [#[2i, 3i]]}]], [#{1i: [#[3i, 2i]]}]);\nlet found = Array.contains([[1i]], [1i]);\n";
+    for (name, expected) in [
+        ("same_rows", true),
+        ("other_value", false),
+        ("same_order", false),
+        ("same_items", true),
+        ("fewer", false),
+        ("nested", true),
+        ("found", true),
+    ] {
+        assert_eq!(
+            only(source, name),
+            Value::Bool(expected),
+            "{name} [expressions.comparison.collections]"
+        );
+    }
 }
 
 #[test]

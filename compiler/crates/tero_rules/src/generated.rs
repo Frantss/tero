@@ -313,7 +313,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "expressions.comparison.same_type", status: Status::Draft, kind: Kind::CompileError, section: "7.4 Comparison and equality" },
     RuleInfo { id: "expressions.comparison.equality", status: Status::Approved, kind: Kind::Uncatalogued, section: "7.4 Comparison and equality" },
     RuleInfo { id: "expressions.comparison.variants", status: Status::Draft, kind: Kind::Uncatalogued, section: "7.4 Comparison and equality" },
-    RuleInfo { id: "expressions.comparison.collections", status: Status::Open, kind: Kind::Uncatalogued, section: "7.4 Comparison and equality" },
+    RuleInfo { id: "expressions.comparison.collections", status: Status::Provisional, kind: Kind::Uncatalogued, section: "7.4 Comparison and equality" },
     RuleInfo { id: "expressions.comparison.functions", status: Status::Approved, kind: Kind::CompileError, section: "7.4 Comparison and equality" },
     RuleInfo { id: "expressions.comparison.function_fields", status: Status::Draft, kind: Kind::CompileError, section: "7.4 Comparison and equality" },
     RuleInfo { id: "expressions.comparison.ordering", status: Status::Approved, kind: Kind::CompileError, section: "7.4 Comparison and equality" },

@@ -188,7 +188,7 @@ fn week_day(days: Int) -> Int {
 
 ## 7.4 Comparison and equality
 
-Status: Open.
+Status: Draft.
 
 [expressions.comparison.operators] **Approved.** The comparison operators are `==`, `!=`, `<`, `<=`, `>` and `>=`.
 
@@ -200,7 +200,18 @@ Status: Open.
 
 [expressions.comparison.variants] **Draft.** Two values of a sum type are equal only when they are the same variant and their fields are equal. Forced by [expressions.comparison.equality].
 
-[expressions.comparison.collections] **Open.** How are arrays, maps and sets compared: arrays item by item in order, and maps and sets by content whatever the order they were built in?
+[expressions.comparison.collections] **Provisional.** `==` and `!=` on arrays, maps and sets compare content. Two arrays are equal when they have the same length and equal items at each position. Two maps are equal when they have the same keys and each key has an equal value in both. Two sets are equal when they have the same items. The order in which a map or a set was built doesn't matter. Items, keys and values are compared as [expressions.comparison.equality] states, so a collection inside a collection is compared by this rule too.
+
+```tero
+// Valid
+fn collections_compare() -> Bool {
+  let same_rows = #{1i: "x", 2i: "y"} == #{2i: "y", 1i: "x"};
+  let same_order = [1i, 2i] == [2i, 1i];
+  return same_rows != same_order;
+}
+```
+
+*Note:* `same_rows` is `true` and `same_order` is `false`.
 
 [expressions.comparison.functions] **Approved.** Functions can't be compared. `==` or `!=` on a function type is a compile error.
 

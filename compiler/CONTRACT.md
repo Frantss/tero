@@ -2623,7 +2623,7 @@ A capability call is a `Call` whose callee is `Operation` or `Machine`, whether 
 ### 6.9 Defects and undecided operations
 
 - `Expr::Prim.defect` names the rule of a primitive check ([memory.defect.overflow]). `Call.defects` lists every rule the call can break beyond `UNIVERSAL_DEFECTS` (the intrinsic's catalogue, or `host_defects` for a host operation). `UNIVERSAL_DEFECTS` can happen at any statement (6.3). [host.entry.exit_code] is reported at the entry function's span.
-- `Expr::Undecided { rule, span, operation }` wraps an operation whose run-time meaning the Reference leaves Open, such as `==` on a type that holds an `Array`, `Map` or `Set` ([expressions.comparison.collections]). The checker accepted it and `operation` keeps its typed form. A backend compiles a stop at this point that reports `rule` and `span` like a defect: a program that never reaches it runs normally; one that reaches it stops instead of choosing a meaning. `Program.undecided` lists the same uses so a tool can show them before running. When the owner answers, lowering stops wrapping and nothing else changes.
+- `Expr::Undecided { rule, span, operation }` wraps an operation whose run-time meaning the Reference leaves Open, such as a zero wait ([host.clock.not_positive]). The checker accepted it and `operation` keeps its typed form. A backend compiles a stop at this point that reports `rule` and `span` like a defect: a program that never reaches it runs normally; one that reaches it stops instead of choosing a meaning. `Program.undecided` lists the same uses so a tool can show them before running. When the owner answers, lowering stops wrapping and nothing else changes.
 
 ### 6.10 Machines (M3)
 
@@ -2746,7 +2746,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [types.map.duplicate] | R/O | Literal-equal keys or items in one map or set value are rejected. Computed duplicates: the last entry wins at run time, as a temporary policy (question 13). |
 | [types.nonzero.args] | R | `NonZero<T>` with `T` other than `Int`, `Float` or `Decimal` is rejected. |
 | [expressions.arithmetic.nonzero] | R | Arithmetic with a `NonZero` operand is rejected, except the divisor of `/`, which must be `NonZero<T>` ([expressions.arithmetic.divisor]). A literal divisor is checked against the expected `NonZero<T>` first ([types.nonzero.literal]). |
-| [expressions.comparison.collections] | A/O | The checker accepts `==` and `!=` on every type with no function inside ([expressions.comparison.equality]). Core keeps the typed `PrimOp::Equal` inside `Expr::Undecided`, which stops the program if it is reached; each use is also listed in `Program.undecided` (6.9, question 1). |
+| [expressions.comparison.collections] | — | Decided, Provisional: `==` and `!=` on arrays, maps and sets compare content. Lowering emits the ordinary `PrimOp::Equal(ty)`; the compile-time evaluator compares arrays in order and maps and sets by content. |
 | [expressions.field.sum] | R | A field read on a sum type is rejected. |
 | [expressions.function.inference_fails] | R | A function value whose parameter types nothing determines is rejected with this rule. |
 | [bindings.block.empty] | R | A block with no statements is rejected (parser). |
@@ -2948,15 +2948,7 @@ Each question names its rules, shows one complete Tero example and says what the
 
 ### 1. Collection equality
 
-Rules: [expressions.comparison.collections], [expressions.comparison.equality], [types.map.key], [prelude.array.equality].
-
-```tero
-fn same_amounts(first: Array<Int>, second: Array<Int>) -> Bool {
-  return first == second;
-}
-```
-
-You were asked and haven't answered yet. The checker accepts `==` and `!=` on every type that holds no function ([expressions.comparison.equality] approves equality for all data). Core keeps the typed `PrimOp::Equal(ty)` inside `Expr::Undecided`, so a program that reaches it stops with the rule instead of choosing a meaning. A comparison of the same named constant with itself can be folded before this step when none of its leaves is NaN. It gives the same answer under either ordering of entries. The question is only the run-time meaning: arrays item by item in order, and maps and sets by content whatever the order?
+Decided as Provisional ([expressions.comparison.collections]): arrays compare item by item in order, and maps and sets by content whatever the order they were built in. No question remains.
 
 ### 2. Tail calls through `try … else`
 

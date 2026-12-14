@@ -4,11 +4,11 @@
 06-types#4
 06-types#30
 06-types#40
-07-expressions#19
 07-expressions#20
-07-expressions#25
-07-expressions#32
+07-expressions#21
+07-expressions#26
 07-expressions#33
+07-expressions#34
 08-bindings#1
 08-bindings#4
 08-bindings#5

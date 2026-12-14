@@ -484,46 +484,12 @@ impl FnLower<'_, '_> {
         } else {
             None
         };
-        let mut value = CoreExpr::Prim {
+        let value = CoreExpr::Prim {
             op: prim,
             args: vec![first, second],
             defect,
         };
-        if matches!(op, BinaryOp::Equal | BinaryOp::NotEqual) && self.holds_collection(operand_type)
-        {
-            self.l.undecided.push(tero_core::UndecidedUse {
-                rule: expressions::comparison::COLLECTIONS,
-                span: e.span,
-            });
-            value = CoreExpr::Undecided {
-                rule: expressions::comparison::COLLECTIONS,
-                span: e.span,
-                operation: Box::new(value),
-            };
-        }
         Ok(self.bind(b, "_value", ty, value, e.span))
-    }
-
-    fn holds_collection(&self, ty: TypeId) -> bool {
-        let mut seen = std::collections::HashSet::new();
-        let mut stack = vec![ty];
-        while let Some(next) = stack.pop() {
-            if !seen.insert(next) {
-                continue;
-            }
-            match &self.l.types[next.0 as usize].kind {
-                TypeKind::Array(_) | TypeKind::Map(..) | TypeKind::Set(_) => return true,
-                TypeKind::Record { fields } => stack.extend(fields.iter().map(|f| f.ty)),
-                TypeKind::Sum { variants } => {
-                    for variant in variants {
-                        stack.extend(variant.fields.iter().map(|f| f.ty));
-                    }
-                }
-                TypeKind::Union { members } => stack.extend(members.iter().copied()),
-                _ => {}
-            }
-        }
-        false
     }
 
     fn short_circuit(

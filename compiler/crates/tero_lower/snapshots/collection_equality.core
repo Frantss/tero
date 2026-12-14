@@ -7,7 +7,6 @@ types
 capabilities
 handlers
 entry f0
-undecided expressions.comparison.collections
 fn f0 main() -> ExitCode
   kind Entry; suspends false; tail_group -
   instance main <> []
@@ -31,8 +30,6 @@ fn f1 same(l0: Box, l1: Box) -> Bool
   local l1 b: Box borrowed
   local l2 _value: Bool scalar
   body source {
-    let l2 = undecided expressions.comparison.collections {
-      eq<Box> l0!, l1!
-    }
+    let l2 = eq<Box> l0!, l1!
     yield l2!
   }

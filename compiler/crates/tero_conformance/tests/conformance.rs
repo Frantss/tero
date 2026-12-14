@@ -35,7 +35,7 @@ fn harvest_finds_every_marked_example() {
     println!("{}", render_report(&reports));
     let (_, outcomes) = suite.report();
     println!("{}", render_tracks(&suite.track_report(&outcomes)));
-    assert_eq!(valid, 214);
+    assert_eq!(valid, 215);
     assert_eq!(invalid, 212);
 }
 
