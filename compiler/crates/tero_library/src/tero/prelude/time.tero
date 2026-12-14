@@ -1,0 +1,17 @@
+type Instant;
+
+type ZonedDateTime;
+
+type DateTime;
+
+type Date;
+
+type Time;
+
+type YearMonth;
+
+type MonthDay;
+
+type Duration;
+
+type TimeZone;

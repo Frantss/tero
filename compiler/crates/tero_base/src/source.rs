@@ -23,6 +23,12 @@ impl VirtualProject {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BuildMode {
+    Program,
+    Tests { integration: bool },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FileKind {
     Project,
     Module,
@@ -91,15 +97,17 @@ pub struct SourceMap {
 }
 
 impl SourceMap {
-    pub fn from_project(project: &VirtualProject) -> SourceMap {
+    pub fn from_project(project: &VirtualProject, mode: BuildMode) -> SourceMap {
         let mut map = SourceMap::default();
         match project.files.get("project.tero") {
             Some(text) => map.add("project.tero", text, FileKind::Project, Origin::User),
             None => map.add("project.tero", "", FileKind::Project, Origin::Missing),
         };
         for (path, text) in &project.files {
-            if path != "project.tero" && path.ends_with(".tero") {
-                map.add(path, text, FileKind::of_user_path(path), Origin::User);
+            let kind = FileKind::of_user_path(path);
+            let wanted = kind != FileKind::Test || matches!(mode, BuildMode::Tests { .. });
+            if path != "project.tero" && path.ends_with(".tero") && wanted {
+                map.add(path, text, kind, Origin::User);
             }
         }
         map

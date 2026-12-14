@@ -19,7 +19,8 @@ ids!(
     MachineId,
     ConstantId,
     LocalId,
-    RegionId
+    RegionId,
+    SuiteId
 );
 
 #[derive(Clone, Debug, PartialEq)]
@@ -31,6 +32,36 @@ pub struct Program {
     pub machines: Vec<Machine>,
     pub constants: Vec<Constant>,
     pub entry: FunctionId,
+    pub tests: Vec<TestEntry>,
+    pub suites: Vec<SuiteDef>,
+    pub undecided: Vec<UndecidedUse>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TestEntry {
+    pub name: String,
+    pub integration: bool,
+    pub function: FunctionId,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SuiteDef {
+    pub name: String,
+    pub params: Vec<TypeId>,
+    pub cases: Vec<SuiteCase>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SuiteCase {
+    pub name: String,
+    pub function: FunctionId,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UndecidedUse {
+    pub rule: RuleId,
+    pub span: Span,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -88,12 +119,16 @@ pub struct VariantDef {
 pub struct Capability {
     pub name: String,
     pub tag: Option<String>,
+    pub host: Option<HostCapability>,
     pub operations: Vec<OperationSig>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct OperationSig {
     pub name: String,
+    pub declaration_index: u32,
+    pub type_args: Vec<TypeId>,
+    pub implicit_evidence: Vec<CapabilityId>,
     pub params: Vec<TypeId>,
     pub result: TypeId,
     pub fails: Vec<TypeId>,
@@ -122,6 +157,7 @@ pub enum HandlerKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Function {
     pub name: String,
+    pub instance: InstanceKey,
     pub kind: FunctionKind,
     pub span: Span,
     pub params: Vec<LocalId>,
@@ -130,8 +166,16 @@ pub struct Function {
     pub result: TypeId,
     pub fails: Vec<TypeId>,
     pub suspends: bool,
+    pub tail_group: Option<u32>,
     pub locals: Vec<LocalDecl>,
     pub body: Block,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct InstanceKey {
+    pub source: String,
+    pub type_args: Vec<TypeId>,
+    pub callback_suspends: Vec<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,36 +183,82 @@ pub enum FunctionKind {
     Entry,
     Declared,
     FunctionValue,
+    Test,
+    SuiteCase,
     HandlerSetup(HandlerId),
-    Operation { handler: HandlerId, index: u32 },
+    Operation {
+        handler: HandlerId,
+        slot: u32,
+    },
     Cleanup(HandlerId),
     MachineInitial(MachineId),
-    MachineStep(MachineId),
+    MachineOnEvent {
+        machine: MachineId,
+        state: u32,
+    },
+    MachineTimerDuration {
+        machine: MachineId,
+        state: u32,
+        timer: u32,
+    },
+    MachineTimerOutcome {
+        machine: MachineId,
+        state: u32,
+        timer: u32,
+    },
+    MachineWorkStart {
+        machine: MachineId,
+        state: u32,
+    },
+    MachineWorkOutcome {
+        machine: MachineId,
+        state: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LocalDecl {
     pub name: String,
     pub ty: TypeId,
+    pub ownership: Ownership,
     pub span: Span,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ownership {
+    Scalar,
+    Borrowed,
+    Owned,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Block {
+    pub scope: ScopeKind,
     pub statements: Vec<Stmt>,
     pub end: BlockEnd,
     pub span: Span,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScopeKind {
+    Source,
+    Synthetic,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stmt {
-    Let { local: LocalId, value: Expr },
+    Let {
+        local: LocalId,
+        value: Expr,
+        span: Span,
+    },
     Do(Expr),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum BlockEnd {
     Yield(Box<Expr>),
+    TailCall(Box<TailCall>),
     Fail {
         value: Operand,
         failure: TypeId,
@@ -180,7 +270,7 @@ pub enum BlockEnd {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Operand {
-    Local(LocalId),
+    Local { local: LocalId, last_use: bool },
     Literal(Literal),
     Constant(ConstantId),
 }
@@ -234,9 +324,38 @@ pub enum Expr {
         ty: TypeId,
         member: u32,
     },
+    ArrayItem {
+        value: Operand,
+        ty: TypeId,
+        index: ArrayIndex,
+    },
+    ArraySlice {
+        value: Operand,
+        ty: TypeId,
+        skip_front: u32,
+        skip_back: u32,
+    },
+    MatchTemplate {
+        value: Operand,
+        pieces: Vec<TemplatePiece>,
+        result: TypeId,
+    },
     Array {
         ty: TypeId,
         items: Vec<Element>,
+    },
+    Grow {
+        op: GrowOp,
+        ty: TypeId,
+        base: Operand,
+        args: Vec<Operand>,
+        consumes: bool,
+    },
+    RecordUpdate {
+        ty: TypeId,
+        base: Operand,
+        fields: Vec<(u32, Operand)>,
+        consumes: bool,
     },
     Map {
         ty: TypeId,
@@ -265,6 +384,32 @@ pub enum Expr {
     Block(Block),
     With(With),
     Catch(Catch),
+    Check {
+        suite: SuiteId,
+        args: Vec<Operand>,
+        span: Span,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GrowOp {
+    Append,
+    Prepend,
+    Concat,
+    MapInsert,
+    SetInsert,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArrayIndex {
+    FromFront(u32),
+    FromBack(u32),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TemplatePiece {
+    Text(String),
+    Capture,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -319,8 +464,23 @@ pub struct Call {
     pub result: TypeId,
     pub on_failure: Vec<FailRoute>,
     pub suspends: bool,
-    pub tail: bool,
+    pub defects: Vec<RuleId>,
     pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TailCall {
+    pub call: Call,
+    pub arg_modes: Vec<ArgMode>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArgMode {
+    Scalar,
+    Borrowed,
+    OwnedPassThrough,
+    Fresh,
+    Reuses(LocalId),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -368,6 +528,7 @@ pub enum FailAction {
         mapper: Operand,
         mapped: TypeId,
         exit: FailExit,
+        suspends: bool,
     },
 }
 
@@ -409,6 +570,7 @@ pub struct With {
     pub args: Vec<Operand>,
     pub evidence: Vec<EvidenceRef>,
     pub setup_failure: Vec<FailRoute>,
+    pub suspends: bool,
     pub body: Block,
     pub result: TypeId,
     pub span: Span,
@@ -476,7 +638,38 @@ impl Program {
         &self.types[id.0 as usize]
     }
 
+    pub fn handler(&self, id: HandlerId) -> &Handler {
+        &self.handlers[id.0 as usize]
+    }
+
     pub fn dump(&self) -> String {
         format!("{self:#?}")
     }
+}
+
+pub const UNIVERSAL_DEFECTS: [RuleId; 2] = [
+    tero_rules::memory::defect::MEMORY,
+    tero_rules::functions::recursion::STACK,
+];
+
+pub fn validate(program: &Program) -> Result<(), String> {
+    let in_range = |id: u32, len: usize, what: &str| {
+        if (id as usize) < len {
+            Ok(())
+        } else {
+            Err(format!("{what} {id} is out of range"))
+        }
+    };
+    in_range(program.entry.0, program.functions.len(), "entry function")?;
+    for handler in &program.handlers {
+        in_range(
+            handler.capability.0,
+            program.capabilities.len(),
+            "capability",
+        )?;
+    }
+    for test in &program.tests {
+        in_range(test.function.0, program.functions.len(), "test function")?;
+    }
+    Ok(())
 }

@@ -71,7 +71,6 @@ pub enum Res {
     Def(DefId),
     Local(LocalId),
     TypeParam { owner: DefId, index: u32 },
-    Field { owner: DefId, index: u32 },
     MachineOp(MachineOp),
     Context,
 }

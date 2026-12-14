@@ -1,7 +1,7 @@
 use tero_base::{Diagnostics, Pass};
 use tero_types::TypedProgram;
 
-use crate::CheckInput;
+use crate::{CheckInput, Construct};
 
 pub(crate) fn evaluate(
     input: &CheckInput,
@@ -9,5 +9,9 @@ pub(crate) fn evaluate(
     diagnostics: &mut Diagnostics,
 ) {
     let _ = typed;
-    input.not_implemented(Pass::Constants, diagnostics);
+    if input.user_program_has(|construct| {
+        matches!(construct, Construct::Item(tero_ast::Item::Constant(_)))
+    }) {
+        input.not_implemented(Pass::Constants, diagnostics);
+    }
 }

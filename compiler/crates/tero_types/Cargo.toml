@@ -6,5 +6,6 @@ publish.workspace = true
 
 [dependencies]
 tero_base = { path = "../tero_base" }
+tero_rules = { path = "../tero_rules" }
 tero_ast = { path = "../tero_ast" }
 tero_resolve = { path = "../tero_resolve" }

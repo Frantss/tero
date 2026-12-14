@@ -1,0 +1,12 @@
+type Machine<C, E, R>;
+
+type Address<M>;
+
+type Snapshot<M>;
+
+effect Tasks {
+  all<T, U>(items: Array<T>, limit: Int, run: (T) => U) -> Array<U>;
+  first<T, U, E>(items: Array<T>, limit: Int, run: (T) => Result<U, E>) -> Result<U, Array<E>>;
+  fails TimedOut
+  within<T>(limit: Duration, run: () => T) -> T;
+}

@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 
+use tero_base::{BuildMode, Code};
 use tero_conformance::{Outcome, Suite, conformance_root, reference_root, render_report};
+use tero_driver::{Stop, compile};
 
 fn suite() -> Suite {
     Suite::load(&reference_root(), &conformance_root()).expect("suite loads")
@@ -33,8 +35,21 @@ fn harvest_finds_every_marked_example() {
 }
 
 #[test]
-fn overrides_match_current_examples() {
-    assert_eq!(suite().stale_overrides(), Vec::<String>::new());
+fn metadata_matches_current_examples() {
+    assert_eq!(suite().stale_metadata(), Vec::<String>::new());
+}
+
+#[test]
+fn base_project_breaks_no_rule() {
+    let suite = suite();
+    let compilation = compile(&suite.base_project(), BuildMode::Program, Stop::AfterCheck);
+    let broken: Vec<String> = compilation
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| !matches!(diagnostic.code, Code::NotImplemented(_)))
+        .map(|diagnostic| diagnostic.render(&compilation.sources))
+        .collect();
+    assert!(broken.is_empty(), "{}", broken.join("\n"));
 }
 
 #[test]
@@ -54,11 +69,30 @@ fn passing_examples_keep_passing() {
         match outcome {
             Outcome::Pass if !listed => println!("newly passing: {key}"),
             Outcome::Pass | Outcome::Unmarked => {}
-            Outcome::Fail(reason) | Outcome::Skip(reason) if listed => {
+            Outcome::Fail(reason) | Outcome::Excluded(reason) if listed => {
                 regressions.push(format!("{key}: {reason}"));
             }
-            Outcome::Fail(_) | Outcome::Skip(_) => {}
+            Outcome::Fail(_) | Outcome::Excluded(_) => {}
         }
     }
     assert!(regressions.is_empty(), "{}", regressions.join("\n"));
+}
+
+#[test]
+#[ignore = "the M2 gate: enable when M2 is claimed"]
+fn chapters_three_to_twelve_have_no_failure() {
+    let suite = suite();
+    let (_, outcomes) = suite.report();
+    let failures: Vec<String> = outcomes
+        .iter()
+        .filter(|(key, _)| {
+            let chapter: u32 = key[..2].parse().unwrap_or(0);
+            (3..=12).contains(&chapter)
+        })
+        .filter_map(|(key, outcome)| match outcome {
+            Outcome::Fail(reason) => Some(format!("{key}: {reason}")),
+            _ => None,
+        })
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

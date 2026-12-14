@@ -1,13 +1,13 @@
 mod fixtures;
 mod harvest;
-mod overrides;
+mod metadata;
 mod run;
 
 use std::path::{Path, PathBuf};
 
 pub use fixtures::{Declaration, declarations, declared_keys};
 pub use harvest::{Example, Expectation, Shape, harvest_chapter, harvest_reference};
-pub use overrides::{Action, Override, parse_overrides};
+pub use metadata::{Action, Entry, parse_equivalences, parse_metadata};
 pub use run::{ChapterReport, Outcome, Suite, render_report};
 
 pub fn compiler_root() -> PathBuf {

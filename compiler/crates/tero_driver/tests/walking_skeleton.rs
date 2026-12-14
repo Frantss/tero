@@ -1,4 +1,4 @@
-use tero_base::{Code, VirtualProject};
+use tero_base::{BuildMode, Code, VirtualProject};
 use tero_driver::{Stop, compile};
 
 pub fn hello_project() -> VirtualProject {
@@ -19,7 +19,7 @@ pub fn hello_project() -> VirtualProject {
 
 #[test]
 fn hello_breaks_no_rule() {
-    let compilation = compile(&hello_project(), Stop::AfterLower);
+    let compilation = compile(&hello_project(), BuildMode::Program, Stop::AfterLower);
     let broken: Vec<String> = compilation
         .diagnostics
         .iter()

@@ -16,6 +16,7 @@ pub enum Expectation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
     Declarations,
+    TopLevelLet,
     Tests,
     Statements,
     MachineItems,
@@ -133,7 +134,7 @@ fn example_from(chapter: &str, ordinal: usize, line: usize, body: &[&str]) -> Ex
         key: format!("{chapter}#{ordinal}"),
         chapter: chapter.to_string(),
         line,
-        hash: fnv_hash(&code),
+        hash: fnv_hash(&body.join("\n")),
         shape: shape_of(&code),
         expectation,
         segments,

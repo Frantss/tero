@@ -18,6 +18,8 @@ pub enum Pass {
     Failures,
     Constants,
     Entry,
+    Tests,
+    Tasks,
     WholeProgram,
     Machines,
     Lower,

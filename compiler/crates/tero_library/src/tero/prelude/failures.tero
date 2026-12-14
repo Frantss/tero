@@ -1,0 +1,9 @@
+type TimedOut =
+  | After { limit: Duration };
+
+type MachineEnded =
+  | Ended;
+
+type TemporalFailure =
+  | InvalidText { text: String }
+  | UnknownTimeZone { name: String };

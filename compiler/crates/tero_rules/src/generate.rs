@@ -158,7 +158,7 @@ fn index_rows(glossary: &str, kinds: &BTreeMap<String, Kind>) -> Result<Vec<Row>
         let id = rule_id_cell(cells[0])?;
         let status =
             Status::parse(cells[1]).ok_or_else(|| format!("unknown status in row: {line}"))?;
-        let kind = kinds.get(&id).copied().unwrap_or(Kind::Duty);
+        let kind = kinds.get(&id).copied().unwrap_or(Kind::Uncatalogued);
         rows.push(Row {
             id,
             status,

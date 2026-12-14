@@ -3,7 +3,9 @@ use tero_types::TypedProgram;
 
 use crate::CheckInput;
 
-pub(crate) fn check(input: &CheckInput, typed: &TypedProgram, diagnostics: &mut Diagnostics) {
+pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &mut Diagnostics) {
     let _ = typed;
-    input.not_implemented(Pass::Matching, diagnostics);
+    if input.user_program_has(crate::is_match) {
+        input.not_implemented(Pass::Matching, diagnostics);
+    }
 }

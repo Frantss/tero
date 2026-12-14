@@ -54,10 +54,22 @@ fn key_of(header: &str) -> String {
 }
 
 pub fn declared_keys(code: &str) -> BTreeSet<String> {
-    declarations(code)
+    let mut keys: BTreeSet<String> = declarations(code)
         .into_iter()
         .map(|declaration| declaration.key)
-        .collect()
+        .collect();
+    for line in code.lines().filter(|line| line.starts_with("from ")) {
+        if let Some((_, names)) = line.split_once('{') {
+            let names = names.trim_end_matches(['}', ';', ' ']);
+            for item in names.split(',') {
+                let name = item.split(" as ").last().unwrap_or("").trim();
+                if !name.is_empty() {
+                    keys.insert(name.to_string());
+                }
+            }
+        }
+    }
+    keys
 }
 
 pub fn mentions(text: &str, key: &str) -> bool {

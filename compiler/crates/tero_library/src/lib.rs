@@ -2,7 +2,7 @@ mod intrinsic;
 
 pub use intrinsic::{
     HostCapability, INTRINSICS, Intrinsic, IntrinsicEntry, IntrinsicFunction, IntrinsicType,
-    intrinsic,
+    host_defects, intrinsic, intrinsic_entry,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -62,6 +62,21 @@ pub static FILES: &[LibraryFile] = &[
         text: include_str!("tero/prelude/int.tero"),
     },
     LibraryFile {
+        module: StdModule::Prelude,
+        path: "#prelude/failures.tero",
+        text: include_str!("tero/prelude/failures.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Prelude,
+        path: "#prelude/time.tero",
+        text: include_str!("tero/prelude/time.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Prelude,
+        path: "#prelude/machines.tero",
+        text: include_str!("tero/prelude/machines.tero"),
+    },
+    LibraryFile {
         module: StdModule::Build,
         path: "@tero/build/build.tero",
         text: include_str!("tero/build/build.tero"),
@@ -70,5 +85,10 @@ pub static FILES: &[LibraryFile] = &[
         module: StdModule::Host,
         path: "@tero/host/console.tero",
         text: include_str!("tero/host/console.tero"),
+    },
+    LibraryFile {
+        module: StdModule::Host,
+        path: "@tero/host/tasks.tero",
+        text: include_str!("tero/host/tasks.tero"),
     },
 ];

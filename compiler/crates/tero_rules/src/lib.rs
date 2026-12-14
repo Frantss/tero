@@ -23,7 +23,7 @@ pub enum Status {
 pub enum Kind {
     CompileError,
     Defect,
-    Duty,
+    Uncatalogued,
 }
 
 #[derive(Debug)]

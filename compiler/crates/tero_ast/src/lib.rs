@@ -1,3 +1,5 @@
+pub mod visit;
+
 use tero_base::{Decimal, FileId, Span, TimeValue};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
