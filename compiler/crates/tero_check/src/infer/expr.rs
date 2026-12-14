@@ -23,6 +23,19 @@ pub(crate) enum FieldLookup {
     Opaque,
 }
 
+fn same_literal(left: &Literal, right: &Literal) -> bool {
+    match (left, right) {
+        (Literal::String(first), Literal::String(second)) => {
+            first.parts == second.parts
+                && first
+                    .parts
+                    .iter()
+                    .all(|part| matches!(part, TextPart::Text(_)))
+        }
+        _ => left == right,
+    }
+}
+
 impl Checker<'_> {
     pub(crate) fn expr(&mut self, expr: &Expr, expected: Option<&T>) -> T {
         let ty = self.expr_kind(expr, expected);
@@ -692,6 +705,28 @@ impl Checker<'_> {
         );
     }
 
+    fn literal_duplicates<'e>(&mut self, keys: impl Iterator<Item = &'e Expr>) {
+        let mut seen: Vec<&Literal> = Vec::new();
+        for key in keys {
+            let mut current = key;
+            while let ExprKind::Paren(inner) = &current.kind {
+                current = inner;
+            }
+            let ExprKind::Literal(literal) = &current.kind else {
+                continue;
+            };
+            if seen.iter().any(|earlier| same_literal(earlier, literal)) {
+                self.report_undecided(
+                    tero_rules::types::map::DUPLICATE,
+                    key.span,
+                    "a duplicate literal key or item",
+                );
+            } else {
+                seen.push(literal);
+            }
+        }
+    }
+
     fn map_value(&mut self, expr: &Expr, entries: &[MapEntry], expected: Option<&T>) -> T {
         let args = self.element_of(expected, self.b.map, 2, expr.span, entries.is_empty());
         let (key_ty, value_ty) = (args[0].clone(), args[1].clone());
@@ -710,6 +745,7 @@ impl Checker<'_> {
         if !entries.is_empty() {
             self.check_key(expr.span, &key_ty);
         }
+        self.literal_duplicates(entries.iter().map(|entry| &entry.key));
         T::Named(self.b.map, args)
     }
 
@@ -723,6 +759,7 @@ impl Checker<'_> {
         if !items.is_empty() {
             self.check_key(expr.span, &item_ty);
         }
+        self.literal_duplicates(items.iter());
         T::Named(self.b.set, args)
     }
 

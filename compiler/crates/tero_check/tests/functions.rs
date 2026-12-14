@@ -97,14 +97,14 @@ fn a_catch_on_a_call_that_cannot_fail_is_undecided() {
 #[test]
 fn a_catch_naming_an_unknown_failure_is_undecided() {
     rejects(
-        "type A =\n  | One;\n\ntype B =\n  | Two;\n\nfails A\nfn risky() -> Int {\n  fail A.One;\n}\n\nfails A\nfn run() -> Int {\n  let outcome = try catch<B> risky();\n  return 1i;\n}\n",
+        "type A =\n  | One;\n\ntype B =\n  | Two;\n\nfails A\nfn risky() -> Int {\n  fail A.One;\n}\n\nfails A\nfn run() -> Int {\n  let outcome = try catch<B> risky();\n  fail A.One;\n}\n",
         &["failures.catch.unknown undecided"],
     );
 }
 
 #[test]
 fn a_partial_catch_keeps_the_rest() {
-    let source = "type A =\n  | One;\n\ntype B =\n  | Two;\n\nfails A, B\nfn risky() -> Int {\n  fail A.One;\n}\n\nfails B\nfn run() -> Int {\n  let outcome = try catch<A> risky();\n  return 1i;\n}\n";
+    let source = "type A =\n  | One;\n\ntype B =\n  | Two;\n\nfails A, B\nfn risky(flag: Bool) -> Int {\n  return match flag {\n    true => fail A.One,\n    false => fail B.Two,\n  };\n}\n\nfails B\nfn run() -> Int {\n  let outcome = try catch<A> risky(true);\n  return 1i;\n}\n";
     let outcome = support::check_source(source);
     assert!(outcome.diagnostics.is_empty(), "{}", outcome.render());
     let info = outcome.typed.catches.values().next().unwrap();
@@ -129,7 +129,7 @@ fn a_try_else_maps_the_failure() {
 
 #[test]
 fn handlers_and_with_are_typed() {
-    let source = "effect Log {\n  write(text: String) -> Unit;\n  size() -> Int;\n}\n\nhandler silent_log() -> Log {\n  write(text) {\n    let _ = text;\n  }\n\n  size() {\n    return 0i;\n  }\n}\n\nneeds Log\nfn run() -> Int {\n  Log.write(\"x\");\n  return Log.size();\n}\n\nfn main() -> Int {\n  with silent_log();\n  return run();\n}\n";
+    let source = "effect Log {\n  write(text: String) -> Unit;\n  size() -> Int;\n}\n\nhandler silent_log() -> Log {\n  write(text) {\n    let _ = text;\n  }\n\n  size() {\n    return 0i;\n  }\n}\n\nneeds Log\nfn run() -> Int {\n  Log.write(\"x\");\n  return Log.size();\n}\n\nfn run_all() -> Int {\n  with silent_log();\n  return run();\n}\n";
     let outcome = support::check_source(source);
     assert!(outcome.diagnostics.is_empty(), "{}", outcome.render());
     assert_eq!(outcome.typed.operation_impls.len(), 2);
@@ -138,6 +138,6 @@ fn handlers_and_with_are_typed() {
 
 #[test]
 fn a_handler_with_arguments_is_checked() {
-    let source = "effect Log {\n  size() -> Int;\n}\n\nhandler fixed_log(size: Int) -> Log {\n  size() {\n    return size;\n  }\n}\n\nneeds Log\nfn run() -> Int {\n  return Log.size();\n}\n\nfn main(flag: Bool) -> Int {\n  with fixed_log(flag);\n  return run();\n}\n";
+    let source = "effect Log {\n  size() -> Int;\n}\n\nhandler fixed_log(size: Int) -> Log {\n  size() {\n    return size;\n  }\n}\n\nneeds Log\nfn run() -> Int {\n  return Log.size();\n}\n\nfn run_all(flag: Bool) -> Int {\n  with fixed_log(flag);\n  return run();\n}\n";
     rejects(source, &["types.subtype.none"]);
 }

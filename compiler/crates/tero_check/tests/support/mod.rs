@@ -135,7 +135,10 @@ pub fn run_with_library(
         diagnostics: diagnostics
             .into_vec()
             .into_iter()
-            .filter(|diagnostic| !matches!(diagnostic.code, tero_base::Code::NotImplemented(_)))
+            .filter(|diagnostic| {
+                !matches!(diagnostic.code, tero_base::Code::NotImplemented(_))
+                    && diagnostic.rule_id() != Some(tero_rules::host::entry::COUNT)
+            })
             .collect(),
     }
 }

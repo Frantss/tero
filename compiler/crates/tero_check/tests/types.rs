@@ -350,7 +350,7 @@ fn a_map_key_cannot_hold_a_function() {
         &["types.map.key"],
     );
     rejects(
-        "fn make(check: (Int) => Int) -> Int {\n  let items = #[check];\n  return 1i;\n}\n",
+        "fn make() -> Int {\n  let items = #[(value) => value + 1i];\n  return 1i;\n}\n",
         &["types.map.key"],
     );
     accepts("type Table = { rows: Map<String, (Int) => Int> };\n");
@@ -449,5 +449,20 @@ fn a_brand_is_built_with_one_value_field() {
     rejects_with_data(
         "fn make() -> InvoiceId {\n  return InvoiceId { };\n}\n",
         &["types.brand.build"],
+    );
+}
+
+#[test]
+fn a_literal_key_given_twice_is_undecided() {
+    rejects(
+        "fn make() -> Map<String, Int> {\n  return #{ \"a\": 1i, \"a\": 2i };\n}\n",
+        &["types.map.duplicate undecided"],
+    );
+    rejects(
+        "fn make() -> Set<Int> {\n  return #[1i, 2i, 1i];\n}\n",
+        &["types.map.duplicate undecided"],
+    );
+    accepts(
+        "fn make(first: String, second: String) -> Map<String, Int> {\n  return #{ first: 1i, second: 2i };\n}\n",
     );
 }
