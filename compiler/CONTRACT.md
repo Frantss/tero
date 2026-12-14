@@ -2800,7 +2800,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [memory.scope.extent] | O | Core marks source scopes (`ScopeKind::Source`: blocks, bodies, arms, function values, `with` regions, handler setup). A backend may free a value at any source scope end after its last use, never before. Synthetic blocks are not scopes. |
 | [memory.scope.captured] | O | Backend. |
 | [memory.copy.cost] | O | Backend. |
-| [memory.machine.free] | O | M3. |
+| [memory.machine.free] | A | Provisional: a final machine's region is freed when its `run()` region ends (about 570 bytes kept for each ended machine until then). |
 | [memory.defect.proven] | N | No diagnostic; the defect happens at run time. |
 | [memory.defect.report] | O | The playground shows the rule ID and the source position (question 15). |
 | [memory.defect.explicit] | — | No such form exists. |

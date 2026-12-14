@@ -85,7 +85,7 @@ Status: Open.
 
 [memory.machine.count] **Approved.** Machines start at run time. A program has no fixed limit on how many machines run.
 
-[memory.machine.free] **Open.** When an implementation frees the region of a machine that has reached a final state, given that code holding its address can still call `done` or `snapshot` (chapter 13).
+[memory.machine.free] **Provisional.** The region of a machine that has reached a final state is freed when the `run()` region of the machine ends, not before: until then code that holds its address can still call `done` and `snapshot` ([machines.done.already_ended]). *Note:* an implementation may free less than the whole region earlier, if no program can tell.
 
 ```tero
 // Valid

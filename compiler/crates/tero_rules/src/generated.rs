@@ -724,7 +724,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "memory.machine.transition", status: Status::Approved, kind: Kind::Uncatalogued, section: "15.4 Machine memory" },
     RuleInfo { id: "memory.machine.copy", status: Status::Approved, kind: Kind::Uncatalogued, section: "15.4 Machine memory" },
     RuleInfo { id: "memory.machine.count", status: Status::Approved, kind: Kind::Uncatalogued, section: "15.4 Machine memory" },
-    RuleInfo { id: "memory.machine.free", status: Status::Open, kind: Kind::Uncatalogued, section: "15.4 Machine memory" },
+    RuleInfo { id: "memory.machine.free", status: Status::Provisional, kind: Kind::Uncatalogued, section: "15.4 Machine memory" },
     RuleInfo { id: "memory.eval.statements", status: Status::Draft, kind: Kind::Uncatalogued, section: "15.7 Evaluation" },
     RuleInfo { id: "memory.defect.definition", status: Status::Approved, kind: Kind::Defect, section: "15.8 Defects" },
     RuleInfo { id: "memory.defect.unhandled", status: Status::Approved, kind: Kind::Uncatalogued, section: "15.8 Defects" },

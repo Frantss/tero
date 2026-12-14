@@ -920,7 +920,7 @@ The native Clock binding is exercised through source programs that [host.wasm] n
 - A **machine turn** takes one event ([machines.on.one_at_a_time]), calls `MachineOnEvent` for the current state (a direct function: transitions are pure, [machines.transition.pure]), and applies the outcome: stay, enter a state (cancel the state's work and timers, [machines.leave.cancel]; then start the new state's work and timers), or reject (answer a waiting `wait` with the rejection).
 - Work runs as a task owned by the machine, using the evidence captured at `run()`. Its completion is queued as an event behind events already queued ([machines.work.ordering]). A completion from a state that was left carries an old generation and is dropped.
 - `wait`, `snapshot` and `done` are suspendable operations: the asker parks until the machine has handled every event queued before the call.
-- A machine in a final state keeps a tombstone with its final snapshot until its scope ends ([memory.machine.free] is Open).
+- A machine in a final state keeps its final state and context until its scope ends ([memory.machine.free], Provisional).
 
 A scope records the evidence supplied to `run()` and a fresh epoch. An address pairs that epoch with the machine block’s offset. The runtime checks the epoch before it reads the block, including after the original scope has returned. Each state has a fixed-size table entry. It names the transition callback, copy function, final flag and slice of jobs. Callback indices are relative to the program table base, plus one so zero means absent.
 
@@ -1002,7 +1002,7 @@ Run worker (`run-worker.ts`), one per run:
 | [memory.scope.extent] | Open | Releases at the end of an activation, a task and a machine step only (4.3). |
 | [memory.scope.captured] | Open | A stored function value's captures move with it through `copy` and `relocate` (3.4). |
 | [memory.copy.cost] | Open | Copies happen only at the places listed in 4.4 to 4.7. No limit, no report yet. |
-| [memory.machine.free] | Open | Tombstone with the final snapshot until the machine's scope ends (section 7). Owner. |
+| [memory.machine.free] | Provisional | The final state and context stay until the machine's scope ends (section 7); decided by the owner with [machines.done.already_ended]. |
 | [memory.defect.report] | Open | Playground: rule ID and `path:line:column`, no exit status (2.10). Native: undecided. Owner. |
 | [memory.defect.proven] | Open | No compile-time diagnostic; the defect happens at run time. |
 | Every rule in `Program.undecided` | Open | `Expr::Undecided` compiles to a stop that reports its Open rule and span through `tero_host.undecided` (`CONTRACT.md` 6.9). A program that never reaches it runs normally. |

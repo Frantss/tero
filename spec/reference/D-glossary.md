@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 258 Provisional, 125 Draft and 79 Open. None is On hold.
+Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 259 Provisional, 125 Draft and 78 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -819,7 +819,7 @@ Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 258 Provis
 | [memory.machine.transition] | Approved | 15.4 Machine memory |
 | [memory.machine.copy] | Approved | 15.4 Machine memory |
 | [memory.machine.count] | Approved | 15.4 Machine memory |
-| [memory.machine.free] | Open | 15.4 Machine memory |
+| [memory.machine.free] | Provisional | 15.4 Machine memory |
 | [memory.eval.statements] | Draft | 15.7 Evaluation |
 | [memory.defect.definition] | Approved | 15.8 Defects |
 | [memory.defect.unhandled] | Approved | 15.8 Defects |
