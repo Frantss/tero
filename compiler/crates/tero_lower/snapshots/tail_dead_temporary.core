@@ -11,7 +11,7 @@ fn f0 main() -> ExitCode
   instance main <> []
   evidence []; captures []; fails []
   local l0 _array: Array<Int> owned
-  local l1 items: Array<Int> owned
+  local l1 items: Array<Int> borrowed
   local l2 _variant: ExitCode owned
   body source {
     let l0 = array Array<Int> []

@@ -66,7 +66,7 @@ fn f3 console_log.line(l0: console_log, l1: String) -> Unit
   local l2 prefix: String borrowed
   local l3 _text: String owned
   body source {
-    let l2 = field l0.0 of console_log
+    let l2 = field l0!.0 of console_log
     let l3 = interpolate {l2!: String} {l1!: String}
     do call operation c0.0 via param 0(l3!) -> Unit defects [host.console.no_fail]
     yield ()

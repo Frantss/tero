@@ -20,10 +20,10 @@ fn f0 main() -> ExitCode
   local l0 invoice: Invoice owned
   local l1 stage: Stage owned
   local l2 none: Stage owned
-  local l3 paid: Invoice owned
+  local l3 paid: Invoice borrowed
   local l4 amount: Int scalar
   local l5 maybe: Option owned
-  local l6 _call: String owned
+  local l6 _call: String borrowed
   local l7 _variant: ExitCode owned
   body source {
     yield with r0 h0() evidence [] suspends false -> ExitCode {

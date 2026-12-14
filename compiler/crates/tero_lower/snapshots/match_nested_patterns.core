@@ -11,7 +11,7 @@ fn f0 main() -> ExitCode
   instance main <> []
   evidence []; captures []; fails []
   local l0 _variant: Failure owned
-  local l1 _variant: Result owned
+  local l1 _variant: Result borrowed
   local l2 value: Int scalar
   local l3 _variant: ExitCode owned
   body source {
@@ -36,7 +36,7 @@ fn f1 describe(l0: Result) -> Int
         yield l1!
       }
       default synthetic {
-        let l2 = variant_field l0#1.0 of Result
+        let l2 = variant_field l0!#1.0 of Result
         yield switch l2: Failure -> Int {
           case variant 1 source {
             yield 0i

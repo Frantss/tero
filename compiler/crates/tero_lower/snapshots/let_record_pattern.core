@@ -29,6 +29,6 @@ fn f1 amount_of(l0: Invoice) -> Int
   local l2 amount: Int scalar
   body source {
     let l1 = field l0.0 of Invoice
-    let l2 = field l0!.1 of Invoice
+    let l2 = field l0.1 of Invoice
     yield l2!
   }

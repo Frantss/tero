@@ -16,20 +16,12 @@ fn compile_program(name: &str) -> (Vec<String>, Vec<Code>, Option<Program>) {
     (messages, codes, compilation.core)
 }
 
-fn snapshot_of(name: &str) -> String {
-    programs_root()
-        .join(name)
-        .join("expected.core")
-        .to_string_lossy()
-        .to_string()
-}
-
 fn lowers_and_validates(name: &str) {
     let (messages, _, core) = compile_program(name);
     assert!(messages.is_empty(), "{name}: {}", messages.join("\n"));
     let core = core.unwrap_or_else(|| panic!("{name} does not lower"));
     tero_core::validate(&core).expect("a valid program");
-    snapshot_at(&snapshot_of(name), &core);
+    snapshot(&format!("program_{name}"), &core);
 }
 
 #[test]

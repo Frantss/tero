@@ -1,0 +1,382 @@
+use std::collections::{HashMap, HashSet};
+
+use super::{Checked, fail};
+use crate::*;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Storage {
+    Outside,
+    Private(ArgMode),
+    Uncertain,
+    Diverges,
+}
+
+#[derive(Default, Clone)]
+struct Path {
+    ended: HashSet<LocalId>,
+    shared: HashSet<LocalId>,
+}
+
+impl Path {
+    fn merge(&mut self, other: Self) {
+        self.ended.extend(other.ended);
+        self.shared.extend(other.shared);
+    }
+}
+
+struct Proof<'a> {
+    program: &'a Program,
+    function: &'a Function,
+    storage: Vec<Storage>,
+    path: Path,
+    catches: HashMap<RegionId, Path>,
+    unfinished: HashSet<LocalId>,
+}
+
+pub(super) fn check(program: &Program, function: &Function) -> Checked {
+    let mut proof = Proof {
+        program,
+        function,
+        storage: vec![Storage::Uncertain; function.locals.len()],
+        path: Path::default(),
+        catches: HashMap::new(),
+        unfinished: HashSet::new(),
+    };
+    for id in function.params.iter().chain(&function.captures) {
+        proof.storage[id.0 as usize] = match function.locals[id.0 as usize].ownership {
+            Ownership::Owned => {
+                if function.kind != FunctionKind::Declared || function.tail_group.is_none() {
+                    return fail("an owned parameter needs a function in a tail group");
+                }
+                Storage::Private(ArgMode::OwnedPassThrough)
+            }
+            _ => Storage::Outside,
+        };
+    }
+    if function.instance.source == "$copy" {
+        let [param] = function.params.as_slice() else {
+            return fail("invalid $copy parameter");
+        };
+        let local = &function.locals[param.0 as usize];
+        if function.kind != FunctionKind::Declared
+            || function.tail_group.is_some()
+            || local.ty != function.result
+            || local.ownership != Ownership::Borrowed
+            || function.instance.type_args != [local.ty]
+            || !function.evidence.is_empty()
+            || !function.fails.is_empty()
+            || function.suspends
+            || !function.body.statements.is_empty()
+            || !matches!(&function.body.end, BlockEnd::Yield(expr)
+                if matches!(expr.as_ref(), Expr::Operand(Operand::Local { local, .. }) if local == param))
+        {
+            return fail("invalid $copy declaration");
+        }
+    }
+    proof.block(&function.body, false)?;
+    if !proof.unfinished.is_empty() {
+        return fail("missing last_use on a scalar");
+    }
+    Ok(())
+}
+
+impl Proof<'_> {
+    fn read(&mut self, operand: &Operand, retain: bool) -> Checked<Storage> {
+        let Operand::Local { local, last_use } = operand else {
+            return Ok(Storage::Outside);
+        };
+        if self.path.ended.contains(local) {
+            return fail(format!("read of l{} after last_use", local.0));
+        }
+        let decl = &self.function.locals[local.0 as usize];
+        if *last_use {
+            self.path.ended.insert(*local);
+            self.unfinished.remove(local);
+            if decl.ownership == Ownership::Owned && self.path.shared.contains(local) {
+                return fail(format!("last_use of shared l{}", local.0));
+            }
+        } else if decl.ownership == Ownership::Scalar {
+            self.unfinished.insert(*local);
+        }
+        if decl.ownership == Ownership::Scalar {
+            return Ok(Storage::Outside);
+        }
+        if retain {
+            self.path.shared.insert(*local);
+        }
+        Ok(self.storage[local.0 as usize])
+    }
+
+    fn store<'a>(&mut self, inputs: impl IntoIterator<Item = &'a Operand>) -> Checked<bool> {
+        let mut separate = true;
+        for value in inputs {
+            separate &= self.read(value, true)? == Storage::Outside;
+        }
+        Ok(separate)
+    }
+
+    fn exit(&mut self, exit: FailExit) {
+        if let FailExit::Catch(region) = exit {
+            self.catches
+                .entry(region)
+                .or_default()
+                .merge(self.path.clone());
+        }
+    }
+
+    fn routes(&mut self, routes: &[FailRoute]) -> Checked {
+        for route in routes {
+            match &route.action {
+                FailAction::Map { captures, exit, .. } => {
+                    self.store(captures)?;
+                    self.exit(*exit);
+                }
+                FailAction::Exit(exit) => self.exit(*exit),
+            }
+        }
+        Ok(())
+    }
+
+    fn tail(&mut self, tail: &TailCall) -> Checked {
+        let Callee::Function(target) = tail.call.callee else {
+            return fail("indirect tail call");
+        };
+        let callee = self.program.function(target);
+        for (i, (arg, mode)) in tail.call.args.iter().zip(&tail.arg_modes).enumerate() {
+            let param = &callee.locals[callee.params[i].0 as usize];
+            let storage = self.read(arg, false)?;
+            let expected = match storage {
+                _ if param.ownership == Ownership::Scalar => ArgMode::Scalar,
+                Storage::Outside => ArgMode::Borrowed,
+                Storage::Private(proven)
+                    if matches!(arg, Operand::Local { last_use: true, .. }) =>
+                {
+                    proven
+                }
+                _ => return fail(format!("ownership of tail argument {i} cannot be proven")),
+            };
+            if expected != *mode {
+                return fail(format!(
+                    "tail argument {i}: derived {expected:?}, found {mode:?}"
+                ));
+            }
+            match (param.ownership, mode) {
+                (Ownership::Borrowed, ArgMode::Borrowed)
+                | (Ownership::Scalar, ArgMode::Scalar)
+                | (
+                    Ownership::Owned,
+                    ArgMode::Fresh | ArgMode::OwnedPassThrough | ArgMode::Reuses(_),
+                ) => {}
+                (Ownership::Owned, _) => {
+                    return fail(format!("argument does not fit the owned parameter {i}"));
+                }
+                _ => return fail(format!("argument does not fit the borrowed parameter {i}")),
+            }
+        }
+        self.routes(&tail.call.on_failure)
+    }
+
+    fn block(&mut self, block: &Block, retain: bool) -> Checked<Storage> {
+        for stmt in &block.statements {
+            match stmt {
+                Stmt::Do { value, .. } => {
+                    self.expr(value, false)?;
+                }
+                Stmt::Let { local, value, .. } => {
+                    let decl = &self.function.locals[local.0 as usize];
+                    let origin = self.expr(value, decl.ownership != Ownership::Scalar)?;
+                    if decl.ownership == Ownership::Owned && !matches!(origin, Storage::Private(_))
+                    {
+                        return fail(format!("ownership of l{} cannot be proven", local.0));
+                    }
+                    self.storage[local.0 as usize] = match origin {
+                        Storage::Private(_) if decl.ownership != Ownership::Owned => {
+                            Storage::Uncertain
+                        }
+                        other => other,
+                    };
+                }
+            }
+        }
+        match &block.end {
+            BlockEnd::Yield(value) => {
+                return Ok(match self.expr(value, retain)? {
+                    Storage::Private(ArgMode::Reuses(_)) => Storage::Uncertain,
+                    result => result,
+                });
+            }
+            BlockEnd::Fail { value, exit, .. } => {
+                self.read(value, true)?;
+                self.exit(*exit);
+            }
+            BlockEnd::TailCall(tail) => self.tail(tail)?,
+            BlockEnd::Unreachable(_) => {}
+        }
+        self.path = Path::default();
+        Ok(Storage::Diverges)
+    }
+
+    fn branches<'a>(
+        &mut self,
+        blocks: impl Iterator<Item = &'a Block>,
+        retain: bool,
+    ) -> Checked<Storage> {
+        let start = self.path.clone();
+        let mut joined = Path::default();
+        let mut result = Storage::Diverges;
+        for block in blocks {
+            self.path = start.clone();
+            let value = self.block(block, retain)?;
+            joined.merge(std::mem::take(&mut self.path));
+            result = match (result, value) {
+                (Storage::Diverges, x) | (x, Storage::Diverges) => x,
+                (Storage::Outside, Storage::Outside) => Storage::Outside,
+                (Storage::Private(_), Storage::Private(_)) => Storage::Private(ArgMode::Fresh),
+                _ => Storage::Uncertain,
+            };
+        }
+        self.path = joined;
+        Ok(result)
+    }
+
+    fn update(&mut self, base: &Operand, ty: TypeId, consumes: bool) -> Checked<Storage> {
+        let source = self.read(base, false)?;
+        let reuse = match base {
+            Operand::Local {
+                local,
+                last_use: true,
+            } if matches!(source, Storage::Private(_)) => Some(*local),
+            _ => None,
+        };
+        if consumes != reuse.is_some() {
+            return fail("consumes requires a private last_use base");
+        }
+        if let Some(local) = reuse {
+            return Ok(Storage::Private(ArgMode::Reuses(local)));
+        }
+        let scalar = |t| super::scalar(self.program, t);
+        let flat = match &self.program.types[ty.0 as usize].kind {
+            TypeKind::Array(t) | TypeKind::Set(t) => scalar(*t),
+            TypeKind::Map(k, v) => scalar(*k) && scalar(*v),
+            TypeKind::Record { fields } => fields.iter().all(|f| scalar(f.ty)),
+            _ => false,
+        };
+        if !flat && source != Storage::Outside {
+            if let Operand::Local { local, .. } = base {
+                self.path.shared.insert(*local);
+            }
+            return Ok(Storage::Uncertain);
+        }
+        Ok(Storage::Private(ArgMode::Fresh))
+    }
+
+    fn expr(&mut self, expr: &Expr, retain: bool) -> Checked<Storage> {
+        let mut origin = Storage::Private(ArgMode::Fresh);
+        let separate = match expr {
+            Expr::Operand(value)
+            | Expr::Field { value, .. }
+            | Expr::VariantField { value, .. }
+            | Expr::UnionMember { value, .. }
+            | Expr::ArrayItem { value, .. }
+            | Expr::ArraySlice { value, .. } => {
+                return Ok(if self.read(value, retain)? == Storage::Outside {
+                    Storage::Outside
+                } else {
+                    Storage::Uncertain
+                });
+            }
+            Expr::InjectUnion { value, .. } | Expr::MatchTemplate { value, .. } => {
+                self.read(value, retain)?;
+                false
+            }
+            Expr::Prim { args, .. } | Expr::Check { args, .. } => {
+                for arg in args {
+                    self.read(arg, false)?;
+                }
+                false
+            }
+            Expr::Record { fields, .. }
+            | Expr::Variant { fields, .. }
+            | Expr::Set { items: fields, .. } => self.store(fields)?,
+            Expr::Map { entries, .. } => self.store(entries.iter().flat_map(|(k, v)| [k, v]))?,
+            Expr::Array { items, .. } => {
+                let mut safe = true;
+                for element in items {
+                    let (Element::Item(v) | Element::Spread(v)) = element;
+                    safe &= self.read(v, true)? == Storage::Outside
+                        && matches!(element, Element::Item(_));
+                }
+                safe
+            }
+            Expr::Closure {
+                captures, evidence, ..
+            } => self.store(captures)? && evidence.is_empty(),
+            Expr::Grow {
+                base,
+                args,
+                ty,
+                consumes,
+                ..
+            } => {
+                origin = self.update(base, *ty, *consumes)?;
+                self.store(args)?
+            }
+            Expr::RecordUpdate {
+                base,
+                fields,
+                ty,
+                consumes,
+            } => {
+                origin = self.update(base, *ty, *consumes)?;
+                self.store(fields.iter().map(|(_, v)| v))?
+            }
+            Expr::Interpolate { parts } => {
+                for part in parts {
+                    if let TextPart::Value { value, .. } = part {
+                        self.read(value, false)?;
+                    }
+                }
+                true
+            }
+            Expr::Call(call) => {
+                if let Callee::Closure(value) = &call.callee {
+                    self.read(value, true)?;
+                }
+                let copy = matches!(call.callee, Callee::Function(id) if self.program.function(id).instance.source == "$copy");
+                for arg in &call.args {
+                    self.read(arg, !copy)?;
+                }
+                self.routes(&call.on_failure)?;
+                copy
+            }
+            Expr::Switch(s) => {
+                self.read(&s.on, false)?;
+                return self.branches(s.cases.iter().map(|c| &c.body).chain(&s.default), retain);
+            }
+            Expr::If {
+                condition,
+                then,
+                otherwise,
+                ..
+            } => {
+                self.read(condition, false)?;
+                return self.branches([then, otherwise].into_iter(), retain);
+            }
+            Expr::Block(b) => return self.block(b, retain),
+            Expr::With(w) => {
+                self.store(&w.args)?;
+                self.routes(&w.setup_failure)?;
+                return self.block(&w.body, retain);
+            }
+            Expr::Catch(c) => {
+                self.block(&c.body, true)?;
+                if let Some(exits) = self.catches.remove(&c.region) {
+                    self.path.merge(exits);
+                }
+                false
+            }
+            Expr::Undecided { operation, .. } => return self.expr(operation, retain),
+        };
+        Ok(if separate { origin } else { Storage::Uncertain })
+    }
+}

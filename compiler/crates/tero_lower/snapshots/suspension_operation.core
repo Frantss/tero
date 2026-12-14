@@ -60,7 +60,7 @@ fn f4 slow_console.wait_for(l0: Unit) -> Int
   instance slow_console.wait_for <> []
   evidence [c0]; captures []; fails []
   local l0 environment: Unit scalar
-  local l1 line: Option owned
+  local l1 line: Option borrowed
   body source {
     let l1 = call operation c0.0 via param 0() -> Option suspends defects [host.console.no_fail]
     yield 1i

@@ -2,7 +2,8 @@ use std::collections::HashSet;
 
 use tero_library::{Intrinsic, host_defects};
 
-use crate::analysis::{assign_tail_groups, is_scalar_type, mode_fits, rederive};
+mod ownership;
+use crate::analysis::assign_tail_groups;
 use crate::{
     ArrayIndex, Block, BlockEnd, Call, Callee, CapabilityId, Case, CaseTest, Catch, Element,
     EvidenceRef, Expr, FailAction, FailExit, FailRoute, Function, FunctionId, FunctionKind, GrowOp,
@@ -13,6 +14,20 @@ use crate::{
 pub fn validate(program: &Program) -> Result<(), String> {
     let validator = Validator { program };
     validator.program()
+}
+
+fn scalar(program: &Program, ty: TypeId) -> bool {
+    match &program.types[ty.0 as usize].kind {
+        TypeKind::Bool
+        | TypeKind::Int
+        | TypeKind::Float
+        | TypeKind::Decimal
+        | TypeKind::Unit
+        | TypeKind::Never => true,
+        TypeKind::Time(t) => !matches!(t, TimeKind::ZonedDateTime | TimeKind::TimeZone),
+        TypeKind::Sum { variants } => variants.iter().all(|v| v.fields.is_empty()),
+        _ => false,
+    }
 }
 
 struct Validator<'a> {
@@ -150,7 +165,10 @@ impl Validator<'_> {
         if undecided != declared {
             return fail("Program.undecided does not list the Expr::Undecided nodes");
         }
-        self.ownership()?;
+        for (index, function) in program.functions.iter().enumerate() {
+            ownership::check(program, function)
+                .map_err(|message| format!("f{index} {}: {message}", function.name))?;
+        }
         Ok(())
     }
 
@@ -274,67 +292,6 @@ impl Validator<'_> {
         Ok(())
     }
 
-    fn ownership(&self) -> Checked {
-        for (index, function) in self.program.functions.iter().enumerate() {
-            let mut copy = function.clone();
-            let problems = rederive(&mut copy, &self.program.types, &self.program.constants);
-            if let Some(problem) = problems.first() {
-                return fail(format!("f{index} {}: {problem}", function.name));
-            }
-            for (local, (actual, expected)) in function.locals.iter().zip(&copy.locals).enumerate()
-            {
-                if actual.ownership != expected.ownership {
-                    return fail(format!(
-                        "f{index} {}: local l{local} {} is {:?}, derived {:?}",
-                        function.name, actual.name, actual.ownership, expected.ownership
-                    ));
-                }
-            }
-            if function.body != copy.body {
-                return fail(format!(
-                    "f{index} {}: last_use, consumes or argument modes are not the derived ones",
-                    function.name
-                ));
-            }
-        }
-        for (index, function) in self.program.functions.iter().enumerate() {
-            for (position, param) in function.params.iter().enumerate() {
-                let decl = &function.locals[param.0 as usize];
-                if decl.ownership == Ownership::Scalar {
-                    continue;
-                }
-                let owned = decl.ownership == Ownership::Owned;
-                if owned
-                    && (function.tail_group.is_none() || function.kind != FunctionKind::Declared)
-                {
-                    return fail(format!(
-                        "f{index} {}: an owned parameter needs a function in a tail group",
-                        function.name
-                    ));
-                }
-                for (caller_index, caller) in self.program.functions.iter().enumerate() {
-                    let mut bad = false;
-                    visit_tail_calls(&caller.body, &mut |tail| {
-                        if tail.call.callee == Callee::Function(FunctionId(index as u32)) {
-                            bad |= !tail
-                                .arg_modes
-                                .get(position)
-                                .is_some_and(|mode| mode_fits(*mode, owned));
-                        }
-                    });
-                    if bad {
-                        return fail(format!(
-                            "f{caller_index} {}: a tail call passes an argument that does not fit the {} parameter {position} of f{index}",
-                            caller.name,
-                            if owned { "owned" } else { "borrowed" }
-                        ));
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-
     fn literal_type(&self, literal: &Literal) -> Checked<TypeId> {
         let found = match literal {
             Literal::Bool(_) => self.find_type(|k| matches!(k, TypeKind::Bool)),
@@ -374,7 +331,7 @@ impl Validator<'_> {
         }
         for (index, decl) in function.locals.iter().enumerate() {
             self.type_in_range(decl.ty, &format!("local l{index}"))?;
-            let scalar = is_scalar_type(&self.program.types, decl.ty);
+            let scalar = scalar(self.program, decl.ty);
             if scalar != (decl.ownership == Ownership::Scalar) {
                 return fail(format!(
                     "local l{index} {} has ownership {:?} for a {} type",
@@ -1338,42 +1295,6 @@ impl Validator<'_> {
                 self.expr(context, operation, false)
             }
         }
-    }
-}
-
-fn visit_tail_calls(block: &Block, visit: &mut dyn FnMut(&crate::TailCall)) {
-    fn expr(expression: &Expr, visit: &mut dyn FnMut(&crate::TailCall)) {
-        match expression {
-            Expr::Switch(switch) => {
-                for case in &switch.cases {
-                    visit_tail_calls(&case.body, visit);
-                }
-                if let Some(default) = &switch.default {
-                    visit_tail_calls(default, visit);
-                }
-            }
-            Expr::If {
-                then, otherwise, ..
-            } => {
-                visit_tail_calls(then, visit);
-                visit_tail_calls(otherwise, visit);
-            }
-            Expr::Block(block) => visit_tail_calls(block, visit),
-            Expr::With(with) => visit_tail_calls(&with.body, visit),
-            Expr::Catch(catch) => visit_tail_calls(&catch.body, visit),
-            Expr::Undecided { operation, .. } => expr(operation, visit),
-            _ => {}
-        }
-    }
-    for statement in &block.statements {
-        match statement {
-            Stmt::Let { value, .. } | Stmt::Do { value, .. } => expr(value, visit),
-        }
-    }
-    match &block.end {
-        BlockEnd::Yield(value) => expr(value, visit),
-        BlockEnd::TailCall(tail) => visit(tail),
-        _ => {}
     }
 }
 

@@ -15,7 +15,7 @@ fn f0 main() -> ExitCode
   kind Entry; suspends false; tail_group -
   instance main <> []
   evidence []; captures []; fails []
-  local l0 paid: Result owned
+  local l0 paid: Result borrowed
   local l1 _variant: ExitCode owned
   body source {
     yield with r0 h0() evidence [] suspends false -> ExitCode {

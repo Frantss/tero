@@ -1,0 +1,169 @@
+mod support;
+
+use tero_base::BuildMode;
+use tero_core::*;
+use tero_driver::{Stop, compile};
+
+fn project(source: &str) -> Program {
+    let mut files = support::read_program("hello");
+    files.insert("app/main.tero", source);
+    let built = compile(&files, BuildMode::Program, Stop::AfterLower);
+    assert!(
+        built.diagnostics.is_empty(),
+        "{:?}\n{source}",
+        built.diagnostics
+    );
+    built.core.unwrap()
+}
+
+const TYPES: &str = "type P = { x: Int, y: Int };
+type W = { inner: P };
+fn id(p: P) -> P { return p; }
+fn make(p: P) -> () => Int { return () => p.x; }";
+
+fn straight(before: &str, base: &str, after: &str) -> Program {
+    project(&format!(
+        "{TYPES}
+fn main() -> ExitCode {{
+  let a = P {{ x: 1i, y: 2i }};
+  {before}
+  let c = P {{ ...{base}, x: 10i }};
+  return ExitCode.Failure {{ code: {after} + c.x }};
+}}"
+    ))
+}
+
+fn refuses_overwrite(mut program: Program, name: &str) {
+    let text = print_program(&program);
+    let function = program
+        .functions
+        .iter_mut()
+        .find(|f| f.name == name)
+        .unwrap();
+    let (base, consumes) = function
+        .body
+        .statements
+        .iter_mut()
+        .find_map(|s| match s {
+            Stmt::Let {
+                value: Expr::RecordUpdate { base, consumes, .. },
+                ..
+            } => Some((base, consumes)),
+            _ => None,
+        })
+        .unwrap();
+    assert!(!*consumes, "[memory.reuse.in_place]\n{text}");
+    let Operand::Local { local, last_use } = base else {
+        panic!()
+    };
+    *last_use = true;
+    *consumes = true;
+    function.locals[local.0 as usize].ownership = Ownership::Owned;
+    if let BlockEnd::TailCall(tail) = &mut function.body.end {
+        tail.arg_modes[1] = ArgMode::Reuses(*local);
+    }
+    assert!(
+        validate(&program).is_err(),
+        "[memory.value.semantics]\n{text}"
+    );
+}
+
+#[test]
+fn record_keeps_its_field_alive() {
+    refuses_overwrite(
+        straight("let w = W { inner: a };", "a", "w.inner.x"),
+        "main",
+    );
+}
+
+#[test]
+fn variant_keeps_its_payload_alive() {
+    refuses_overwrite(
+        straight(
+            "let w = Option.Some { value: a };",
+            "a",
+            "match w { Option.Some { value } => value.x, Option.None => 0i }",
+        ),
+        "main",
+    );
+}
+
+#[test]
+fn ordinary_call_can_return_its_argument() {
+    refuses_overwrite(straight("let b = id(a);", "b", "a.x"), "main");
+}
+
+#[test]
+fn returned_closure_keeps_its_capture_alive() {
+    refuses_overwrite(straight("let g = make(a);", "a", "g()"), "main");
+}
+
+#[test]
+fn sibling_tail_argument_keeps_accumulator_alive() {
+    let p = project(&format!(
+        "{TYPES}
+fn step(w: W, acc: P, i: Int) -> Int {{
+  let previous = w.inner.x;
+  return step(W {{ inner: acc }}, P {{ ...acc, x: i }}, i + previous);
+}}
+fn main() -> ExitCode {{
+  let a = P {{ x: 1i, y: 2i }};
+  return ExitCode.Failure {{ code: step(W {{ inner: a }}, a, 1i) }};
+}}"
+    ));
+    refuses_overwrite(p, "step");
+}
+
+#[test]
+fn tail_argument_returned_by_identity_needs_a_copy() {
+    let mut p = project(&format!(
+        "{TYPES}
+fn grow(acc: P, i: Int) -> Int {{ return acc.x + i; }}
+fn start(source: P) -> Int {{
+  let b = id(source);
+  return grow(b, 0i);
+}}
+fn main() -> ExitCode {{
+  return ExitCode.Failure {{ code: start(P {{ x: 1i, y: 2i }}) }};
+}}"
+    ));
+    let text = print_program(&p);
+    let start = p.functions.iter_mut().find(|f| f.name == "start").unwrap();
+    let BlockEnd::TailCall(tail) = &mut start.body.end else {
+        panic!()
+    };
+    assert_eq!(tail.arg_modes[0], ArgMode::Fresh);
+    assert_eq!(
+        start.locals[1].ownership,
+        Ownership::Borrowed,
+        "[memory.value.semantics]\n{text}"
+    );
+    start.body.statements.pop();
+    tail.call.args[0] = Operand::Local {
+        local: LocalId(1),
+        last_use: true,
+    };
+    assert!(validate(&p).unwrap_err().contains("cannot be proven"));
+    let start = p.functions.iter_mut().find(|f| f.name == "start").unwrap();
+    start.locals[1].ownership = Ownership::Owned;
+    assert!(validate(&p).is_err());
+}
+
+#[test]
+fn collections_and_nested_blocks_retain_their_inputs() {
+    for (before, after) in [
+        ("let w = [a];", "match w { [first] => first.x, _ => 0i }"),
+        (
+            "let w = #{ 0i: a };",
+            "match Map.get(w, 0i) { Option.Some { value } => value.x, Option.None => 0i }",
+        ),
+        (
+            "let w = #[a];",
+            "match Set.contains(w, c) { true => 1i, false => 0i }",
+        ),
+        ("let w = { return a; };", "w.x"),
+        ("let r = W { inner: a }; let w = id(r.inner);", "w.x"),
+    ] {
+        refuses_overwrite(straight(before, "a", after), "main");
+    }
+}

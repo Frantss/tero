@@ -10,7 +10,7 @@ fn f0 main() -> ExitCode
   kind Entry; suspends false; tail_group -
   instance main <> []
   evidence []; captures []; fails []
-  local l0 text: String owned
+  local l0 text: String borrowed
   local l1 _variant: ExitCode owned
   body source {
     let l0 = call f1("", 0i, 5i) -> String

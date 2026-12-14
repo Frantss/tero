@@ -39,8 +39,8 @@ fn f2 read() -> Int
   kind Declared; suspends false; tail_group -
   instance read <> []
   evidence [c0]; captures []; fails []
-  local l0 text: Option#4 owned
-  local l1 number: Option#5 owned
+  local l0 text: Option#4 borrowed
+  local l1 number: Option#5 borrowed
   body source {
     do call operation c0.0 via param 0("a") -> Unit
     let l0 = call operation c0.2 via param 0("a") -> Option#4

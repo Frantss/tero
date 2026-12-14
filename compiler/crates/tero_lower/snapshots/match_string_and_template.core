@@ -23,7 +23,7 @@ fn f1 code(l0: String) -> Int
   instance code <> []
   evidence []; captures []; fails []
   local l0 text: String borrowed
-  local l1 _template: Option owned
+  local l1 _template: Option borrowed
   local l2 _captures: Array<String> borrowed
   local l3 number: String borrowed
   body source {
@@ -35,7 +35,7 @@ fn f1 code(l0: String) -> Int
         let l1 = match_template l0! ["inv_" _] -> Option
         yield switch l1: Option -> Int {
           case variant 0 source {
-            let l2 = variant_field l1#0.0 of Option
+            let l2 = variant_field l1!#0.0 of Option
             let l3 = array_item l2! front 0 of Array<String>
             yield 1i
           }

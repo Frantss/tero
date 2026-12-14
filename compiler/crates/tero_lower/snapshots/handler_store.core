@@ -19,7 +19,7 @@ fn f0 main() -> ExitCode
   kind Entry; suspends false; tail_group -
   instance main <> []
   evidence []; captures []; fails []
-  local l0 found: Option owned
+  local l0 found: Option borrowed
   local l1 _variant: ExitCode owned
   body source {
     yield with r0 h0() evidence [] suspends false -> ExitCode {
@@ -52,7 +52,7 @@ fn f2 tracing_store.cleanup(l0: tracing_store) -> Unit
   local l1 prefix: String borrowed
   local l2 _text: String owned
   body source {
-    let l1 = field l0.0 of tracing_store
+    let l1 = field l0!.0 of tracing_store
     let l2 = interpolate "closing " {l1!: String}
     do call operation c0.0 via param 0(l2!) -> Unit defects [host.console.no_fail]
     yield ()
@@ -88,7 +88,7 @@ fn f5 tracing_store.get(l0: tracing_store, l1: String) -> Option
   local l3 _text: String owned
   local l4 _variant: Option owned
   body source {
-    let l2 = field l0.1 of tracing_store
+    let l2 = field l0!.1 of tracing_store
     let l3 = interpolate "get " {l1!: String}
     do call operation c0.0 via param 0(l3!) -> Unit defects [host.console.no_fail]
     let l4 = variant Option#0 (l2!)

@@ -12,7 +12,7 @@ fn f0 main() -> ExitCode
   evidence []; captures []; fails []
   local l0 _array: Array<Int> owned
   local l1 _array: Array<Int> owned
-  local l2 items: Array<Int> owned
+  local l2 items: Array<Int> borrowed
   local l3 _variant: ExitCode owned
   body source {
     let l0 = array Array<Int> []

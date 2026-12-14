@@ -13,9 +13,9 @@ fn f0 main() -> ExitCode
   instance main <> []
   evidence []; captures []; fails []
   local l0 items: Array<Int> owned
-  local l1 more: Array<Int> owned
-  local l2 other: Array<Int> owned
-  local l3 all: Array<Int> owned
+  local l1 more: Array<Int> borrowed
+  local l2 other: Array<Int> borrowed
+  local l3 all: Array<Int> borrowed
   local l4 table: Map<String, Int> owned
   local l5 unique: Set<Int> owned
   local l6 _variant: ExitCode owned
@@ -57,7 +57,7 @@ fn f3 spread(l0: Array<Int>, l1: Int) -> Array<Int>
   evidence []; captures []; fails []
   local l0 first: Array<Int> borrowed
   local l1 second: Int scalar
-  local l2 _array: Array<Int> owned
+  local l2 _array: Array<Int> borrowed
   body source {
     let l2 = array Array<Int> [0i, ...l0!, l1!]
     yield l2!

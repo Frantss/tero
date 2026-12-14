@@ -13,13 +13,13 @@ fn f0 main() -> ExitCode
   instance main <> []
   evidence []; captures []; fails []
   local l0 _array: Array<Int> owned
-  local l1 one: Box owned
+  local l1 one: Box borrowed
   local l2 equal: Bool scalar
   local l3 _variant: ExitCode owned
   body source {
     let l0 = array Array<Int> [1i, 2i]
     let l1 = record Box (l0!)
-    let l2 = call f1(l1, l1!) -> Bool
+    let l2 = call f1(l1, l1) -> Bool
     let l3 = variant ExitCode#0 ()
     yield l3!
   }

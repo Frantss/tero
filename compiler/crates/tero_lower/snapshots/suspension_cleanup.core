@@ -44,7 +44,7 @@ fn f2 slow_log.cleanup(l0: Unit) -> Unit
   instance slow_log.cleanup <> []
   evidence [c0]; captures []; fails []
   local l0 environment: Unit scalar
-  local l1 last: Option owned
+  local l1 last: Option borrowed
   body source {
     let l1 = call operation c0.1 via param 0() -> Option suspends defects [host.console.no_fail]
     yield ()

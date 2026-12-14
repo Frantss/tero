@@ -1,0 +1,27 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 Unit
+  t3 String
+capabilities
+  c0 Console host Console
+    slot 0 print<>(String) -> Unit
+handlers
+  h0 native_console -> c0 host Console
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _text: String owned
+  local l1 _variant: ExitCode owned
+  body source {
+    yield with r0 h0() evidence [] suspends false -> ExitCode {
+      body source {
+        let l0 = interpolate {"Tero": String} " has " {3i: Int} " users"
+        do call operation c0.0 via region 0(l0!) -> Unit defects [host.console.no_fail]
+        let l1 = variant ExitCode#0 ()
+        yield l1!
+      }
+    }
+  }

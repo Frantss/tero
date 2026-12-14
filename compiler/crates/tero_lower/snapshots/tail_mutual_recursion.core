@@ -11,7 +11,7 @@ fn f0 main() -> ExitCode
   instance main <> []
   evidence []; captures []; fails []
   local l0 _record: Total owned
-  local l1 result: Total owned
+  local l1 result: Total borrowed
   local l2 sum: Int scalar
   local l3 _variant: ExitCode owned
   body source {

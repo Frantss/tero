@@ -29,10 +29,10 @@ fn f1 main_work() -> Int
   kind Declared; suspends true; tail_group -
   instance main_work <> []
   evidence [c0]; captures []; fails []
-  local l0 _closure: () => Option owned
-  local l1 line: Option owned
+  local l0 _closure: () => Option borrowed
+  local l1 line: Option borrowed
   local l2 _closure: () => Option owned
-  local l3 none: Option owned
+  local l3 none: Option borrowed
   body source {
     let l0 = closure f2 captures [] evidence [param 0]
     let l1 = call f3(l0!) -> Option suspends
@@ -44,7 +44,7 @@ fn f2 main_work.closure0() -> Option
   kind FunctionValue; suspends true; tail_group -
   instance main_work#1.closure0 <> []
   evidence [c0]; captures []; fails []
-  local l0 _call: Option owned
+  local l0 _call: Option borrowed
   body source {
     let l0 = call operation c0.0 via param 0() -> Option suspends defects [host.console.no_fail]
     yield l0!

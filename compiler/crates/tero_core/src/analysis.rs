@@ -20,100 +20,67 @@ pub fn is_scalar_type(types: &[TypeDef], ty: TypeId) -> bool {
     }
 }
 
-fn walk_lets(block: &Block, visit: &mut dyn FnMut(LocalId, &Expr)) {
-    fn nested(expr: &Expr, visit: &mut dyn FnMut(LocalId, &Expr)) {
-        match expr {
-            Expr::Switch(switch) => {
-                for case in &switch.cases {
-                    walk_lets(&case.body, visit);
-                }
-                if let Some(default) = &switch.default {
-                    walk_lets(default, visit);
-                }
-            }
-            Expr::If {
-                then, otherwise, ..
-            } => {
-                walk_lets(then, visit);
-                walk_lets(otherwise, visit);
-            }
-            Expr::Block(block) => walk_lets(block, visit),
-            Expr::With(with) => walk_lets(&with.body, visit),
-            Expr::Catch(catch) => walk_lets(&catch.body, visit),
-            Expr::Undecided { operation, .. } => nested(operation, visit),
-            _ => {}
-        }
+fn flat(types: &[TypeDef], ty: TypeId) -> bool {
+    match &types[ty.0 as usize].kind {
+        TypeKind::Record { fields } => fields.iter().all(|f| is_scalar_type(types, f.ty)),
+        TypeKind::Array(item) | TypeKind::Set(item) => is_scalar_type(types, *item),
+        TypeKind::Map(k, v) => is_scalar_type(types, *k) && is_scalar_type(types, *v),
+        _ => false,
     }
-    for statement in &block.statements {
-        match statement {
-            Stmt::Let { local, value, .. } => {
-                visit(*local, value);
-                nested(value, visit);
-            }
-            Stmt::Do { value, .. } => nested(value, visit),
-        }
-    }
-    if let BlockEnd::Yield(expr) = &block.end {
-        nested(expr, visit);
-    }
-}
-
-fn alias_parents(function: &Function, types: &[TypeDef]) -> HashMap<LocalId, Vec<LocalId>> {
-    let mut parents: HashMap<LocalId, Vec<LocalId>> = HashMap::new();
-    let mut note = |local: LocalId, base: &Operand| {
-        if let Operand::Local { local: base, .. } = base
-            && !is_scalar_type(types, function.locals[local.0 as usize].ty)
-        {
-            parents.entry(local).or_default().push(*base);
-        }
-    };
-    walk_lets(&function.body, &mut |local, value| match value {
-        Expr::Field { value, .. }
-        | Expr::VariantField { value, .. }
-        | Expr::UnionMember { value, .. }
-        | Expr::ArrayItem { value, .. }
-        | Expr::ArraySlice { value, .. } => note(local, value),
-        Expr::Closure { captures, .. } => {
-            for capture in captures {
-                if let Operand::Local { local: base, .. } = capture
-                    && !is_scalar_type(types, function.locals[base.0 as usize].ty)
-                {
-                    note(local, capture);
-                }
-            }
-        }
-        _ => {}
-    });
-    parents
 }
 
 pub fn recompute_last_use(function: &mut Function, types: &[TypeDef]) {
+    mark_uses(function, types, &HashSet::new());
+}
+
+fn mark_uses(function: &mut Function, types: &[TypeDef], copies: &HashSet<FunctionId>) {
     let mut analysis = LastUse {
         region_live_out: HashMap::new(),
-        parents: alias_parents(function, types),
+        pinned: HashSet::new(),
+        types,
+        locals: &function.locals,
+        copies,
+        retain_result: false,
     };
-    let mut live = HashSet::new();
-    analysis.block(&mut function.body, &mut live);
+    analysis.block(&mut function.body, &mut HashSet::new());
+    if !analysis.pinned.is_empty() {
+        analysis.block(&mut function.body, &mut HashSet::new());
+    }
 }
 
-struct LastUse {
+struct LastUse<'a> {
     region_live_out: HashMap<RegionId, HashSet<LocalId>>,
-    parents: HashMap<LocalId, Vec<LocalId>>,
+    pinned: HashSet<LocalId>,
+    types: &'a [TypeDef],
+    locals: &'a [LocalDecl],
+    copies: &'a HashSet<FunctionId>,
+    retain_result: bool,
 }
 
-impl LastUse {
+impl LastUse<'_> {
     fn read(&self, operand: &mut Operand, live: &mut HashSet<LocalId>) {
         if let Operand::Local { local, last_use } = operand {
-            *last_use = live.insert(*local);
-            let mut pending = vec![*local];
-            while let Some(current) = pending.pop() {
-                if let Some(parents) = self.parents.get(&current) {
-                    for parent in parents {
-                        live.insert(*parent);
-                        pending.push(*parent);
-                    }
-                }
-            }
+            *last_use = live.insert(*local) && !self.pinned.contains(local);
+        }
+    }
+
+    fn retain(&mut self, operand: &mut Operand, live: &mut HashSet<LocalId>) {
+        self.read(operand, live);
+        if let Operand::Local {
+            local,
+            last_use: false,
+        } = operand
+            && !is_scalar_type(self.types, self.locals[local.0 as usize].ty)
+        {
+            self.pinned.insert(*local);
+        }
+    }
+
+    fn projection(&mut self, operand: &mut Operand, live: &mut HashSet<LocalId>) {
+        if self.retain_result {
+            self.retain(operand, live);
+        } else {
+            self.read(operand, live);
         }
     }
 
@@ -122,7 +89,7 @@ impl LastUse {
             BlockEnd::Yield(expr) => self.expr(expr, live),
             BlockEnd::TailCall(tail) => {
                 live.clear();
-                self.call(&mut tail.call, live);
+                self.call(&mut tail.call, live, true);
             }
             BlockEnd::Fail { value, exit, .. } => {
                 live.clear();
@@ -131,15 +98,23 @@ impl LastUse {
                 {
                     live.extend(after.iter().copied());
                 }
-                self.read(value, live);
+                self.retain(value, live);
             }
             BlockEnd::Unreachable(_) => live.clear(),
         }
+        let outer = self.retain_result;
         for statement in block.statements.iter_mut().rev() {
+            self.retain_result = match statement {
+                Stmt::Let { local, .. } => {
+                    !is_scalar_type(self.types, self.locals[local.0 as usize].ty)
+                }
+                Stmt::Do { .. } => false,
+            };
             match statement {
                 Stmt::Let { value, .. } | Stmt::Do { value, .. } => self.expr(value, live),
             }
         }
+        self.retain_result = outer;
     }
 
     fn branches(&mut self, blocks: Vec<&mut Block>, live: &mut HashSet<LocalId>) {
@@ -153,8 +128,8 @@ impl LastUse {
         *live = union;
     }
 
-    fn call(&mut self, call: &mut crate::Call, live: &mut HashSet<LocalId>) {
-        for route in &call.on_failure {
+    fn routes(&mut self, routes: &mut [crate::FailRoute], live: &mut HashSet<LocalId>) {
+        for route in routes.iter() {
             let exit = match &route.action {
                 FailAction::Exit(exit) => exit,
                 FailAction::Map { exit, .. } => exit,
@@ -165,24 +140,32 @@ impl LastUse {
                 live.extend(after.iter().copied());
             }
         }
-        for route in call.on_failure.iter_mut().rev() {
+        for route in routes.iter_mut().rev() {
             if let FailAction::Map { captures, .. } = &mut route.action {
                 for capture in captures.iter_mut().rev() {
-                    self.read(capture, live);
+                    self.retain(capture, live);
                 }
             }
         }
+    }
+
+    fn call(&mut self, call: &mut crate::Call, live: &mut HashSet<LocalId>, tail: bool) {
+        self.routes(&mut call.on_failure, live);
         for argument in call.args.iter_mut().rev() {
-            self.read(argument, live);
+            if tail || matches!(call.callee, Callee::Function(id) if self.copies.contains(&id)) {
+                self.read(argument, live);
+            } else {
+                self.retain(argument, live);
+            }
         }
         if let Callee::Closure(operand) = &mut call.callee {
-            self.read(operand, live);
+            self.retain(operand, live);
         }
     }
 
     fn expr(&mut self, expr: &mut Expr, live: &mut HashSet<LocalId>) {
         match expr {
-            Expr::Operand(operand) => self.read(operand, live),
+            Expr::Operand(operand) => self.projection(operand, live),
             Expr::Prim { args, .. } => {
                 for operand in args.iter_mut().rev() {
                     self.read(operand, live);
@@ -195,14 +178,14 @@ impl LastUse {
                 fields: operands, ..
             } => {
                 for operand in operands.iter_mut().rev() {
-                    self.read(operand, live);
+                    self.retain(operand, live);
                 }
             }
             Expr::Set {
                 items: operands, ..
             } => {
                 for operand in operands.iter_mut().rev() {
-                    self.read(operand, live);
+                    self.retain(operand, live);
                 }
             }
             Expr::InjectUnion { value, .. }
@@ -211,32 +194,42 @@ impl LastUse {
             | Expr::UnionMember { value, .. }
             | Expr::ArrayItem { value, .. }
             | Expr::ArraySlice { value, .. }
-            | Expr::MatchTemplate { value, .. } => self.read(value, live),
+            | Expr::MatchTemplate { value, .. } => self.projection(value, live),
             Expr::Array { items, .. } => {
                 for item in items.iter_mut().rev() {
                     match item {
                         Element::Item(operand) | Element::Spread(operand) => {
-                            self.read(operand, live)
+                            self.retain(operand, live)
                         }
                     }
                 }
             }
-            Expr::Grow { base, args, .. } => {
+            Expr::Grow { base, args, ty, .. } => {
                 for operand in args.iter_mut().rev() {
-                    self.read(operand, live);
+                    self.retain(operand, live);
                 }
-                self.read(base, live);
+                if flat(self.types, *ty) {
+                    self.read(base, live);
+                } else {
+                    self.retain(base, live);
+                }
             }
-            Expr::RecordUpdate { base, fields, .. } => {
+            Expr::RecordUpdate {
+                base, fields, ty, ..
+            } => {
                 for (_, operand) in fields.iter_mut().rev() {
-                    self.read(operand, live);
+                    self.retain(operand, live);
                 }
-                self.read(base, live);
+                if flat(self.types, *ty) {
+                    self.read(base, live);
+                } else {
+                    self.retain(base, live);
+                }
             }
             Expr::Map { entries, .. } => {
                 for (key, value) in entries.iter_mut().rev() {
-                    self.read(value, live);
-                    self.read(key, live);
+                    self.retain(value, live);
+                    self.retain(key, live);
                 }
             }
             Expr::Interpolate { parts } => {
@@ -248,10 +241,10 @@ impl LastUse {
             }
             Expr::Closure { captures, .. } => {
                 for operand in captures.iter_mut().rev() {
-                    self.read(operand, live);
+                    self.retain(operand, live);
                 }
             }
-            Expr::Call(call) => self.call(call, live),
+            Expr::Call(call) => self.call(call, live, false),
             Expr::Switch(switch) => {
                 let mut blocks: Vec<&mut Block> =
                     switch.cases.iter_mut().map(|case| &mut case.body).collect();
@@ -273,20 +266,17 @@ impl LastUse {
             Expr::Block(block) => self.block(block, live),
             Expr::With(with) => {
                 self.block(&mut with.body, live);
-                for route in with.setup_failure.iter_mut().rev() {
-                    if let FailAction::Map { captures, .. } = &mut route.action {
-                        for capture in captures.iter_mut().rev() {
-                            self.read(capture, live);
-                        }
-                    }
-                }
+                self.routes(&mut with.setup_failure, live);
                 for operand in with.args.iter_mut().rev() {
-                    self.read(operand, live);
+                    self.retain(operand, live);
                 }
             }
             Expr::Catch(catch) => {
                 self.region_live_out.insert(catch.region, live.clone());
+                let outer = self.retain_result;
+                self.retain_result = true;
                 self.block(&mut catch.body, live);
+                self.retain_result = outer;
             }
             Expr::Check { args, .. } => {
                 for operand in args.iter_mut().rev() {
@@ -307,6 +297,14 @@ pub(crate) enum Prov {
 }
 
 impl Prov {
+    fn allocation(independent: bool) -> Self {
+        if independent {
+            Self::Fresh
+        } else {
+            Self::Unknown
+        }
+    }
+
     fn join(self, other: Prov) -> Prov {
         match (self, other) {
             (Prov::Never, other) | (other, Prov::Never) => other,
@@ -317,7 +315,11 @@ impl Prov {
     }
 }
 
-pub(crate) fn derive_ownership(function: &mut Function, types: &[TypeDef]) -> Vec<Prov> {
+fn derive_ownership(
+    function: &mut Function,
+    types: &[TypeDef],
+    copies: &HashSet<FunctionId>,
+) -> Vec<Prov> {
     let Function {
         params,
         captures,
@@ -348,12 +350,14 @@ pub(crate) fn derive_ownership(function: &mut Function, types: &[TypeDef]) -> Ve
         locals,
         prov: &mut prov,
         types,
+        copies,
     };
     deriver.block(body);
     prov
 }
 
 struct Deriver<'a> {
+    copies: &'a HashSet<FunctionId>,
     locals: &'a mut Vec<LocalDecl>,
     prov: &'a mut Vec<Prov>,
     types: &'a [TypeDef],
@@ -379,7 +383,7 @@ impl Deriver<'_> {
                     let decl = &mut self.locals[local.0 as usize];
                     decl.ownership = if is_scalar_type(self.types, decl.ty) {
                         Ownership::Scalar
-                    } else if provenance == Prov::Fresh || provenance == Prov::Never {
+                    } else if provenance == Prov::Fresh {
                         Ownership::Owned
                     } else {
                         Ownership::Borrowed
@@ -391,14 +395,42 @@ impl Deriver<'_> {
             }
         }
         match &block.end {
+            BlockEnd::Yield(expr)
+                if matches!(expr.as_ref(), Expr::RecordUpdate { .. } | Expr::Grow { .. }) =>
+            {
+                Prov::Unknown
+            }
             BlockEnd::Yield(expr) => self.expr(expr),
             _ => Prov::Never,
         }
     }
 
+    fn independent_base(&self, base: &Operand, ty: TypeId) -> bool {
+        match operand_prov(self.prov, base) {
+            Prov::Fresh | Prov::Static => true,
+            Prov::Unknown | Prov::Never => flat(self.types, ty),
+        }
+    }
+
+    fn standalone(&self, value: &Operand) -> bool {
+        match value {
+            Operand::Local { local, .. } => {
+                is_scalar_type(self.types, self.locals[local.0 as usize].ty)
+                    || self.prov[local.0 as usize] == Prov::Static
+            }
+            _ => true,
+        }
+    }
+
     fn expr(&mut self, expr: &Expr) -> Prov {
         match expr {
-            Expr::Operand(operand) => operand_prov(self.prov, operand),
+            Expr::Operand(operand) => {
+                if self.standalone(operand) {
+                    Prov::Static
+                } else {
+                    Prov::Unknown
+                }
+            }
             Expr::Field { value, .. }
             | Expr::VariantField { value, .. }
             | Expr::UnionMember { value, .. }
@@ -430,10 +462,44 @@ impl Deriver<'_> {
             Expr::With(with) => self.block(&with.body),
             Expr::Catch(catch) => {
                 self.block(&catch.body);
-                Prov::Fresh
+                Prov::Unknown
             }
             Expr::Undecided { operation, .. } => self.expr(operation),
-            _ => Prov::Fresh,
+            Expr::Call(call) => Prov::allocation(
+                matches!(call.callee, Callee::Function(id) if self.copies.contains(&id)),
+            ),
+            Expr::Record { fields, .. }
+            | Expr::Variant { fields, .. }
+            | Expr::Set { items: fields, .. } => {
+                Prov::allocation(fields.iter().all(|v| self.standalone(v)))
+            }
+            Expr::Map { entries, .. } => Prov::allocation(
+                entries
+                    .iter()
+                    .all(|(k, v)| self.standalone(k) && self.standalone(v)),
+            ),
+            Expr::Array { items, .. } => Prov::allocation(items.iter().all(|elem| match elem {
+                Element::Item(v) => self.standalone(v),
+                Element::Spread(_) => false,
+            })),
+            Expr::RecordUpdate {
+                base, fields, ty, ..
+            } => Prov::allocation(
+                self.independent_base(base, *ty) && fields.iter().all(|(_, v)| self.standalone(v)),
+            ),
+            Expr::Grow { base, args, ty, .. } => Prov::allocation(
+                self.independent_base(base, *ty) && args.iter().all(|v| self.standalone(v)),
+            ),
+            Expr::Closure {
+                captures, evidence, ..
+            } => {
+                Prov::allocation(evidence.is_empty() && captures.iter().all(|v| self.standalone(v)))
+            }
+            Expr::Interpolate { .. } => Prov::Fresh,
+            Expr::InjectUnion { .. }
+            | Expr::MatchTemplate { .. }
+            | Expr::Prim { .. }
+            | Expr::Check { .. } => Prov::Unknown,
         }
     }
 }
@@ -717,12 +783,12 @@ fn arg_mode(
             }
             match operand_prov(prov, argument) {
                 Prov::Static => Some(ArgMode::Borrowed),
-                Prov::Fresh | Prov::Never => Some(match origins_of.get(local) {
+                Prov::Fresh => Some(match origins_of.get(local) {
                     Some(Origin::Parameter) => ArgMode::OwnedPassThrough,
                     Some(Origin::Consuming(base)) => ArgMode::Reuses(*base),
                     _ => ArgMode::Fresh,
                 }),
-                Prov::Unknown => None,
+                Prov::Unknown | Prov::Never => None,
             }
         }
     }
@@ -756,8 +822,9 @@ fn tail_arguments(
     function: &mut Function,
     scalars: &[bool],
     types: &[TypeDef],
+    copies: &HashSet<FunctionId>,
 ) -> Vec<TailArguments> {
-    let prov = derive_ownership(function, types);
+    let prov = derive_ownership(function, types, copies);
     derive_consumes(function);
     let origins_of = origins(function);
     let mut found = Vec::new();
@@ -769,7 +836,11 @@ fn tail_arguments(
             .iter()
             .map(|argument| arg_mode(&snapshot, &prov, scalars, &origins_of, argument))
             .collect();
-        tail.arg_modes = modes.iter().map(|m| m.unwrap_or(ArgMode::Fresh)).collect();
+        tail.arg_modes = modes
+            .iter()
+            .copied()
+            .collect::<Option<_>>()
+            .unwrap_or_default();
         if let Callee::Function(target) = &tail.call.callee {
             found.push(TailArguments {
                 target: *target,
@@ -787,8 +858,14 @@ pub fn finalize_ownership(
 ) {
     let scalars = constant_scalars(types, constants);
     loop {
+        let copies: HashSet<_> = functions
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.instance.source == "$copy")
+            .map(|(i, _)| FunctionId(i as u32))
+            .collect();
         for function in functions.iter_mut() {
-            recompute_last_use(function, types);
+            mark_uses(function, types, &copies);
         }
         assign_tail_groups(functions);
         for function in functions.iter_mut() {
@@ -807,7 +884,7 @@ pub fn finalize_ownership(
             let mut flips: Vec<(usize, LocalId)> = Vec::new();
             needs_copy.clear();
             for index in 0..functions.len() {
-                let found = tail_arguments(&mut functions[index], &scalars, types);
+                let found = tail_arguments(&mut functions[index], &scalars, types, &copies);
                 let mut per_call = Vec::new();
                 for call in found {
                     let target = &functions[call.target.0 as usize];
@@ -1109,7 +1186,7 @@ fn copy_in_expr(
 pub fn rederive(function: &mut Function, types: &[TypeDef], constants: &[Constant]) -> Vec<String> {
     recompute_last_use(function, types);
     let scalars = constant_scalars(types, constants);
-    let found = tail_arguments(function, &scalars, types);
+    let found = tail_arguments(function, &scalars, types, &HashSet::new());
     let mut problems = Vec::new();
     for call in found {
         if call.modes.iter().any(|mode| mode.is_none()) {

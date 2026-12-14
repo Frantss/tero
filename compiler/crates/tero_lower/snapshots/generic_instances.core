@@ -12,9 +12,9 @@ fn f0 main() -> ExitCode
   evidence []; captures []; fails []
   local l0 a: Int scalar
   local l1 b: Int scalar
-  local l2 c: String owned
+  local l2 c: String borrowed
   local l3 _variant: Option owned
-  local l4 d: Option owned
+  local l4 d: Option borrowed
   local l5 _variant: ExitCode owned
   body source {
     let l0 = call f1(1i) -> Int

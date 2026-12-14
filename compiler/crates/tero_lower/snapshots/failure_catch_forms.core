@@ -17,9 +17,9 @@ fn f0 main() -> ExitCode
   kind Entry; suspends false; tail_group -
   instance main <> []
   evidence []; captures []; fails []
-  local l0 a: Result#5 owned
-  local l1 b: Result#7 owned
-  local l2 c: Result#5 owned
+  local l0 a: Result#5 borrowed
+  local l1 b: Result#7 borrowed
+  local l2 c: Result#5 borrowed
   local l3 _variant: ExitCode owned
   body source {
     yield with r0 h0() evidence [] suspends false -> ExitCode {
@@ -62,7 +62,7 @@ fn f3 partial(l0: Int) -> Result#5
   instance partial <> []
   evidence [c0]; captures []; fails [WrapFailure]
   local l0 amount: Int scalar
-  local l1 _caught: Result#5 owned
+  local l1 _caught: Result#5 borrowed
   body source {
     let l1 = catch r0 handled [PayFailure] error PayFailure -> Result#5 {
       body source {
@@ -79,7 +79,7 @@ fn f4 block_form(l0: Int) -> Result#5
   local l1 first: Int scalar
   local l2 second: Int scalar
   local l3 _value: Int scalar
-  local l4 _caught: Result#5 owned
+  local l4 _caught: Result#5 borrowed
   body source {
     let l4 = catch r0 handled [PayFailure] error PayFailure -> Result#5 {
       body source {
