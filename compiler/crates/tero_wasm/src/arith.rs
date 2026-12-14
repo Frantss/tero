@@ -10,7 +10,7 @@ use wasm_encoder::{BlockType, ValType};
 
 use crate::EmitError;
 use crate::function::FunctionEmitter;
-use crate::layout::Repr;
+use crate::layout::{Repr, Shape};
 use crate::program::memory_argument;
 
 pub(crate) fn decimal_words(value: Decimal) -> (i64, i64) {
@@ -582,6 +582,11 @@ impl FunctionEmitter<'_, '_> {
                 Repr::Decimal
             }
             Fun::DecimalToInt => self.decimal_to_int(&args[0], call.result)?,
+            Fun::NonZeroFrom => match self.non_zero_number(call)? {
+                Some(repr) => repr,
+                None => return Ok(None),
+            },
+            Fun::NonZeroValue => self.operand(&args[0])?,
             _ => return Ok(None),
         };
         Ok(Some(repr))
@@ -798,6 +803,61 @@ impl FunctionEmitter<'_, '_> {
             .local_set(address);
         let (ok, low, _) = self.number_result(address);
         self.option_of(option, ok, Payload::Int(low))
+    }
+
+    fn non_zero_number(&mut self, call: &Call) -> Result<Option<Repr>, EmitError> {
+        let ok = self.new_local(ValType::I32);
+        let operand = &call.args[0];
+        let payload = match self.some_field_repr(call.result)? {
+            Repr::Float => {
+                let value = self.new_local(ValType::F64);
+                self.operand(operand)?;
+                self.ins()
+                    .local_tee(value)
+                    .f64_const(0.0f64.into())
+                    .f64_ne()
+                    .local_set(ok);
+                Payload::Float(value)
+            }
+            Repr::Decimal => {
+                let low = self.new_local(ValType::I64);
+                let high = self.new_local(ValType::I64);
+                self.operand(operand)?;
+                self.ins()
+                    .local_set(high)
+                    .local_set(low)
+                    .local_get(low)
+                    .local_get(high)
+                    .i64_const(DECIMAL_COEFFICIENT_HIGH_MASK as i64)
+                    .i64_and()
+                    .i64_or()
+                    .i64_const(0)
+                    .i64_ne()
+                    .local_set(ok);
+                Payload::Decimal(low, high)
+            }
+            _ => return Ok(None),
+        };
+        self.option_of(call.result, ok, payload).map(Some)
+    }
+
+    fn some_field_repr(&self, option: TypeId) -> Result<Repr, EmitError> {
+        let broken = || EmitError::Internal("an Option type without None and Some".to_string());
+        let TypeKind::Sum { variants } = &self.emitter.program.type_def(option).kind else {
+            return Err(broken());
+        };
+        let some = variants
+            .iter()
+            .position(|variant| variant.name == "Some")
+            .ok_or_else(broken)?;
+        let Shape::Sum { variants: layouts } = &self.emitter.layouts.get(option).shape else {
+            return Err(broken());
+        };
+        layouts[some]
+            .fields
+            .first()
+            .map(|field| field.repr)
+            .ok_or_else(broken)
     }
 
     fn option_of(&mut self, option: TypeId, ok: u32, payload: Payload) -> Result<Repr, EmitError> {
