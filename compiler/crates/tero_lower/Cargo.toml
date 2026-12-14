@@ -13,3 +13,7 @@ tero_project = { path = "../tero_project" }
 tero_resolve = { path = "../tero_resolve" }
 tero_types = { path = "../tero_types" }
 tero_core = { path = "../tero_core" }
+
+[dev-dependencies]
+tero_lexer = { path = "../tero_lexer" }
+tero_parser = { path = "../tero_parser" }
