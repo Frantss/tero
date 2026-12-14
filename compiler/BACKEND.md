@@ -146,6 +146,7 @@ The emitter imports a function only when the program uses it. `ModuleBuilder` re
 | `rt_duration_compare` | `(left: i32, right: i32) -> i32` | The order of two `DurationRecord` blocks by length, a day being 24 hours ([expressions.comparison.duration_order]): -1, 0 or 1. `DURATION_UNORDERED` (2) when a duration has years, months or weeks and the two are not equal unit by unit: the caller raises the defect at its site. | M2 |
 | `rt_task_group`* | `(items: i64, limit: i64, callback, entry, copy, input_stride, output_stride, first, result, site: i32) -> i32` | Start bounded workers for all or first. Entry and copy are absolute table indices. | M3 |
 | `rt_within`* | `(duration, parent, body, slot, site: i32) -> i32` | Install a deadline frame on the calling task and return its address. | M3 |
+| `rt_clock_watch`* | `(frame, clock, entry: i32)` | Use the supplied Clock record’s `wait` in place of a native alarm. The frame joins this wait on every exit. | M3 |
 | `rt_within_end`* | `(frame, code: i32) -> i32` | Disarm the deadline, detach the frame, translate its cancellation into TimedOut. | M3 |
 | `rt_task_poll` | `() -> i32` | Check active deadlines before an operation. Return READY or CANCELLED. | M3 |
 | `rt_time_field`* | `(kind: i32, value: i32, field: i32, site: i32) -> i64` | `TimeField` getter. Returns an Int, a packed string view or a zero-extended Bool or zone pointer. Strings and zones have independent storage (CONTRACT §6.12). | M3 |

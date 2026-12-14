@@ -170,6 +170,7 @@ pub enum RuntimeImport {
     Time,
     TaskGroup,
     Within,
+    ClockWatch,
     WithinEnd,
     TaskPoll,
     TimeField,
@@ -180,7 +181,7 @@ pub enum RuntimeImport {
 }
 
 impl RuntimeImport {
-    pub const ALL: [RuntimeImport; 66] = [
+    pub const ALL: [RuntimeImport; 67] = [
         RuntimeImport::Init,
         RuntimeImport::Run,
         RuntimeImport::ExitCode,
@@ -240,6 +241,7 @@ impl RuntimeImport {
         RuntimeImport::Time,
         RuntimeImport::TaskGroup,
         RuntimeImport::Within,
+        RuntimeImport::ClockWatch,
         RuntimeImport::WithinEnd,
         RuntimeImport::TaskPoll,
         RuntimeImport::TimeField,
@@ -416,6 +418,9 @@ impl RuntimeImport {
                 &[I32],
                 Milestone::M3,
             ),
+            RuntimeImport::ClockWatch => {
+                spec("rt_clock_watch", &[I32, I32, I32], &[], Milestone::M3)
+            }
             RuntimeImport::WithinEnd => spec("rt_within_end", &[I32, I32], &[I32], Milestone::M3),
             RuntimeImport::TaskPoll => spec("rt_task_poll", &[], &[I32], Milestone::M3),
             RuntimeImport::TimeField => spec(
@@ -471,6 +476,10 @@ impl RuntimeImport {
                 | RuntimeImport::WriteDecimal
                 | RuntimeImport::Time
                 | RuntimeImport::TimeField
+                | RuntimeImport::TaskGroup
+                | RuntimeImport::Within
+                | RuntimeImport::WithinEnd
+                | RuntimeImport::ClockWatch
                 | RuntimeImport::WriteTime
         )
     }
