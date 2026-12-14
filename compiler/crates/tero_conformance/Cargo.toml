@@ -19,3 +19,4 @@ tero_parser = { path = "../tero_parser" }
 tero_lexer = { path = "../tero_lexer" }
 tero_ast = { path = "../tero_ast" }
 tero_wasm = { path = "../tero_wasm" }
+wasmparser = { version = "0.263", default-features = false, features = ["std", "validate", "features"] }

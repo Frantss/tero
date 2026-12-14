@@ -90,6 +90,7 @@ dependencies = [
  "tero_parser",
  "tero_rules",
  "tero_wasm",
+ "wasmparser",
 ]
 
 [[package]]
