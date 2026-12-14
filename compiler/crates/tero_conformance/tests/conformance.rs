@@ -276,7 +276,6 @@ fn passing_examples_keep_passing() {
 }
 
 #[test]
-#[ignore = "the M2 gate: enable when M2 is claimed"]
 fn chapters_three_to_twelve_have_no_failure() {
     let suite = suite();
     let (_, outcomes) = suite.report();
