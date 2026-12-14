@@ -1,0 +1,12 @@
+from "@tero/host" import { Clock, Console, native_clock, native_console };
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  Console.print("waiting");
+  Clock.wait(Duration.milliseconds(30i));
+  Console.print("awake");
+  Clock.wait(Duration.microseconds(500i));
+  Console.print("done");
+  return ExitCode.Success;
+}

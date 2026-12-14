@@ -7,9 +7,7 @@ use tero_base::Roots;
 const REFERENCE: &str = include_str!("../../../../../spec/reference/14-concurrency.md");
 
 const FIXTURES: &str = r#"
-effect Fixture {}
 fn errors(count:Int) -> String { return "errors {count}"; }
-handler fixture_tasks() -> Fixture {}
 
 needs Clock, Console
 handler prices() -> Suppliers {
@@ -48,9 +46,9 @@ fn exercise() -> ExitCode {
 
 fn main() -> ExitCode {
     with native_console();
-    with fixture_clock();
+    with native_clock();
     with prices();
-    with fixture_tasks();
+    with native_tasks();
     return ExitCode.Success;
 }
 "#;
@@ -62,7 +60,7 @@ fn chapter_fourteen_clock_examples() {
         .skip(1)
         .map(|fence| fence.split_once("```").unwrap().0);
     let mut source = format!(
-        "from \"@tero/host\" import {{ Clock, Console, native_console }};\n{}",
+        "from \"@tero/host\" import {{ Clock, Console, native_clock, native_console, native_tasks }};\n{}",
         blocks.next().unwrap()
     );
     for block in blocks {
@@ -75,7 +73,7 @@ fn chapter_fourteen_clock_examples() {
         }
     }
     source.push_str(FIXTURES);
-    let bytes = clock::emit_with_clock(&source, Roots::Every, invoke_rooted_examples);
+    let bytes = clock::emit_source(&source, Roots::Every, invoke_rooted_examples);
     let (stdout, events) = printed(&run_everywhere("chapter14", &bytes, &Host::FakeClock));
     let mut expected: Vec<_> = (1..=6)
         .map(|ms| format!(r#"{{"event":"wake","nanos":"{ms}000000"}}"#))

@@ -3,12 +3,12 @@ mod sample;
 use std::fs;
 use std::path::Path;
 
-const FAKE: &str = r#"from "@tero/host" import { Clock, Console, native_console };
+const FAKE: &str = r#"from "@tero/host" import { Clock, Console, native_clock, native_console };
 
 fails TemporalFailure
 fn main() -> ExitCode {
   with native_console();
-  with fixture_clock();
+  with native_clock();
   let zone = try TimeZone.from("+01:30");
   let start = Clock.instant();
   Clock.wait(Duration.nanoseconds(9i));
@@ -23,11 +23,11 @@ fn main() -> ExitCode {
   return ExitCode.Success;
 }
 "#;
-const WAIT: &str = r#"from "@tero/host" import { Clock, Console, native_console };
+const WAIT: &str = r#"from "@tero/host" import { Clock, Console, native_clock, native_console };
 
 fn main() -> ExitCode {
   with native_console();
-  with fixture_clock();
+  with native_clock();
   Console.print("waiting");
   Clock.wait(Duration.DURATION);
   Console.print("awake");

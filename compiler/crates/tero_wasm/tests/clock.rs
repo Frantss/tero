@@ -10,11 +10,11 @@ use support::*;
 
 fn clock(name: &str, body: &str) -> (String, Vec<String>) {
     let source = format!(
-        r#"from "@tero/host" import {{ Clock, Console, native_console }};
+        r#"from "@tero/host" import {{ Clock, Console, native_clock, native_console }};
 
 fn main() -> ExitCode {{
     with native_console();
-    with fixture_clock();
+    with native_clock();
     {body}
     return ExitCode.Success;
 }}
@@ -79,11 +79,11 @@ fn calendar_and_unresolved_waits_stop_at_the_operation() {
 #[test]
 fn a_parse_failure_after_waiting_unwinds_the_resumed_function() {
     let bytes = sample::fixture(
-        r#"from "@tero/host" import { Clock };
+        r#"from "@tero/host" import { Clock, native_clock };
 
 fails TemporalFailure
 fn main() -> ExitCode {
-    with fixture_clock();
+    with native_clock();
     Clock.wait(Duration.milliseconds(1i));
     let _ = try ZonedDateTime.from("2026-12-14T09:00+02:00[UTC]");
     return ExitCode.Success;

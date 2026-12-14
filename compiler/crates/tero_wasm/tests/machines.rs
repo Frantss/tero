@@ -12,16 +12,16 @@ fn excerpt<'a>(text: &'a str, from: &str, to: &str) -> &'a str {
 
 fn native(name: &str, defs: &str, body: &str) -> (String, Vec<String>) {
     let source = format!(
-        r#"from "@tero/host" import {{ Clock, Console, native_console }};
+        r#"from "@tero/host" import {{ Clock, Console, native_clock, native_console }};
 {defs}
 fn main() -> ExitCode {{
     with native_console();
-    with fixture_clock();
+    with native_clock();
     {body}
     return ExitCode.Success;
 }}"#
     );
-    let bytes = sample::emit_with_clock(&source, tero_base::Roots::Every, |_| {});
+    let bytes = sample::emit_source(&source, tero_base::Roots::Every, |_| {});
     printed(&run_everywhere(name, &bytes, &Host::FakeClock))
 }
 

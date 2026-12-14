@@ -1,0 +1,28 @@
+from "@tero/host" import { Clock, Console, native_clock, native_console, native_tasks };
+
+needs Clock
+fn pause(label: String, milliseconds: Int) -> String {
+  Clock.wait(Duration.milliseconds(milliseconds));
+  return label;
+}
+
+fn outcome(result: Result<String, TimedOut>) -> String {
+  return match result {
+    Result.Ok { value } => value,
+    Result.Err { error: TimedOut.After { limit } } => "timed out after {limit}",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  with native_tasks();
+  let doubled = Tasks.all([1i, 2i, 3i], 2i, (n) => n * 2i);
+  let total = Array.reduce(doubled, 0i, (sum, n) => sum + n);
+  Console.print("all {total}");
+  let prompt = catch Tasks.within(Duration.milliseconds(400i), () => pause("in time", 5i));
+  Console.print(outcome(prompt));
+  let late = catch Tasks.within(Duration.milliseconds(20i), () => pause("late", 300i));
+  Console.print(outcome(late));
+  return ExitCode.Success;
+}
