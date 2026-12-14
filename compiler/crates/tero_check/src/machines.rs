@@ -1,5 +1,5 @@
 use tero_ast::visit::{Visit, walk_block, walk_expr};
-use tero_ast::{Body, Expr, ExprKind, Item, Literal, MachineDecl, StateItem, StateKind, UnaryOp};
+use tero_ast::{Body, Expr, ExprKind, Item, MachineDecl, StateItem, StateKind};
 use tero_base::{Diagnostic, Diagnostics, Span};
 use tero_resolve::{DefId, DefKind, Res};
 use tero_types::{CallTarget, MachineInfo, Ty, TyId, TypeDefKind, TypedProgram};
@@ -203,13 +203,6 @@ impl Machine<'_> {
                             ));
                         }
                     }
-                    StateItem::After(after) if literal_not_positive(&after.duration) => {
-                        self.diagnostics.push(Diagnostic::undecided(
-                            tero_rules::machines::after::NOT_POSITIVE,
-                            after.duration.span,
-                            "a duration that isn't positive",
-                        ));
-                    }
                     StateItem::After(_) | StateItem::On(_) => {}
                 }
             }
@@ -389,26 +382,4 @@ impl Visit for Impure<'_> {
             self.found.push(expr.span);
         }
     }
-}
-
-fn literal_not_positive(duration: &Expr) -> bool {
-    let ExprKind::Call(call) = &duration.kind else {
-        return false;
-    };
-    let is_duration = call
-        .namespace
-        .as_ref()
-        .is_some_and(|namespace| namespace.name.text == "Duration");
-    let [argument] = call.args.as_slice() else {
-        return false;
-    };
-    is_duration
-        && match &argument.kind {
-            ExprKind::Literal(Literal::Int { magnitude }) => *magnitude == 0,
-            ExprKind::Unary {
-                op: UnaryOp::Negate,
-                operand,
-            } => matches!(operand.kind, ExprKind::Literal(Literal::Int { .. })),
-            _ => false,
-        }
 }
