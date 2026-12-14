@@ -263,3 +263,19 @@ fn a_map_key_or_set_item_type_declared_later_is_checked() {
         &["[types.map.key] app/case.tero:2"],
     );
 }
+#[test]
+fn a_nonzero_of_a_non_number_through_a_generic_type_is_undecided() {
+    rejects(
+        "type Divisor<T> = { value: NonZero<T> };\ntype Holder = { divisor: Divisor<String> };\n",
+        &["[types.nonzero.args] undecided app/case.tero:2"],
+    );
+    rejects(
+        "type Holder = { divisor: Divisor<String> };\ntype Divisor<T> = { value: NonZero<T> };\n",
+        &["[types.nonzero.args] undecided app/case.tero:1"],
+    );
+    rejects(
+        "type Divisor<T> = { value: NonZero<T> };\ntype Pair<T> = { divisor: Divisor<T>, other: Array<T> };\ntype Holder = { pair: Pair<Bool> };\n",
+        &["[types.nonzero.args] undecided app/case.tero:3"],
+    );
+    accepts("type Divisor<T> = { value: NonZero<T> };\ntype Holder = { divisor: Divisor<Int> };\n");
+}

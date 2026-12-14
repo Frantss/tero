@@ -188,6 +188,23 @@ impl Checker<'_> {
                 );
             }
         }
+        for index in self.nonzero_params_of(def) {
+            let (Some(argument), Some(span)) =
+                (converted.get(index as usize), spans.get(index as usize))
+            else {
+                continue;
+            };
+            let argument = self.t_from_ty(*argument, None);
+            let accepted = self.number_of(&argument).is_some()
+                || matches!(argument, super::T::Param(..) | super::T::Error);
+            if !accepted {
+                self.report_undecided(
+                    tero_rules::types::nonzero::ARGS,
+                    *span,
+                    "a NonZero of a type other than Int, Float or Decimal",
+                );
+            }
+        }
         if def == self.b.map || def == self.b.set {
             let key = self.t_from_ty(converted[0], None);
             let dependency = self.dependency(&key);

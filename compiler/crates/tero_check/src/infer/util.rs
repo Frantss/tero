@@ -391,6 +391,10 @@ impl Checker<'_> {
         }
     }
 
+    pub(crate) fn nonzero_params_of(&self, def: DefId) -> BTreeSet<u32> {
+        self.summary_of(def, &mut HashMap::new()).nonzero
+    }
+
     fn note_nonzero_params(&self, args: &[TyId], owner: DefId, found: &mut BTreeSet<u32>) {
         for arg in args {
             if let Ty::Param {
