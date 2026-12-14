@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
-use tero_ast::FileAst;
+use tero_ast::{FileAst, Item};
 use tero_project::ModuleId;
 use tero_rules::{modules, names};
 
 use crate::names::{is_pascal, is_snake};
 use crate::state::Resolver;
-use crate::{DefId, Res};
+use crate::{DefId, DefKind, Res};
 
 impl Resolver<'_> {
     pub(crate) fn import_files(&mut self) {
@@ -16,6 +16,19 @@ impl Resolver<'_> {
                 self.import_file(file, module);
             }
         }
+    }
+
+    fn declares_member(&self, target: ModuleId, name: &str) -> bool {
+        let variant = self.out.defs.iter().any(|def| {
+            def.module == target && def.name == name && matches!(def.kind, DefKind::Variant { .. })
+        });
+        let namespace_function = self.program.files.iter().any(|file| {
+            self.module_of(file.file) == Some(target)
+                && file.items.iter().any(|item| {
+                    matches!(item, Item::Function(decl) if decl.namespace.is_some() && decl.name.text == name)
+                })
+        });
+        variant || namespace_function
     }
 
     fn import_file(&mut self, file: &FileAst, module: ModuleId) {
@@ -35,6 +48,16 @@ impl Resolver<'_> {
                 match def {
                     Some(def) => {
                         self.out.names.insert(item.name.id, Res::Def(def));
+                    }
+                    None if self.declares_member(target, &item.name.text) => {
+                        self.report(
+                            modules::import::MEMBER,
+                            item.name.span,
+                            format!(
+                                "`{}` is a variant or a function in a type's namespace: import the type and write the name after it",
+                                item.name.text
+                            ),
+                        );
                     }
                     None => {
                         let path = self.graph.module(target).path.clone();
