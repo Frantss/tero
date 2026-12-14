@@ -208,6 +208,11 @@ impl Machine<'_> {
         };
         let unit_context = self.is_named(self.info.context, builtins.unit);
         match &self.decl.initial {
+            None if !self.decl.params.is_empty() && unit_context => self.report(
+                tero_rules::machines::initial::UNIT,
+                self.decl.name.span,
+                "a machine whose context is Unit has no parameters: they are read only in `initial`, and it has none",
+            ),
             None if !self.decl.params.is_empty() => self.report(
                 tero_rules::machines::initial::REQUIRED,
                 self.decl.name.span,
@@ -219,11 +224,11 @@ impl Machine<'_> {
                     self.decl.name.span,
                     "a machine whose context isn't Unit has an `initial` block",
                 ),
-            Some(block) if unit_context => self.diagnostics.push(Diagnostic::undecided(
+            Some(block) if unit_context => self.report(
                 tero_rules::machines::initial::UNIT,
                 block.span,
-                "an `initial` block on a machine whose context is Unit",
-            )),
+                "a machine whose context is Unit has no `initial` block",
+            ),
             _ => {}
         }
     }

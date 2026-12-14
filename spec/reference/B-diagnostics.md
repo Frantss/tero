@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 420 rules that a program can break, so that each one gets a diagnostic: 385 compile errors and 35 defects at run time. By status, 255 are Approved, 88 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 421 rules that a program can break, so that each one gets a diagnostic: 386 compile errors and 35 defects at run time. By status, 255 are Approved, 89 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -363,6 +363,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [machines.initial.returns] | Approved | compile error | initial must read the machine's parameters and return the context |
 | [machines.initial.pure] | Approved | compile error | initial must be pure: no capabilities and no failure |
 | [machines.initial.required] | Approved | compile error | A machine with parameters must have initial |
+| [machines.initial.unit] | Provisional | compile error | A machine whose context type is Unit has no initial block and no parameters |
 | [machines.initial.context_required] | Draft | compile error | A machine whose context type isn't Unit must have initial |
 | [machines.context.not_in_initial] | Draft | compile error | context must not be used inside initial |
 | [machines.state.block] | Approved | compile error | Each non-final state must be one block that says what it does with every event |

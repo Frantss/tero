@@ -2,7 +2,7 @@
 
 Status: Open.
 
-This annex lists every rule whose status is Open, Draft or On hold: 81 Open and 125 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
+This annex lists every rule whose status is Open, Draft or On hold: 80 Open and 125 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
 
 The column **Blocks a first compiler** is "yes" when a first compiler can't be written without the answer, because the answer is needed for the grammar, names, types, checking of `needs` and `fails`, exhaustiveness, evaluation order, or numbers and strings, and no safe default exists. A first compiler here means one project with no packages, built to C. A Draft rule never blocks, because an implementation may follow its proposal. No rule blocks.
 
@@ -228,7 +228,6 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 | [machines.decl.needs_exact] | Draft | A machine's needs line must list exactly the capabilities its work uses, no more, no fewer. | no |
 | [machines.decl.no_fails] | Draft | A fails line above a machine is a compile error, because machines cannot fail. | no |
 | [machines.initial.context_required] | Draft | A machine whose context type isn't Unit must have an initial block. | no |
-| [machines.initial.unit] | Open | Can a machine whose context type is Unit have an initial block? | no |
 | [machines.context.not_in_initial] | Draft | context cannot be used inside initial, since initial makes the context. | no |
 | [machines.state.start_one] | Draft | A machine must have exactly one start state. | no |
 | [machines.state.unique] | Draft | Two states with the same name in one machine are a compile error. | no |

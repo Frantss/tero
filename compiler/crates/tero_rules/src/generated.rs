@@ -587,7 +587,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "machines.initial.omitted", status: Status::Approved, kind: Kind::Uncatalogued, section: "13.2 Context and initial" },
     RuleInfo { id: "machines.initial.required", status: Status::Approved, kind: Kind::CompileError, section: "13.2 Context and initial" },
     RuleInfo { id: "machines.initial.context_required", status: Status::Draft, kind: Kind::CompileError, section: "13.2 Context and initial" },
-    RuleInfo { id: "machines.initial.unit", status: Status::Open, kind: Kind::Uncatalogued, section: "13.2 Context and initial" },
+    RuleInfo { id: "machines.initial.unit", status: Status::Provisional, kind: Kind::CompileError, section: "13.2 Context and initial" },
     RuleInfo { id: "machines.context.read", status: Status::Approved, kind: Kind::Uncatalogued, section: "13.2 Context and initial" },
     RuleInfo { id: "machines.context.not_in_initial", status: Status::Draft, kind: Kind::CompileError, section: "13.2 Context and initial" },
     RuleInfo { id: "machines.state.block", status: Status::Approved, kind: Kind::CompileError, section: "13.3 States" },

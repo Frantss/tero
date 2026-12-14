@@ -20,8 +20,23 @@ fn initial_is_required_where_the_context_or_parameters_need_it() {
             "machine Counter(start: Int) -> Machine<Unit, LampEvent, Never> {\n  start state Idle {\n    on LampEvent.Toggle => stay;\n  }\n}\n\n",
             "",
         ),
+        &["[machines.initial.unit]"],
+    );
+    rejected(
+        &program(
+            "machine Counter(start: Int) -> Machine<TurnstileContext, LampEvent, Never> {\n  start state Idle {\n    on LampEvent.Toggle => stay;\n  }\n}\n\n",
+            "",
+        ),
         &["[machines.initial.required]"],
     );
+    accepted(&program(
+        "machine Counter(start: Int) -> Machine<TurnstileContext, LampEvent, Never> {\n  initial {\n    return TurnstileContext { passes: start };\n  }\n\n  start state Idle {\n    on LampEvent.Toggle => stay;\n  }\n}\n\n",
+        "",
+    ));
+    accepted(&program(
+        "machine Counter() -> Machine<Unit, LampEvent, Never> {\n  start state Idle {\n    on LampEvent.Toggle => stay;\n  }\n}\n\n",
+        "",
+    ));
     rejected(
         &program(
             "machine Counter() -> Machine<TurnstileContext, LampEvent, Never> {\n  start state Idle {\n    on LampEvent.Toggle => stay;\n  }\n}\n\n",
@@ -34,7 +49,7 @@ fn initial_is_required_where_the_context_or_parameters_need_it() {
             "machine Counter() -> Machine<Unit, LampEvent, Never> {\n  initial {\n    let _ = 1i;\n  }\n\n  start state Idle {\n    on LampEvent.Toggle => stay;\n  }\n}\n\n",
             "",
         ),
-        &["[machines.initial.unit] undecided"],
+        &["[machines.initial.unit]"],
     );
 }
 

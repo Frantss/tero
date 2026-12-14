@@ -300,6 +300,7 @@ machines.initial.returns T12 M3
 machines.initial.pure T12 M3
 machines.initial.required T12 M3
 machines.initial.context_required T12 M3
+machines.initial.unit T12 M3
 machines.context.not_in_initial T12 M3
 machines.state.block T12 M3
 machines.state.start T12 M3

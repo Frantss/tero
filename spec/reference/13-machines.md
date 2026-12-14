@@ -255,7 +255,7 @@ See [names.scope.machine_parameter].
 
 [machines.initial.context_required] **Draft.** A machine whose context type isn't Unit must have `initial`. Forced by: only `initial` makes the context.
 
-[machines.initial.unit] **Open.** Can a machine whose context type is Unit have an `initial` block?
+[machines.initial.unit] **Provisional.** A machine whose context type is Unit has no `initial` block: an `initial` there is a compile error at the `initial`. A machine whose context type is Unit and that has parameters is a compile error too, because the parameters are read only in `initial` ([names.scope.machine_parameter]) and such a machine has none.
 
 [machines.context.read] **Approved.** Inside the machine's states, `context.field` reads a field of the current context.
 
@@ -313,9 +313,37 @@ machine Timer(limit: Duration) -> Machine<TimerContext, TimerEvent, Never> {
 
 ```tero
 // Invalid: [machines.initial.required]
-machine Timer(limit: Duration) -> Machine<Unit, TimerEvent, Never> {
+machine Timer(limit: Duration) -> Machine<TimerContext, TimerEvent, Never> {
   start state Idle {
     on TimerEvent.Begin | TimerEvent.Halt => stay;
+  }
+}
+```
+
+```tero
+// Invalid: [machines.initial.unit]
+type LightEvent =
+  | Switch;
+
+machine Light() -> Machine<Unit, LightEvent, Never> {
+  initial {
+    return ();
+  }
+
+  start state Off {
+    on LightEvent.Switch => stay;
+  }
+}
+```
+
+```tero
+// Invalid: [machines.initial.unit]
+type LightEvent =
+  | Switch;
+
+machine Light(level: Int) -> Machine<Unit, LightEvent, Never> {
+  start state Off {
+    on LightEvent.Switch => stay;
   }
 }
 ```
