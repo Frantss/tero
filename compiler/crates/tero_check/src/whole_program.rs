@@ -482,6 +482,11 @@ impl Checker<'_> {
             handlers: Vec::new(),
         };
         walk_item(&mut callees, item);
+        if let Item::HandlerGroup(group) = item {
+            for install in &group.installs {
+                callees.with(install);
+            }
+        }
         let calls = callees.calls;
         let handlers = callees.handlers;
         for (callee, type_args, span) in calls {

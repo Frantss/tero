@@ -55,6 +55,60 @@ fn accepts(case: &str) {
     rejects_with(MAIN, case, &[]);
 }
 
+use tero_ast::{NodeIdGen, Program};
+use tero_base::Diagnostics;
+use tero_check::CheckInput;
+
+fn typed_program(main: &str, case: &str) -> (tero_types::TypedProgram, tero_resolve::Resolved) {
+    let mode = BuildMode::Program;
+    let sources = tero_driver::sources_for(&project(main, case), mode);
+    let mut diagnostics = Diagnostics::new();
+    let mut ids = NodeIdGen::default();
+    let mut files = Vec::new();
+    for file in sources.files() {
+        if matches!(
+            file.origin,
+            tero_base::Origin::Missing | tero_base::Origin::Excluded
+        ) {
+            continue;
+        }
+        let tokens = tero_lexer::lex(file, &mut diagnostics);
+        files.push(tero_parser::parse(
+            file,
+            &tokens,
+            &mut ids,
+            &mut diagnostics,
+        ));
+    }
+    let program = Program { files };
+    let graph = tero_project::build_graph(&sources, &program, &mut diagnostics);
+    let resolved = tero_resolve::resolve(&sources, &program, &graph, &mut diagnostics);
+    let input = CheckInput {
+        sources: &sources,
+        program: &program,
+        graph: &graph,
+        resolved: &resolved,
+        mode,
+    };
+    let typed = tero_check::check(&input, &mut diagnostics);
+    let rules: Vec<_> = diagnostics
+        .into_vec()
+        .into_iter()
+        .filter(|d| !matches!(d.code, Code::NotImplemented(_)))
+        .collect();
+    assert!(rules.is_empty(), "{rules:#?}");
+    (typed, resolved)
+}
+
+fn reachable_names(main: &str, case: &str) -> Vec<String> {
+    let (typed, resolved) = typed_program(main, case);
+    typed
+        .reachable
+        .iter()
+        .map(|instance| resolved.defs[instance.def.0 as usize].name.clone())
+        .collect()
+}
+
 #[test]
 fn a_block_that_ends_with_a_unit_call_gives_no_value_for_an_int() {
     rejects(
@@ -313,4 +367,16 @@ fn a_let_pattern_is_judged_by_the_matching_pass_not_by_its_syntax() {
         "fn pick(flag: Bool) -> Int {\n  let true = flag;\n  return 0i;\n}\n",
         &["[bindings.let.pattern] app/case.tero:2"],
     );
+}
+#[test]
+fn a_handler_reached_only_through_a_handler_group_is_reachable() {
+    let main = "fn main() -> ExitCode {\n  with both();\n  return ExitCode.Success;\n}\n";
+    let case = "effect Log {\n  size() -> Int;\n}\n\neffect Mail {\n  count() -> Int;\n}\n\nhandler log_one() -> Log {\n  size() {\n    return 1i;\n  }\n}\n\nhandler mail_one() -> Mail {\n  count() {\n    return 1i;\n  }\n}\n\nhandler both() {\n  with log_one();\n  with mail_one();\n}\n";
+    let names = reachable_names(main, case);
+    for expected in ["main", "both", "log_one", "mail_one"] {
+        assert!(
+            names.iter().any(|name| name == expected),
+            "{expected} in {names:?}"
+        );
+    }
 }
