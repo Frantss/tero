@@ -1,5 +1,5 @@
 use tero_ast::Program;
-use tero_base::{Diagnostic, Diagnostics, FileId, Pass, SourceMap, Span};
+use tero_base::{Diagnostics, FileId, Origin, SourceMap, Span};
 use tero_library::StdModule;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -93,15 +93,40 @@ impl ProjectGraph {
     }
 }
 
+mod build;
+mod imports;
+mod references;
+mod tree;
+
+#[cfg(test)]
+mod tests;
+
 pub fn build_graph(
     sources: &SourceMap,
     program: &Program,
     diagnostics: &mut Diagnostics,
 ) -> ProjectGraph {
-    let _ = program;
-    diagnostics.push(Diagnostic::not_implemented(
-        Pass::Project,
-        Span::start_of(sources.project_file().id),
-    ));
-    ProjectGraph::default()
+    if sources.project_file().origin == Origin::Missing {
+        let mut graph = ProjectGraph::default();
+        build::read(sources, program, &mut graph, diagnostics);
+        return graph;
+    }
+    let mut graph = tree::discover(sources, diagnostics);
+    if !diagnostics.is_empty() {
+        return graph;
+    }
+    let builds = build::read(sources, program, &mut graph, diagnostics);
+    if !diagnostics.is_empty() {
+        return graph;
+    }
+    tree::configure(&builds, &mut graph, diagnostics);
+    if !diagnostics.is_empty() {
+        return graph;
+    }
+    imports::resolve(sources, program, &mut graph, diagnostics);
+    if !diagnostics.is_empty() {
+        return graph;
+    }
+    references::check(sources, program, &graph, diagnostics);
+    graph
 }
