@@ -721,7 +721,7 @@ fn the_literal_text_of_a_time_type_without_a_literal_stops_at_the_construct() {
             panic!("an unsupported feature, not {error:?}");
         };
         assert!(feature.contains("literal text"), "{feature}");
-        assert!(span.is_some(), "{ty:?}");
+        assert_eq!(span, Some(call_span), "{ty:?}");
     }
 }
 

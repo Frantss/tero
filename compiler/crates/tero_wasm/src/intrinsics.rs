@@ -559,7 +559,7 @@ impl FunctionEmitter<'_, '_> {
         entries: &[(Operand, Operand)],
     ) -> Result<Repr, EmitError> {
         let site = self.site_here();
-        let span = self.span;
+        let span = self.here();
         let info = self.emitter.collection(ty, None, span)?;
         let view = self.new_local(ValType::I64);
         self.ins().i64_const(0).local_set(view);
@@ -583,7 +583,7 @@ impl FunctionEmitter<'_, '_> {
 
     pub(crate) fn set_literal(&mut self, ty: TypeId, items: &[Operand]) -> Result<Repr, EmitError> {
         let site = self.site_here();
-        let span = self.span;
+        let span = self.here();
         let info = self.emitter.collection(ty, None, span)?;
         let view = self.new_local(ValType::I64);
         self.ins().i64_const(0).local_set(view);

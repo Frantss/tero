@@ -235,7 +235,7 @@ impl FunctionEmitter<'_, '_> {
         evidence: &[EvidenceRef],
         range: Option<(u32, u32)>,
     ) -> Result<Repr, EmitError> {
-        let info = self.emitter.closure_info(function, self.span)?;
+        let info = self.emitter.closure_info(function, self.here())?;
         if let Some(block) = info.static_block {
             self.static_address(block);
             return Ok(Repr::Pointer);
@@ -255,7 +255,7 @@ impl FunctionEmitter<'_, '_> {
             .i32_store(memory_argument(offset::CLOSURE_DESCRIPTOR, 2));
         for (capture, operand) in layout.captures.iter().zip(captures) {
             if let Some((low, high)) = range
-                && let Some(copy) = self.emitter.copy_function(capture.ty, self.span)
+                && let Some(copy) = self.emitter.copy_function(capture.ty, self.here())
             {
                 self.operand(operand)?;
                 self.ins()

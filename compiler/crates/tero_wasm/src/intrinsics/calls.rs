@@ -175,7 +175,7 @@ impl FunctionEmitter<'_, '_> {
 
     fn collection_of(&mut self, operand: &Operand) -> Result<CollectionInfo, EmitError> {
         let ty = self.operand_type(operand)?;
-        let span = self.span;
+        let span = self.here();
         self.emitter.collection(ty, None, span)
     }
 
@@ -296,7 +296,7 @@ impl FunctionEmitter<'_, '_> {
         let view = self.new_local(ValType::I64);
         let address = self.new_local(ValType::I32);
         let index = self.new_local(ValType::I32);
-        let span = self.span;
+        let span = self.here();
         self.operand(&call.args[1])?;
         self.ins()
             .local_tee(count)

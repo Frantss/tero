@@ -107,7 +107,7 @@ impl FunctionEmitter<'_, '_> {
             return Ok(None);
         };
         let ty = function.locals[first_param.0 as usize].ty;
-        let span = self.span;
+        let span = self.here();
         match function.name.as_str() {
             "probe_literal" => {
                 let literal = self.emitter.literal_text_function(ty, span);
@@ -155,7 +155,7 @@ impl FunctionEmitter<'_, '_> {
     }
 
     fn probe_roundtrip(&mut self, call: &Call, ty: tero_core::TypeId) -> Result<Repr, EmitError> {
-        let span = self.span;
+        let span = self.here();
         let repr = self.emitter.layouts.repr(ty);
         let (Some(copy), Some(relocate)) = (
             self.emitter.copy_function(ty, span),

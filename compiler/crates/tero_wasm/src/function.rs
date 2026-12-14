@@ -55,6 +55,7 @@ pub(crate) struct FunctionEmitter<'e, 'p> {
     pub depth: u32,
     loop_depth: Option<u32>,
     pub span: Span,
+    construct: Option<Span>,
 }
 
 pub(crate) fn emit_function(emitter: &mut Emitter<'_>, id: FunctionId) -> Result<(), EmitError> {
@@ -178,6 +179,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             depth: 0,
             loop_depth: None,
             span: function.body.span,
+            construct: None,
         }
     }
 
@@ -190,10 +192,21 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         self.parameter_locals + self.extra_locals.len() as u32 - 1
     }
 
+    pub fn here(&self) -> Span {
+        self.construct.unwrap_or(self.span)
+    }
+
+    pub fn within<T>(&mut self, span: Span, body: impl FnOnce(&mut Self) -> T) -> T {
+        let saved = self.construct.replace(span);
+        let result = body(self);
+        self.construct = saved;
+        result
+    }
+
     pub fn unsupported(&self, feature: &'static str) -> EmitError {
         EmitError::NotImplemented {
             feature,
-            span: Some(self.span),
+            span: Some(self.here()),
         }
     }
 
@@ -303,6 +316,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
 
     pub fn block(&mut self, block: &Block) -> Result<Option<Repr>, EmitError> {
         let saved = self.span;
+        let saved_construct = self.construct.take();
         self.span = block.span;
         let produced = if let Some((prefix, local, source, tail)) = self.fused_tail(block) {
             let mut pinned = None;
@@ -333,6 +347,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             self.block_end(&block.end)?
         };
         self.span = saved;
+        self.construct = saved_construct;
         Ok(produced)
     }
 
@@ -415,7 +430,10 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         match expr {
             Expr::Operand(operand) => self.operand(operand).map(Some),
             Expr::Prim { op, args, defect } if self.is_structural_operation(*op) => {
-                self.structural_operation(*op, args, *defect).map(Some)
+                let span = defect.map_or(self.here(), |site| site.span);
+                self.within(span, |emitter| {
+                    emitter.structural_operation(*op, args, *defect).map(Some)
+                })
             }
             Expr::Record { ty, fields } => self.record(*ty, fields).map(Some),
             Expr::Variant {
@@ -461,8 +479,11 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
             } => self.record_update(*ty, base, fields, *consumes).map(Some),
             Expr::Switch(switch) => self.switch(switch).map(Some),
             Expr::Interpolate { parts } => self.interpolate(parts).map(Some),
-            Expr::Prim { op, args, defect } => self.prim(*op, args, *defect).map(Some),
-            Expr::Call(call) => self.call(call),
+            Expr::Prim { op, args, defect } => {
+                let span = defect.map_or(self.here(), |site| site.span);
+                self.within(span, |emitter| emitter.prim(*op, args, *defect).map(Some))
+            }
+            Expr::Call(call) => self.within(call.span, |emitter| emitter.call(call)),
             Expr::Closure {
                 function,
                 captures,
@@ -475,7 +496,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
                 result,
             } => self.if_expr(condition, then, otherwise, *result).map(Some),
             Expr::Block(block) => self.block(block),
-            Expr::With(with) => self.with(with),
+            Expr::With(with) => self.within(with.span, |emitter| emitter.with(with)),
             Expr::Grow {
                 op,
                 ty,
@@ -651,6 +672,18 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
     }
 
     fn tail_call(
+        &mut self,
+        tail: &TailCall,
+        independent: bool,
+        pinned: Option<u32>,
+    ) -> Result<(), EmitError> {
+        let span = tail.call.span;
+        self.within(span, |emitter| {
+            emitter.tail_transfer(tail, independent, pinned)
+        })
+    }
+
+    fn tail_transfer(
         &mut self,
         tail: &TailCall,
         independent: bool,

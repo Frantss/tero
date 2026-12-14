@@ -494,7 +494,7 @@ impl FunctionEmitter<'_, '_> {
             }
             CaseTest::IntRange { low, high } => self.int_range(subject, *low, *high),
             CaseTest::String(text) => {
-                let span = self.span;
+                let span = self.here();
                 let equal = self.emitter.equal_function(on_type, span);
                 self.ins().local_get(subject);
                 self.string_constant(text);
@@ -542,7 +542,7 @@ impl FunctionEmitter<'_, '_> {
         args: &[Operand],
         defect: Option<DefectSite>,
     ) -> Result<Repr, EmitError> {
-        let span = self.span;
+        let span = self.here();
         let [first, second] = args else {
             return Err(EmitError::Internal(
                 "a comparison takes two operands".to_string(),
