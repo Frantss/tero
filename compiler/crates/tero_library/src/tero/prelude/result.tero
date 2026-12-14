@@ -2,7 +2,7 @@ fails E
 fn Result.all<T, E>(results: Array<Result<T, E>>) -> Array<T> {
   let values = Array.reduce(results, Array.empty<T>(), (kept, result) => match result {
     Result.Ok { value } => Array.append(kept, value),
-    Result.Err { ... } => kept,
+    Result.Err { error } => Array.reduce([error], kept, (same, dropped) => same),
   });
   return match Array.find(results, (result) => Result.is_err(result)) {
     Option.Some { value: Result.Err { error } } => fail error,
@@ -43,20 +43,20 @@ fn Result.and_then<T, U, E>(result: Result<T, E>, next: (T) => Result<U, E>) -> 
 fn Result.value_or<T, E>(result: Result<T, E>, fallback: T) -> T {
   return match result {
     Result.Ok { value } => value,
-    Result.Err { ... } => fallback,
+    Result.Err { error } => Array.reduce([error], fallback, (same, dropped) => same),
   };
 }
 
 fn Result.is_ok<T, E>(result: Result<T, E>) -> Bool {
   return match result {
     Result.Ok { ... } => true,
-    Result.Err { ... } => false,
+    Result.Err { error } => Array.is_empty([error]),
   };
 }
 
 fn Result.is_err<T, E>(result: Result<T, E>) -> Bool {
   return match result {
     Result.Ok { ... } => false,
-    Result.Err { ... } => true,
+    Result.Err { error } => not Array.is_empty([error]),
   };
 }
