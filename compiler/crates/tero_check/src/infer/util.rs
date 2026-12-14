@@ -1,3 +1,5 @@
+use std::collections::{BTreeSet, HashMap};
+
 use tero_ast::Item;
 use tero_base::Span;
 use tero_resolve::DefId;
@@ -10,6 +12,12 @@ pub(crate) enum Number {
     Int,
     Float,
     Decimal,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Summary {
+    definite: bool,
+    params: BTreeSet<u32>,
 }
 
 #[derive(Debug, Default)]
@@ -253,14 +261,18 @@ impl Checker<'_> {
 
     pub(crate) fn dependency(&self, ty: &T) -> Dependency {
         let mut dependency = Dependency::default();
-        let mut seen = Vec::new();
-        self.walk_dependency(ty, &mut dependency, &mut seen);
+        let mut approximations = HashMap::new();
+        self.walk_dependency(ty, &mut dependency, &mut approximations);
         dependency
     }
 
-    fn walk_dependency(&self, ty: &T, dependency: &mut Dependency, seen: &mut Vec<T>) {
-        let ty = self.vars.shallow(ty);
-        match &ty {
+    fn walk_dependency(
+        &self,
+        ty: &T,
+        dependency: &mut Dependency,
+        approximations: &mut HashMap<DefId, Summary>,
+    ) {
+        match &self.vars.shallow(ty) {
             T::Fun(..) => dependency.definite = true,
             T::Param(owner, index) => {
                 if !dependency.params.contains(&(*owner, *index)) {
@@ -269,44 +281,103 @@ impl Checker<'_> {
             }
             T::Union(members) => {
                 for member in members {
-                    self.walk_dependency(member, dependency, seen);
+                    self.walk_dependency(member, dependency, approximations);
                 }
             }
-            T::Named(def, args) => {
-                if seen.contains(&ty) {
-                    return;
+            T::Named(def, args) => match self.typed.type_defs.get(def).map(|info| &info.kind) {
+                None => {}
+                Some(TypeDefKind::Intrinsic) => {
+                    for arg in args {
+                        self.walk_dependency(arg, dependency, approximations);
+                    }
                 }
-                seen.push(ty.clone());
-                let Some(info) = self.typed.type_defs.get(def) else {
-                    return;
-                };
-                match &info.kind {
-                    TypeDefKind::Intrinsic => {
+                Some(_) => {
+                    let summary = self.summary_of(*def, approximations);
+                    dependency.definite |= summary.definite;
+                    for index in summary.params {
+                        if let Some(arg) = args.get(index as usize) {
+                            self.walk_dependency(arg, dependency, approximations);
+                        }
+                    }
+                }
+            },
+            _ => {}
+        }
+    }
+
+    fn summary_of(&self, def: DefId, approximations: &mut HashMap<DefId, Summary>) -> Summary {
+        if let Some(found) = approximations.get(&def) {
+            return found.clone();
+        }
+        approximations.insert(def, Summary::default());
+        loop {
+            let mut next = Summary::default();
+            for field in self.declared_field_types(def) {
+                self.summarise_ty(field, def, &mut next, approximations);
+            }
+            if approximations.get(&def) == Some(&next) {
+                approximations.remove(&def);
+                return next;
+            }
+            approximations.insert(def, next);
+        }
+    }
+
+    fn declared_field_types(&self, def: DefId) -> Vec<TyId> {
+        match self.typed.type_defs.get(&def).map(|info| &info.kind) {
+            Some(TypeDefKind::Brand(inner)) => vec![*inner],
+            Some(TypeDefKind::Record(fields)) => fields.iter().map(|field| field.ty).collect(),
+            Some(TypeDefKind::Sum(variants)) => variants
+                .iter()
+                .flat_map(|variant| variant.fields.iter().flatten())
+                .map(|field| field.ty)
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn summarise_ty(
+        &self,
+        ty: TyId,
+        owner: DefId,
+        summary: &mut Summary,
+        approximations: &mut HashMap<DefId, Summary>,
+    ) {
+        match self.typed.types.get(ty).clone() {
+            Ty::Function { .. } => summary.definite = true,
+            Ty::Param {
+                owner: param_owner,
+                index,
+            } => {
+                if param_owner == owner {
+                    summary.params.insert(index);
+                }
+            }
+            Ty::Union(members) => {
+                for member in members {
+                    self.summarise_ty(member, owner, summary, approximations);
+                }
+            }
+            Ty::Named { def, args } => {
+                match self.typed.type_defs.get(&def).map(|info| &info.kind) {
+                    None => {}
+                    Some(TypeDefKind::Intrinsic) => {
                         for arg in args {
-                            self.walk_dependency(arg, dependency, seen);
+                            self.summarise_ty(arg, owner, summary, approximations);
                         }
                     }
-                    TypeDefKind::Brand(inner) => {
-                        let inner = self.t_from_ty(*inner, Some((*def, args)));
-                        self.walk_dependency(&inner, dependency, seen);
-                    }
-                    TypeDefKind::Record(fields) => {
-                        for field in fields {
-                            let field = self.t_from_ty(field.ty, Some((*def, args)));
-                            self.walk_dependency(&field, dependency, seen);
-                        }
-                    }
-                    TypeDefKind::Sum(variants) => {
-                        for variant in variants {
-                            for field in variant.fields.iter().flatten() {
-                                let field = self.t_from_ty(field.ty, Some((*def, args)));
-                                self.walk_dependency(&field, dependency, seen);
+                    Some(_) => {
+                        let inner = self.summary_of(def, approximations);
+                        summary.definite |= inner.definite;
+                        for index in inner.params {
+                            if let Some(arg) = args.get(index as usize) {
+                                self.summarise_ty(*arg, owner, summary, approximations);
                             }
                         }
                     }
                 }
             }
-            _ => {}
+            Ty::FinalSnapshot { .. } | Ty::Error => {}
         }
     }
 }

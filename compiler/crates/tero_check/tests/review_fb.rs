@@ -169,3 +169,25 @@ fn a_binding_on_a_time_literal_pattern_keeps_its_type() {
         &["[types.subtype.none] app/case.tero:3"],
     );
 }
+#[test]
+fn equality_on_an_expanding_recursive_generic_type_terminates() {
+    accepts(
+        "type Nest<T> = | End | Next { item: T, tail: Nest<Array<T>> };\nfn same(x: Nest<Int>) -> Bool { return x == x; }\n",
+    );
+    rejects(
+        "type Nest<T> = | End | Next { item: T, tail: Nest<Array<T>> };\nfn same(x: Nest<() => Int>) -> Bool { return x == x; }\n",
+        &["[expressions.comparison.function_fields] app/case.tero:2"],
+    );
+    rejects(
+        "type Even<T> = | Zero | Two { item: T, rest: Odd<Array<T>> };\ntype Odd<T> = | One { item: T, rest: Even<Array<T>> };\nfn same(x: Even<() => Int>) -> Bool { return x == x; }\n",
+        &["[expressions.comparison.function_fields] app/case.tero:3"],
+    );
+    rejects_with(
+        "fn main() -> ExitCode {\n  return ExitCode.Success;\n}\n",
+        "type Nest<T> = | End | Next { item: T, tail: Nest<Array<T>> };\nfn same<T>(x: Nest<T>) -> Bool { return x == x; }\nfn bad(f: Nest<() => Int>) -> Bool { return same(f); }\n",
+        &["[types.generic.equality] app/case.tero:3"],
+    );
+    accepts(
+        "type Nest<T> = | End | Next { item: T, tail: Nest<Array<T>> };\ntype Keyed = { keys: Set<Nest<Int>> };\n",
+    );
+}
