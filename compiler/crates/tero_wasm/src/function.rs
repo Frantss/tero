@@ -259,10 +259,20 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
     pub fn block(&mut self, block: &Block) -> Result<Option<Repr>, EmitError> {
         let saved = self.span;
         self.span = block.span;
-        for statement in &block.statements {
-            self.statement(statement)?;
-        }
-        let produced = self.block_end(&block.end)?;
+        let produced = if let Some((prefix, local, source, tail)) = self.fused_tail(block) {
+            for statement in prefix {
+                self.statement(statement)?;
+            }
+            let repr = self.operand(source)?;
+            self.store_local(local, repr)?;
+            self.tail_call(tail, true)?;
+            None
+        } else {
+            for statement in &block.statements {
+                self.statement(statement)?;
+            }
+            self.block_end(&block.end)?
+        };
         self.span = saved;
         Ok(produced)
     }
@@ -313,7 +323,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         match end {
             BlockEnd::Yield(expr) => self.expr(expr),
             BlockEnd::TailCall(tail) => {
-                self.tail_call(tail)?;
+                self.tail_call(tail, false)?;
                 Ok(None)
             }
             BlockEnd::Fail {
@@ -581,7 +591,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         Ok(())
     }
 
-    fn tail_call(&mut self, tail: &TailCall) -> Result<(), EmitError> {
+    fn tail_call(&mut self, tail: &TailCall, independent: bool) -> Result<(), EmitError> {
         let call = &tail.call;
         let Callee::Function(target) = &call.callee else {
             return Err(self.unsupported("a tail call that is not to a function"));
@@ -589,7 +599,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         if call.suspends {
             return Err(self.unsupported("a tail call that suspends"));
         }
-        let args = self.tail_arguments(tail, *target)?;
+        let args = self.tail_arguments(tail, *target, independent)?;
         for arg in args {
             self.restore_values(&arg);
         }

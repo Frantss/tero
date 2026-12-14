@@ -1,6 +1,9 @@
 use std::mem::offset_of;
 use tero_abi::{MAP_HEADER_SIZE, MapHeader, RuntimeImport, STORAGE_HEADER_SIZE, offset};
-use tero_core::{ArgMode, FunctionId, TailCall, TypeId};
+use tero_core::{
+    ArgMode, Block, BlockEnd, Call, Callee, Expr, FunctionId, LocalId, Operand, Stmt, TailCall,
+    TypeId,
+};
 use wasm_encoder::{BlockType, ValType};
 
 use crate::function::FunctionEmitter;
@@ -162,6 +165,35 @@ impl FunctionEmitter<'_, '_> {
                 .i32_add()
                 .global_set(g.sp)
                 .else_();
+            if self.function.tail_group.is_some() {
+                let segment = self.new_local(ValType::I32);
+                self.ins()
+                    .global_get(g.base)
+                    .local_tee(segment)
+                    .local_get(mark)
+                    .i32_gt_u()
+                    .local_get(mark)
+                    .global_get(g.sp)
+                    .i32_gt_u()
+                    .i32_or();
+                self.root_address(root, value);
+                self.ins().local_get(segment).i32_eq().i32_and();
+                if root.header() != 0 {
+                    self.ins()
+                        .local_get(value)
+                        .i64_const(0)
+                        .i64_lt_s()
+                        .i32_and();
+                }
+                self.ins().if_(BlockType::Empty);
+                self.slide_segments(mark, None, Some(segment))?;
+                self.root_size(root, segment);
+                self.ins()
+                    .local_get(segment)
+                    .i32_add()
+                    .global_set(g.sp)
+                    .else_();
+            }
         }
         let range = self.copy_range(mark);
         let delta = self.new_local(ValType::I32);
@@ -213,6 +245,9 @@ impl FunctionEmitter<'_, '_> {
         self.ins().end();
         if flat.is_some() {
             self.ins().end();
+            if self.function.tail_group.is_some() {
+                self.ins().end();
+            }
         }
         self.ins().end();
         Ok(())
@@ -393,10 +428,56 @@ struct KeptRoot {
 }
 
 impl FunctionEmitter<'_, '_> {
+    pub(super) fn fused_tail<'b>(
+        &self,
+        block: &'b Block,
+    ) -> Option<(&'b [Stmt], LocalId, &'b Operand, &'b TailCall)> {
+        let BlockEnd::TailCall(tail) = &block.end else {
+            return None;
+        };
+        let (
+            Stmt::Let {
+                local,
+                value:
+                    Expr::Call(Call {
+                        callee: Callee::Function(id),
+                        args,
+                        result,
+                        ..
+                    }),
+                ..
+            },
+            prefix,
+        ) = block.statements.split_last()?
+        else {
+            return None;
+        };
+        if self.emitter.program.function(*id).instance.source != "$copy"
+            || !tail.call.on_failure.is_empty()
+            || !self.emitter.holds_addresses(*result)
+            || self.flat_root(*result).is_some()
+        {
+            return None;
+        }
+        let mut kept = tail
+            .call
+            .args
+            .iter()
+            .zip(&tail.arg_modes)
+            .filter(|(_, mode)| !matches!(mode, ArgMode::Scalar | ArgMode::Borrowed));
+        if !matches!(kept.next(),Some((Operand::Local{local:id,last_use:true},ArgMode::Fresh)) if id==local)
+            || kept.next().is_some()
+        {
+            return None;
+        }
+        Some((prefix, *local, args.first()?, tail))
+    }
+
     pub(super) fn tail_arguments(
         &mut self,
         tail: &TailCall,
         target: FunctionId,
+        independent: bool,
     ) -> Result<Vec<Vec<u32>>, EmitError> {
         let callee = self.emitter.program.function(target);
         let mut args = Vec::new();
@@ -433,10 +514,40 @@ impl FunctionEmitter<'_, '_> {
             .into_iter()
             .map(|(root, v)| self.measure_root(root, v))
             .collect();
+        if cfg!(debug_assertions) && self.emitter.mutation.is_none() {
+            let g = self.emitter.globals;
+            for r in &roots {
+                let error = self
+                    .emitter
+                    .module
+                    .import_host(tero_abi::HostImport::InternalError)?;
+                self.ins()
+                    .local_get(r.size)
+                    .i32_eqz()
+                    .i32_eqz()
+                    .local_get(mark)
+                    .global_get(g.base)
+                    .i32_ge_u()
+                    .i32_and()
+                    .local_get(mark)
+                    .global_get(g.sp)
+                    .i32_le_u()
+                    .i32_and()
+                    .local_get(r.address)
+                    .local_get(mark)
+                    .i32_lt_u()
+                    .i32_and()
+                    .if_(BlockType::Empty)
+                    .i32_const(tero_abi::InternalError::Corrupt as i32)
+                    .call(error)
+                    .unreachable()
+                    .end();
+            }
+        }
         if deep.is_empty() {
             self.slide_roots(mark, &roots, None)?;
         } else {
-            self.compact(mark, &roots, &deep)?;
+            self.compact(mark, &roots, &deep, independent)?;
         }
         Ok(args)
     }
@@ -475,12 +586,26 @@ impl FunctionEmitter<'_, '_> {
         mark: u32,
         roots: &[KeptRoot],
         deep: &[(TypeId, u32)],
+        independent: bool,
     ) -> Result<(), EmitError> {
         if self.emitter.mutation == Some(Mutation::DeepCopyUp) {
             return self.slide_roots(mark, roots, None);
         }
         let g = self.emitter.globals;
         let range = self.copy_range(mark);
+        let local_range = self.new_local(ValType::I32);
+        self.ins()
+            .local_get(range.low)
+            .local_get(mark)
+            .i32_eq()
+            .local_set(local_range);
+        if independent {
+            self.ins()
+                .global_get(g.pool)
+                .local_set(range.low)
+                .i32_const(-1)
+                .local_set(range.high);
+        }
         let dest = self.new_local(ValType::I32);
         let delta = self.new_local(ValType::I32);
         self.ins().local_get(mark);
@@ -500,9 +625,7 @@ impl FunctionEmitter<'_, '_> {
             .global_get(g.base)
             .local_get(range.segment)
             .i32_eq()
-            .local_get(range.low)
-            .local_get(mark)
-            .i32_eq()
+            .local_get(local_range)
             .i32_and()
             .if_(BlockType::Empty);
         self.slide_roots(mark, roots, None)?;

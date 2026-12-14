@@ -568,8 +568,19 @@ impl<'a, 'p> Gen<'a, 'p> {
     ) -> Result<(), EmitError> {
         let total = self.local(ValType::I64);
         let size = self.local(ValType::I32);
+        let capacity = if matches!(items, Some((_, Repr::Pointer))) {
+            let cap = self.local(ValType::I32);
+            self.ins()
+                .local_get(length)
+                .i32_const(1)
+                .i32_add()
+                .local_set(cap);
+            cap
+        } else {
+            length
+        };
         self.ins()
-            .local_get(length)
+            .local_get(capacity)
             .i64_extend_i32_u()
             .i64_const(i64::from(stride))
             .i64_mul()
@@ -596,7 +607,7 @@ impl<'a, 'p> Gen<'a, 'p> {
             .i32_add()
             .local_set(start)
             .local_get(block)
-            .local_get(length)
+            .local_get(capacity)
             .i32_store(memory_argument(offset::STORAGE_CAPACITY, 2))
             .local_get(block)
             .local_get(length)

@@ -287,9 +287,7 @@ impl FunctionEmitter<'_, '_> {
     ) -> Result<Repr, EmitError> {
         let (_, stride) = self.array_parts(ty)?;
         self.operand(value)?;
-        if skip_front == 0 && skip_back == 0 {
-            return Ok(Repr::View);
-        }
+
         let view = self.new_local(ValType::I64);
         self.ins()
             .local_set(view)
@@ -308,13 +306,6 @@ impl FunctionEmitter<'_, '_> {
             .i64_const(32)
             .i64_shl()
             .i64_or();
-        if skip_front == 0 {
-            self.ins()
-                .local_get(view)
-                .i64_const(i64::from(VIEW_STORAGE_START) << 32)
-                .i64_and()
-                .i64_or();
-        }
         Ok(Repr::View)
     }
 
