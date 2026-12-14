@@ -1,0 +1,9 @@
+effect Console {
+  print(text: String) -> Unit;
+  print_error(text: String) -> Unit;
+  write(text: String) -> Unit;
+  write_error(text: String) -> Unit;
+  read_line() -> Option<String>;
+}
+
+handler native_console() -> Console;

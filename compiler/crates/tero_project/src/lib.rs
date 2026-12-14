@@ -1,0 +1,107 @@
+use tero_ast::Program;
+use tero_base::{Diagnostic, Diagnostics, FileId, Pass, SourceMap, Span};
+use tero_library::StdModule;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ModuleId(pub u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LayerIndex(pub u32);
+
+#[derive(Clone, Debug, Default)]
+pub struct ProjectGraph {
+    pub name: String,
+    pub layers: Vec<String>,
+    pub packages: Vec<Package>,
+    pub modules: Vec<ModuleInfo>,
+    pub imports: Vec<ResolvedImport>,
+    pub file_modules: Vec<(FileId, ModuleId)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Package {
+    pub name: String,
+    pub version: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModuleKind {
+    Project,
+    Standard(StdModule),
+}
+
+#[derive(Clone, Debug)]
+pub struct ModuleInfo {
+    pub id: ModuleId,
+    pub path: String,
+    pub kind: ModuleKind,
+    pub source_files: Vec<FileId>,
+    pub test_files: Vec<FileId>,
+    pub module_file: Option<FileId>,
+    pub parent: Option<ModuleId>,
+    pub children: Vec<ModuleId>,
+    pub layer: Option<LayerIndex>,
+    pub uses: Vec<UseEntry>,
+    pub exports: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UseEntry {
+    pub text: String,
+    pub span: Span,
+    pub target: UseTarget,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UseTarget {
+    Module(ModuleId),
+    Package(String),
+    Standard(StdModule),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResolvedImport {
+    pub file: FileId,
+    pub import_index: u32,
+    pub module: ModuleId,
+}
+
+impl ProjectGraph {
+    pub fn module(&self, id: ModuleId) -> &ModuleInfo {
+        &self.modules[id.0 as usize]
+    }
+
+    pub fn module_of_file(&self, file: FileId) -> Option<ModuleId> {
+        self.file_modules
+            .iter()
+            .find(|(candidate, _)| *candidate == file)
+            .map(|(_, module)| *module)
+    }
+
+    pub fn standard(&self, module: StdModule) -> Option<ModuleId> {
+        self.modules
+            .iter()
+            .find(|info| info.kind == ModuleKind::Standard(module))
+            .map(|info| info.id)
+    }
+
+    pub fn import_target(&self, file: FileId, import_index: u32) -> Option<ModuleId> {
+        self.imports
+            .iter()
+            .find(|import| import.file == file && import.import_index == import_index)
+            .map(|import| import.module)
+    }
+}
+
+pub fn build_graph(
+    sources: &SourceMap,
+    program: &Program,
+    diagnostics: &mut Diagnostics,
+) -> ProjectGraph {
+    let _ = program;
+    diagnostics.push(Diagnostic::not_implemented(
+        Pass::Project,
+        Span::start_of(sources.project_file().id),
+    ));
+    ProjectGraph::default()
+}

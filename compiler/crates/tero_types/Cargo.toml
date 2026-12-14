@@ -1,0 +1,10 @@
+[package]
+name = "tero_types"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+tero_base = { path = "../tero_base" }
+tero_ast = { path = "../tero_ast" }
+tero_resolve = { path = "../tero_resolve" }

@@ -1,0 +1,38 @@
+type Bool;
+
+type Int;
+
+type Float;
+
+type Decimal;
+
+type String;
+
+type Unit;
+
+type Never;
+
+type Array<T>;
+
+type Map<K, V>;
+
+type Set<T>;
+
+type NonZero<T>;
+
+type Option<T> =
+  | Some { value: T }
+  | None;
+
+type Result<T, E> =
+  | Ok { value: T }
+  | Err { error: E };
+
+type Ordering =
+  | Less
+  | Equal
+  | Greater;
+
+type ExitCode =
+  | Success
+  | Failure { code: Int };

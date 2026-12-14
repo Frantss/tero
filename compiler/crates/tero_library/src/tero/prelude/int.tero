@@ -1,0 +1,3 @@
+fn Int.to_string(value: Int) -> String;
+
+fn Int.abs(value: Int) -> Int;

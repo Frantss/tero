@@ -1,0 +1,19 @@
+[package]
+name = "tero_driver"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+tero_base = { path = "../tero_base" }
+tero_rules = { path = "../tero_rules" }
+tero_lexer = { path = "../tero_lexer" }
+tero_ast = { path = "../tero_ast" }
+tero_parser = { path = "../tero_parser" }
+tero_library = { path = "../tero_library" }
+tero_project = { path = "../tero_project" }
+tero_resolve = { path = "../tero_resolve" }
+tero_types = { path = "../tero_types" }
+tero_check = { path = "../tero_check" }
+tero_core = { path = "../tero_core" }
+tero_lower = { path = "../tero_lower" }

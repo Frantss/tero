@@ -1,0 +1,16 @@
+type Project<L> = {
+  name: String,
+  layers: Array<L>,
+  packages: Array<Package>,
+};
+
+type Package = {
+  name: String,
+  version: String,
+};
+
+type Module<L> = {
+  layer: L,
+  uses: Array<String>,
+  exports: Array<String>,
+};
