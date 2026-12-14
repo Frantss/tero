@@ -696,3 +696,25 @@ fn independently_built_doubling_keys_compare_by_value() {
     );
     rejects(&format!("{source}let bad = #[a70,b70];\n"), &[DUPLICATE]);
 }
+
+#[test]
+fn type_inference_follows_a_deep_forward_reference_chain_iteratively() {
+    let mut source = String::from("type L = | Nil | Cons { tail: L };\n");
+    for i in (1..=4096).rev() {
+        let prev = i - 1;
+        source.push_str(&format!("let n{i} = L.Cons {{ tail: n{prev} }};\n"));
+    }
+    source.push_str("let n0 = L.Nil;\n");
+    let value = only(&source, "n4096");
+    let mut cursor = &value;
+    for _ in 0..4096 {
+        let Value::Variant { index: 1, fields } = cursor else {
+            panic!("[bindings.constant.form]")
+        };
+        cursor = &fields[0];
+    }
+    assert!(
+        matches!(cursor, Value::Variant { index: 0, .. }),
+        "[bindings.constant.form]"
+    );
+}

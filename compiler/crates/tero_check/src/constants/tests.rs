@@ -54,7 +54,12 @@ fn a_constant_that_cannot_be_evaluated_without_an_earlier_diagnostic_is_reported
     typed.constants.clear();
     typed.expr_types.clear();
     let mut rerun = Diagnostics::new();
-    super::evaluate(&input, &mut typed, &mut rerun);
+    super::evaluate(
+        &input,
+        &mut typed,
+        &mut rerun,
+        super::Dependencies::new(&input),
+    );
     let found = rerun.into_vec();
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(matches!(found[0].code, Code::Unsupported(_)));

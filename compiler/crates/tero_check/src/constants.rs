@@ -1,3 +1,5 @@
+mod dependencies;
+pub(crate) use dependencies::Dependencies;
 mod failure;
 mod form;
 mod keys;
@@ -19,16 +21,12 @@ pub(crate) fn evaluate(
     input: &CheckInput,
     typed: &mut TypedProgram,
     diagnostics: &mut Diagnostics,
+    dependencies: Dependencies,
 ) {
-    if !input
-        .resolved
-        .defs
-        .iter()
-        .any(|def| def.kind == DefKind::Constant)
-    {
+    if dependencies.order.is_empty() {
         return;
     }
-    let outcome = machine::run(input, typed);
+    let outcome = machine::run(input, typed, dependencies);
     let evaluated: std::collections::HashSet<_> =
         outcome.values.iter().map(|(def, _)| *def).collect();
     let mut silent = Vec::new();

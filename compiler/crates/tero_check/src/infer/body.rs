@@ -38,9 +38,7 @@ impl Checker<'_> {
                         self.block(block, Some(&result), Ctx::Default);
                         self.finish_body();
                     }
-                    Item::Constant(_) => {
-                        self.constant_type(def);
-                    }
+                    Item::Constant(_) => {}
                     Item::Handler(decl) => {
                         if decl.body.is_some() {
                             self.check_handler(def, decl);
@@ -158,9 +156,10 @@ impl Checker<'_> {
         if let Some(ty) = self.typed.constant_types.get(&def).copied() {
             return self.t_from_ty(ty, None);
         }
-        if self.constant_stack.contains(&def) || self.constants_done.contains(&def) {
-            return T::Error;
-        }
+        T::Error
+    }
+
+    pub(crate) fn infer_constant(&mut self, def: DefId) {
         let reference = self.resolved.defs[def.0 as usize].item;
         let Some(Item::Constant(decl)) = self
             .input
@@ -169,20 +168,14 @@ impl Checker<'_> {
             .get(reference.file_index as usize)
             .and_then(|file| file.items.get(reference.item_index as usize))
         else {
-            return T::Error;
+            return;
         };
-        self.constant_stack.push(def);
-        let saved = std::mem::take(&mut self.body);
         self.begin_body(def);
         let ty = self.expr(&decl.value, None);
         let ty_id = self.ty_from_t(&ty);
         self.finish_body();
-        self.body = saved;
-        self.constant_stack.pop();
-        self.constants_done.insert(def);
         if let Some(ty_id) = ty_id {
             self.typed.constant_types.insert(def, ty_id);
         }
-        ty
     }
 }

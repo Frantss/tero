@@ -98,8 +98,6 @@ pub(crate) struct Checker<'a> {
     pub(crate) body: BodyState,
     pub(crate) param_names: HashMap<(DefId, u32), String>,
     pub(crate) declared_obligations: HashMap<DefId, Vec<ParamObligation>>,
-    pub(crate) constant_stack: Vec<DefId>,
-    pub(crate) constants_done: HashSet<DefId>,
     pub(crate) conv_owner: Option<DefId>,
     pub(crate) deferred_type_checks: Option<Vec<PendingTypeCheck>>,
 }
@@ -122,8 +120,6 @@ impl<'a> Checker<'a> {
             body: BodyState::default(),
             param_names: HashMap::new(),
             declared_obligations: HashMap::new(),
-            constant_stack: Vec::new(),
-            constants_done: HashSet::new(),
             conv_owner: None,
             deferred_type_checks: None,
         };
@@ -151,10 +147,18 @@ impl<'a> Checker<'a> {
     }
 }
 
-pub(crate) fn infer(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &mut Diagnostics) {
+pub(crate) fn infer(
+    input: &CheckInput,
+    typed: &mut TypedProgram,
+    diagnostics: &mut Diagnostics,
+    constants: &[DefId],
+) {
     let Some(builtins) = typed.builtins else {
         return;
     };
     let mut checker = Checker::new(input, typed, diagnostics, builtins);
+    for &def in constants {
+        checker.infer_constant(def);
+    }
     checker.check_all_bodies();
 }

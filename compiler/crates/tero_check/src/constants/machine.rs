@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use tero_ast::visit::{Visit, walk_expr};
@@ -23,9 +23,20 @@ pub(super) struct Output {
     pub(super) values: Vec<(DefId, Value)>,
 }
 
-pub(super) fn run<'a>(input: &'a CheckInput<'a>, typed: &'a TypedProgram) -> Output {
+pub(super) fn run<'a>(
+    input: &'a CheckInput<'a>,
+    typed: &'a TypedProgram,
+    dependencies: super::Dependencies,
+) -> Output {
     let mut machine = Machine::new(input, typed);
-    for def in machine.dependency_order() {
+    machine.diagnostics = dependencies.diagnostics;
+    machine.states.extend(
+        dependencies
+            .cyclic
+            .into_iter()
+            .map(|def| (def, State::Failed)),
+    );
+    for def in dependencies.order {
         if machine.sources.get(machine.resolved.def(def).file).origin == Origin::User {
             let _ = machine.constant(def);
         }
@@ -93,50 +104,6 @@ fn variant_index(typed: &TypedProgram, def: Option<DefId>, name: &str, fallback:
         .iter()
         .position(|variant| variant.name == name)
         .map_or(fallback, |index| index as u32)
-}
-
-struct ReferenceFinder<'r> {
-    resolved: &'r Resolved,
-    found: Vec<(DefId, Span)>,
-}
-
-impl ReferenceFinder<'_> {
-    fn note(&mut self, name: &Name) {
-        if let Some(Res::Def(def)) = self.resolved.res(name.id)
-            && self.resolved.def(def).kind == DefKind::Constant
-        {
-            self.found.push((def, name.span));
-        }
-    }
-
-    fn note_fields(&mut self, fields: &[FieldInit]) {
-        for field in fields {
-            if let FieldInit::Field { name, value: None } = field {
-                self.note(name);
-            }
-        }
-    }
-}
-
-impl Visit for ReferenceFinder<'_> {
-    fn expr(&mut self, expr: &Expr) {
-        match &expr.kind {
-            ExprKind::Name(name) => self.note(name),
-            ExprKind::Literal(Literal::String(text)) => {
-                for part in &text.parts {
-                    if let TextPart::Interpolation { root, .. } = part {
-                        self.note(root);
-                    }
-                }
-            }
-            ExprKind::Record { fields, .. } => self.note_fields(fields),
-            ExprKind::Variant {
-                fields: Some(fields),
-                ..
-            } => self.note_fields(fields),
-            _ => {}
-        }
-    }
 }
 
 struct ErrorTypeFinder<'r> {
@@ -233,72 +200,6 @@ impl<'a> Machine<'a> {
             .starts_with("#prelude")
     }
 
-    fn dependency_order(&mut self) -> Vec<DefId> {
-        let constants: Vec<DefId> = self
-            .resolved
-            .defs
-            .iter()
-            .filter(|def| def.kind == DefKind::Constant)
-            .map(|def| def.id)
-            .collect();
-        let mut dependencies: HashMap<DefId, Vec<(DefId, Span)>> = HashMap::new();
-        for def in &constants {
-            if let Some(decl) = self.constant_decl(*def) {
-                let mut finder = ReferenceFinder {
-                    resolved: self.resolved,
-                    found: Vec::new(),
-                };
-                walk_expr(&mut finder, &decl.value);
-                dependencies.insert(*def, finder.found);
-            }
-        }
-        let mut finished = HashSet::new();
-        let mut active = HashMap::new();
-        let mut path = Vec::new();
-        let mut order = Vec::new();
-        for root in constants {
-            let mut stack = vec![(root, 0)];
-            while let Some((def, next)) = stack.pop() {
-                if finished.contains(&def) {
-                    continue;
-                }
-                if next == 0 {
-                    active.insert(def, path.len());
-                    path.push(def);
-                }
-                let Some(&(target, span)) = dependencies.get(&def).and_then(|deps| deps.get(next))
-                else {
-                    path.pop();
-                    active.remove(&def);
-                    finished.insert(def);
-                    order.push(def);
-                    continue;
-                };
-                stack.push((def, next + 1));
-                if let Some(&start) = active.get(&target) {
-                    let cycle = &path[start..];
-                    let names: Vec<_> = cycle
-                        .iter()
-                        .map(|&id| self.resolved.def(id).name.as_str())
-                        .collect();
-                    self.diagnostics.push(Diagnostic::rule(
-                        tero_rules::bindings::constant::COMPILE_TIME,
-                        span,
-                        format!(
-                            "the constants {} refer to each other in a cycle",
-                            names.join(", ")
-                        ),
-                    ));
-                    for &member in cycle {
-                        self.states.insert(member, State::Failed);
-                    }
-                } else {
-                    stack.push((target, 0));
-                }
-            }
-        }
-        order
-    }
     pub(super) fn constant(&mut self, def: DefId) -> Outcome<Value> {
         match self.states.get(&def) {
             Some(State::Done(value)) => return Ok(value.clone()),

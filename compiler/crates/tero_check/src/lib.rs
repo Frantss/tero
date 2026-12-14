@@ -109,11 +109,12 @@ fn is_match(construct: Construct) -> bool {
 pub fn check(input: &CheckInput, diagnostics: &mut Diagnostics) -> TypedProgram {
     let mut typed = TypedProgram::default();
     collect::collect(input, &mut typed, diagnostics);
-    infer::infer(input, &mut typed, diagnostics);
+    let dependencies = constants::Dependencies::new(input);
+    infer::infer(input, &mut typed, diagnostics, &dependencies.order);
     matching::check(input, &mut typed, diagnostics);
     capabilities::check(input, &mut typed, diagnostics);
     failures::check(input, &mut typed, diagnostics);
-    constants::evaluate(input, &mut typed, diagnostics);
+    constants::evaluate(input, &mut typed, diagnostics, dependencies);
     entry::check(input, &mut typed, diagnostics);
     tests::check(input, &mut typed, diagnostics);
     tasks::check(input, &mut typed, diagnostics);
