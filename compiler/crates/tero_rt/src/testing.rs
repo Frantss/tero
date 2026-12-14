@@ -13,6 +13,9 @@ pub const STATIC_END: u32 = 0x1000;
 pub const POOL_BASE: u32 = SEGMENT_SIZE;
 pub const TABLE_BASE: u32 = 4096;
 pub const PAGE: usize = SEGMENT_SIZE as usize;
+pub const EQUAL_WORDS: u32 = 0xE0;
+pub const HASH_WORD: u32 = 0xE1;
+pub const HASH_COLLIDING: u32 = 0xE2;
 
 type Program = Box<dyn FnMut(&TestPlatform) -> i32>;
 
@@ -35,7 +38,7 @@ impl TestPlatform {
         *self.program.borrow_mut() = Box::new(program);
     }
 
-    pub fn bytes(&self, address: u32, length: usize) -> Vec<u8> {
+    pub fn read(&self, address: u32, length: usize) -> Vec<u8> {
         self.memory.borrow()[address as usize..address as usize + length].to_vec()
     }
 
@@ -72,6 +75,34 @@ impl Platform for TestPlatform {
     fn store_bytes(&self, address: u32, bytes: &[u8]) {
         let at = address as usize;
         self.memory.borrow_mut()[at..at + bytes.len()].copy_from_slice(bytes);
+    }
+
+    fn bytes(&self, address: u32, length: u32) -> &[u8] {
+        let memory = self.memory.as_ptr();
+        let at = address as usize;
+        let end = at + length as usize;
+        assert!(end <= unsafe { (*memory).len() });
+        unsafe { std::slice::from_raw_parts((*memory).as_ptr().add(at), length as usize) }
+    }
+
+    fn copy_within(&self, from: u32, to: u32, length: u32) {
+        let from = from as usize;
+        self.memory
+            .borrow_mut()
+            .copy_within(from..from + length as usize, to as usize);
+    }
+
+    fn call_equal(&self, table_index: u32, left: u32, right: u32) -> bool {
+        assert_eq!(table_index, EQUAL_WORDS);
+        self.load_wide(left) == self.load_wide(right)
+    }
+
+    fn call_hash(&self, table_index: u32, key: u32) -> u64 {
+        match table_index {
+            HASH_WORD => self.load_wide(key),
+            HASH_COLLIDING => 7,
+            other => panic!("no hash function {other}"),
+        }
     }
 
     fn call_task(&self, table_index: u32) -> i32 {

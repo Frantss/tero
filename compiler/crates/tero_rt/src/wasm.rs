@@ -24,7 +24,7 @@ static MAIN_TASK: Shared<TaskControlBlock> =
     Shared(UnsafeCell::new(unsafe { core::mem::zeroed() }));
 static RUNTIME: Shared<Runtime<Linear>> = Shared(UnsafeCell::new(Runtime::new(Linear)));
 
-struct Linear;
+pub(crate) struct Linear;
 
 impl Platform for Linear {
     fn memory_pages(&self) -> u32 {
@@ -49,6 +49,34 @@ impl Platform for Linear {
         }
     }
 
+    fn bytes(&self, address: u32, length: u32) -> &[u8] {
+        unsafe { core::slice::from_raw_parts(address as usize as *const u8, length as usize) }
+    }
+
+    fn copy_within(&self, from: u32, to: u32, length: u32) {
+        unsafe {
+            ptr::copy(
+                from as usize as *const u8,
+                to as usize as *mut u8,
+                length as usize,
+            )
+        }
+    }
+
+    fn call_equal(&self, table_index: u32, left: u32, right: u32) -> bool {
+        let equal = unsafe {
+            core::mem::transmute::<usize, extern "C" fn(i32, i32) -> i32>(table_index as usize)
+        };
+        equal(left as i32, right as i32) != 0
+    }
+
+    fn call_hash(&self, table_index: u32, key: u32) -> u64 {
+        let hash = unsafe {
+            core::mem::transmute::<usize, extern "C" fn(i32) -> i64>(table_index as usize)
+        };
+        hash(key as i32) as u64
+    }
+
     fn call_task(&self, table_index: u32) -> i32 {
         let entry =
             unsafe { core::mem::transmute::<usize, extern "C" fn() -> i32>(table_index as usize) };
@@ -64,7 +92,7 @@ impl Platform for Linear {
     }
 }
 
-fn runtime() -> &'static Runtime<Linear> {
+pub(crate) fn runtime() -> &'static Runtime<Linear> {
     unsafe { &*RUNTIME.0.get() }
 }
 
@@ -75,7 +103,7 @@ fn report(stop: Stop) {
     }
 }
 
-fn settle<T>(result: Result<T, Stop>) -> T {
+pub(crate) fn settle<T>(result: Result<T, Stop>) -> T {
     match result {
         Ok(value) => value,
         Err(stop) => {

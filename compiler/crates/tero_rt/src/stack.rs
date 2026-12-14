@@ -338,7 +338,7 @@ mod tests {
         runtime.write_int(-1_234_567, NO_SITE).expect("written");
         runtime.write_int(0, NO_SITE).expect("written");
         assert_eq!(runtime.stack_top().sp, start + 8 + 1);
-        assert_eq!(runtime.platform.bytes(start, 9), b"-12345670");
+        assert_eq!(runtime.platform.read(start, 9), b"-12345670");
     }
 
     #[test]
@@ -346,7 +346,7 @@ mod tests {
         let runtime = started(16);
         let start = runtime.stack_top().sp;
         runtime.write_int(i64::MIN, NO_SITE).expect("written");
-        assert_eq!(runtime.platform.bytes(start, 20), b"-9223372036854775808");
+        assert_eq!(runtime.platform.read(start, 20), b"-9223372036854775808");
         assert_eq!(runtime.stack_top().sp, start + 20);
     }
 
@@ -358,10 +358,7 @@ mod tests {
         let top = runtime.stack_top();
         assert_eq!(top.base, POOL_BASE + SEGMENT_SIZE + SEGMENT_HEADER_SIZE);
         assert_eq!(top.sp, top.base + 20);
-        assert_eq!(
-            runtime.platform.bytes(top.base, 20),
-            b"-9223372036854775808"
-        );
+        assert_eq!(runtime.platform.read(top.base, 20), b"-9223372036854775808");
     }
 
     #[test]
