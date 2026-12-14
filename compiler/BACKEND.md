@@ -1022,7 +1022,7 @@ Run worker (`run-worker.ts`), one per run:
 | [tasks.within.late_value] | Provisional | A value returned after the limit and before a capability call stopped the work is returned; the pending cancellation of that scope is dropped. |
 | [tasks.within.stop_point] | Draft | Followed by construction (5.8). |
 | [tasks.limit.below_one] | Provisional | Defect, raised by the runtime with the call's site. |
-| [machines.after.same_moment] | Open | Stop as undecided when timers for the same state have equal deadlines. |
+| [machines.after.same_moment] | Provisional | Timers of one state fire in the order of their `after` lines (equal deadlines keep the order they were scheduled in); the first outcome changes the state and the later ones are stale. |
 | [machines.after.not_positive] | Open | Same as [host.clock.not_positive]. Owner. |
 | [machines.done.already_ended] | Open | Stop as undecided if the call arrives after the machine ends. |
 | [machines.capability.other_region] | Open | Stop as undecided before reading an address from another region. |

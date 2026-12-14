@@ -650,7 +650,7 @@ See [host.clock.exact_duration].
 
 [machines.after.fixed_time] **Approved.** A machine has no form for a fixed time. The code that starts the machine or sends the event turns a fixed time into a duration.
 
-[machines.after.same_moment] **Open.** When two timers of one state pass at the same moment, which outcome is taken?
+[machines.after.same_moment] **Provisional.** When two or more timers of one state pass at the same moment, the outcome of the `after` line written first is taken. The others are cancelled with the state.
 
 [machines.after.not_positive] **Open.** What does a zero or negative duration do?
 
@@ -668,6 +668,53 @@ state WaitingToRetry { attempt: Int } {
 ```tero
 // Invalid: [machines.after.duration]
 after 5i => Paying { attempt: attempt + 1i };
+```
+
+```tero
+// Valid
+// main prints "short"
+from "@tero/host" import { Clock, Console, native_clock, native_console };
+
+type RaceEvent =
+  | Go;
+
+type RaceContext = {
+  delay: Duration,
+};
+
+needs Clock
+machine Race(delay: Duration) -> Machine<RaceContext, RaceEvent, Never> {
+  initial {
+    return RaceContext { delay };
+  }
+
+  start state Racing {
+    after context.delay => Short;
+    after context.delay => Long;
+    on RaceEvent.Go => stay;
+  }
+
+  final state Short;
+  final state Long;
+}
+
+needs Race
+fn finish(race: Address<Race>) -> String {
+  let snapshot = Race.done(race);
+  return match snapshot.state {
+    Race.Short => "short",
+    Race.Long => "long",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  with Race.run();
+  let race = Race.start(Duration.seconds(1i));
+  Console.print(finish(race));
+  return ExitCode.Success;
+}
 ```
 
 ## 13.9 Leaving a state
