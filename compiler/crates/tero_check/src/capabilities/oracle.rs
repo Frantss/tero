@@ -105,6 +105,39 @@ impl Fixture {
         }
     }
 
+    pub fn expr_id(&self, text: &str) -> tero_ast::NodeId {
+        struct Finder<'f> {
+            fixture: &'f Fixture,
+            text: &'f str,
+            found: Option<tero_ast::NodeId>,
+        }
+        impl tero_ast::visit::Visit for Finder<'_> {
+            fn expr(&mut self, expr: &Expr) {
+                if self.found.is_none() && self.fixture.snippet(expr.span) == self.text {
+                    self.found = Some(expr.id);
+                }
+            }
+        }
+        let mut finder = Finder {
+            fixture: self,
+            text,
+            found: None,
+        };
+        tero_ast::visit::walk_program(&mut finder, &self.program);
+        finder
+            .found
+            .unwrap_or_else(|| panic!("no expression reads `{text}`"))
+    }
+
+    pub fn def_id(&self, name: &str) -> DefId {
+        self.resolved
+            .defs
+            .iter()
+            .find(|def| def.name == name)
+            .unwrap_or_else(|| panic!("no definition is named `{name}`"))
+            .id
+    }
+
     pub fn snippet(&self, span: Span) -> String {
         self.sources.get(span.file).text[span.start as usize..span.end as usize].to_string()
     }
@@ -1747,6 +1780,41 @@ pub(crate) fn analyse_app(source: &str) -> Vec<Found> {
     };
     let text = format!("{WORLD}\n{source}\n{main}");
     analyse(&[("app/main.tero", &text)])
+}
+
+pub(crate) fn analyse_app_with(source: &str, adjust: impl FnOnce(&mut Fixture)) -> Vec<Found> {
+    let main = if source.contains("fn main(") {
+        ""
+    } else {
+        MAIN
+    };
+    let text = format!("{WORLD}\n{source}\n{main}");
+    let mut fixture = Fixture::new(&[("app/main.tero", &text)]);
+    adjust(&mut fixture);
+    fixture.run(&[
+        crate::capabilities::check,
+        crate::failures::check,
+        crate::entry::check,
+    ])
+}
+
+pub(crate) fn parse_rules(source: &str) -> Vec<String> {
+    let mut project = VirtualProject::new();
+    project.insert("app/main.tero", source);
+    let sources = SourceMap::from_project(&project, BuildMode::Program);
+    let mut diagnostics = Diagnostics::new();
+    let mut ids = NodeIdGen::default();
+    for file in sources.files() {
+        if matches!(file.origin, Origin::Missing | Origin::Excluded) {
+            continue;
+        }
+        let tokens = tero_lexer::lex(file, &mut diagnostics);
+        tero_parser::parse(file, &tokens, &mut ids, &mut diagnostics);
+    }
+    diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.code.to_string())
+        .collect()
 }
 
 pub(crate) fn expect(found: Vec<Found>, expected: &[(&str, &str)]) {

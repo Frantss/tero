@@ -190,11 +190,11 @@ fn a_tagged_capability_is_listed_and_provided_per_tag() {
         &[(USED, "Db<Primary>")],
     );
     expect_app(
-        "fn read() -> Unit {\n  with memory_db() for Db<Primary>;\n  let _ = try Db<Primary>.find(1i);\n}",
+        "fails StoreFailure\nfn read() -> Unit {\n  with memory_db() for Db<Primary>;\n  let _ = try Db<Primary>.find(1i);\n}",
         &[],
     );
     expect_app(
-        "needs Db<Primary>\nfn read() -> Int {\n  return try Db<Replica>.find(1i);\n}",
+        "needs Db<Primary>\nfails StoreFailure\nfn read() -> Int {\n  return try Db<Replica>.find(1i);\n}",
         &[(COMPLETE, "Db<Replica>.find(1i)"), (USED, "Db<Primary>")],
     );
 }

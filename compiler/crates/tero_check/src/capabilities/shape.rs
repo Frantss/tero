@@ -1,4 +1,4 @@
-use tero_ast::{Block, Body, Expr, ExprKind, FieldInit, HandlerCall, WithClause};
+use tero_ast::{Block, Body, Expr, ExprKind, FieldInit, HandlerCall, Name, Stmt, WithClause};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Position {
@@ -12,6 +12,11 @@ pub(crate) enum Child<'a> {
     Expr(&'a Expr),
     Body(&'a Body, Position),
     Block(&'a Block, Position),
+}
+
+pub(crate) enum Node<'a> {
+    Expr(&'a Expr),
+    Shorthand(&'a Name),
 }
 
 fn field_values<'a>(fields: &'a [FieldInit], out: &mut Vec<Child<'a>>) {
@@ -100,4 +105,55 @@ pub(crate) fn children(expr: &Expr) -> Vec<Child<'_>> {
         ExprKind::CatchBlock(block) => out.push(Child::Block(block, Position::CatchBlock)),
     }
     out
+}
+
+pub(crate) fn visit_expr(expr: &Expr, visit: &mut impl FnMut(Node)) {
+    visit(Node::Expr(expr));
+    shorthand_names(expr, visit);
+    for child in children(expr) {
+        match child {
+            Child::Expr(inner) => visit_expr(inner, visit),
+            Child::Body(body, _) => visit_body(body, visit),
+            Child::Block(block, _) => visit_block(block, visit),
+        }
+    }
+}
+
+fn shorthand_names(expr: &Expr, visit: &mut impl FnMut(Node)) {
+    let fields = match &expr.kind {
+        ExprKind::Record { fields, .. } => fields,
+        ExprKind::Variant {
+            fields: Some(fields),
+            ..
+        } => fields,
+        _ => return,
+    };
+    for field in fields {
+        if let FieldInit::Field { name, value: None } = field {
+            visit(Node::Shorthand(name));
+        }
+    }
+}
+
+pub(crate) fn visit_body(body: &Body, visit: &mut impl FnMut(Node)) {
+    match body {
+        Body::Expr(expr) => visit_expr(expr, visit),
+        Body::Block(block) => visit_block(block, visit),
+    }
+}
+
+pub(crate) fn visit_block(block: &Block, visit: &mut impl FnMut(Node)) {
+    for stmt in &block.statements {
+        match stmt {
+            Stmt::Let(binding) => visit_body(&binding.value, visit),
+            Stmt::With(clause) => {
+                for argument in clause_arguments(clause) {
+                    visit_expr(argument, visit);
+                }
+            }
+            Stmt::Return { value, .. } | Stmt::Fail { value, .. } | Stmt::Expr(value) => {
+                visit_expr(value, visit)
+            }
+        }
+    }
 }

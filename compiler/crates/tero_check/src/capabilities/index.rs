@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use tero_ast::{CapabilityRef, FileAst, Item, NodeId};
 use tero_base::Span;
 use tero_resolve::{Def, DefId, DefKind, ItemRef, Res};
-use tero_types::{CallInfo, CapRef, FnSig, TypedProgram};
+use tero_types::{CallInfo, CapRef, FnSig, Ty, TyId, TypedProgram};
 
 use crate::CheckInput;
 
@@ -115,6 +115,10 @@ impl<'a> Ctx<'a> {
             Some(tag) => format!("{name}<{}>", self.def(tag).name),
             None => name.clone(),
         }
+    }
+
+    pub fn is_function_type(&self, ty: TyId) -> bool {
+        matches!(self.typed.types.get(ty), Ty::Function { .. })
     }
 
     pub fn is_user_item(&self, site: &ItemSite) -> bool {

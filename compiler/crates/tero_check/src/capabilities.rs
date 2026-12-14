@@ -1,3 +1,9 @@
+#[cfg(test)]
+mod declaration_tests;
+mod declarations;
+mod escape;
+#[cfg(test)]
+mod escape_tests;
 mod index;
 #[cfg(test)]
 pub(crate) mod oracle;
@@ -22,4 +28,7 @@ pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &
         typed.bodies.entry(def).or_default().uses = uses;
     }
     typed.function_values.extend(results.function_values);
+    let ctx = Ctx::new(input, typed);
+    escape::check(&ctx, diagnostics);
+    declarations::check(&ctx, diagnostics);
 }
