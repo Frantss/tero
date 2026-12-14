@@ -374,13 +374,14 @@ needs Console
 fails Stop
 fn step(n: Int, original: Array<Int>, pass: Point, acc: Point, current: Point) -> Int {
   let saved = [n];
+  let prior = [pass];
   let mark = probe_frame_mark();
   let top = probe_stack_top();
   let a = probe_parameter_2();
   let b = probe_parameter_3();
   let c = probe_parameter_4();
   let before = probe_storage_address_array(original);
-  let valid = before < mark and a >= mark and a < top and b >= mark and b < top and c >= mark and c < top and a != b and a != c and b != c;
+  let valid = Array.length(prior) == 1i and before < mark and a >= mark and a < top and b >= mark and b < top and c >= mark and c < top and a != b and a != c and b != c;
   return match valid, n {
     false, _ => -2i,
     true, 0i => {
@@ -436,6 +437,10 @@ fn o7_all_modes_and_a_pending_mapper_survive_ten_thousand_transfers() {
         ] {
             assert!(step.contains(mode), "{step} lacks {mode}");
         }
+        assert!(
+            step.contains(", l2,"),
+            "pinned pass must not be marked last-use: {step}"
+        );
         assert!(dump.contains("_copy"), "{dump}");
         let output = node.run(&emit_with_mutation(&p, &sources, Mutation::Observe).unwrap());
         let (line, result) = output.split_once('|').unwrap_or_else(|| panic!("{output}"));

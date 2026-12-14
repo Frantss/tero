@@ -465,7 +465,7 @@ impl FunctionEmitter<'_, '_> {
             .iter()
             .zip(&tail.arg_modes)
             .filter(|(_, mode)| !matches!(mode, ArgMode::Scalar | ArgMode::Borrowed));
-        if !matches!(kept.next(),Some((Operand::Local{local:id,last_use:true},ArgMode::Fresh)) if id==local)
+        if !matches!(kept.next(), Some((Operand::Local { local: id, .. }, ArgMode::Fresh)) if id == local)
             || kept.next().is_some()
         {
             return None;
