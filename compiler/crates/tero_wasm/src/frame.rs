@@ -637,7 +637,7 @@ impl FunctionEmitter<'_, '_> {
         if deep.is_empty() {
             self.slide_roots(mark, &roots, None)?;
         } else if incremental {
-            self.incremental(mark, &roots, &deep)?;
+            self.incremental(tail, mark, &roots, &deep)?;
         } else {
             let deep: Vec<(TypeId, u32)> = deep.iter().map(|&(ty, value, _)| (ty, value)).collect();
             if let Some(clean) = pinned {
@@ -874,6 +874,8 @@ impl FunctionEmitter<'_, '_> {
     }
 }
 
+const PINNED_FLOOR: i32 = 4096;
+
 pub(crate) struct Pinned {
     pub grown: u32,
     pub live: u32,
@@ -1017,6 +1019,7 @@ impl FunctionEmitter<'_, '_> {
 
     fn incremental(
         &mut self,
+        tail: &TailCall,
         mark: u32,
         roots: &[KeptRoot],
         deep: &[(TypeId, u32, Frontier)],
@@ -1029,11 +1032,24 @@ impl FunctionEmitter<'_, '_> {
         let (grown, live) = (*grown, *live);
         let g = self.emitter.globals;
         let whole: Vec<(TypeId, u32)> = deep.iter().map(|&(ty, value, _)| (ty, value)).collect();
+        for param in self.dropped(tail) {
+            let bytes = self.dropped_bytes(param, mark, kept)?;
+            self.ins()
+                .local_get(grown)
+                .local_get(bytes)
+                .i32_add()
+                .local_set(grown);
+        }
         self.ins()
             .local_get(grown)
             .i32_const(1)
             .i32_shl()
             .local_get(live)
+            .i32_const(PINNED_FLOOR)
+            .local_get(live)
+            .i32_const(PINNED_FLOOR)
+            .i32_gt_u()
+            .select()
             .i32_gt_u();
         if self.emitter.mutation == Some(Mutation::PinnedLimit) {
             self.ins().drop();
@@ -1041,12 +1057,8 @@ impl FunctionEmitter<'_, '_> {
         }
         self.ins().if_(BlockType::Empty);
         self.compact(mark, roots, &whole, false)?;
-        let bytes = self.chain_bytes(mark);
+        self.measure_pinned(mark)?;
         self.ins()
-            .local_get(bytes)
-            .local_set(live)
-            .i32_const(0)
-            .local_set(grown)
             .else_()
             .global_get(g.base)
             .local_get(kept)
@@ -1066,10 +1078,10 @@ impl FunctionEmitter<'_, '_> {
             .i32_ge_u()
             .i32_and()
             .if_(BlockType::Empty);
-        let dead = self.incremental_step(kept, roots, deep)?;
+        let abandoned = self.incremental_step(kept, roots, deep)?;
         self.ins()
             .local_get(grown)
-            .local_get(dead)
+            .local_get(abandoned)
             .i32_add()
             .local_set(grown)
             .local_get(live)
@@ -1094,6 +1106,20 @@ impl FunctionEmitter<'_, '_> {
         Ok(())
     }
 
+    pub(super) fn measure_pinned(&mut self, mark: u32) -> Result<(), EmitError> {
+        let Some(Pinned { grown, live }) = self.pinned.as_ref() else {
+            return Ok(());
+        };
+        let (grown, live) = (*grown, *live);
+        let bytes = self.chain_bytes(mark);
+        self.ins()
+            .local_get(bytes)
+            .local_set(live)
+            .i32_const(0)
+            .local_set(grown);
+        Ok(())
+    }
+
     fn incremental_step(
         &mut self,
         kept: u32,
@@ -1101,11 +1127,11 @@ impl FunctionEmitter<'_, '_> {
         deep: &[(TypeId, u32, Frontier)],
     ) -> Result<u32, EmitError> {
         let g = self.emitter.globals;
-        let dead = self.new_local(ValType::I32);
+        let abandoned = self.new_local(ValType::I32);
         let floor = self.new_local(ValType::I32);
         self.ins()
             .i32_const(0)
-            .local_set(dead)
+            .local_set(abandoned)
             .local_get(kept)
             .local_set(floor);
         for root in roots {
@@ -1211,7 +1237,11 @@ impl FunctionEmitter<'_, '_> {
                 .i32_sub()
                 .local_set(old);
             self.root_size(Root::Storage(stride), old);
-            self.ins().local_get(dead).i32_add().local_set(dead).end();
+            self.ins()
+                .local_get(abandoned)
+                .i32_add()
+                .local_set(abandoned)
+                .end();
             appended.push((value, before, item, stride));
         }
         let dest = self.new_local(ValType::I32);
@@ -1240,13 +1270,6 @@ impl FunctionEmitter<'_, '_> {
                 copies.push((value, self.copy_up(ty, value, &range, delta)?));
             }
         }
-        self.ins()
-            .local_get(dead)
-            .global_get(g.sp)
-            .local_get(range.top)
-            .i32_sub()
-            .i32_add()
-            .local_set(dead);
         if self.emitter.mutation != Some(Mutation::WrittenSlots) {
             for &(value, base, item, stride) in &appended {
                 self.copy_written_slots(value, base, item, stride, &range, delta)?;
@@ -1270,7 +1293,7 @@ impl FunctionEmitter<'_, '_> {
             self.ins().local_get(copy).local_set(value);
         }
         self.observe_stack()?;
-        Ok(dead)
+        Ok(abandoned)
     }
 
     fn raise_floor(&mut self, floor: u32, kept: u32, address: u32, size: u32) {
@@ -1431,5 +1454,272 @@ impl FunctionEmitter<'_, '_> {
             self.ins().local_set(value).end();
         }
         Ok(())
+    }
+}
+
+type Holds = std::collections::HashMap<LocalId, Vec<LocalId>>;
+
+struct Holding<'a> {
+    copies: &'a dyn Fn(FunctionId) -> bool,
+    holds: Holds,
+}
+
+fn contains_tail(block: &Block, target: &TailCall) -> bool {
+    let mut found = Vec::new();
+    tail_calls(block, &mut found);
+    found.into_iter().any(|tail| std::ptr::eq(tail, target))
+}
+
+impl Holding<'_> {
+    fn operand(&self, operand: &Operand, into: &mut Vec<LocalId>) {
+        if let Operand::Local { local, .. } = operand
+            && let Some(held) = self.holds.get(local)
+        {
+            for param in held {
+                if !into.contains(param) {
+                    into.push(*param);
+                }
+            }
+        }
+    }
+
+    fn block(&mut self, block: &Block) -> Vec<LocalId> {
+        for statement in &block.statements {
+            let (Stmt::Let { value, .. } | Stmt::Do { value, .. }) = statement;
+            let held = self.expr(value);
+            if let Stmt::Let { local, .. } = statement {
+                self.holds.insert(*local, held);
+            }
+        }
+        match &block.end {
+            BlockEnd::Yield(value) => self.expr(value),
+            _ => Vec::new(),
+        }
+    }
+
+    fn arms<'b>(&mut self, arms: impl Iterator<Item = &'b Block>) -> Vec<LocalId> {
+        let mut held = Vec::new();
+        for arm in arms {
+            for param in self.block(arm) {
+                if !held.contains(&param) {
+                    held.push(param);
+                }
+            }
+        }
+        held
+    }
+
+    fn expr(&mut self, expr: &Expr) -> Vec<LocalId> {
+        let mut held = Vec::new();
+        match expr {
+            Expr::Call(Call {
+                callee: Callee::Function(id),
+                ..
+            }) if (self.copies)(*id) => {}
+            Expr::Prim { .. } | Expr::Check { .. } | Expr::Interpolate { .. } => {}
+            Expr::Switch(switch) => {
+                return self.arms(switch.cases.iter().map(|c| &c.body).chain(&switch.default));
+            }
+            Expr::If {
+                then, otherwise, ..
+            } => return self.arms([then, otherwise].into_iter()),
+            Expr::Block(block) => return self.block(block),
+            Expr::With(with) => return self.block(&with.body),
+            Expr::Catch(catch) => return self.block(&catch.body),
+            Expr::Undecided { operation, .. } => return self.expr(operation),
+            Expr::Operand(value)
+            | Expr::Field { value, .. }
+            | Expr::VariantField { value, .. }
+            | Expr::UnionMember { value, .. }
+            | Expr::ArrayItem { value, .. }
+            | Expr::ArraySlice { value, .. }
+            | Expr::MatchTemplate { value, .. }
+            | Expr::InjectUnion { value, .. }
+            | Expr::TimeField { value, .. } => self.operand(value, &mut held),
+            Expr::Record { fields, .. }
+            | Expr::Variant { fields, .. }
+            | Expr::Set { items: fields, .. }
+            | Expr::Closure {
+                captures: fields, ..
+            } => {
+                for field in fields {
+                    self.operand(field, &mut held);
+                }
+            }
+            Expr::Map { entries, .. } => {
+                for (key, value) in entries {
+                    self.operand(key, &mut held);
+                    self.operand(value, &mut held);
+                }
+            }
+            Expr::Array { items, .. } => {
+                for tero_core::Element::Item(v) | tero_core::Element::Spread(v) in items {
+                    self.operand(v, &mut held);
+                }
+            }
+            Expr::Grow { base, args, .. } => {
+                self.operand(base, &mut held);
+                for arg in args {
+                    self.operand(arg, &mut held);
+                }
+            }
+            Expr::RecordUpdate { base, fields, .. } => {
+                self.operand(base, &mut held);
+                for (_, value) in fields {
+                    self.operand(value, &mut held);
+                }
+            }
+            Expr::Call(call) => {
+                if let Callee::Closure(value) = &call.callee {
+                    self.operand(value, &mut held);
+                }
+                for arg in &call.args {
+                    self.operand(arg, &mut held);
+                }
+            }
+        }
+        held
+    }
+
+    fn trace(&mut self, block: &Block, target: &TailCall) -> bool {
+        for statement in &block.statements {
+            let (Stmt::Let { value, .. } | Stmt::Do { value, .. }) = statement;
+            if self.trace_expr(value, target) {
+                return true;
+            }
+            let held = self.expr(value);
+            if let Stmt::Let { local, .. } = statement {
+                self.holds.insert(*local, held);
+            }
+        }
+        match &block.end {
+            BlockEnd::TailCall(tail) => std::ptr::eq(&**tail, target),
+            BlockEnd::Yield(value) => self.trace_expr(value, target),
+            _ => false,
+        }
+    }
+
+    fn trace_expr(&mut self, expr: &Expr, target: &TailCall) -> bool {
+        let arms: Vec<&Block> = match expr {
+            Expr::Switch(switch) => switch
+                .cases
+                .iter()
+                .map(|c| &c.body)
+                .chain(&switch.default)
+                .collect(),
+            Expr::If {
+                then, otherwise, ..
+            } => vec![then, otherwise],
+            Expr::Block(block) => vec![block],
+            Expr::With(with) => vec![&with.body],
+            Expr::Catch(catch) => vec![&catch.body],
+            Expr::Undecided { operation, .. } => return self.trace_expr(operation, target),
+            _ => return false,
+        };
+        for arm in arms {
+            if contains_tail(arm, target) {
+                return self.trace(arm, target);
+            }
+        }
+        false
+    }
+}
+
+impl FunctionEmitter<'_, '_> {
+    fn dropped(&self, tail: &TailCall) -> Vec<LocalId> {
+        let program = self.emitter.program;
+        let copies = |id: FunctionId| program.function(id).instance.source == "$copy";
+        let owned: Vec<LocalId> = self
+            .function
+            .params
+            .iter()
+            .copied()
+            .filter(|p| {
+                let decl = &self.function.locals[p.0 as usize];
+                decl.ownership == tero_core::Ownership::Owned
+                    && self.emitter.holds_addresses(decl.ty)
+            })
+            .collect();
+        let mut holding = Holding {
+            copies: &copies,
+            holds: owned.iter().map(|p| (*p, vec![*p])).collect(),
+        };
+        if !holding.trace(&self.function.body, tail) {
+            return Vec::new();
+        }
+        let mut kept = Vec::new();
+        for (arg, mode) in tail.call.args.iter().zip(&tail.arg_modes) {
+            if let ArgMode::Reuses(base) = mode
+                && !kept.contains(base)
+            {
+                kept.push(*base);
+            }
+            holding.operand(arg, &mut kept);
+        }
+        owned.into_iter().filter(|p| !kept.contains(p)).collect()
+    }
+
+    fn dropped_bytes(&mut self, param: LocalId, mark: u32, kept: u32) -> Result<u32, EmitError> {
+        let ty = self.function.locals[param.0 as usize].ty;
+        let value = self.local_map[param.0 as usize];
+        let bytes = self.new_local(ValType::I32);
+        if let Some(root) = self.flat_root(ty) {
+            let measured = self.measure_root(root, value);
+            self.ins()
+                .local_get(measured.address)
+                .local_get(kept)
+                .i32_lt_u()
+                .if_(BlockType::Result(ValType::I32))
+                .local_get(measured.size)
+                .else_()
+                .i32_const(0)
+                .end()
+                .local_set(bytes);
+            return Ok(bytes);
+        }
+        let g = self.emitter.globals;
+        let copy = self
+            .emitter
+            .copy_function(ty, self.span)
+            .ok_or_else(|| EmitError::Internal("missing measuring copy".into()))?;
+        let before = self.new_local(ValType::I32);
+        let low = self.new_local(ValType::I32);
+        let high = self.new_local(ValType::I32);
+        self.ins()
+            .global_get(g.sp)
+            .local_set(before)
+            .global_get(g.base)
+            .local_get(mark)
+            .i32_le_u()
+            .local_get(mark)
+            .local_get(kept)
+            .i32_le_u()
+            .i32_and()
+            .local_get(kept)
+            .global_get(g.sp)
+            .i32_le_u()
+            .i32_and()
+            .if_(BlockType::Empty)
+            .local_get(mark)
+            .local_set(low)
+            .local_get(kept)
+            .local_set(high)
+            .else_()
+            .global_get(g.pool)
+            .local_set(low)
+            .i32_const(-1)
+            .local_set(high)
+            .end()
+            .local_get(value)
+            .local_get(low)
+            .local_get(high)
+            .i32_const(0)
+            .call(copy)
+            .drop();
+        self.end_copy(ty)?;
+        let measured = self.chain_bytes(before);
+        self.ins().local_get(measured).local_set(bytes);
+        self.release_to(before)?;
+        Ok(bytes)
     }
 }
