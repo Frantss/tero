@@ -23,17 +23,38 @@ pub(crate) enum FieldLookup {
     Opaque,
 }
 
-fn same_literal(left: &Literal, right: &Literal) -> bool {
-    match (left, right) {
-        (Literal::String(first), Literal::String(second)) => {
-            first.parts == second.parts
-                && first
-                    .parts
-                    .iter()
-                    .all(|part| matches!(part, TextPart::Text(_)))
+#[derive(PartialEq, Eq, Hash)]
+enum LiteralKey {
+    Int(u64),
+    Float(u64),
+    Decimal(bool, u128, u8),
+    String(String),
+    Bool(bool),
+    Unit,
+    Time(tero_base::TimeValue),
+}
+
+fn literal_key(literal: &Literal) -> Option<LiteralKey> {
+    Some(match literal {
+        Literal::Int { magnitude } => LiteralKey::Int(*magnitude),
+        Literal::Float(value) => LiteralKey::Float(value.to_bits()),
+        Literal::Decimal(value) => {
+            let value = tero_base::decimal::normalize(*value);
+            LiteralKey::Decimal(value.negative, value.coefficient, value.scale)
         }
-        _ => left == right,
-    }
+        Literal::String(text) => LiteralKey::String(
+            text.parts
+                .iter()
+                .map(|part| match part {
+                    TextPart::Text(piece) => Some(piece.as_str()),
+                    TextPart::Interpolation { .. } => None,
+                })
+                .collect::<Option<String>>()?,
+        ),
+        Literal::Bool(value) => LiteralKey::Bool(*value),
+        Literal::Unit => LiteralKey::Unit,
+        Literal::Time(value) => LiteralKey::Time(value.clone()),
+    })
 }
 
 impl Checker<'_> {
@@ -724,7 +745,7 @@ impl Checker<'_> {
     }
 
     fn literal_duplicates<'e>(&mut self, keys: impl Iterator<Item = &'e Expr>) {
-        let mut seen: Vec<&Literal> = Vec::new();
+        let mut seen: std::collections::HashSet<LiteralKey> = std::collections::HashSet::new();
         for key in keys {
             let mut current = key;
             while let ExprKind::Paren(inner) = &current.kind {
@@ -733,14 +754,15 @@ impl Checker<'_> {
             let ExprKind::Literal(literal) = &current.kind else {
                 continue;
             };
-            if seen.iter().any(|earlier| same_literal(earlier, literal)) {
+            let Some(value) = literal_key(literal) else {
+                continue;
+            };
+            if !seen.insert(value) {
                 self.report_undecided(
                     tero_rules::types::map::DUPLICATE,
                     key.span,
                     "a duplicate literal key or item",
                 );
-            } else {
-                seen.push(literal);
             }
         }
     }
