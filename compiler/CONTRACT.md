@@ -2804,7 +2804,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [memory.defect.proven] | N | No diagnostic; the defect happens at run time. |
 | [memory.defect.report] | O | The playground shows the rule ID and the source position (question 15). |
 | [memory.defect.explicit] | — | No such form exists. |
-| [host.clock.not_positive] | O | M3; question 15. |
+| [host.clock.not_positive] | A | Provisional: `Clock.wait` of zero or less yields once (the task goes to the back of the ready queue) and reads no clock. |
 | [host.wasm] | R | Provisional: a WebAssembly host provides `Console`, `Clock` and `Tasks`. Every other `native_*` handler is a compile error under this rule. |
 | [host.defect.response] | — | Not reached: no server. |
 | [host.boundary.validation] | — | Not reached. |
@@ -3201,7 +3201,7 @@ Meanwhile three dot-separated numbers (`2.4.1`) count as exact and anything else
 
 ### 15. Run-time behaviour the playground must choose
 
-Rules: [memory.defect.report], [capabilities.cleanup.defect], [machines.after.same_moment], [machines.after.not_positive], [machines.done.already_ended], [machines.capability.other_region], [host.clock.not_positive].
+Rules: [memory.defect.report], [capabilities.cleanup.defect], [machines.after.same_moment], [machines.after.not_positive], [machines.done.already_ended], [machines.capability.other_region].
 
 ```tero
 fn main() -> ExitCode {

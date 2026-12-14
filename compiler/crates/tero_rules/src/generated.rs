@@ -744,7 +744,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "host.clock.wait", status: Status::Approved, kind: Kind::Uncatalogued, section: "16.1 What the host provides" },
     RuleInfo { id: "host.clock.steady", status: Status::Approved, kind: Kind::Uncatalogued, section: "16.1 What the host provides" },
     RuleInfo { id: "host.clock.exact_duration", status: Status::Draft, kind: Kind::Defect, section: "16.1 What the host provides" },
-    RuleInfo { id: "host.clock.not_positive", status: Status::Open, kind: Kind::Uncatalogued, section: "16.1 What the host provides" },
+    RuleInfo { id: "host.clock.not_positive", status: Status::Provisional, kind: Kind::Uncatalogued, section: "16.1 What the host provides" },
     RuleInfo { id: "host.wasm", status: Status::Provisional, kind: Kind::Uncatalogued, section: "16.1 What the host provides" },
     RuleInfo { id: "host.entry.main", status: Status::Approved, kind: Kind::CompileError, section: "16.2 Entry point" },
     RuleInfo { id: "host.entry.real_handlers", status: Status::Approved, kind: Kind::CompileError, section: "16.2 Entry point" },

@@ -119,4 +119,5 @@
 16-host-interface#3 81801d72 import @tero/host Clock
 16-host-interface#4 4b153caa import @tero/host Clock
 16-host-interface#5 6983298b import @tero/host Clock
+16-host-interface#6 b402b996 import @tero/host Clock
 17-prelude-and-library#41 84fb6b77 import @tero/host Clock

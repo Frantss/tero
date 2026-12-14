@@ -156,7 +156,7 @@ The emitter imports a function only when the program uses it. `ModuleBuilder` re
 | `rt_machine_start`* | `(scope, parameters, site: i32) -> i64` | Copy parameters, initialise context and enter the first state. | M3 |
 | `rt_machine_ask`* | `(scope: i32, address: i64, operation, event, reply, layout, ended, site: i32) -> i32` | Queue an event or request. Return a status, using the call's failure order. | M3 |
 | `rt_machine_close`* | `(scope: i32) -> i32` | Cancel and join every worker before releasing the region. | M3 |
-| `rt_wait` | `(duration: i32, site: i32) -> i32` | Park the current task until the steady deadline. Zero selects the [host.clock.not_positive] undecided stop. | M3 |
+| `rt_wait` | `(duration: i32, site: i32) -> i32` | Park the current task until the steady deadline. A zero or negative duration reads no clock and yields: the task goes to the back of the ready queue ([host.clock.not_positive]). | M3 |
 | `rt_op_begin` | `(response: i32, site: i32) -> i32` | Register the current task and the address of its three response words (pointer, byte length, status). Returns the ticket. | M3 |
 | `rt_next_deadline` | `() -> i64` | The steady time of the next timer, or -1. | M3 |
 | `rt_op_buffer` | `(ticket: i32, len: i32) -> i32` | Space for the answer of a host operation, on the waiting task's stack. | M3 |
@@ -1013,7 +1013,7 @@ Run worker (`run-worker.ts`), one per run:
 | [capabilities.cleanup.defect] | Open | No cleanup runs after a defect: the host stops the run at once. Owner. |
 | [host.cancel.signal] | Open | The Stop button is a hard stop with no cleanups (2.8). Owner. |
 | [host.wasm] | Provisional | `Console`, `Clock` and `Tasks`; `read_line` gives `Option.None` (end of input, [host.console.read_line]). Every other `native_*` handler is rejected. |
-| [host.clock.not_positive] | Open | Stop as undecided on a zero or negative wait. |
+| [host.clock.not_positive] | Provisional | A zero or negative wait yields once and reads no clock. |
 | [host.clock.exact_duration] | Draft | A duration with calendar units given to `wait`, a timer or `Tasks.within` is that defect. |
 | [host.console.no_fail] | Provisional | Writes to the page cannot fail; the playground never reports this defect. |
 | [types.map.duplicate] | Open | At run time a duplicate key in a map value keeps the first position and the last value; a set keeps the first item. Owner. |
@@ -1074,7 +1074,7 @@ Each has the choice this backend made until the owner decides.
 12. **A program that waits forever** (no ready task, no host operation, no timer, `main` not ended): the playground reports `stalled`. Is that a defect, and which rule?
 13. **Duplicate map keys at run time** ([types.map.duplicate]): first position, last value?
 14. **[tasks.first.error_order]**: decided (Provisional), item order. **[tasks.first.empty]**: decided (Provisional), `Result.Err([])`.
-15. **A zero or negative wait** ([host.clock.not_positive], [machines.after.not_positive]): yield once and return?
+15. **A zero or negative wait**: [host.clock.not_positive] is decided (Provisional, yield once); [machines.after.not_positive] is still open.
 16. **Fuel**: the backend has no step limit and runs pure code until it ends or the user stops it. Confirm that the playground needs no step limit.
 17. **Stop**: is a hard stop with no cleanups the right meaning of the Stop button ([host.cancel.signal], [capabilities.cleanup.defect])?
 
