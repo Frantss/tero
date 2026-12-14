@@ -1,0 +1,329 @@
+mod support;
+
+use std::collections::HashSet;
+use support::*;
+use tero_core::{
+    ArgMode, BlockEnd, Element, EvidenceRef, Expr, FieldDef, Function, FunctionId, FunctionKind,
+    LocalId, Operand, RegionId, Stmt, TypeDef, TypeId, TypeKind,
+};
+
+const POINT: TypeId = TypeId(6);
+const ARRAY: TypeId = TypeId(7);
+const MAP: TypeId = TypeId(8);
+const SET: TypeId = TypeId(9);
+const CALLBACK: TypeId = TypeId(10);
+const CONSOLE_RECORD: EvidenceRef = EvidenceRef::Installed(RegionId(0));
+
+fn probe(name: &str, ty: Option<TypeId>) -> Function {
+    let params: Vec<_> = ty.into_iter().map(|ty| ("input", ty)).collect();
+    let mut f = function(
+        declared(name, &params, &[], 0, INT, None),
+        block(vec![], BlockEnd::Unreachable(main_span())),
+    );
+    f.instance.type_args = ty.into_iter().collect();
+    if ty == Some(CALLBACK) {
+        f.instance.callback_suspends.push(false);
+    }
+    f
+}
+
+#[derive(Default)]
+struct Fixture {
+    functions: Vec<Function>,
+    locals: Vec<(String, TypeId)>,
+    statements: Vec<Stmt>,
+}
+
+impl Fixture {
+    fn add(&mut self, f: Function) -> u32 {
+        self.functions.push(f);
+        self.functions.len() as u32
+    }
+
+    fn bind(&mut self, ty: TypeId, value: Expr) -> Operand {
+        let id = self.locals.len() as u32 + 1;
+        self.locals.push((format!("v{id}"), ty));
+        self.statements.push(let_(id, value));
+        local(id)
+    }
+
+    fn run(mut self, name: &str, observations: Vec<Operand>) -> Vec<i64> {
+        let parts = observations
+            .into_iter()
+            .flat_map(|value| [int_part(value), text(" ")])
+            .collect();
+        let output = self.bind(STRING, Expr::Interpolate { parts });
+        self.statements.push(print(CONSOLE_RECORD, output));
+        let locals: Vec<_> = self
+            .locals
+            .iter()
+            .map(|(name, ty)| (name.as_str(), *ty))
+            .collect();
+        let main = console_main(&locals, self.statements, exit_success());
+        let mut p = program(vec![], 0);
+        for (name, kind) in [
+            (
+                "Point",
+                TypeKind::Record {
+                    fields: vec![FieldDef {
+                        name: "x".into(),
+                        ty: INT,
+                    }],
+                },
+            ),
+            ("Array", TypeKind::Array(INT)),
+            ("Map", TypeKind::Map(INT, INT)),
+            ("Set", TypeKind::Set(INT)),
+            (
+                "Callback",
+                TypeKind::Function {
+                    params: vec![],
+                    result: INT,
+                },
+            ),
+        ] {
+            p.types.push(TypeDef {
+                name: name.into(),
+                kind,
+            });
+        }
+        p.functions.push(main);
+        p.functions.extend(self.functions);
+        p.finalize();
+        let (written, rest) = printed(&run_everywhere(name, &emit_valid(&p), &Host::Web));
+        assert_eq!(rest, [exit_line(0)], "[memory.value.semantics]");
+        written
+            .split_whitespace()
+            .map(|s| s.parse().unwrap())
+            .collect()
+    }
+}
+
+fn read(id: u32, args: Vec<Operand>) -> Expr {
+    Expr::Call(call(id, args, vec![], INT))
+}
+
+fn point(value: Operand) -> Expr {
+    Expr::Record {
+        ty: POINT,
+        fields: vec![value],
+    }
+}
+
+fn x(value: Operand) -> Expr {
+    Expr::Field {
+        ty: POINT,
+        field: 0,
+        value,
+    }
+}
+
+#[test]
+fn o5_nonconsuming_record_update_does_not_overwrite_the_base() {
+    let mut f = Fixture::default();
+    let top = f.add(probe("probe_stack_top", None));
+    let address = f.add(probe("probe_storage_address", Some(POINT)));
+    let original = f.bind(POINT, point(int(42)));
+    let before = f.bind(INT, read(address, vec![original.clone()]));
+    let start = f.bind(INT, read(top, vec![]));
+    let updated = f.bind(
+        POINT,
+        Expr::RecordUpdate {
+            ty: POINT,
+            base: original.clone(),
+            fields: vec![(0, int(7))],
+            consumes: false,
+        },
+    );
+    let end = f.bind(INT, read(top, vec![]));
+    let after = f.bind(INT, read(address, vec![updated.clone()]));
+    let old_x = f.bind(INT, x(original));
+    let new_x = f.bind(INT, x(updated));
+    let values = f.run("o5", vec![before, start, after, end, old_x, new_x]);
+    let [base, start, changed, end, old_x, new_x] = values[..] else {
+        panic!("observations")
+    };
+    assert!(
+        base < start && start <= changed && changed < end,
+        "[memory.reuse.in_place]"
+    );
+    assert_eq!((old_x, new_x), (42, 7), "[memory.value.semantics]");
+}
+
+#[test]
+fn o6_every_dynamic_constructor_gives_distinct_live_roots() {
+    let mut f = Fixture::default();
+    let top = f.add(probe("probe_stack_top", None));
+    let mut closure = function(
+        declared("read_number", &[], &[("n", INT)], 0, INT, None),
+        block(vec![], yield_operand(local(0))),
+    );
+    closure.kind = FunctionKind::FunctionValue;
+    closure.captures = vec![LocalId(0)];
+    let closure = FunctionId(f.add(closure));
+    let n = f.bind(INT, Expr::Operand(int(23)));
+    let start = f.bind(INT, read(top, vec![]));
+    let mut roots = vec![];
+    for (ty, build) in [
+        (POINT, point(n.clone())),
+        (
+            EXIT_CODE,
+            Expr::Variant {
+                ty: EXIT_CODE,
+                variant: 1,
+                fields: vec![n.clone()],
+            },
+        ),
+        (
+            ARRAY,
+            Expr::Array {
+                ty: ARRAY,
+                items: vec![Element::Item(n.clone())],
+            },
+        ),
+        (
+            MAP,
+            Expr::Map {
+                ty: MAP,
+                entries: vec![(n.clone(), int(9))],
+            },
+        ),
+        (
+            SET,
+            Expr::Set {
+                ty: SET,
+                items: vec![n.clone()],
+            },
+        ),
+        (
+            STRING,
+            Expr::Interpolate {
+                parts: vec![int_part(n.clone())],
+            },
+        ),
+        (
+            CALLBACK,
+            Expr::Closure {
+                function: closure,
+                captures: vec![n],
+                evidence: vec![],
+            },
+        ),
+    ] {
+        let address = f.add(probe("probe_storage_address", Some(ty)));
+        for _ in 0..2 {
+            let value = f.bind(ty, build.clone());
+            roots.push((address, value));
+        }
+    }
+    let end = f.bind(INT, read(top, vec![]));
+    let mut observations = vec![start, end];
+    for (address, value) in roots {
+        observations.push(f.bind(INT, read(address, vec![value])));
+    }
+    let values = f.run("o6", observations);
+    let [start, end, ref addresses @ ..] = values[..] else {
+        panic!("stack bounds")
+    };
+    assert_eq!(addresses.len(), 14);
+    assert!(
+        addresses.iter().all(|p| (start..end).contains(p)),
+        "[memory.alloc.model] {values:?}"
+    );
+    assert_eq!(
+        addresses.iter().collect::<HashSet<_>>().len(),
+        14,
+        "[memory.value.semantics] {values:?}"
+    );
+}
+
+#[test]
+fn o1_a_borrowed_block_stays_below_the_mark_across_tail_calls_and_return() {
+    let mut f = Fixture::default();
+    let top = f.add(probe("probe_stack_top", None));
+    let mark = f.add(probe("probe_frame_mark", None));
+    let address = f.add(probe("probe_storage_address", Some(POINT)));
+    let loop_id = f.functions.len() as u32 + 1;
+    let param = EvidenceRef::Param(0);
+    let step = function(
+        declared(
+            "step",
+            &[("p", POINT), ("more", BOOL), ("last", BOOL)],
+            &[
+                ("address", INT),
+                ("mark", INT),
+                ("content", INT),
+                ("line", STRING),
+            ],
+            1,
+            POINT,
+            Some(0),
+        ),
+        block(
+            vec![
+                let_(3, read(address, vec![local(0)])),
+                let_(4, read(mark, vec![])),
+                let_(5, x(local(0))),
+                let_(
+                    6,
+                    Expr::Interpolate {
+                        parts: vec![
+                            int_part(local(3)),
+                            text(" "),
+                            int_part(local(4)),
+                            text(" "),
+                            int_part(local(5)),
+                        ],
+                    },
+                ),
+                print(param, local(6)),
+            ],
+            yield_expr(if_(
+                local(1),
+                block(
+                    vec![],
+                    tail_call(
+                        loop_id,
+                        vec![local(0), local(2), boolean(false)],
+                        vec![param],
+                        vec![ArgMode::Borrowed, ArgMode::Scalar, ArgMode::Scalar],
+                        POINT,
+                    ),
+                ),
+                block(vec![], yield_operand(local(0))),
+                POINT,
+            )),
+        ),
+    );
+    f.add(step);
+    let p = f.bind(POINT, point(int(723)));
+    let start = f.bind(INT, read(address, vec![p.clone()]));
+    let checksum = f.bind(INT, x(p.clone()));
+    let before = f.bind(INT, read(top, vec![]));
+    let returned = f.bind(
+        POINT,
+        Expr::Call(call(
+            loop_id,
+            vec![p.clone(), boolean(true), boolean(true)],
+            vec![CONSOLE_RECORD],
+            POINT,
+        )),
+    );
+    let at = f.bind(INT, read(address, vec![returned]));
+    let after = f.bind(INT, x(p));
+    let values = f.run("o1", vec![start, before, checksum, at, after]);
+    let (observed, caller) = values.split_at(9);
+    let [start, before, checksum, at, after] = *caller else {
+        panic!("caller observations")
+    };
+    assert!(start < before, "[memory.scope.lifetime]");
+    assert_eq!((start, checksum), (at, after), "[memory.value.semantics]");
+    assert_eq!(checksum, 723);
+    for step in observed.chunks_exact(3) {
+        assert_eq!(
+            step,
+            [start, before, checksum],
+            "[functions.tail.guaranteed]"
+        );
+    }
+}

@@ -13,6 +13,19 @@ impl FunctionEmitter<'_, '_> {
         };
         let program = self.emitter.program;
         let function = program.function(*id);
+        match function.name.as_str() {
+            "probe_stack_top" => {
+                let sp = self.emitter.globals.sp;
+                self.ins().global_get(sp).i64_extend_i32_u();
+                return Ok(Some(Repr::Int));
+            }
+            "probe_frame_mark" => {
+                let mark = self.mark_local();
+                self.ins().local_get(mark).i64_extend_i32_u();
+                return Ok(Some(Repr::Int));
+            }
+            _ => {}
+        }
         let Some(&first_param) = function.params.first() else {
             return Ok(None);
         };
@@ -43,7 +56,14 @@ impl FunctionEmitter<'_, '_> {
             "probe_roundtrip" => self.probe_roundtrip(call, ty).map(Some),
             "probe_storage_address" => {
                 self.push_arguments(call)?;
-                self.ins().i32_wrap_i64().i64_extend_i32_u();
+                match self.emitter.layouts.repr(ty) {
+                    Repr::Pointer => {}
+                    Repr::View => {
+                        self.ins().i32_wrap_i64();
+                    }
+                    _ => return Err(self.unsupported("a root probe without a block or storage")),
+                }
+                self.ins().i64_extend_i32_u();
                 Ok(Some(Repr::Int))
             }
             _ => Ok(None),
