@@ -294,3 +294,55 @@ fn a_misspelled_folder_with_several_files_breaks_the_folder_case_rule_once() {
         rendered(&compilation)
     );
 }
+
+fn single_diagnostic_in(text: &str) -> tero_base::Diagnostic {
+    let compilation = compile_files(&[("app/values.tero", text)]);
+    assert_eq!(
+        compilation.diagnostics.len(),
+        1,
+        "{:?}",
+        rendered(&compilation)
+    );
+    compilation.diagnostics[0].clone()
+}
+
+#[test]
+fn a_trailing_comma_in_a_multi_line_list_the_grammar_closes_without_one_does_not_claim_one_line() {
+    let diagnostic = single_diagnostic_in("type Page<\n  T,\n  E,\n> = { item: T, error: E };\n");
+    assert_eq!(
+        diagnostic.code,
+        tero_base::Code::Rule(tero_rules::notation::GRAMMAR)
+    );
+    assert!(
+        !diagnostic.message.contains("one line"),
+        "{}",
+        diagnostic.message
+    );
+}
+
+#[test]
+fn a_trailing_comma_before_a_bracket_on_the_last_items_line_says_what_the_compiler_reads() {
+    let diagnostic = single_diagnostic_in("let highest = Int.max(1i,\n  2i,);\n");
+    assert_eq!(
+        diagnostic.code,
+        tero_base::Code::Rule(tero_rules::lexical::comma::ONE_LINE)
+    );
+    assert!(
+        diagnostic.message.contains("closing bracket"),
+        "{}",
+        diagnostic.message
+    );
+}
+
+#[test]
+fn a_trailing_comma_in_a_list_on_one_line_still_breaks_the_one_line_rule() {
+    let diagnostic = single_diagnostic_in("let highest = Int.max(1i, 2i,);\n");
+    assert_eq!(
+        diagnostic.code,
+        tero_base::Code::Rule(tero_rules::lexical::comma::ONE_LINE)
+    );
+    assert_eq!(
+        diagnostic.message,
+        "a list on one line has no trailing comma"
+    );
+}

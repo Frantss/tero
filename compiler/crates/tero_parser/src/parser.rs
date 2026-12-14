@@ -538,6 +538,7 @@ impl<'a> Parser<'a> {
     ) -> PResult<(Vec<T>, &'a Token)> {
         let mut items = Vec::new();
         let mut last_comma: Option<&'a Token> = None;
+        let open_line = self.previous().line;
         let saved = self.flags;
         self.flags = Flags::default();
         let outcome = loop {
@@ -574,11 +575,26 @@ impl<'a> Parser<'a> {
             } else if let Some(comma) = last_comma
                 && (trailing == Trailing::Forbidden || !multi_line)
             {
-                self.soft(
-                    tero_rules::lexical::comma::ONE_LINE,
-                    comma.span,
-                    "a list on one line has no trailing comma",
-                );
+                let spans_lines = close_token.line > open_line;
+                if !spans_lines {
+                    self.soft(
+                        tero_rules::lexical::comma::ONE_LINE,
+                        comma.span,
+                        "a list on one line has no trailing comma",
+                    );
+                } else if trailing == Trailing::Forbidden {
+                    self.soft(
+                        tero_rules::notation::GRAMMAR,
+                        comma.span,
+                        "the grammar of this list has no trailing comma, even when the list spans several lines",
+                    );
+                } else {
+                    self.soft(
+                        tero_rules::lexical::comma::ONE_LINE,
+                        comma.span,
+                        "the closing bracket stands on the line of the last item, so the list ends there like a one-line list, which has no trailing comma",
+                    );
+                }
             }
         }
         Ok((items, close_token))
