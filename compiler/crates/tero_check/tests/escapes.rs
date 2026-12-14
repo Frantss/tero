@@ -96,6 +96,7 @@ fn accepted(source: &str) {
 
 const REGION: &str = "[capabilities.with.region] unsupported";
 const ESCAPE: &str = "[capabilities.lambda.escape] unsupported";
+const STORED: &str = "[capabilities.lambda.escape]";
 
 #[test]
 fn a_function_value_cannot_leave_the_with_block_of_the_handler_it_uses() {
@@ -170,14 +171,13 @@ fn a_function_value_without_capabilities_may_pass_through_a_type_parameter() {
 fn a_stored_function_value_cannot_call_a_local_function_value_that_uses_capabilities() {
     rejected(
         "needs Console\nfn make() -> Job {\n  let print = () => Console.print(\"x\");\n  return Job { run: () => print() };\n}\n\nfn main() -> ExitCode {\n  with native_console();\n  let job = make();\n  let task = job.run;\n  task();\n  return ExitCode.Success;\n}\n",
-        &[ESCAPE],
+        &[STORED],
     );
 }
 
 #[test]
-fn a_function_value_cannot_return_a_function_value_that_uses_capabilities() {
-    rejected(
+fn a_function_value_may_return_a_function_value_that_uses_capabilities_to_its_caller() {
+    accepted(
         "needs Console\nfn make() -> Int {\n  let outer = () => () => Console.print(\"x\");\n  let inner = outer();\n  inner();\n  return 1i;\n}\n\nfn main() -> ExitCode {\n  with native_console();\n  let _ = make();\n  return ExitCode.Success;\n}\n",
-        &[ESCAPE],
     );
 }

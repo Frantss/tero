@@ -184,3 +184,11 @@ fn the_number_of_calls_grows_with_the_items_and_no_faster() {
         assert_eq!(calls, [100, 400], "{function}");
     }
 }
+
+#[test]
+fn a_function_value_that_prints_runs_after_it_passes_through_a_generic_function() {
+    let source = "from \"@tero/host\" import { Console, native_console };\n\nfn same<T>(value: T) -> T {\n  return value;\n}\n\nfn main() -> ExitCode {\n  with native_console();\n  let say = same(() => Console.print(\"hi\"));\n  say();\n  let other = Option.value_or(Option.None, () => Console.print(\"there\"));\n  other();\n  let outer = () => () => Console.print(\"again\");\n  let inner = outer();\n  inner();\n  return ExitCode.Success;\n}\n";
+    let outcome = run("pass_through", source);
+    assert_eq!(outcome.exit_code, 0);
+    assert_eq!(outcome.lines, ["hi", "there", "again"]);
+}

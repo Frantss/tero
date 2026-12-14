@@ -3236,3 +3236,25 @@ fn total(count: Int, price: Decimal) -> Decimal {
 ```
 
 06#3 cites [types.conversion.none] for this fault. The example in 7.3 that cites [expressions.arithmetic.same_type] has the same fault: `invoice.amount + 1i` mixes `Decimal` and `Int`. Both rules are Approved and both apply. The compiler reports [expressions.arithmetic.same_type] and the harness accepts either (`conformance/equivalent.txt`). Which one should the examples cite?
+
+
+### 19. Function values that use capabilities and sit in a generic result, or leave the region of their handler
+
+Rules: [capabilities.lambda.escape], [capabilities.lambda.escape_check], [capabilities.with.region], [expressions.function.effects].
+
+```tero
+from "@tero/host" import { Console, native_console };
+
+fn wrap<T>(value: T) -> Option<T> {
+  return Option.Some { value };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let later = wrap(() => Console.print("hi"));
+  let _ = Option.is_some(later);
+  return ExitCode.Success;
+}
+```
+
+The checker follows the text where it draws a line. A function value that uses capabilities, or that comes from a function-typed parameter, can be called and passed as an argument, and it can come back from a generic function whose result is the type parameter itself (`fn same<T>(value: T) -> T`) into a local that is called inside the region. It is rejected, with the rule, when it is stored in a record, an array, a map, a set or a machine, or returned from a function, also when a call hands it back. Two cases the text doesn't settle get `Diagnostic::unsupported`: (1) a function value that uses capabilities, given to a generic function whose result holds the type parameter inside another type (`wrap` above, `Array.append`): the result is an `Option` or a collection, and it is not said whether holding it in a local that is only used in the region counts as storing; (2) a function value that uses a handler and leaves the `with` region of that handler as the value of the region ([capabilities.with.region]). Which reading is intended for each?

@@ -46,7 +46,6 @@ pub(super) fn check(ctx: &Ctx, diagnostics: &mut Diagnostics) {
 enum Flow {
     Discarded,
     Escapes,
-    FromFunctionValue,
     LeavesRegion(BTreeSet<CapRef>),
 }
 
@@ -205,6 +204,7 @@ impl Walker<'_, '_> {
                 if let Some(otherwise) = otherwise {
                     self.expr(otherwise, Flow::Discarded);
                 }
+                self.value_position(expr, &flow);
             }
             ExprKind::Name(_) => self.value_position(expr, &flow),
             ExprKind::Function { body, .. } => {
@@ -250,10 +250,12 @@ impl Walker<'_, '_> {
                     self.stored_fields(set);
                 }
             }
+            ExprKind::Pipe { .. } | ExprKind::Call(_) => {
+                self.computed(expr);
+                self.value_position(expr, &flow);
+            }
             ExprKind::Unary { .. }
             | ExprKind::Binary { .. }
-            | ExprKind::Pipe { .. }
-            | ExprKind::Call(_)
             | ExprKind::Field { .. }
             | ExprKind::Fail(_)
             | ExprKind::Reject(_)
@@ -298,7 +300,6 @@ impl Walker<'_, '_> {
     fn value_position(&mut self, expr: &Expr, flow: &Flow) {
         match flow {
             Flow::Escapes => self.escaping_position(expr),
-            Flow::FromFunctionValue => self.returned_from_function_value(expr),
             Flow::LeavesRegion(region) => self.region_exit(expr, region),
             Flow::Discarded => {}
         }
@@ -306,8 +307,8 @@ impl Walker<'_, '_> {
 
     fn function_body(&mut self, body: &Body) {
         match body {
-            Body::Expr(expr) => self.expr(expr, Flow::FromFunctionValue),
-            Body::Block(block) => self.block(block, Flow::FromFunctionValue),
+            Body::Expr(expr) => self.expr(expr, Flow::Discarded),
+            Body::Block(block) => self.block(block, Flow::Discarded),
         }
     }
 
@@ -350,8 +351,6 @@ impl Walker<'_, '_> {
             | ExprKind::Transition(_)
             | ExprKind::Unary { .. }
             | ExprKind::Binary { .. }
-            | ExprKind::Pipe { .. }
-            | ExprKind::Call(_)
             | ExprKind::Field { .. }
             | ExprKind::Record { .. }
             | ExprKind::Variant { .. }
@@ -359,10 +358,76 @@ impl Walker<'_, '_> {
             | ExprKind::Map(_)
             | ExprKind::Set(_)
             | ExprKind::Fail(_)
-            | ExprKind::Try { .. }
             | ExprKind::Catch { .. }
             | ExprKind::Reject(_) => Reach::default(),
+            ExprKind::Try { call, .. } => self.reach(call),
+            ExprKind::Call(call) => self.call_reach(expr, call, &Reach::default()),
+            ExprKind::Pipe { head, steps } => {
+                let mut current = self.reach(head);
+                for step in steps {
+                    current = match piped_call(step) {
+                        Some((inner, call)) => self.call_reach(inner, call, &current),
+                        None => Reach::default(),
+                    };
+                }
+                current
+            }
         }
+    }
+
+    fn call_reach(&self, expr: &Expr, call: &tero_ast::Call, placeholder: &Reach) -> Reach {
+        let Some(info) = self.ctx.call(expr.id) else {
+            return Reach::default();
+        };
+        let def = match info.target {
+            CallTarget::Value(local) => {
+                let returns_function = match self
+                    .ctx
+                    .typed
+                    .local_types
+                    .get(&local)
+                    .map(|ty| self.ctx.typed.types.get(*ty))
+                {
+                    Some(Ty::Function { result, .. }) => self.ctx.is_function_type(*result),
+                    _ => false,
+                };
+                return if returns_function {
+                    self.local_reach(local)
+                } else {
+                    Reach::default()
+                };
+            }
+            CallTarget::Function(def) => def,
+            CallTarget::Operation { operation, .. } => operation,
+            CallTarget::Machine { .. } => return Reach::default(),
+        };
+        let Some(signature) = self.ctx.signature(def) else {
+            return Reach::default();
+        };
+        let Ty::Param { index, .. } = self.ctx.typed.types.get(signature.result) else {
+            return Reach::default();
+        };
+        let function_valued = info
+            .type_args
+            .get(*index as usize)
+            .is_some_and(|ty| self.ctx.is_function_type(*ty));
+        if !function_valued {
+            return Reach::default();
+        }
+        let mut reach = Reach::default();
+        for (parameter, argument) in signature.params.iter().zip(&call.args) {
+            if self.ctx.is_function_type(*parameter)
+                || !self.comes_back(*parameter, signature.result)
+            {
+                continue;
+            }
+            if matches!(argument.kind, ExprKind::Placeholder) {
+                reach.merge(placeholder.clone());
+            } else {
+                reach.merge(self.reach(argument));
+            }
+        }
+        reach
     }
 
     fn local_reach(&self, local: LocalId) -> Reach {
@@ -470,7 +535,27 @@ impl Walker<'_, '_> {
         match &expr.kind {
             ExprKind::Name(name) => self.stored_name(name, expr.span),
             ExprKind::Function { .. } => self.escaping_function(expr),
+            ExprKind::Call(_) | ExprKind::Pipe { .. } | ExprKind::Try { .. } => {
+                self.escaping_value(expr)
+            }
             _ => {}
+        }
+    }
+
+    fn escaping_value(&mut self, expr: &Expr) {
+        let reach = self.reach(expr);
+        if !reach.capabilities.is_empty() {
+            self.diagnostics.push(Diagnostic::rule(
+                tero_rules::capabilities::lambda::ESCAPE,
+                expr.span,
+                "a function value that uses capabilities, handed back by this call, is stored or returned",
+            ));
+        } else if reach.parameter {
+            self.diagnostics.push(Diagnostic::rule(
+                tero_rules::capabilities::lambda::ESCAPE_CHECK,
+                expr.span,
+                "a function parameter, handed back by this call, is stored or returned",
+            ));
         }
     }
 
@@ -510,33 +595,17 @@ impl Walker<'_, '_> {
             .find(|capture| !self.local_reach(capture.local).is_empty());
         if let Some(capture) = carried {
             self.diagnostics.push(
-                Diagnostic::unsupported(
+                Diagnostic::rule(
                     tero_rules::capabilities::lambda::ESCAPE,
                     capture.span,
-                    &format!("a stored or returned function value that calls `{}`, a function value that uses capabilities", capture.name),
+                    format!("a stored or returned function value that calls `{}`, a function value that uses capabilities", capture.name),
                 )
                 .with_label(function.span, "this function value is stored or returned"),
             );
         }
     }
 
-    fn returned_from_function_value(&mut self, expr: &Expr) {
-        if !matches!(expr.kind, ExprKind::Name(_) | ExprKind::Function { .. }) {
-            return;
-        }
-        if !self.reach(expr).is_empty() {
-            self.diagnostics.push(Diagnostic::unsupported(
-                tero_rules::capabilities::lambda::ESCAPE,
-                expr.span,
-                "a function value that uses capabilities, returned from a function value",
-            ));
-        }
-    }
-
     fn region_exit(&mut self, expr: &Expr, region: &BTreeSet<CapRef>) {
-        if !matches!(expr.kind, ExprKind::Name(_) | ExprKind::Function { .. }) {
-            return;
-        }
         let reach = self.reach(expr);
         if reach.capabilities.intersection(region).next().is_some() {
             self.diagnostics.push(Diagnostic::unsupported(
@@ -555,12 +624,19 @@ impl Walker<'_, '_> {
                 }
             }
             ExprKind::Pipe { head, steps } => {
-                if let Some((step, call)) = steps.first().and_then(piped_call) {
+                let mut current = self.reach(head);
+                let mut span = head.span;
+                for step in steps {
+                    let Some((inner, call)) = piped_call(step) else {
+                        break;
+                    };
                     for (index, argument) in call.args.iter().enumerate() {
                         if matches!(argument.kind, ExprKind::Placeholder) {
-                            self.generic_argument_value(step, index, head);
+                            self.generic_argument_value(inner, index, span, &current);
                         }
                     }
+                    current = self.call_reach(inner, call, &current);
+                    span = step.span;
                 }
             }
             _ => {}
@@ -571,10 +647,11 @@ impl Walker<'_, '_> {
         if matches!(argument.kind, ExprKind::Placeholder) {
             return;
         }
-        self.generic_argument_value(call, index, argument);
+        let reach = self.reach(argument);
+        self.generic_argument_value(call, index, argument.span, &reach);
     }
 
-    fn generic_argument_value(&mut self, call: &Expr, index: usize, argument: &Expr) {
+    fn generic_argument_value(&mut self, call: &Expr, index: usize, span: Span, reach: &Reach) {
         let Some(info) = self.ctx.call(call.id) else {
             return;
         };
@@ -590,14 +667,15 @@ impl Walker<'_, '_> {
             return;
         };
         if self.ctx.is_function_type(*parameter)
+            || matches!(self.ctx.typed.types.get(signature.result), Ty::Param { .. })
             || !self.comes_back(*parameter, signature.result)
-            || self.reach(argument).is_empty()
+            || reach.is_empty()
         {
             return;
         }
         self.diagnostics.push(Diagnostic::unsupported(
             tero_rules::capabilities::lambda::ESCAPE,
-            argument.span,
+            span,
             "a function value that uses capabilities, or that was passed in, given where a type parameter takes its type",
         ));
     }

@@ -1,0 +1,104 @@
+mod app;
+
+use app::*;
+
+const STORED: &str = "[capabilities.lambda.escape]";
+const STORED_PARAMETER: &str = "[capabilities.lambda.escape_check]";
+const NESTED: &str = "[capabilities.lambda.escape] unsupported";
+const DECLARATIONS: &str = "type Job = {\n  run: () => Unit,\n};\n\nfn same<T>(value: T) -> T {\n  return value;\n}\n\nfn wrap<T>(value: T) -> Option<T> {\n  return Option.Some { value };\n}\n\nfn call_twice(act: () => Unit) -> Unit {\n  act();\n  act();\n}\n\n";
+const PRINT: &str = "() => Console.print(\"hi\")";
+
+fn program(statements: &str) -> String {
+    console_program(DECLARATIONS, statements)
+}
+
+#[test]
+fn a_function_value_that_uses_capabilities_may_pass_through_a_generic_identity_and_be_called() {
+    accepted(&program(&format!("let say = same({PRINT});\n  say();")));
+    accepted(&program(&format!(
+        "let say = {PRINT} |> same(%) |> same(%);\n  say();"
+    )));
+    accepted(&program(&format!(
+        "let say = Option.value_or(Option.None, {PRINT});\n  say();"
+    )));
+    accepted(&program(&format!(
+        "let say = same({PRINT});\n  call_twice(say);\n  call_twice(same(say));"
+    )));
+}
+
+#[test]
+fn a_function_value_may_return_a_function_value_to_a_local_that_is_called_in_its_region() {
+    accepted(&program(&format!(
+        "let f = () => {PRINT};\n  let g = f();\n  g();"
+    )));
+}
+
+#[test]
+fn what_comes_back_from_a_generic_identity_is_still_not_stored_or_returned() {
+    rejected(
+        &program(&format!("let say = same({PRINT});\n  let _ = [say];")),
+        &[STORED_PARAMETER],
+    );
+    rejected(&program(&format!("let _ = [same({PRINT})];")), &[STORED]);
+    rejected(
+        &program(&format!("let _ = Job {{ run: same({PRINT}) }};")),
+        &[STORED],
+    );
+    rejected(
+        &program(&format!(
+            "let say = same({PRINT});\n  let _ = Array.append([], say);"
+        )),
+        &[NESTED],
+    );
+    rejected(
+        &program(&format!(
+            "let _ = Array.append([], same({PRINT}) |> same(%) |> same(%));"
+        )),
+        &[NESTED],
+    );
+    rejected(&program(&format!("let _ = wrap({PRINT});")), &[NESTED]);
+    rejected(
+        &console_program(
+            &format!(
+                "{DECLARATIONS}needs Console\nfn make() -> () => Unit {{\n  return same({PRINT});\n}}\n"
+            ),
+            "let _ = make();",
+        ),
+        &[STORED],
+    );
+}
+
+#[test]
+fn what_a_function_value_hands_back_is_not_stored_either() {
+    rejected(
+        &program(&format!(
+            "let f = () => {PRINT};\n  let g = f();\n  let _ = Job {{ run: g }};"
+        )),
+        &[STORED_PARAMETER],
+    );
+    rejected(
+        &program(&format!(
+            "let f = () => {PRINT};\n  let g = f();\n  let _ = Array.append([], g);"
+        )),
+        &[NESTED],
+    );
+}
+
+#[test]
+fn a_function_parameter_that_comes_back_through_an_identity_is_not_stored() {
+    accepted(&pure_program(
+        &format!(
+            "{DECLARATIONS}fn run(act: () => Unit) -> Unit {{\n  let again = same(act);\n  again();\n}}\n"
+        ),
+        "run(() => ());",
+    ));
+    rejected(
+        &pure_program(
+            &format!(
+                "{DECLARATIONS}fn run(act: () => Unit) -> Job {{\n  return Job {{ run: same(act) }};\n}}\n"
+            ),
+            "let _ = run(() => ());",
+        ),
+        &[STORED_PARAMETER],
+    );
+}
