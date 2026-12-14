@@ -80,6 +80,27 @@ test.skipIf(!executablePath)("Vite example: diagnostics, stdout, defects, Stop, 
     await page.getByRole("button", { name: "Run", exact: true }).click();
     await page.waitForFunction(() => document.querySelector("#output")?.textContent !== "Compiling…");
     expect(await page.locator("#output").textContent()).toContain("[");
+    expect(await page.locator("#output").textContent()).not.toContain("[internal]");
+    const assets = readdirSync(`${root}/dist/assets`);
+    const runWorker = assets.find((name) => name.startsWith("run-worker-") && name.endsWith(".js"));
+    if (!runWorker) throw new Error("the production run worker was not emitted");
+    const productionRun = await page.evaluate(async ({ workerPath, values }) => {
+      const worker = new Worker(new URL(workerPath, location.href), { type: "module" });
+      const output: string[] = [];
+      try {
+        return await new Promise<{ output: string[]; end: { kind: string; code?: number } }>((resolve, reject) => {
+          worker.onmessage = (event) => {
+            if (event.data.type === "output") output.push(event.data.text);
+            else resolve({ output, end: event.data.end });
+          };
+          worker.onerror = (event) => reject(new Error(event.message));
+          worker.postMessage({ type: "run", program: new Uint8Array(values), runtime: null, fuel: 1 });
+        });
+      } finally {
+        worker.terminate();
+      }
+    }, { workerPath: `assets/${runWorker}`, values: [...fixture()] });
+    expect(productionRun).toEqual({ output: ["Hello, Tero\n"], end: { kind: "exit", code: 0 } });
     expect(errors).toEqual([]);
     console.log("Browser: real compiler diagnostics; hand-emitted Hello, Tero + exit 0; positioned defect; infinite tail recursion stopped; keyboard/mobile; production workers and wasm loaded");
   } finally {
