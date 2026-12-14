@@ -270,10 +270,9 @@ fn more(items:Array<Int>) -> Array<Int> {
 }
 
 #[test]
-fn first_stops_on_open_inputs_and_nonpositive_limits() {
+fn first_stops_on_an_empty_input_and_a_nonpositive_limit() {
     for (name, items, limit, rule) in [
         ("empty", "[]", 1, "tasks.first.empty"),
-        ("errors", "[1i,1i]", 2, "tasks.first.error_order"),
         ("limit", "[2i]", 0, "tasks.limit.below_one"),
     ] {
         let (_, events) = tasks(

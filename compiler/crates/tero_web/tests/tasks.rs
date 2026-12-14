@@ -1,0 +1,102 @@
+mod support;
+
+use support::*;
+
+fn run_source(name: &str, main: &str) -> Run {
+    let mut project = program("hello");
+    project.insert("app/main.tero", main);
+    run_everywhere(name, &compile_valid(&project))
+}
+
+const ERRORS_IN_ITEM_ORDER: &str = r#"from "@tero/host" import { Clock, Console, native_clock, native_console, native_tasks };
+
+needs Clock, Console
+fn check(n: Int) -> Result<Int, String> {
+  Clock.wait(Duration.milliseconds((4i - n) * 30i));
+  Console.print("ended {n}");
+  return Result.Err { error: "bad {n}" };
+}
+
+needs Clock, Tasks, Console
+fn report(items: Array<Int>, limit: Int) -> String {
+  let result = Tasks.first(items, limit, (n) => check(n));
+  return match result {
+    Result.Ok { value } => "ok {value}",
+    Result.Err { error } => String.join(error, ","),
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  with native_tasks();
+  Console.print(report([1i, 2i, 3i], 3i));
+  Console.print(report([3i, 1i, 2i], 3i));
+  Console.print(report([1i, 2i, 3i], 1i));
+  Console.print(report([2i], 2i));
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn first_gives_the_errors_in_item_order_whatever_order_the_runs_end_in() {
+    let run = run_source("first-error-order", ERRORS_IN_ITEM_ORDER);
+    assert_eq!(
+        run.stdout,
+        "ended 3\nended 2\nended 1\nbad 1,bad 2,bad 3\n\
+         ended 3\nended 2\nended 1\nbad 3,bad 1,bad 2\n\
+         ended 1\nended 2\nended 3\nbad 1,bad 2,bad 3\n\
+         ended 2\nbad 2\n",
+        "[tasks.first.error_order]"
+    );
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+}
+
+const WIN_AFTER_FAILURES: &str = r#"from "@tero/host" import { Clock, Console, native_clock, native_console, native_tasks };
+
+type Reason = { code: Int, label: String };
+
+needs Clock
+fn attempt(n: Int) -> Result<Int, Reason> {
+  Clock.wait(Duration.milliseconds(n * 20i));
+  return match n == 3i {
+    true => Result.Ok { value: n * 10i },
+    false => Result.Err { error: Reason { code: n, label: "no {n}" } },
+  };
+}
+
+needs Clock, Tasks
+fn race(items: Array<Int>) -> Result<Int, Array<Reason>> {
+  return Tasks.first(items, 4i, (n) => attempt(n));
+}
+
+needs Clock, Tasks, Console
+fn show(items: Array<Int>) -> Unit {
+  let text = match race(items) {
+    Result.Ok { value } => "won {value}",
+    Result.Err { error } => {
+      let labels = Array.map(error, (reason) => reason.label);
+      return String.join(labels, " ");
+    },
+  };
+  Console.print(text);
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  with native_tasks();
+  show([1i, 2i, 3i, 4i]);
+  show([5i, 2i, 1i, 4i]);
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn first_still_returns_a_win_after_earlier_failures_and_the_errors_of_records_in_item_order() {
+    let run = run_source("first-win-after-failures", WIN_AFTER_FAILURES);
+    assert_eq!(run.stdout, "won 30\nno 5 no 2 no 1 no 4\n");
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+}

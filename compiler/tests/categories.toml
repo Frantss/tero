@@ -740,6 +740,10 @@ target = "tero_web/collections"
 categories = ["collections-strings.arrays.core", "collections-strings.maps-sets"]
 
 [[unit]]
+target = "tero_web/tasks"
+categories = ["tasks-clock.tasks"]
+
+[[unit]]
 target = "tero_web/matrix"
 categories = ["web-host.emitter", "collections-strings.arrays.core"]
 
@@ -1379,6 +1383,9 @@ tags = ["correctness"]
 target = "tero_web/collections"
 cases = "costs_one_lookup"
 tags = ["performance"]
+[[kind]]
+target = "tero_web/tasks"
+tags = ["correctness"]
 [[kind]]
 target = "tero_web/constants"
 tags = ["correctness"]

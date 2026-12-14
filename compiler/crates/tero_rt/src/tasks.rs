@@ -34,7 +34,9 @@ const FIRST: u32 = 44;
 const SITE: u32 = 48;
 const WON: u32 = 52;
 const CANCELLED: u32 = 56;
-const GROUP_SIZE: u32 = 64;
+const ERROR_WRAPPER: u32 = 60;
+const ERROR_ITEMS: u32 = 64;
+const GROUP_SIZE: u32 = 72;
 
 pub struct TaskGroup {
     pub items: View,
@@ -109,6 +111,8 @@ impl<P: Platform> Runtime<P> {
             (SITE, site as u32),
             (WON, 0),
             (CANCELLED, 0),
+            (ERROR_WRAPPER, 0),
+            (ERROR_ITEMS, 0),
         ] {
             p.store(group + field, value);
         }
@@ -171,6 +175,24 @@ impl<P: Platform> Runtime<P> {
         self.enqueue(child);
     }
 
+    /// The array of errors of `Tasks.first`, one slot for each item, allocated when the first
+    /// run fails. A run that fails writes its error into the slot of its own item, so the
+    /// errors are in item order whatever order the runs end in ([tasks.first.error_order]).
+    fn error_items(&self, group: u32, length: u32, site: i32) -> Result<u32, Stop> {
+        let p = &self.platform;
+        if p.load(group + ERROR_WRAPPER) != 0 {
+            return Ok(p.load(group + ERROR_ITEMS));
+        }
+        let errors = self.storage_allocate(p.load(group + OUTPUT_STRIDE), length, site)?;
+        let wrapper = self.allocate_block(16, site)?;
+        p.store(wrapper, 1);
+        p.store_wide(wrapper + 8, errors.pack() as u64);
+        p.store(p.load(group + OUTPUT), wrapper);
+        p.store(group + ERROR_WRAPPER, wrapper);
+        p.store(group + ERROR_ITEMS, errors.address);
+        Ok(errors.address)
+    }
+
     pub(crate) fn finish_child(&self, child: u32, code: i32) -> Result<(), Stop> {
         let p = &self.platform;
         let parent = p.load(child + PARENT);
@@ -190,18 +212,19 @@ impl<P: Platform> Runtime<P> {
         let value = child + CHILD_RESULT;
         if !stopped && code == status::READY {
             let won = first && p.load(p.load(value)) == 0;
-            if !first || won || length == 1 {
+            let failed = first && !won;
+            if !first || won || failed {
                 let saved = parent + task::REGISTERS;
                 let fuel = self.fuel();
                 self.copy_registers(saved, self.registers_address());
                 self.set_register(offset::REGISTERS_TASK, child);
-                if first && !won {
-                    let errors = self.storage_allocate(p.load(group + OUTPUT_STRIDE), 1, site)?;
-                    let wrapper = self.allocate_block(16, site)?;
-                    p.store(wrapper, 1);
-                    p.store_wide(wrapper + 8, errors.pack() as u64);
-                    p.store(p.load(group + OUTPUT), wrapper);
-                    p.store(child + DESTINATION, errors.address);
+                if failed {
+                    let items = self.error_items(group, length, site)?;
+                    let index = p.load(child + task::ID) - 1;
+                    p.store(
+                        child + DESTINATION,
+                        items + index * p.load(group + OUTPUT_STRIDE),
+                    );
                 }
                 let status = self.platform.call_task(p.load(group + COPY));
                 if status != status::READY {
@@ -227,12 +250,6 @@ impl<P: Platform> Runtime<P> {
         let active = p.load(group + ACTIVE) - 1;
         p.store(group + ACTIVE, active);
         if active == 0 {
-            if !stopped && first && length > 1 {
-                return Err(Stop::Undecided {
-                    rule: RuntimeRule::FirstErrorOrder,
-                    site,
-                });
-            }
             p.store(parent + GROUP, 0);
             self.enqueue(parent);
         }
