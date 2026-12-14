@@ -167,13 +167,14 @@ pub enum RuntimeImport {
     FloatCompare,
     Parse,
     Sum,
+    Time,
     WriteTime,
     DurationCompare,
     MapRehash,
 }
 
 impl RuntimeImport {
-    pub const ALL: [RuntimeImport; 59] = [
+    pub const ALL: [RuntimeImport; 60] = [
         RuntimeImport::Init,
         RuntimeImport::Run,
         RuntimeImport::ExitCode,
@@ -230,6 +231,7 @@ impl RuntimeImport {
         RuntimeImport::FloatCompare,
         RuntimeImport::Parse,
         RuntimeImport::Sum,
+        RuntimeImport::Time,
         RuntimeImport::WriteTime,
         RuntimeImport::DurationCompare,
         RuntimeImport::MapRehash,
@@ -387,6 +389,9 @@ impl RuntimeImport {
             }
             RuntimeImport::Parse => spec("rt_parse", &[I32, I64], &[I32], Milestone::M2),
             RuntimeImport::Sum => spec("rt_sum", &[I32, I64], &[I32], Milestone::M2),
+            RuntimeImport::Time => {
+                spec("rt_time", &[I32, I64, I64, I32, I32], &[I32], Milestone::M3)
+            }
             RuntimeImport::WriteTime => spec("rt_write_time", &[I32, I32, I32], &[], Milestone::M2),
             RuntimeImport::DurationCompare => {
                 spec("rt_duration_compare", &[I32, I32], &[I32], Milestone::M2)
@@ -431,6 +436,7 @@ impl RuntimeImport {
                 | RuntimeImport::WriteFloat
                 | RuntimeImport::WriteFloatLiteral
                 | RuntimeImport::WriteDecimal
+                | RuntimeImport::Time
                 | RuntimeImport::WriteTime
         )
     }
@@ -474,6 +480,7 @@ pub enum InternalError {
     Unreachable = 2,
     AbiMismatch = 3,
     Corrupt = 4,
+    ZoneRules = 5,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -801,6 +808,86 @@ pub struct DurationRecord {
     pub milliseconds: i64,
     pub microseconds: i64,
     pub nanoseconds: i64,
+}
+
+macro_rules! time_operations {
+    ($($name:ident),+ $(,)?) => {
+        #[derive(Clone,Copy,Debug,PartialEq,Eq)]
+        #[repr(i32)]
+        pub enum TimeOp { $($name),+ }
+        impl TimeOp { pub const ALL:&'static [Self]=&[$(Self::$name),+]; }
+    };
+}
+time_operations! {
+InstantFrom,
+ZonedDateTimeFrom,
+DateTimeFrom,
+DateFrom,
+TimeFrom,
+DurationFrom,
+TimeZoneFrom,
+YearMonthFrom,
+MonthDayFrom,
+DurationYears,
+DurationMonths,
+DurationWeeks,
+DurationDays,
+DurationHours,
+DurationMinutes,
+DurationSeconds,
+DurationMilliseconds,
+DurationMicroseconds,
+DurationNanoseconds,
+DurationAdd,
+DurationSubtract,
+DurationNegated,
+DurationAbs,
+DateAdd,
+DateSubtract,
+DateUntil,
+DateSince,
+DateToDateTime,
+DateToZonedDateTime,
+DateToYearMonth,
+DateToMonthDay,
+TimeAdd,
+TimeSubtract,
+TimeUntil,
+TimeSince,
+DateTimeAdd,
+DateTimeSubtract,
+DateTimeUntil,
+DateTimeSince,
+DateTimeToZonedDateTime,
+DateTimeToDate,
+DateTimeToTime,
+ZonedDateTimeAdd,
+ZonedDateTimeSubtract,
+ZonedDateTimeUntil,
+ZonedDateTimeSince,
+ZonedDateTimeToInstant,
+ZonedDateTimeToDate,
+ZonedDateTimeToDateTime,
+ZonedDateTimeToTime,
+ZonedDateTimeWithTimeZone,
+ZonedDateTimeStartOfDay,
+InstantAdd,
+InstantSubtract,
+InstantUntil,
+InstantSince,
+InstantToZonedDateTime,
+InstantFromEpochMilliseconds,
+YearMonthAdd,
+YearMonthSubtract,
+YearMonthUntil,
+YearMonthSince,
+YearMonthToDate,
+MonthDayToDate,
+ClockInstant,
+ClockZonedDateTime,
+ClockDateTime,
+ClockDate,
+ClockTime,
 }
 
 pub mod time_kind {

@@ -1,4 +1,4 @@
-use tero_abi::{RuntimeImport, VIEW_MAX_LEN, search, trim};
+use tero_abi::{RuntimeImport, TimeOp, VIEW_MAX_LEN, search, trim};
 use tero_core::{Call, Operand};
 use tero_library::IntrinsicFunction;
 use wasm_encoder::{BlockType, ValType};
@@ -165,6 +165,81 @@ impl FunctionEmitter<'_, '_> {
                 self.call_runtime(RuntimeImport::SetToArray)?;
                 Ok(Some(Repr::View))
             }
+            F::DurationCompare => self.duration_order(call),
+            F::InstantFrom => self.time_call(call, TimeOp::InstantFrom, site),
+            F::ZonedDateTimeFrom => self.time_call(call, TimeOp::ZonedDateTimeFrom, site),
+            F::DateTimeFrom => self.time_call(call, TimeOp::DateTimeFrom, site),
+            F::DateFrom => self.time_call(call, TimeOp::DateFrom, site),
+            F::TimeFrom => self.time_call(call, TimeOp::TimeFrom, site),
+            F::DurationFrom => self.time_call(call, TimeOp::DurationFrom, site),
+            F::TimeZoneFrom => self.time_call(call, TimeOp::TimeZoneFrom, site),
+            F::YearMonthFrom => self.time_call(call, TimeOp::YearMonthFrom, site),
+            F::MonthDayFrom => self.time_call(call, TimeOp::MonthDayFrom, site),
+            F::DurationYears => self.time_call(call, TimeOp::DurationYears, site),
+            F::DurationMonths => self.time_call(call, TimeOp::DurationMonths, site),
+            F::DurationWeeks => self.time_call(call, TimeOp::DurationWeeks, site),
+            F::DurationDays => self.time_call(call, TimeOp::DurationDays, site),
+            F::DurationHours => self.time_call(call, TimeOp::DurationHours, site),
+            F::DurationMinutes => self.time_call(call, TimeOp::DurationMinutes, site),
+            F::DurationSeconds => self.time_call(call, TimeOp::DurationSeconds, site),
+            F::DurationMilliseconds => self.time_call(call, TimeOp::DurationMilliseconds, site),
+            F::DurationMicroseconds => self.time_call(call, TimeOp::DurationMicroseconds, site),
+            F::DurationNanoseconds => self.time_call(call, TimeOp::DurationNanoseconds, site),
+            F::DurationAdd => self.time_call(call, TimeOp::DurationAdd, site),
+            F::DurationSubtract => self.time_call(call, TimeOp::DurationSubtract, site),
+            F::DurationNegated => self.time_call(call, TimeOp::DurationNegated, site),
+            F::DurationAbs => self.time_call(call, TimeOp::DurationAbs, site),
+            F::DateAdd => self.time_call(call, TimeOp::DateAdd, site),
+            F::DateSubtract => self.time_call(call, TimeOp::DateSubtract, site),
+            F::DateUntil => self.time_call(call, TimeOp::DateUntil, site),
+            F::DateSince => self.time_call(call, TimeOp::DateSince, site),
+            F::DateToDateTime => self.time_call(call, TimeOp::DateToDateTime, site),
+            F::DateToZonedDateTime => self.time_call(call, TimeOp::DateToZonedDateTime, site),
+            F::DateToYearMonth => self.time_call(call, TimeOp::DateToYearMonth, site),
+            F::DateToMonthDay => self.time_call(call, TimeOp::DateToMonthDay, site),
+            F::TimeAdd => self.time_call(call, TimeOp::TimeAdd, site),
+            F::TimeSubtract => self.time_call(call, TimeOp::TimeSubtract, site),
+            F::TimeUntil => self.time_call(call, TimeOp::TimeUntil, site),
+            F::TimeSince => self.time_call(call, TimeOp::TimeSince, site),
+            F::DateTimeAdd => self.time_call(call, TimeOp::DateTimeAdd, site),
+            F::DateTimeSubtract => self.time_call(call, TimeOp::DateTimeSubtract, site),
+            F::DateTimeUntil => self.time_call(call, TimeOp::DateTimeUntil, site),
+            F::DateTimeSince => self.time_call(call, TimeOp::DateTimeSince, site),
+            F::DateTimeToZonedDateTime => {
+                self.time_call(call, TimeOp::DateTimeToZonedDateTime, site)
+            }
+            F::DateTimeToDate => self.time_call(call, TimeOp::DateTimeToDate, site),
+            F::DateTimeToTime => self.time_call(call, TimeOp::DateTimeToTime, site),
+            F::ZonedDateTimeAdd => self.time_call(call, TimeOp::ZonedDateTimeAdd, site),
+            F::ZonedDateTimeSubtract => self.time_call(call, TimeOp::ZonedDateTimeSubtract, site),
+            F::ZonedDateTimeUntil => self.time_call(call, TimeOp::ZonedDateTimeUntil, site),
+            F::ZonedDateTimeSince => self.time_call(call, TimeOp::ZonedDateTimeSince, site),
+            F::ZonedDateTimeToInstant => self.time_call(call, TimeOp::ZonedDateTimeToInstant, site),
+            F::ZonedDateTimeToDate => self.time_call(call, TimeOp::ZonedDateTimeToDate, site),
+            F::ZonedDateTimeToDateTime => {
+                self.time_call(call, TimeOp::ZonedDateTimeToDateTime, site)
+            }
+            F::ZonedDateTimeToTime => self.time_call(call, TimeOp::ZonedDateTimeToTime, site),
+            F::ZonedDateTimeWithTimeZone => {
+                self.time_call(call, TimeOp::ZonedDateTimeWithTimeZone, site)
+            }
+            F::ZonedDateTimeStartOfDay => {
+                self.time_call(call, TimeOp::ZonedDateTimeStartOfDay, site)
+            }
+            F::InstantAdd => self.time_call(call, TimeOp::InstantAdd, site),
+            F::InstantSubtract => self.time_call(call, TimeOp::InstantSubtract, site),
+            F::InstantUntil => self.time_call(call, TimeOp::InstantUntil, site),
+            F::InstantSince => self.time_call(call, TimeOp::InstantSince, site),
+            F::InstantToZonedDateTime => self.time_call(call, TimeOp::InstantToZonedDateTime, site),
+            F::InstantFromEpochMilliseconds => {
+                self.time_call(call, TimeOp::InstantFromEpochMilliseconds, site)
+            }
+            F::YearMonthAdd => self.time_call(call, TimeOp::YearMonthAdd, site),
+            F::YearMonthSubtract => self.time_call(call, TimeOp::YearMonthSubtract, site),
+            F::YearMonthUntil => self.time_call(call, TimeOp::YearMonthUntil, site),
+            F::YearMonthSince => self.time_call(call, TimeOp::YearMonthSince, site),
+            F::YearMonthToDate => self.time_call(call, TimeOp::YearMonthToDate, site),
+            F::MonthDayToDate => self.time_call(call, TimeOp::MonthDayToDate, site),
             F::NonZeroFrom => self.non_zero_from(call).map(Some),
             _ => Err(EmitError::NotImplemented {
                 feature: "this library function",

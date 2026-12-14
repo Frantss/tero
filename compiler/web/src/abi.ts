@@ -45,6 +45,7 @@ export const InternalError = {
   Unreachable: 2,
   AbiMismatch: 3,
   Corrupt: 4,
+  ZoneRules: 5,
 } as const;
 export const RUNTIME_RULES = {
   Memory: "memory.defect.memory",

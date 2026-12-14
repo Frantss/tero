@@ -332,3 +332,140 @@ fn a_handler_keeps_a_time_value_in_its_state() {
         0,
     );
 }
+
+#[test]
+fn duration_calendar_and_instant_arithmetic() {
+    assert_runs(
+        "[prelude.time.temporal]",
+        r#"from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode {
+    with native_console();
+    let hours = Duration.hours(2i);
+    let delta = Duration.subtract(hours, Duration.minutes(15i));
+    let day = Date.add(@2028-01-31, Duration.months(1i));
+    let moment = Instant.add(Instant.from_epoch_milliseconds(-1i), Duration.nanoseconds(1i));
+    let span = Instant.until(moment, Instant.add(moment, hours));
+    let stamp = Date.to_date_time(day, @23:30);
+    let next = DateTime.add(stamp, delta);
+    let time = Time.add(@23:30, hours);
+    let ym = Date.to_year_month(day);
+    let md = Date.to_month_day(day);
+    let clamped = MonthDay.to_date(md, 2_027i);
+    let week = Date.until(day, Date.add(day, Duration.weeks(1i)));
+    Console.print("{hours} {delta} {day} {moment} {span}");
+    Console.print("{next} {time} {ym} {md} {clamped} {week}");
+    return ExitCode.Success;
+}
+"#,
+        &[
+            "PT2H PT1H45M 2028-02-29 1969-12-31T23:59:59.999000001Z PT7200S",
+            "2028-03-01T01:15:00 01:30:00 2028-02 02-29 2027-02-28 P7D",
+        ],
+        &[],
+        0,
+    );
+}
+
+#[test]
+fn parsed_times_preserve_offsets_and_precise_durations() {
+    assert_runs(
+        "[prelude.zoned.from]",
+        r#"from "@tero/host" import { Console, native_console };
+
+fails TemporalFailure
+fn main() -> ExitCode {
+    with native_console();
+    let zone = try TimeZone.from("+05:30");
+    let zoned = try ZonedDateTime.from("2024-02-29T23:30Z[UTC]");
+    let local = ZonedDateTime.with_time_zone(zoned, zone);
+    let duration = try Duration.from("PT1.000000001S");
+    let instant = try Instant.from("1969-12-31T23:59:59.999Z");
+    let date = try Date.from("2024-02-29");
+    let time = try Time.from("00:01:02");
+    let stamp = try DateTime.from("2024-02-29T00:01:02");
+    let ym = try YearMonth.from("2024-02");
+    let md = try MonthDay.from("02-29");
+    Console.print("{zoned} {local} {duration} {instant}");
+    Console.print("{date} {time} {stamp} {ym} {md}");
+    return ExitCode.Success;
+}
+"#,
+        &[
+            "2024-02-29T23:30:00+00:00[UTC] 2024-03-01T05:00:00+05:30[+05:30] PT1.000000001S 1969-12-31T23:59:59.999Z",
+            "2024-02-29 00:01:02 2024-02-29T00:01:02 2024-02 02-29",
+        ],
+        &[],
+        0,
+    );
+}
+
+#[test]
+fn invalid_text_follows_the_failure_route() {
+    assert_runs(
+        "[failures.builtin.temporal]",
+        r#"fails TemporalFailure
+fn main() -> ExitCode {
+    let _ = try Date.from("2023-02-29");
+    return ExitCode.Success;
+}
+"#,
+        &[],
+        &["TemporalFailure.InvalidText { text: \"2023-02-29\" }"],
+        1,
+    );
+}
+
+#[test]
+fn duration_limits_and_exact_time_defect_at_the_call() {
+    for (i, expr) in [
+        "Instant.add(Instant.from_epoch_milliseconds(0i), Duration.days(1i))",
+        "Duration.years(4_294_967_296i)",
+        "Duration.hours(9_223_372_036_854_775_807i)",
+        "Instant.from_epoch_milliseconds(8_640_000_000_000_001i)",
+        "Duration.add(Duration.months(1i), Duration.days(1i))",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let run = run_source(
+            &format!("time-defect-{i}"),
+            &format!(
+                "fn main() -> ExitCode {{\n  let _ = {expr};\n  return ExitCode.Success;\n}}\n"
+            ),
+        );
+        assert!(run.end.contains(r#""rule":"prelude.time.defect","site":{"path":"app/main.tero","line":2,"column":11}"#),"{expr}: {}",run.end);
+    }
+}
+
+#[test]
+fn until_since_and_constrained_calendar_conversions() {
+    assert_runs(
+        "[prelude.year_month.operations]",
+        r#"from "@tero/host" import { Console, native_console };
+
+fails TemporalFailure
+fn main() -> ExitCode {
+    with native_console();
+    let zone = try TimeZone.from("-03:30");
+    let first = Date.to_zoned_date_time(@2024-03-01, zone, @00:15);
+    let prior = ZonedDateTime.subtract(first, Duration.minutes(20i));
+    let midnight = ZonedDateTime.start_of_day(prior);
+    let elapsed = ZonedDateTime.since(first, midnight);
+    let date = ZonedDateTime.to_date(midnight);
+    let ym = Date.to_year_month(date);
+    let next = YearMonth.add(ym, Duration.months(14i));
+    let span = YearMonth.until(ym, next);
+    let order = Duration.compare(Duration.days(1i), Duration.hours(24i));
+    let same = order == Ordering.Equal;
+    Console.print("{prior} {midnight} {elapsed} {span} {same}");
+    return ExitCode.Success;
+}
+"#,
+        &[
+            "2024-02-29T23:55:00-03:30[-03:30] 2024-02-29T00:00:00-03:30[-03:30] PT24H15M P1Y2M true",
+        ],
+        &[],
+        0,
+    );
+}

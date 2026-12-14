@@ -18,7 +18,7 @@ mod storage;
 mod string;
 mod task;
 mod time;
-pub mod time_parse;
+mod time_parse;
 mod timers;
 mod walk;
 

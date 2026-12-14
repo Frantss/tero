@@ -183,3 +183,14 @@ pub extern "C" fn rt_write_int(value: i64, site: i32) {
 fn on_panic(_: &core::panic::PanicInfo) -> ! {
     wasm32::unreachable()
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rt_time(operation: i32, a: i64, b: i64, c: u32, site: i32) -> u32 {
+    let op = settle(
+        tero_abi::TimeOp::ALL
+            .get(operation as usize)
+            .copied()
+            .ok_or_else(Stop::corrupt),
+    );
+    settle(runtime().time_op(op, a, b, c, site))
+}

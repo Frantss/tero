@@ -346,3 +346,89 @@ impl FunctionEmitter<'_, '_> {
         Ok(Repr::Pointer)
     }
 }
+
+impl FunctionEmitter<'_, '_> {
+    pub(crate) fn time_call(
+        &mut self,
+        call: &tero_core::Call,
+        op: tero_abi::TimeOp,
+        site: i32,
+    ) -> Result<Option<Repr>, EmitError> {
+        use tero_abi::{RuntimeImport, offset, status};
+        use wasm_encoder::{BlockType, ValType};
+        self.ins().i32_const(op as i32);
+        for i in 0..2 {
+            if let Some(arg) = call.args.get(i) {
+                if self.operand(arg)? == Repr::Pointer {
+                    self.ins().i64_extend_i32_u();
+                }
+            } else {
+                self.ins().i64_const(0);
+            }
+        }
+        if let Some(last) = call.args.get(2) {
+            self.operand(last)?;
+        } else {
+            self.ins().i32_const(0);
+        }
+        self.ins().i32_const(site);
+        self.call_runtime(RuntimeImport::Time)?;
+        let result = self.new_local(ValType::I32);
+        self.ins().local_tee(result).i32_eqz();
+        if let Some(route) = call.on_failure.first() {
+            self.ins().if_(BlockType::Result(ValType::I32));
+            let variant = self.emitter.variant_named(route.failure, "InvalidText")?;
+            let registers = self.emitter.globals.registers;
+            self.ins().global_get(registers);
+            self.variant(route.failure, variant, &call.args)?;
+            self.ins()
+                .i32_store(memory_argument(offset::REGISTERS_FAILURE, 2))
+                .i32_const(status::FAILED_BASE)
+                .else_()
+                .i32_const(status::READY)
+                .end()
+                .local_get(result);
+            if !self.function.suspends {
+                self.route_failures(&call.on_failure, Repr::Pointer)?;
+            }
+        } else {
+            self.ins().if_(BlockType::Empty);
+            self.defect(tero_rules::prelude::time::DEFECT, call.span)?;
+            self.ins().end().local_get(result);
+        }
+        Ok(Some(Repr::Pointer))
+    }
+
+    pub(crate) fn duration_order(
+        &mut self,
+        call: &tero_core::Call,
+    ) -> Result<Option<Repr>, EmitError> {
+        use wasm_encoder::{BlockType, ValType};
+        self.operand(&call.args[0])?;
+        self.operand(&call.args[1])?;
+        self.call_runtime(tero_abi::RuntimeImport::DurationCompare)?;
+        let cmp = self.new_local(ValType::I32);
+        self.ins()
+            .local_tee(cmp)
+            .i32_const(tero_abi::DURATION_UNORDERED)
+            .i32_eq()
+            .if_(BlockType::Empty);
+        self.defect(
+            tero_rules::expressions::comparison::DURATION_ORDER,
+            call.span,
+        )?;
+        let (less, equal, greater) = self.ordering_variants(call.result)?;
+        self.ins()
+            .end()
+            .i32_const(less)
+            .i32_const(greater)
+            .i32_const(equal)
+            .local_get(cmp)
+            .select()
+            .local_get(cmp)
+            .i32_const(0)
+            .i32_lt_s()
+            .select();
+        Ok(Some(Repr::Tag))
+    }
+}

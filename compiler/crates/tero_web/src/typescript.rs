@@ -92,6 +92,7 @@ pub fn render_typescript() -> String {
             ("Unreachable", InternalError::Unreachable as i32),
             ("AbiMismatch", InternalError::AbiMismatch as i32),
             ("Corrupt", InternalError::Corrupt as i32),
+            ("ZoneRules", InternalError::ZoneRules as i32),
         ],
     );
     let rules: Vec<(String, &str)> = RuntimeRule::ALL

@@ -215,7 +215,10 @@ impl FunctionEmitter<'_, '_> {
                 if let Some(repr) = self.call(call)? {
                     self.save(dest, repr);
                 }
-                Ok(())
+                if !call.on_failure.is_empty() {
+                    self.ins().local_set(CODE);
+                }
+                self.state_routes(&call.on_failure)
             }
             Callee::Machine { .. } => Err(self.unsupported("machine operations")),
         }

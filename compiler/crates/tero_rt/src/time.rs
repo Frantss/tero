@@ -1,3 +1,4 @@
+pub(crate) mod compute;
 use core::fmt::{self, Write};
 use core::mem::{offset_of, size_of};
 
@@ -166,23 +167,7 @@ pub fn compare_durations(left: &[u8], right: &[u8]) -> i32 {
     if calendar(&left) || calendar(&right) {
         return if left == right { 0 } else { DURATION_UNORDERED };
     }
-    let length = |fields: &[i64; 10]| -> i128 {
-        const UNIT: [i128; 7] = [
-            86_400 * NANOSECONDS_PER_SECOND,
-            3_600 * NANOSECONDS_PER_SECOND,
-            60 * NANOSECONDS_PER_SECOND,
-            NANOSECONDS_PER_SECOND,
-            1_000_000,
-            1_000,
-            1,
-        ];
-        fields[3..]
-            .iter()
-            .zip(UNIT)
-            .map(|(field, unit)| i128::from(*field) * unit)
-            .sum()
-    };
-    match length(&left).cmp(&length(&right)) {
+    match compute::total(left).cmp(&compute::total(right)) {
         core::cmp::Ordering::Less => -1,
         core::cmp::Ordering::Equal => 0,
         core::cmp::Ordering::Greater => 1,

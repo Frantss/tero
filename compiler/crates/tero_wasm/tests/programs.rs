@@ -591,7 +591,7 @@ fn an_undecided_operation_stops_the_program_only_when_it_is_reached() {
 #[test]
 fn what_the_emitter_cannot_lower_is_reported_with_its_span() {
     let measuring = Expr::Call(Call {
-        callee: tero_core::Callee::Intrinsic(tero_library::IntrinsicFunction::DateAdd),
+        callee: tero_core::Callee::Intrinsic(tero_library::IntrinsicFunction::BytesLength),
         args: vec![string("a")],
         evidence: vec![],
         result: INT,

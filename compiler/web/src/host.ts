@@ -110,6 +110,7 @@ function hostImports(memory: WebAssembly.Memory, link: LinkInfo, options: RunOpt
       });
     },
     internal_error(code: number): void {
+      if (code === InternalError.ZoneRules) throw new Error("unsupported [prelude.time_zone.rules]: named zone data is unavailable");
       throw new InternalSignal(code);
     },
     steady_now(): bigint {

@@ -715,7 +715,7 @@ impl FunctionEmitter<'_, '_> {
         Ok(())
     }
 
-    fn ordering_variants(&self, ordering: TypeId) -> Result<(i32, i32, i32), EmitError> {
+    pub(crate) fn ordering_variants(&self, ordering: TypeId) -> Result<(i32, i32, i32), EmitError> {
         let TypeKind::Sum { variants } = &self.emitter.program.type_def(ordering).kind else {
             return Err(EmitError::Internal(
                 "Ordering is not a sum type".to_string(),
