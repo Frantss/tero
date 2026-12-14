@@ -102,7 +102,8 @@ impl<'p> Emitter<'p> {
     }
 
     fn request(&mut self, kind: Kind, ty: TypeId, span: Span) -> u32 {
-        let walk = matches!(kind, Kind::Copy | Kind::Relocate) && self.compound(ty);
+        let walk = matches!(kind, Kind::Copy | Kind::Relocate | Kind::Equal | Kind::Hash)
+            && self.compound(ty);
         self.declare_typefn(kind, ty, span, walk)
     }
 

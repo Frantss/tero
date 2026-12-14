@@ -10,6 +10,7 @@ use crate::{EmitError, LINK_GLOBAL_TABLE_BASE, Shape};
 const CALLBACK: u32 = 0;
 const ADDRESS: u32 = 4;
 const STRIDE: u32 = 8;
+const RIGHT: u32 = 8;
 const REMAINING: u32 = 12;
 
 #[derive(Default)]
@@ -70,6 +71,14 @@ impl Gen<'_, '_> {
     fn callback_signature(&mut self, kind: Kind) -> u32 {
         match kind {
             Kind::Copy | Kind::Relocate => self.emitter.module.signature(&[ValType::I32; 4], &[]),
+            Kind::Equal => self
+                .emitter
+                .module
+                .signature(&[ValType::I32; 2], &[ValType::I32]),
+            Kind::Hash => self
+                .emitter
+                .module
+                .signature(&[ValType::I32, ValType::I64], &[ValType::I64]),
             _ => unreachable!(),
         }
     }
@@ -80,8 +89,25 @@ impl Gen<'_, '_> {
         }
         let signature = self.callback_signature(kind);
         let index = self.emitter.module.declare_function(signature);
-        let mut g = Gen::begin(self.emitter, 4, self.span);
-        g.move_slot(kind, ty)?;
+        let params = match kind {
+            Kind::Copy | Kind::Relocate => 4,
+            _ => 2,
+        };
+        let mut g = Gen::begin(self.emitter, params, self.span);
+        match kind {
+            Kind::Copy | Kind::Relocate => g.move_slot(kind, ty)?,
+            Kind::Equal | Kind::Hash => {
+                let step = g.emitter.step(kind, ty, g.span);
+                g.push_field_value(ty, 0);
+                if kind == Kind::Equal {
+                    g.push_field_value(ty, 1);
+                } else {
+                    g.ins().local_get(1);
+                }
+                g.ins().call(step);
+            }
+            _ => unreachable!(),
+        }
         let body = g.finish();
         self.emitter.module.define_function(index, body)?;
         let slot = self.emitter.module.add_table_entry(index);
@@ -91,6 +117,13 @@ impl Gen<'_, '_> {
             .callbacks
             .insert((kind, ty), slot);
         Ok(slot)
+    }
+
+    fn push_field_value(&mut self, ty: TypeId, address: u32) {
+        let repr = self.emitter.layouts.repr(ty);
+        let temp = self.temps(repr);
+        self.load(address, 0, repr, temp);
+        self.push(temp, repr);
     }
 
     fn job(&mut self, callback: u32) -> Result<u32, EmitError> {
@@ -144,6 +177,26 @@ impl Gen<'_, '_> {
         Ok(())
     }
 
+    pub(super) fn defer_equal(
+        &mut self,
+        ty: TypeId,
+        first: u32,
+        second: u32,
+        offset: u32,
+    ) -> Result<(), EmitError> {
+        let callback = self.callback(Kind::Equal, ty)?;
+        let slot = self.job(callback)?;
+        for (at, block) in [(ADDRESS, first), (RIGHT, second)] {
+            self.ins()
+                .local_get(slot)
+                .local_get(block)
+                .i32_const(offset as i32)
+                .i32_add()
+                .i32_store(memory_argument(at, 2));
+        }
+        Ok(())
+    }
+
     fn drain(&mut self, kind: Kind, floor: u32) -> Result<(), EmitError> {
         let top = self.emitter.module.import_runtime(RuntimeImport::WalkTop)?;
         let pop = self.emitter.module.import_runtime(RuntimeImport::WalkPop)?;
@@ -151,7 +204,14 @@ impl Gen<'_, '_> {
         let slot = self.local(ValType::I32);
         let function = self.local(ValType::I32);
         let address = self.local(ValType::I32);
-        let remaining = self.local(ValType::I32);
+        let result = match kind {
+            Kind::Equal => Some(self.local(ValType::I32)),
+            Kind::Hash => Some(self.local(ValType::I64)),
+            _ => None,
+        };
+        if let Some(acc) = result {
+            self.ins().local_set(acc);
+        }
         self.ins()
             .block(BlockType::Empty)
             .loop_(BlockType::Empty)
@@ -165,7 +225,57 @@ impl Gen<'_, '_> {
             .local_set(function)
             .local_get(slot)
             .i32_load(memory_argument(ADDRESS, 2))
-            .local_set(address)
+            .local_set(address);
+        match kind {
+            Kind::Copy | Kind::Relocate => {
+                self.advance(slot, address, pop);
+                self.ins()
+                    .local_get(address)
+                    .local_get(1)
+                    .local_get(2)
+                    .local_get(3);
+            }
+            Kind::Equal => {
+                let right = self.local(ValType::I32);
+                self.ins()
+                    .local_get(slot)
+                    .i32_load(memory_argument(RIGHT, 2))
+                    .local_set(right)
+                    .call(pop)
+                    .drop()
+                    .local_get(result.unwrap())
+                    .i32_eqz()
+                    .br_if(0)
+                    .local_get(address)
+                    .local_get(right);
+            }
+            Kind::Hash => {
+                self.ins()
+                    .call(pop)
+                    .drop()
+                    .local_get(address)
+                    .local_get(result.unwrap());
+            }
+            _ => unreachable!(),
+        }
+        self.ins()
+            .global_get(LINK_GLOBAL_TABLE_BASE)
+            .local_get(function)
+            .i32_add()
+            .call_indirect(0, signature);
+        if let Some(acc) = result {
+            self.ins().local_set(acc);
+        }
+        self.ins().br(0).end().end();
+        if let Some(acc) = result {
+            self.ins().local_get(acc);
+        }
+        Ok(())
+    }
+
+    fn advance(&mut self, slot: u32, address: u32, pop: u32) {
+        let remaining = self.local(ValType::I32);
+        self.ins()
             .local_get(slot)
             .i32_load(memory_argument(REMAINING, 2))
             .local_tee(remaining)
@@ -184,18 +294,6 @@ impl Gen<'_, '_> {
             .else_()
             .call(pop)
             .drop()
-            .end()
-            .local_get(address)
-            .local_get(1)
-            .local_get(2)
-            .local_get(3)
-            .global_get(LINK_GLOBAL_TABLE_BASE)
-            .local_get(function)
-            .i32_add()
-            .call_indirect(0, signature)
-            .br(0)
-            .end()
             .end();
-        Ok(())
     }
 }

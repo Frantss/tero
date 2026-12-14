@@ -98,17 +98,34 @@ fn bubble(depth: Int, n: Int) -> Int {
     _ => { let part = try bubble(depth - 1i, n); return 1i + part; },
   };
 }
+type Pair = { first: L, second: Int };
+fn probe_hash_equal(a: L, b: L) -> Bool { return a == b; }
+fn small_set(i: Int, items: Set<L>) -> Set<L> {
+  return match i {
+    0i => items,
+    _ => small_set(i - 1i, Set.insert(items, L.Cons {head: -i, tail: L.Nil})),
+  };
+}
+fn small_map(i: Int, items: Map<L, Int>) -> Map<L, Int> {
+  return match i {
+    0i => items,
+    _ => small_map(i - 1i, Map.insert(items, L.Cons {head: -i, tail: L.Nil}, i)),
+  };
+}
 fn main() -> ExitCode {
   with native_console();
   let n = DEPTH;
   let a = copy(n);
   let read = capture(n);
   let b = read();
+  let shorter = build(n - 1i, L.Nil);
+  let different = Pair {first: a, second: n} != Pair {first: shorter, second: n};
+  let collision = probe_hash_equal(a, shorter);
   let same = a == b;
   let old = len(a, 0i);
-  let set = Set.insert(Set.empty<L>(), a);
+  let set = Set.insert(small_set(9i, Set.empty<L>()), a);
   let found = Set.contains(set, b);
-  let map = Map.insert(Map.empty<L, Int>(), a, n);
+  let map = Map.insert(small_map(9i, Map.empty<L, Int>()), a, n);
   let value = Option.value_or(Map.get(map, b), 0i);
   let count = match catch bubble(4i, n) {
     Result.Err { error: Bad.Deep { list } } => len(list, 0i),
@@ -118,7 +135,7 @@ fn main() -> ExitCode {
   let right = "{left}b";
   let ordered = left < right;
   let size = String.length(right);
-  Console.print("{old} {same} {found} {value} {count} {ordered} {size}");
+  Console.print("{old} {different} {collision} {same} {found} {value} {count} {ordered} {size}");
   return ExitCode.Success;
 }
 "#;
@@ -133,13 +150,15 @@ fn main() -> ExitCode {
 #[test]
 fn walks_cover_nested_lists_and_full_literal_reports() {
     let (prelude, _) = LIST.split_once("fn main").unwrap();
-    for n in [12, 256] {
+    for n in [12, 256, 100_000, 1_000_000] {
         let output = exercise(&format!("{prelude}{OPERATIONS}"), n, false, 8192);
         assert_eq!(
             output,
-            format!("{n} true true {n} {n} true {}", n + 1),
+            format!("{n} true false true true {n} {n} true {}", n + 1),
             "[memory.value.semantics]"
         );
+    }
+    for n in [12, 256] {
         let report = exercise(&format!("{prelude}{REPORT}"), n, true, 4096);
         assert_eq!(report, "reported", "[failures.try.passes_on]");
     }

@@ -2,9 +2,9 @@ use tero_abi::NO_SITE;
 use tero_core::TypeId;
 use wasm_encoder::{BlockType, ValType};
 
-use super::Gen;
+use super::{Gen, Kind};
 use crate::EmitError;
-use crate::layout::{BlockLayout, Repr, Shape};
+use crate::layout::{BlockLayout, FieldLayout, Repr, Shape};
 use crate::program::memory_argument;
 
 const HASH_PRIME: i64 = 0x0100_0000_01b3;
@@ -119,13 +119,23 @@ impl<'a, 'p> Gen<'a, 'p> {
         });
     }
 
+    fn split_fields<'b>(&self, layout: &'b BlockLayout) -> (&'b [FieldLayout], &'b [FieldLayout]) {
+        let first = layout
+            .fields
+            .iter()
+            .position(|f| self.emitter.compound(f.ty))
+            .unwrap_or(layout.fields.len());
+        layout.fields.split_at(first)
+    }
+
     fn equal_fields(
         &mut self,
         layout: &BlockLayout,
         first: u32,
         second: u32,
     ) -> Result<(), EmitError> {
-        for field in &layout.fields {
+        let (direct, deferred) = self.split_fields(layout);
+        for field in direct {
             if field.repr == Repr::Empty {
                 continue;
             }
@@ -139,6 +149,11 @@ impl<'a, 'p> Gen<'a, 'p> {
             self.push(right, field.repr);
             self.ins().call(function).i32_eqz();
             self.return_when(0);
+        }
+        for field in deferred.iter().rev() {
+            if field.repr != Repr::Empty {
+                self.defer_equal(field.ty, first, second, field.offset)?;
+            }
         }
         Ok(())
     }
@@ -208,7 +223,7 @@ impl<'a, 'p> Gen<'a, 'p> {
             BlockType::Result(ValType::I32),
             &mut |generator, index| {
                 let span = generator.span;
-                let function = generator.emitter.equal_function(members[index], span);
+                let function = generator.emitter.step(Kind::Equal, members[index], span);
                 generator
                     .ins()
                     .local_get(first_payload)
@@ -459,7 +474,7 @@ impl<'a, 'p> Gen<'a, 'p> {
                     BlockType::Empty,
                     &mut |generator, index| {
                         let span = generator.span;
-                        let function = generator.emitter.hash_function(members[index], span);
+                        let function = generator.emitter.step(Kind::Hash, members[index], span);
                         generator
                             .ins()
                             .local_get(payload)
@@ -490,7 +505,8 @@ impl<'a, 'p> Gen<'a, 'p> {
         block: u32,
         hash: u32,
     ) -> Result<(), EmitError> {
-        for field in &layout.fields {
+        let (direct, deferred) = self.split_fields(layout);
+        for field in direct {
             if field.repr == Repr::Empty {
                 continue;
             }
@@ -500,6 +516,11 @@ impl<'a, 'p> Gen<'a, 'p> {
             let function = self.emitter.hash_function(field.ty, span);
             self.push(temp, field.repr);
             self.ins().local_get(hash).call(function).local_set(hash);
+        }
+        for field in deferred.iter().rev() {
+            if field.repr != Repr::Empty {
+                self.defer(Kind::Hash, field.ty, block, field.offset, None)?;
+            }
         }
         Ok(())
     }
