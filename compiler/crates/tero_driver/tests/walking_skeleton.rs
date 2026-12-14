@@ -1,4 +1,4 @@
-use tero_base::{Code, Pass, VirtualProject};
+use tero_base::{Code, VirtualProject};
 use tero_driver::{Stop, compile};
 
 pub fn hello_project() -> VirtualProject {
@@ -18,9 +18,13 @@ pub fn hello_project() -> VirtualProject {
 }
 
 #[test]
-fn hello_reports_the_first_missing_pass() {
+fn hello_breaks_no_rule() {
     let compilation = compile(&hello_project(), Stop::AfterLower);
-    assert!(compilation.core.is_none());
-    let first = compilation.diagnostics.first().expect("a diagnostic");
-    assert_eq!(first.code, Code::NotImplemented(Pass::Lex));
+    let broken: Vec<String> = compilation
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| !matches!(diagnostic.code, Code::NotImplemented(_)))
+        .map(|diagnostic| diagnostic.render(&compilation.sources))
+        .collect();
+    assert!(broken.is_empty(), "{}", broken.join("\n"));
 }

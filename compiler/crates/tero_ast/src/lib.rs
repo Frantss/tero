@@ -1,4 +1,4 @@
-use tero_base::{Decimal, FileId, Span, StringLiteral, TimeValue};
+use tero_base::{Decimal, FileId, Span, TimeValue};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NodeId(pub u32);
@@ -261,14 +261,14 @@ pub enum StateItem {
 pub struct OnItem {
     pub pattern: Pattern,
     pub guard: Option<Expr>,
-    pub outcome: Outcome,
+    pub outcome: Expr,
     pub span: Span,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AfterItem {
     pub duration: Expr,
-    pub outcome: Outcome,
+    pub outcome: Expr,
     pub span: Span,
 }
 
@@ -277,13 +277,6 @@ pub struct WorkItem {
     pub call: Expr,
     pub arms: Vec<Arm>,
     pub span: Span,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Outcome {
-    Transition(Transition),
-    Reject(Expr),
-    Match(MatchExpr),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -305,7 +298,8 @@ pub enum TransitionTarget {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TestDecl {
     pub integration: bool,
-    pub name: StringLiteral,
+    pub name: String,
+    pub name_span: Span,
     pub body: TestBody,
     pub span: Span,
 }
@@ -333,7 +327,8 @@ pub struct SuiteDecl {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SuiteCase {
-    pub name: StringLiteral,
+    pub name: String,
+    pub name_span: Span,
     pub body: TestBody,
     pub span: Span,
 }
@@ -446,6 +441,7 @@ pub enum ExprKind {
     },
     CatchBlock(Block),
     Transition(Transition),
+    Reject(Box<Expr>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -500,10 +496,39 @@ pub enum Literal {
     Int { magnitude: u64 },
     Float(f64),
     Decimal(Decimal),
-    String(StringLiteral),
+    String(Text),
     Bool(bool),
     Unit,
     Time(TimeValue),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Text {
+    pub parts: Vec<TextPart>,
+    pub multi_line: bool,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TextPart {
+    Text(String),
+    Interpolation {
+        root: Name,
+        fields: Vec<Name>,
+        span: Span,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Template {
+    pub parts: Vec<TemplatePart>,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TemplatePart {
+    Text(String),
+    Placeholder(Name),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -560,7 +585,7 @@ pub enum PatternKind {
         items: Vec<Pattern>,
         rest: Option<Name>,
     },
-    Template(StringLiteral),
+    Template(Template),
     Type(Name),
     Or(Vec<Pattern>),
     As {

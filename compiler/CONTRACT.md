@@ -2,6 +2,27 @@
 
 Status: skeleton, for M1 and M2. Branch `feat/compiler`.
 
+## Changes since 7d3a9b2
+
+Read this first if your branch started from `7d3a9b2`.
+
+### Shared types
+
+- `tero_base::StringPart::Interpolation.path` is now `Vec<PathSegment>` (text and byte span of each name). `StringLiteral` is used only by tokens.
+- `tero_base::TimeValue` has all nine time types and is no longer `Copy`. New `DurationValue`. New module `tero_base::calendar`.
+- `tero_base::Code` has a new variant `Unsupported(RuleId)`. New constructors `Diagnostic::syntax` (grammar fallback, never panics) and `Diagnostic::unsupported`.
+- `tero_ast`: new `Text`, `TextPart`, `Template`, `TemplatePart`. `Literal::String` holds `Text`; `PatternKind::Template` holds `Template`. `Outcome` is gone: `OnItem.outcome` and `AfterItem.outcome` are `Expr`, and `ExprKind::Reject` is new. `TestDecl.name` and `SuiteCase.name` are `String` with a `name_span`.
+
+### Rule assignments
+
+- T2 (parser) now owns these rules that only the parser can see: [lexical.token.angle], [bindings.let.notype], [bindings.let.immutable], [types.value.immutable], [functions.parameter.required], [functions.parameter.no_patterns], [functions.lines.position], [expressions.call.no_dot_call], [modules.import.member], [modules.import.top], [capabilities.with.fails_form], [matching.template.separated], and the undecided rejections of section 8 marked "parser".
+- T1 (lexer) now owns [types.literal.int.fraction] and no longer owns [lexical.token.angle].
+- Keywords after a dot: section 3.4. A keyword as a namespace function name (`NonZero.from`) is accepted.
+- The grammar fallback is `Diagnostic::syntax` (section 3.2). It never cites an Open rule.
+- `tero_driver/tests/walking_skeleton.rs` no longer expects the lexer to be missing: it checks that `hello` breaks no rule.
+
+The rest of this section is completed by the later commits of the amendment.
+
 This contract is the only shared understanding between the tracks that build the first Tero compiler. Read it fully before you change code.
 
 ## 0. Rules for every track
@@ -144,29 +165,63 @@ pub struct TimeOfDay {
     pub nanosecond: u32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum TimeValue {
-    Date(CalendarDate),
-    Time(TimeOfDay),
-    DateTime(CalendarDate, TimeOfDay),
-    Instant {
-        date: CalendarDate,
-        time: TimeOfDay,
-        offset_minutes: i16,
-    },
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct DurationValue {
+    pub years: i64,
+    pub months: i64,
+    pub weeks: i64,
+    pub days: i64,
+    pub hours: i64,
+    pub minutes: i64,
+    pub seconds: i64,
+    pub milliseconds: i64,
+    pub microseconds: i64,
+    pub nanoseconds: i64,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum TimeValue {
+    Instant {
+        epoch_nanoseconds: i128,
+    },
+    ZonedDateTime {
+        epoch_nanoseconds: i128,
+        offset_seconds: i32,
+        zone: String,
+    },
+    DateTime(CalendarDate, TimeOfDay),
+    Date(CalendarDate),
+    Time(TimeOfDay),
+    YearMonth {
+        year: i32,
+        month: u8,
+    },
+    MonthDay {
+        month: u8,
+        day: u8,
+    },
+    Duration(DurationValue),
+    TimeZone(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PathSegment {
+    pub text: String,
+    pub start: u32,
+    pub end: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StringPart {
     Text(String),
     Interpolation {
-        path: Vec<String>,
+        path: Vec<PathSegment>,
         start: u32,
         end: u32,
     },
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StringLiteral {
     pub parts: Vec<StringPart>,
     pub multi_line: bool,
@@ -190,7 +245,9 @@ pub enum Value {
 ```
 
 - `Decimal` is `coefficient × 10^-scale`, with the sign apart, so `2.50d` keeps scale 2 ([types.decimal.precision]).
-- `StringPart::Interpolation.start` and `end` are byte offsets in the file of `{` and one past `}`.
+- `StringPart::Interpolation.start` and `end` are byte offsets in the file of `{` and one past `}`. Each `PathSegment` has the byte span of one name of the path, so the parser can make a `Name` for each.
+- `TimeValue` has one variant for each of the nine time types ([prelude.time.types]). `Instant` and `ZonedDateTime` hold nanoseconds since the epoch. A time literal gives only `Date`, `Time`, `DateTime` or `Instant` ([lexical.time.form]); the other variants exist for constants such as `Duration.seconds(5i)` and `TimeZone.from("Europe/Madrid")` ([bindings.constant.compile_time]).
+- `tero_base::calendar` gives `is_leap_year` and `days_in_month` for [lexical.time.checked]. It is frozen; T8 owns it.
 - `Value` is the compile-time value of a constant ([bindings.constant.compile_time]). Records and variants list fields in declaration order.
 
 ### 2.3 Tokens
@@ -310,7 +367,9 @@ What the lexer guarantees:
 - `line` is the 0-based line of the first byte. `end_line` is the line of the last byte. A multi-line string has `end_line > line`. The parser uses the lines of the brackets for [lexical.comma.multi_line], [lexical.comma.one_line] and [lexical.comma.breaking].
 - A keyword is `TokenKind::Keyword` only when `Keyword::reserved_in(mode)` is true. Otherwise the word is a `SnakeName`. The machine words of [names.keyword.contextual] are always `SnakeName`: the parser treats them as keywords inside a `machine` block.
 - `Int` holds the magnitude. The sign is the parser's job. The lexer reports a magnitude above 2^63 with [lexical.number.range]. The parser reports 2^63 when it is not the literal of a negative pattern.
-- `String` is already split into text and interpolations, with escapes applied and the indentation of a backtick string removed.
+- `String` is already split into text and interpolations, with escapes applied and the indentation of a backtick string removed. A string token is the same whether it is later an expression or a template pattern: the parser makes `ast::Text` or `ast::Template` from it.
+- A keyword after `.` is still `TokenKind::Keyword`. The parser decides (section 3.4).
+- `1.5i` is one malformed number token: the lexer reports [types.literal.int.fraction].
 - `Time` is checked against the calendar ([lexical.time.checked]).
 - The last token is always `Eof`.
 
@@ -570,14 +629,14 @@ pub enum StateItem {
 pub struct OnItem {
     pub pattern: Pattern,
     pub guard: Option<Expr>,
-    pub outcome: Outcome,
+    pub outcome: Expr,
     pub span: Span,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AfterItem {
     pub duration: Expr,
-    pub outcome: Outcome,
+    pub outcome: Expr,
     pub span: Span,
 }
 
@@ -586,13 +645,6 @@ pub struct WorkItem {
     pub call: Expr,
     pub arms: Vec<Arm>,
     pub span: Span,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Outcome {
-    Transition(Transition),
-    Reject(Expr),
-    Match(MatchExpr),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -614,7 +666,8 @@ pub enum TransitionTarget {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TestDecl {
     pub integration: bool,
-    pub name: StringLiteral,
+    pub name: String,
+    pub name_span: Span,
     pub body: TestBody,
     pub span: Span,
 }
@@ -642,7 +695,8 @@ pub struct SuiteDecl {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SuiteCase {
-    pub name: StringLiteral,
+    pub name: String,
+    pub name_span: Span,
     pub body: TestBody,
     pub span: Span,
 }
@@ -755,6 +809,7 @@ pub enum ExprKind {
     },
     CatchBlock(Block),
     Transition(Transition),
+    Reject(Box<Expr>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -809,10 +864,39 @@ pub enum Literal {
     Int { magnitude: u64 },
     Float(f64),
     Decimal(Decimal),
-    String(StringLiteral),
+    String(Text),
     Bool(bool),
     Unit,
     Time(TimeValue),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Text {
+    pub parts: Vec<TextPart>,
+    pub multi_line: bool,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TextPart {
+    Text(String),
+    Interpolation {
+        root: Name,
+        fields: Vec<Name>,
+        span: Span,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Template {
+    pub parts: Vec<TemplatePart>,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TemplatePart {
+    Text(String),
+    Placeholder(Name),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -869,7 +953,7 @@ pub enum PatternKind {
         items: Vec<Pattern>,
         rest: Option<Name>,
     },
-    Template(StringLiteral),
+    Template(Template),
     Type(Name),
     Or(Vec<Pattern>),
     As {
@@ -900,6 +984,9 @@ Conventions:
 - `ExprKind::Paren` stays in the tree, because [expressions.logic.no_mixing] and [matching.match.scrutinee_literal] depend on parentheses.
 - `ExprKind::Try.call` holds a `Call` or a `Catch`. `ExprKind::Catch.call` holds a `Call`.
 - `PatternKind::Literal.negative` is the `-` of [lexical.number.negative]. `Range` bounds are already signed.
+- A string expression is `Literal::String(Text)`. Each interpolation is `TextPart::Interpolation { root, fields }`: `root` is a `Name` that the resolver resolves, and each of `fields` is a `Name` that the checker resolves to a field. A string pattern without placeholders is `PatternKind::Literal` with a `Text` of text parts only. A string pattern with placeholders is `PatternKind::Template`; each `TemplatePart::Placeholder` is a binder `Name`.
+- A machine outcome is an `Expr`: `ExprKind::Transition`, `ExprKind::Reject` or `ExprKind::Match` whose arm values are transitions or rejections ([machines.target.type], [machines.outcome.match]). The parser accepts `reject` and transitions as expressions only on the right of `on`, `after` and work arms and in the arms of a `match` there; the checker enforces [machines.reject.events_only].
+- Test and suite case names are plain `String`s with their span.
 
 ### 2.5 Module graph
 
@@ -1286,6 +1373,7 @@ pub enum Pass {
 pub enum Code {
     Rule(RuleId),
     Undecided(RuleId),
+    Unsupported(RuleId),
     NotImplemented(Pass),
 }
 
@@ -1311,10 +1399,20 @@ pub struct Diagnostics {
 
 - `Diagnostic::rule(rule, span, message)` reports a broken rule. It asserts that the rule is Approved, Provisional or Draft.
 - `Diagnostic::undecided(rule, span, construct)` rejects a construct whose rule is Open (section 8). It asserts that the rule is Open.
+- `Diagnostic::syntax(form, span, message)` reports text that doesn't fit the grammar. `form` is the `*.form` rule of the construct being parsed, if one exists. When `form` is `None`, or names a rule that doesn't bind (Open), it cites [notation.grammar]. It never panics. Use `Diagnostic::undecided` instead when the text is well formed and only its rule is Open.
+- `Diagnostic::unsupported(rule, span, what)` says the compiler can't yet do what an Approved or Provisional rule requires, such as specialising expanding polymorphic recursion ([modules.program.specialise]). It is not a language rule and appears in the questions of section 11.
 - `Diagnostic::not_implemented(pass, span)` exists only while a pass is missing. No `NotImplemented` may remain in a pass that a milestone needs.
 - The span is the smallest part of the source that breaks the rule. Use labels for the other parts, for example the first declaration of a duplicate name.
 - The message is one plain sentence that says what is wrong in this program, with names from the program. It doesn't repeat the rule ID: the renderer adds it.
-- A grammar mismatch cites the `*.form` rule of the construct being parsed (for example [functions.declaration.form], [types.record.spread.form] or [capabilities.handler.form]). When no form rule covers the construct, it cites [notation.grammar]. See gap 2.
+- A grammar mismatch uses `Diagnostic::syntax` with the `*.form` rule of the construct being parsed (for example [functions.declaration.form] or [capabilities.handler.form]). See gap 2.
+
+### 3.4 Keywords after a dot
+
+[names.keyword.after_dot] asks whether a keyword can be a **field or operation** name. The prelude itself declares namespace functions named by keywords: `NonZero.from` ([prelude.nonzero.signature]), the time `from` functions ([prelude.time.from], [prelude.time_zone.from]) and `Option.or`. So:
+
+- A keyword is accepted as the name of a namespace function, in a declaration `fn Type.from(...)` and in a call `Type.from(...)`. The parser makes a `Name` with the keyword's text.
+- A keyword as a record or variant field name, in a declaration or after `.` on a value, is rejected by the parser with `Diagnostic::undecided` and [names.keyword.after_dot].
+- A keyword as the name of an effect operation is rejected with the same rule: by the parser in the `effect` declaration, and by the resolver when a call `Cap.kw(...)` resolves to an operation.
 
 ### 3.3 Run-time defects
 
@@ -2059,7 +2157,7 @@ Two Drafts touch Open rules: [lexical.string.escape_closed] makes a numeric esca
 | [modules.project.transitive] | R | Not reached: see [modules.project.source]. |
 | [names.case.project] | N | The project name is not checked. |
 | [names.unused.top_level] | N | No diagnostic. |
-| [names.keyword.after_dot] | R | A keyword after `.` is rejected. |
+| [names.keyword.after_dot] | R | A keyword as a field name or an operation name is rejected (parser, resolver). A keyword as a namespace function name is accepted, as the prelude declares them (section 3.4). |
 | [names.keyword.contextual_field] | R | A machine word after `.` inside a machine is rejected. |
 | [types.record.spread.form] | R | More than one spread, or a spread that is not first, is rejected. One spread first is accepted, as every Valid example writes it. A useless spread gets no diagnostic. See gap 15. |
 | [types.sum.variant.empty] | R | A variant with empty braces is rejected. |
@@ -2142,11 +2240,11 @@ Each track works in its own worktree and branch from `feat/compiler`. A track ed
 
 | Track | Owns (files) | Rules (prefixes) | In → Out | M1 |
 |---|---|---|---|---|
-| T1 Lexer | `tero_lexer/src/*` except `token.rs` | `lexical.*` except `lexical.comma`, `lexical.end`, `lexical.interpolation.printable`, `.not_printable`, `.text` | `SourceFile` → `Vec<Token>` | yes: names, keywords, punctuation, Int, plain strings |
-| T2 Parser | `tero_parser/src/*` | `lexical.comma`, `lexical.end`, `expressions.precedence`, `expressions.logic.no_mixing`, `expressions.pipe` (form), `expressions.function.form`, `bindings.block.only`, `names.keyword`, `modules.import.top`, every `*.form` rule as grammar fallback | tokens → `FileAst` | yes: imports, `type`, `fn`, `effect`, bodiless forms, `with`, calls, record, variant and array values, `return` |
-| T3 Project | `tero_project/src/*` | `modules.*` except `modules.module.unique`, `modules.import.rename`, `modules.import.type_namespace` | `Program` → `ProjectGraph` | yes: build literals, `uses`, import targets |
-| T4 Resolve | `tero_resolve/src/*` | `names.*` except `names.keyword`, `expressions.call.qualified`, `.no_dot_call`, `.function_value`, `functions.namespace`, `prelude.no_import`, `prelude.name_clash`, `modules.module.unique`, `modules.import.rename`, `modules.import.type_namespace` | → `Resolved` | yes: imports, prelude, members, locals |
-| T5 Types | `tero_check/src/{collect,infer,whole_program}.rs` and `infer/` | `types.*`, `expressions.*` not owned above, `bindings.*` except `bindings.block.only` and `bindings.constant`, `functions.*` except `functions.namespace` and `functions.tail`, `lexical.interpolation.printable`, `.not_printable` | → `TypedProgram` | yes: calls, literals, variants, records |
+| T1 Lexer | `tero_lexer/src/*` except `token.rs` | `lexical.*` except `lexical.comma`, `lexical.end`, `lexical.token.angle`, `lexical.interpolation.printable`, `.not_printable`, `.text`; plus [types.literal.int.fraction] | `SourceFile` → `Vec<Token>` | yes: names, keywords, punctuation, Int, plain strings |
+| T2 Parser | `tero_parser/src/*` | `lexical.comma`, `lexical.end`, `lexical.token.angle`, `expressions.precedence`, `expressions.logic.no_mixing`, `expressions.pipe` (form), `expressions.function.form`, `bindings.block.only`, `names.keyword`, `modules.import.top`, `modules.import.member`, `bindings.let.notype`, `bindings.let.immutable`, `types.value.immutable`, `functions.parameter.required`, `functions.parameter.no_patterns`, `functions.lines.position`, `expressions.call.no_dot_call`, `capabilities.with.fails_form`, `matching.template.separated`; `*.form` rules only as grammar fallback | tokens → `FileAst` | yes: imports, `type`, `fn`, `effect`, bodiless forms, `with`, calls, record, variant and array values, `return` |
+| T3 Project | `tero_project/src/*` | `modules.*` except `modules.module.unique`, `modules.import.rename`, `modules.import.type_namespace`, `modules.import.top`, `modules.import.member` | `Program` → `ProjectGraph` | yes: build literals, `uses`, import targets |
+| T4 Resolve | `tero_resolve/src/*` | `names.*` except `names.keyword`, `expressions.call.qualified`, `.function_value`, `functions.namespace`, `prelude.no_import`, `prelude.name_clash`, `modules.module.unique`, `modules.import.rename`, `modules.import.type_namespace` | → `Resolved` | yes: imports, prelude, members, locals |
+| T5 Types | `tero_check/src/{collect,infer,whole_program}.rs` and `infer/` | `types.*`, `expressions.*` not owned above, `bindings.*` except `bindings.block.only`, `bindings.let.notype`, `bindings.let.immutable` and `bindings.constant`, `functions.*` except `functions.namespace` and `functions.tail`, `lexical.interpolation.printable`, `.not_printable` | → `TypedProgram` | yes: calls, literals, variants, records |
 | T6 Matching | `tero_check/src/matching.rs`, `matching/`, `tero_lower/src/decision.rs` | `matching.*` | typed tree → diagnostics, decision trees | no |
 | T7 Effects | `tero_check/src/{capabilities,failures,entry}.rs` | `capabilities.*`, `failures.*`, `host.entry`, `types.function.effects`, `expressions.function.effects` | → `bodies`, `function_values` | yes: `with` of a host handler, `main` rules, empty `needs` |
 | T8 Values | `tero_check/src/constants.rs`, `tero_base/src/{decimal,calendar,text}.rs` (new) | `bindings.constant`, `types.decimal`, `lexical.interpolation.text`, compile-time library calls | → `constants`, value helpers for T1, T10 | no |
@@ -2178,7 +2276,7 @@ Places where the Reference left me guessing, with the choice made.
 8. **Examples are fragments.** Most examples need declarations they don't show. The harvest adds chapter context, fixtures, a base project and a `main` (section 7). A Valid example is valid only in that project.
 9. **`main` in a fixture project.** [host.entry.count] needs one `main`, so the harvest adds one. Its effect on examples that test `main` is avoided by the `fn main(` test.
 10. **`fn main() -> Int`.** `MainDecl` in Annex A can't parse it, but the chapter's example expects [host.entry.main]. The parser treats `main` as a `FunctionDecl`.
-11. **Most negative Int.** `-9223372036854775808i` in an expression is unary minus on an out-of-range literal, so [lexical.number.range] rejects it. In a pattern it is valid ([lexical.number.negative]). Programs use `Int.min_value()`.
+11. **Most negative Int.** `-9_223_372_036_854_775_808i` in an expression is unary minus on an out-of-range literal, so [lexical.number.range] rejects it. In a pattern it is valid ([lexical.number.negative]). Programs use `Int.min_value()`, which is Common tier.
 12. **Annex A vs Open rules.** `IntBound` already makes range patterns Int-only ([matching.range.types] is Open) and `"-" NumberLiteral` allows Float and Decimal literal patterns ([matching.literal.float] is Open). The compiler follows the Open rules (rejects Float and Decimal patterns).
 13. **Tasks limit.** [tasks.limit.type] is Open, but the `Tasks` declaration in chapter 14 gives `limit: Int`. The compiler follows the declaration.
 14. **Escapes.** [lexical.string.unicode_escape] is Open while the Draft [lexical.string.escape_closed] already rejects other escapes. The compiler follows the Draft.

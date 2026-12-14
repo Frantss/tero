@@ -27,6 +27,7 @@ pub enum Pass {
 pub enum Code {
     Rule(RuleId),
     Undecided(RuleId),
+    Unsupported(RuleId),
     NotImplemented(Pass),
 }
 
@@ -69,6 +70,28 @@ impl Diagnostic {
         }
     }
 
+    pub fn syntax(form: Option<RuleId>, span: Span, message: impl Into<String>) -> Diagnostic {
+        let rule = match form {
+            Some(rule) if rule.binds() => rule,
+            _ => tero_rules::notation::GRAMMAR,
+        };
+        Diagnostic {
+            code: Code::Rule(rule),
+            span,
+            message: message.into(),
+            labels: Vec::new(),
+        }
+    }
+
+    pub fn unsupported(rule: RuleId, span: Span, what: &str) -> Diagnostic {
+        Diagnostic {
+            code: Code::Unsupported(rule),
+            span,
+            message: format!("{what} is beyond what this compiler can do for {rule}"),
+            labels: Vec::new(),
+        }
+    }
+
     pub fn not_implemented(pass: Pass, span: Span) -> Diagnostic {
         Diagnostic {
             code: Code::NotImplemented(pass),
@@ -88,7 +111,7 @@ impl Diagnostic {
 
     pub fn rule_id(&self) -> Option<RuleId> {
         match self.code {
-            Code::Rule(rule) | Code::Undecided(rule) => Some(rule),
+            Code::Rule(rule) | Code::Undecided(rule) | Code::Unsupported(rule) => Some(rule),
             Code::NotImplemented(_) => None,
         }
     }
@@ -108,6 +131,7 @@ impl fmt::Display for Code {
         match self {
             Code::Rule(rule) => write!(formatter, "{rule}"),
             Code::Undecided(rule) => write!(formatter, "{rule} undecided"),
+            Code::Unsupported(rule) => write!(formatter, "{rule} unsupported"),
             Code::NotImplemented(pass) => write!(formatter, "not implemented ({pass:?})"),
         }
     }
