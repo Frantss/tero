@@ -15,6 +15,7 @@ mod stack;
 mod storage;
 mod string;
 mod task;
+mod time;
 mod walk;
 
 #[cfg(test)]

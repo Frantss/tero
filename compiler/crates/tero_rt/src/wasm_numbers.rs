@@ -64,6 +64,16 @@ pub extern "C" fn rt_write_decimal(low: i64, high: i64, site: i32) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rt_write_time(kind: i32, value: i32, site: i32) {
+    settle(runtime().write_time(kind, value as u32, site));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rt_duration_compare(left: i32, right: i32) -> i32 {
+    runtime().duration_compare(left as u32, right as u32)
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn rt_decimal(
     op: i32,
     first_low: i64,
