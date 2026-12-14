@@ -1,0 +1,74 @@
+types
+  t0 Int
+  t1 sum ExitCode = Success | Failure { code: Int }
+  t2 Array<Int>
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 out: Array<Int> borrowed
+  local l1 _call: Int scalar
+  local l2 _variant: ExitCode owned
+  body source {
+    let l0 = call f1() -> Array<Int>
+    let l1 = call intrinsic ArrayLength(l0!) -> Int
+    let l2 = variant ExitCode#1 (l1!)
+    yield l2!
+  }
+fn f1 start() -> Array<Int>
+  kind Declared; suspends false; tail_group 0
+  instance start <> []
+  evidence []; captures []; fails []
+  local l0 _call: Array<Int> borrowed
+  local l1 _call: Array<Int> owned
+  local l2 _copy: Array<Int> owned
+  body source {
+    let l0 = call f2() -> Array<Int>
+    let l1 = array Array<Int> []
+    let l2 = call f4(l0!) -> Array<Int>
+    tailcall call f3(l2!, l1!) -> Array<Int> modes [fresh, fresh]
+  }
+fn f2 source() -> Array<Int>
+  kind Declared; suspends false; tail_group -
+  instance source <> []
+  evidence []; captures []; fails []
+  local l0 _array: Array<Int> owned
+  body source {
+    let l0 = array Array<Int> [1i, 2i, 3i]
+    yield l0!
+  }
+fn f3 keep(l0: Array<Int>, l1: Array<Int>) -> Array<Int>
+  kind Declared; suspends false; tail_group 0
+  instance keep <> []
+  evidence []; captures []; fails []
+  local l0 items: Array<Int> owned
+  local l1 kept: Array<Int> owned
+  local l2 first: Int scalar
+  local l3 rest: Array<Int> borrowed
+  local l4 _call: Array<Int> owned
+  local l5 _copy: Array<Int> owned
+  body source {
+    yield switch l0: Array<Int> -> Array<Int> {
+      case length 1+ source {
+        let l2 = array_item l0 front 0 of Array<Int>
+        let l3 = array_slice l0! skip 1..0 of Array<Int>
+        let l4 = grow append Array<Int> base l1! args [l2!] consumes true
+        let l5 = call f4(l3!) -> Array<Int>
+        tailcall call f3(l5!, l4!) -> Array<Int> modes [fresh, reuses l1]
+      }
+      default source {
+        yield l1!
+      }
+    }
+  }
+fn f4 copy<Array>(l0: Array<Int>) -> Array<Int>
+  kind Declared; suspends false; tail_group -
+  instance $copy <Array<Int>> []
+  evidence []; captures []; fails []
+  local l0 value: Array<Int> borrowed
+  body source {
+    yield l0!
+  }

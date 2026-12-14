@@ -1,0 +1,50 @@
+types
+  t0 Int
+  t1 sum ExitCode = Success | Failure { code: Int }
+  t2 Array<Int>
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _array: Array<Int> owned
+  local l1 _array: Array<Int> owned
+  local l2 out: Array<Int> borrowed
+  local l3 _call: Int scalar
+  local l4 _variant: ExitCode owned
+  body source {
+    let l0 = array Array<Int> []
+    let l1 = array Array<Int> [4i, 5i, 6i]
+    let l2 = call f1(l0!, l1!) -> Array<Int>
+    let l3 = call intrinsic ArrayLength(l2!) -> Int
+    let l4 = variant ExitCode#1 (l3!)
+    yield l4!
+  }
+fn f1 build(l0: Array<Int>, l1: Array<Int>) -> Array<Int>
+  kind Declared; suspends false; tail_group 0
+  instance build <> []
+  evidence []; captures []; fails []
+  local l0 built: Array<Int> owned
+  local l1 rest: Array<Int> borrowed
+  local l2 first: Int scalar
+  local l3 more: Array<Int> borrowed
+  local l4 _call: Int scalar
+  local l5 _value: Int scalar
+  local l6 _call: Array<Int> owned
+  body source {
+    yield switch l1: Array<Int> -> Array<Int> {
+      case length 1+ source {
+        let l2 = array_item l1 front 0 of Array<Int>
+        let l3 = array_slice l1! skip 1..0 of Array<Int>
+        let l4 = call intrinsic ArrayLength(l0) -> Int
+        let l5 = intadd l2!, l4! defect memory.defect.overflow
+        let l6 = grow append Array<Int> base l0! args [l5!] consumes true
+        tailcall call f1(l6!, l3!) -> Array<Int> modes [reuses l0, borrowed]
+      }
+      default source {
+        yield l0!
+      }
+    }
+  }

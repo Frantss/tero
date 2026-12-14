@@ -5,6 +5,7 @@ type P = { x: Int, y: Int };
 type W = { inner: P };
 type Nest = { item: W };
 fn id(p: P) -> P { return p; }
+fn ids(items: Array<Int>) -> Array<Int> { return items; }
 fn keep(p: P) -> () => P { return () => p; }
 effect Store { read() -> P; }
 handler holder(initial: P) -> Store {
@@ -172,11 +173,11 @@ impl Seed {
         source += &format!(
             "fn sample() -> Int {{
   let seed = {};
-  let direct = hop0(seed, seed, seed, {initial}, [1i], keep(seed), 0i);
+  let direct = hop0(seed, seed, seed, {initial}, [1i], seed, keep(seed), 0i);
   return launch(seed) + seed.x + direct;
 }}
 fn launch(seed: P) -> Int {{
-  return hop0({}, {}, seed, {initial}, [1i], keep(seed), 0i);
+  return hop0({}, {}, seed, {initial}, [1i], seed, keep(seed), 0i);
 }}\n",
             self.point(),
             self.point(),
@@ -190,13 +191,13 @@ fn launch(seed: P) -> Int {{
                 ("P { ...left, x: next }", "right")
             };
             let target = (i + 1) % count;
-            source += &format!("fn hop{i}(left: P, right: P, seed: P, piece: {ty}, items: Array<Int>, held: () => P, n: Int) -> Int {{
+            source += &format!("fn hop{i}(left: P, right: P, seed: P, piece: {ty}, items: Array<Int>, tag: P, held: () => P, n: Int) -> Int {{
   let size = {size};
   let probe = held();
   let next = n + {offset}i + size;
   return match n >= {limit}i {{
-    true => left.x + 3i * right.x + seed.x + next + Array.length(items) + probe.x,
-    false => hop{target}({first}, {second}, seed, {fresh}, [...items, n], held, n + 1i),
+    true => left.x + 3i * right.x + seed.x + next + Array.length(items) + probe.x + tag.x,
+    false => hop{target}({first}, {second}, seed, {fresh}, [...items, n], P {{ x: n, y: next }}, held, n + 1i),
   }};
 }}\n");
         }
@@ -235,6 +236,30 @@ fn launch(seed: P) -> Int {{
         format!(
             "fn sample() -> Int {{\n{body}return {};\n}}",
             terms.join(" + ")
+        )
+    }
+
+    pub(super) fn reads(&mut self) -> String {
+        let mut body = format!("let a0 = [{}i];\n", self.int());
+        let len = 2 + self.next(5);
+        for i in 1..=len {
+            let (before, k) = (i - 1, self.int());
+            body += &match self.next(3) {
+                0 => format!(
+                    "let n{i} = Array.length(a{before});\nlet a{i} = [...a{before}, n{i} + {k}i];\n"
+                ),
+                1 => format!("let a{i} = [...a{before}, Array.length(a{before}) + {k}i];\n"),
+                _ => format!("let a{i} = [...a{before}, {k}i];\n"),
+            };
+        }
+        format!("fn sample() -> Int {{\n{body}return Array.length(a{len});\n}}")
+    }
+
+    pub(super) fn aliased_reads(&mut self) -> String {
+        format!(
+            "fn sample() -> Int {{\nlet a0 = [{}i];\nlet v = ids(a0);\nlet a1 = [...a0, {}i];\nreturn Array.length(a1) + Array.length(v);\n}}",
+            self.int(),
+            self.int()
         )
     }
 
@@ -305,6 +330,7 @@ fn sample() -> Int {{
             2 => self.collections(),
             3 | 4 => self.loops(),
             5 => self.handling(),
+            6 => self.reads(),
             8 | 9 => self.strings(),
             _ => {
                 let fail = self.next(4) != 0;
@@ -388,6 +414,13 @@ fn generated_programs_cover_the_shapes_that_recover_reuse() {
                 );
             }
         }
+    }
+    for seed in 0..64 {
+        let text = print_program(&compile(&Seed(seed).reads()));
+        assert!(
+            !text.contains("consumes false") && text.contains("consumes true"),
+            "seed {seed}: a read that keeps nothing stopped a grow from consuming\n{text}"
+        );
     }
     assert!(concats >= 20, "consuming string appends: {concats}");
     assert!(

@@ -164,6 +164,30 @@ impl Trials {
         });
     }
 
+    fn aliased_reads(&mut self, seed: &mut Seed) {
+        let p = compile(&seed.aliased_reads());
+        self.mutate(&p, "pinned-alias", |p| {
+            let sample = root(p, "sample");
+            let grow = p.functions[sample.0 as usize]
+                .body
+                .statements
+                .iter_mut()
+                .find_map(|s| match s {
+                    Stmt::Let {
+                        value: Expr::Grow { base, consumes, .. },
+                        ..
+                    } => Some((base, consumes)),
+                    _ => None,
+                })
+                .unwrap();
+            let Operand::Local { last_use, .. } = grow.0 else {
+                unreachable!()
+            };
+            *last_use = true;
+            *grow.1 = true;
+        });
+    }
+
     fn collections(&mut self, seed: &mut Seed) {
         let p = compile(&seed.collections());
         for (name, kind) in [("array", 0), ("set", 1), ("map", 2)] {
@@ -273,6 +297,7 @@ fn ownership_mutations() {
         trials.handler(&mut seed);
         trials.collections(&mut seed);
         trials.strings(&mut seed);
+        trials.aliased_reads(&mut seed);
     }
     for (name, rate) in &trials.0 {
         eprintln!(
@@ -280,7 +305,7 @@ fn ownership_mutations() {
             rate.different, rate.faults, rate.tried
         );
     }
-    assert_eq!(trials.0.len(), 17);
+    assert_eq!(trials.0.len(), 18);
     for (name, rate) in trials.0 {
         assert!(
             rate.tried >= 64 && (rate.different + rate.faults) * 2 >= rate.tried,

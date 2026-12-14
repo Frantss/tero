@@ -248,3 +248,59 @@ fn main() -> ExitCode {
     );
     assert!(matches!(build.kind, FunctionKind::Declared));
 }
+
+#[test]
+fn a_read_that_ends_in_a_scalar_before_the_grow_does_not_keep_the_base_alive() {
+    let program = lowered(
+        r#"fn build(built: Array<Int>, rest: Array<Int>) -> Array<Int> {
+  return match rest {
+    [first, ...more] => build(Array.append(built, first + Array.length(built)), more),
+    [] => built,
+  };
+}
+
+fn main() -> ExitCode {
+  let out = build([], [4i, 5i, 6i]);
+  return ExitCode.Failure { code: Array.length(out) };
+}
+"#,
+    );
+    snapshot("tail_scalar_read_before_grow", &program);
+    let printed = tero_core::print_program(&program);
+    assert!(printed.contains("consumes true"), "{printed}");
+    assert!(!printed.contains("consumes false"), "{printed}");
+    assert!(printed.contains("modes [reuses l0, borrowed]"), "{printed}");
+}
+
+#[test]
+fn a_loop_entered_with_a_call_result_still_copies_the_slice_it_walks() {
+    let program = lowered(
+        r#"fn source() -> Array<Int> {
+  return [1i, 2i, 3i];
+}
+
+fn keep(items: Array<Int>, kept: Array<Int>) -> Array<Int> {
+  return match items {
+    [first, ...rest] => keep(rest, Array.append(kept, first)),
+    [] => kept,
+  };
+}
+
+fn start() -> Array<Int> {
+  return keep(source(), Array.empty<Int>());
+}
+
+fn main() -> ExitCode {
+  let out = start();
+  return ExitCode.Failure { code: Array.length(out) };
+}
+"#,
+    );
+    snapshot("tail_entered_with_a_call_result", &program);
+    let printed = tero_core::print_program(&program);
+    assert!(
+        printed.contains("local l0 items: Array<Int> owned"),
+        "{printed}"
+    );
+    assert!(printed.contains(" _copy: Array<Int>"), "{printed}");
+}
