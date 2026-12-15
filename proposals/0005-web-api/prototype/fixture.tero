@@ -1,0 +1,89 @@
+from "@tero/host" import { Console, Header, Method, Request, native_console };
+
+type Ledger = {
+  ids: Array<String>,
+  conflict: Bool,
+  reads: Int,
+  writes: Int,
+};
+
+type Event =
+  | Insert { id: String }
+  | Read;
+
+machine Table() -> Machine<Ledger, Event, Never> {
+  initial {
+    return Ledger { ids: [], conflict: false, reads: 0i, writes: 0i };
+  }
+
+  start state Open {
+    on Event.Read => stay set { reads: context.reads + 1i };
+    on Event.Insert { id } when Array.contains(context.ids, id) => stay set {
+      conflict: true,
+      writes: context.writes + 1i,
+    };
+    on Event.Insert { id } => stay set {
+      ids: [...context.ids, id],
+      conflict: false,
+      writes: context.writes + 1i,
+    };
+  }
+}
+
+needs Table
+handler database(table: Address<Table>) -> Store {
+  find(team, id) {
+    let read = catch Table.wait(table, Event.Read);
+    return match read {
+      Result.Ok { value } when Array.contains(value.context.ids, "{team}/{id}") => Invoice { id },
+      Result.Ok { ... } => fail FindFailure.Missing,
+      Result.Err { error: MachineEnded.Ended } => fail FindFailure.Unavailable,
+    };
+  }
+  create(team, reference) {
+    let write = catch Table.wait(table, Event.Insert { id: "{team}/{reference}" });
+    return match write {
+      Result.Ok { value } when not value.context.conflict => Created { reference },
+      Result.Ok { ... } => fail CreateFailure.Conflict,
+      Result.Err { error: MachineEnded.Ended } => fail CreateFailure.Unavailable,
+    };
+  }
+}
+
+fn incoming(method: Method, url: String, token: String, body: String) -> Request {
+  return Request { method, url, headers: [Header { name: "Authorization", value: token }], body };
+}
+
+needs Console, Store
+fn exercise(routes: Router<Invoices>, requests: Array<Request>) -> Unit {
+  match requests {
+    [] => (),
+    [first, ...rest] => {
+      let response = serve(routes, first);
+      Console.print("{response.status} {response.value}");
+      exercise(routes, rest);
+    },
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with Table.run();
+  let table = Table.start();
+  with database(table);
+  let configured = catch api();
+  return match configured {
+    Result.Err { error: RouteConflict.Duplicate { ... } | RouteConflict.Unsupported { ... } } => ExitCode.Failure { code: 1i },
+    Result.Ok { value } => {
+      exercise(value, batch());
+      let final_read = catch Table.snapshot(table);
+      return match final_read {
+        Result.Err { error: MachineEnded.Ended } => ExitCode.Failure { code: 2i },
+        Result.Ok { value: state } => {
+          Console.print("calls {state.context.reads} {state.context.writes}");
+          return ExitCode.Success;
+        },
+      };
+    },
+  };
+}

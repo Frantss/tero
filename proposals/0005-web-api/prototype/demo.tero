@@ -1,0 +1,89 @@
+from "@tero/host" import { Header, Request };
+
+type Principal = { team: String };
+type FindInput = { id: String };
+type CreateInput = { reference: String };
+type Invoice = { id: String };
+type Created = { reference: String };
+type FindFailure = | Missing | Unavailable;
+type CreateFailure = | Conflict | Unavailable;
+
+effect Store {
+  fails FindFailure
+  find(team: String, id: String) -> Invoice;
+  fails CreateFailure
+  create(team: String, reference: String) -> Created;
+}
+
+type Invoices = {
+  find: Procedure<Principal, FindInput, Invoice, FindFailure>,
+  create: Procedure<Principal, CreateInput, Created, CreateFailure>,
+};
+
+fails RouteConflict
+fn api() -> Router<Invoices> {
+  let secured = group("invoices", authentication());
+  let find = secured
+    |> procedure(%, "find")
+    |> get(%, "/invoices/:id")
+    |> input(%, find_input())
+    |> output(%, invoice_replies());
+  let create = secured
+    |> procedure(%, "create")
+    |> post(%, "/invoices")
+    |> input(%, create_input())
+    |> output(%, created_replies());
+  return try router(Invoices { find, create }, [find.route, create.route]);
+}
+
+needs Store
+fn serve(routes: Router<Invoices>, request: Request) -> Reply {
+  let invoices = routes.contract;
+  return resolve(routes, request)
+    |> handle(%, invoices.find, (user, data) => catch Store.find(user.team, data.id))
+    |> handle(%, invoices.create, (user, data) => catch Store.create(user.team, data.reference))
+    |> finish(%);
+}
+
+fn authentication() -> Middleware<Principal> {
+  return Middleware {
+    run: (request) => match request.headers {
+      [Header { name: "Authorization", value: "test-user" }] => Option.Some { value: Principal { team: "north" } },
+      _ => Option.None,
+    },
+  };
+}
+
+fn find_input() -> Decoder<FindInput> {
+  return Decoder { read: (id) => match id != "" {
+    true => Option.Some { value: FindInput { id } },
+    false => Option.None,
+  } };
+}
+
+fn create_input() -> Decoder<CreateInput> {
+  return Decoder { read: (reference) => match String.starts_with(reference, "inv_") {
+    true => Option.Some { value: CreateInput { reference } },
+    false => Option.None,
+  } };
+}
+
+fn invoice_replies() -> Replies<Invoice, FindFailure> {
+  return Replies {
+    success: (invoice) => invoice.id,
+    error: (failure) => match failure {
+      FindFailure.Unavailable => Reply { status: 503i, value: "UNAVAILABLE" },
+      FindFailure.Missing => Reply { status: 404i, value: "NOT_FOUND" },
+    },
+  };
+}
+
+fn created_replies() -> Replies<Created, CreateFailure> {
+  return Replies {
+    success: (created) => created.reference,
+    error: (failure) => match failure {
+      CreateFailure.Unavailable => Reply { status: 503i, value: "UNAVAILABLE" },
+      CreateFailure.Conflict => Reply { status: 409i, value: "CONFLICT" },
+    },
+  };
+}

@@ -1,0 +1,129 @@
+from "@tero/host" import { Method, Request };
+
+type Reply = { status: Int, value: String };
+type Middleware<C> = { run: (Request) => Option<C> };
+type Decoder<I> = { read: (String) => Option<I> };
+type Replies<O, E> = { success: (O) => String, error: (E) => Reply };
+type Group<C> = { prefix: String, auth: Middleware<C> };
+type Candidate<C> = { rpc: String, auth: Middleware<C> };
+type Route = { rpc: String, method: Method, path: String, status: Int };
+type RouteConflict = | Duplicate { key: String } | Unsupported { path: String };
+type Binding<C> = { route: Route, auth: Middleware<C> };
+type Input<C, I> = { binding: Binding<C>, decoder: Decoder<I> };
+type Procedure<C, I, O, E> = {
+  route: Route,
+  auth: Middleware<C>,
+  decoder: Decoder<I>,
+  replies: Replies<O, E>,
+};
+type Router<T> = { contract: T, index: Map<String, Route> };
+type Dispatch =
+  | Ready { request: Request, rpc: String, data: String, status: Int }
+  | Done { reply: Reply };
+
+fn group<C>(name: String, auth: Middleware<C>) -> Group<C> {
+  return Group { prefix: "/rpc/{name}", auth };
+}
+
+fn procedure<C>(base: Group<C>, name: String) -> Candidate<C> {
+  return Candidate { rpc: "{base.prefix}/{name}", auth: base.auth };
+}
+
+fn get<C>(candidate: Candidate<C>, path: String) -> Binding<C> {
+  let route = Route { rpc: candidate.rpc, method: Method.Get, path, status: 200i };
+  return Binding { route, auth: candidate.auth };
+}
+
+fn post<C>(candidate: Candidate<C>, path: String) -> Binding<C> {
+  let route = Route { rpc: candidate.rpc, method: Method.Post, path, status: 201i };
+  return Binding { route, auth: candidate.auth };
+}
+
+fn input<C, I>(binding: Binding<C>, decoder: Decoder<I>) -> Input<C, I> {
+  return Input { binding, decoder };
+}
+
+fn output<C, I, O, E>(step: Input<C, I>, replies: Replies<O, E>) -> Procedure<C, I, O, E> {
+  return Procedure { route: step.binding.route, auth: step.binding.auth, decoder: step.decoder, replies };
+}
+
+fails RouteConflict
+fn router<T>(contract: T, routes: Array<Route>) -> Router<T> {
+  let index = try register(routes, Map.empty<String, Route>());
+  return Router { contract, index };
+}
+
+fails RouteConflict
+fn register(routes: Array<Route>, index: Map<String, Route>) -> Map<String, Route> {
+  return match routes {
+    [] => index,
+    [first, ...rest] => {
+      let key = match first.method, String.split(first.path, "/") {
+        Method.Get, ["", name, ":id"] when name != "" => "GET /{name}/:id",
+        Method.Post, ["", name] when name != "" => "POST /{name}",
+        Method.Get | Method.Head | Method.Post | Method.Put | Method.Patch | Method.Delete | Method.Options, _ => fail RouteConflict.Unsupported { path: first.path },
+      };
+      let rpc = "POST {first.rpc}";
+      return match Map.has(index, rpc), Map.has(index, key) {
+        true, _ => fail RouteConflict.Duplicate { key: rpc },
+        false, true => fail RouteConflict.Duplicate { key },
+        false, false => try register(rest, Map.insert(Map.insert(index, rpc, first), key, first)),
+      };
+    },
+  };
+}
+
+fn resolve<T>(routes: Router<T>, request: Request) -> Dispatch {
+  let path = Option.value_or(Array.first(String.split(request.url, "?")), "");
+  return match request.method, String.split(path, "/") {
+    Method.Get, ["", name, id] when id != "" => lookup(routes.index, request, "GET /{name}/:id", id),
+    Method.Post, ["", name] => lookup(routes.index, request, "POST /{name}", request.body),
+    Method.Post, ["", "rpc", name, leaf] => lookup(routes.index, request, "POST /rpc/{name}/{leaf}", request.body),
+    Method.Get | Method.Head | Method.Post | Method.Put | Method.Patch | Method.Delete | Method.Options, _ => reject(404i, "NOT_FOUND"),
+  };
+}
+
+fn lookup(index: Map<String, Route>, request: Request, key: String, data: String) -> Dispatch {
+  return match Map.get(index, key) {
+    Option.None => reject(404i, "NOT_FOUND"),
+    Option.Some { value } => {
+      let status = match key == "POST {value.rpc}" {
+        true => 200i,
+        false => value.status,
+      };
+      return Dispatch.Ready { request, rpc: value.rpc, data, status };
+    },
+  };
+}
+
+fn reject(status: Int, value: String) -> Dispatch {
+  return Dispatch.Done { reply: Reply { status, value } };
+}
+
+fn handle<C, I, O, E>(call: Dispatch, endpoint: Procedure<C, I, O, E>, run: (C, I) => Result<O, E>) -> Dispatch {
+  return match call {
+    Dispatch.Ready { request, rpc, data, status } when rpc == endpoint.route.rpc => {
+      let Middleware { run: authenticate } = endpoint.auth;
+      let Decoder { read } = endpoint.decoder;
+      let Replies { success, error } = endpoint.replies;
+      return match authenticate(request) {
+        Option.None => reject(401i, "UNAUTHORIZED"),
+        Option.Some { value: user } => match read(data) {
+          Option.None => reject(400i, "BAD_REQUEST"),
+          Option.Some { value } => match run(user, value) {
+            Result.Ok { value: result } => Dispatch.Done { reply: Reply { status, value: success(result) } },
+            Result.Err { error: failure } => Dispatch.Done { reply: error(failure) },
+          },
+        },
+      };
+    },
+    Dispatch.Ready { ... } | Dispatch.Done { ... } => call,
+  };
+}
+
+fn finish(call: Dispatch) -> Reply {
+  return match call {
+    Dispatch.Done { reply } => reply,
+    Dispatch.Ready { ... } => Reply { status: 500i, value: "UNIMPLEMENTED" },
+  };
+}

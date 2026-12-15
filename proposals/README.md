@@ -10,6 +10,7 @@ Use a proposal for a change that spans several Reference chapters, compiler subs
 | 0002 | [Project-aware extensions](0002-checked-literals/README.md) | Proposed |
 | 0003 | [Typed SQL from project queries](0003-typed-sql/README.md) | Draft |
 | 0004 | [Declarative components and typed events](0004-declarative-components/README.md) | Draft |
+| 0005 | [One Tero API for RPC and REST](0005-web-api/README.md) | Draft |
 
 ## Writing a proposal
 
