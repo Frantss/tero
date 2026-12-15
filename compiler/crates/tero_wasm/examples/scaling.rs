@@ -61,7 +61,7 @@ fn points(n: Int, built: Array<Point>) -> Array<Point> {
   };
 }
 
-type Doc = { names: Array<String>, count: Int };
+type Doc = { names: Array<String>, count: Int, pad: Int };
 
 type G<T> = | Nil | Cons { head: T, tail: G<T> };
 
@@ -313,7 +313,7 @@ const WORKLOADS: &[Workload] = &[
         extra: "",
         mode: Mode::Plain,
         setup: "let rounds = versions(n);",
-        work: "edit(rounds, Doc { names: [], count: 0i }, [])",
+        work: "edit(rounds, Doc { names: [], count: 0i, pad: 0i }, [])",
         check: "history_total(answer)",
         expected: |n| {
             let r = ((2 * n) as f64).sqrt() as u64;
@@ -360,7 +360,7 @@ const WORKLOADS: &[Workload] = &[
         name: "suspension sum",
         extra: WAITS,
         mode: Mode::Clock,
-        setup: "with fixture_clock();",
+        setup: "with native_clock();",
         work: "waiting_sum(n, 0i)",
         check: "answer",
         expected: triangle,
@@ -407,7 +407,7 @@ fn source(workload: &Workload, n: u64) -> String {
     let (prelude, entry) = match workload.mode {
         Mode::Tasks => (
             PRELUDE.split_once('\n').expect("a first line").1,
-            "needs Clock, Tasks, Console\nfn exercise() -> ExitCode {\n",
+            "needs Clock, Console, Tasks\nfn exercise() -> ExitCode {\n",
         ),
         _ => (
             PRELUDE,
@@ -475,7 +475,7 @@ mod tasks;
 fn fixture_module(text: &str) -> Vec<u8> {
     sample::fixture(&text.replace(
         "{ Console, native_console }",
-        "{ Clock, Console, native_console }",
+        "{ Clock, Console, native_clock, native_console }",
     ))
 }
 
