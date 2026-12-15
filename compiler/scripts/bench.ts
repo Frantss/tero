@@ -44,7 +44,7 @@ function run(command: string[], cwd = compilerRoot): string {
 }
 
 function selected(category: string, wanted: string[]): boolean {
-  return wanted.length === 0 || wanted.some((name) => category === name || category.startsWith(name + "."));
+  return wanted.length === 0 || wanted.some((name) => category === name || category.startsWith(name + ".") || name.startsWith(category + "."));
 }
 
 function largeSource(bytes: number): string {
@@ -107,10 +107,10 @@ function main(): number {
   const known = [...new Set(groups.map((group) => group.category))];
   const leaves = leavesOf(loadManifest());
   for (const category of known) {
-    if (!leaves.includes(category)) throw new Error("benchmark category " + category + " is not a category in categories.toml");
+    if (!leaves.some((leaf) => leaf === category || leaf.startsWith(category + "."))) throw new Error("benchmark category " + category + " is not a category in categories.toml");
   }
   for (const name of wanted) {
-    if (!known.some((category) => category === name || category.startsWith(name + "."))) {
+    if (!known.some((category) => category === name || category.startsWith(name + ".") || name.startsWith(category + "."))) {
       console.error("no benchmark in category " + name + "; categories: " + known.sort().join(", "));
       return 2;
     }
