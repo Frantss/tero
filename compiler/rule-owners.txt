@@ -142,6 +142,7 @@ types.sum.variant.empty T2 M1
 types.variant.qualified T5 M2
 types.variant.nofields T5 M2
 types.variant.build T5 M2
+types.variant.spread T2 M1
 types.variant.generic T5 M2
 types.brand.build T5 M2
 types.brand.distinct T5 M2

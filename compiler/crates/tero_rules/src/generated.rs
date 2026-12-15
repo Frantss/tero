@@ -245,7 +245,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "types.variant.qualified", status: Status::Approved, kind: Kind::CompileError, section: "6.7 Qualified variants" },
     RuleInfo { id: "types.variant.nofields", status: Status::Approved, kind: Kind::CompileError, section: "6.7 Qualified variants" },
     RuleInfo { id: "types.variant.build", status: Status::Draft, kind: Kind::CompileError, section: "6.7 Qualified variants" },
-    RuleInfo { id: "types.variant.spread", status: Status::Open, kind: Kind::Uncatalogued, section: "6.7 Qualified variants" },
+    RuleInfo { id: "types.variant.spread", status: Status::Provisional, kind: Kind::CompileError, section: "6.7 Qualified variants" },
     RuleInfo { id: "types.variant.generic", status: Status::Provisional, kind: Kind::CompileError, section: "6.7 Qualified variants" },
     RuleInfo { id: "types.brand.form", status: Status::Approved, kind: Kind::Uncatalogued, section: "6.8 Brands" },
     RuleInfo { id: "types.brand.build", status: Status::Approved, kind: Kind::CompileError, section: "6.8 Brands" },

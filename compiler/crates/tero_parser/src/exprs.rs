@@ -700,10 +700,10 @@ impl<'a> Parser<'a> {
             }
             SpreadPolicy::Variant => {
                 if let Some((_, span)) = spreads.first() {
-                    self.soft_undecided(
+                    self.soft(
                         tero_rules::types::variant::SPREAD,
                         *span,
-                        "a spread in a variant value",
+                        "a variant constructor cannot use a spread: match the value and name the fields to reuse",
                     );
                 }
             }

@@ -1,6 +1,6 @@
 # 6. Types
 
-Status: Open.
+Status: Draft.
 
 This chapter states the types of Tero, how they're declared and built, and which built-in operations apply to them. Expressions that use values are in chapter 7, patterns in chapter 9 and failures in chapter 12. An example may use types declared in an earlier example of this chapter.
 
@@ -370,19 +370,20 @@ type Stage =
 
 ## 6.7 Qualified variants
 
-Status: Open.
+Status: Draft.
 
 ```
-VariantValue = type_name "." variant_name [ TypeArgs ] [ "{" [ FieldInit { "," FieldInit } [ "," ] ] "}" ] .
+VariantValue = type_name "." variant_name [ TypeArgs ] [ "{" [ VariantField { "," VariantField } [ "," ] ] "}" ] .
+VariantField = field_name [ ":" Expression ] .
 ```
 
 [types.variant.qualified] **Approved.** A variant is always qualified by its type, in values and in patterns. This includes the built-in types: `Option.Some { value }`, `Option.None`, `Result.Ok { value }`, `Result.Err { error }`. Machine states follow chapter 13.
 
 [types.variant.nofields] **Approved.** A variant without fields is written without braces: `Stage.NotDue`.
 
-[types.variant.build] **Draft.** A variant value with fields follows the rules for record values in 6.5: every field is given, and the shorthand `{ name }` applies. Forced by the shared brace form, as in `Option.Some { value }`.
+[types.variant.build] **Draft.** A variant value with fields follows the rules for record values in 6.5 except for spreads ([types.variant.spread]). A program must give every field by name, and the shorthand `{ name }` applies. Forced by the shared brace form, as in `Option.Some { value }`.
 
-[types.variant.spread] **Open.** Is `...value` allowed in a variant value?
+[types.variant.spread] **Provisional.** A spread (`...value`) in a variant constructor is a compile error, even when `value` is the same variant. To reuse fields, match the value and build the variant by name. In a variant pattern, `...` still ignores the other fields ([matching.record.fields]).
 
 [types.variant.generic] **Provisional.** The type arguments of a generic variant come from its context. When nothing in the context fixes them, a program must write them after the variant name: `Option.None<Invoice>`.
 
@@ -413,6 +414,34 @@ fn first_amount(amounts: Array<Decimal>) -> Decimal {
 ```tero
 // Invalid: [types.variant.generic]
 let nothing = Option.None;
+```
+
+```tero
+// Valid
+type Ticket =
+  | Open { title: String, priority: Int }
+  | Closed;
+
+fn set_priority(ticket: Ticket, priority: Int) -> Ticket {
+  return match ticket {
+    Ticket.Open { title, ... } => Ticket.Open { title, priority },
+    Ticket.Closed => Ticket.Closed,
+  };
+}
+```
+
+```tero
+// Invalid: [types.variant.spread]
+type Ticket =
+  | Open { title: String, priority: Int }
+  | Closed;
+
+fn set_priority(ticket: Ticket, priority: Int) -> Ticket {
+  return match ticket {
+    Ticket.Open { ... } => Ticket.Open { priority, ...ticket },
+    Ticket.Closed => Ticket.Closed,
+  };
+}
 ```
 
 ## 6.8 Brands

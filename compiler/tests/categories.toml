@@ -1043,6 +1043,10 @@ tags = ["performance"]
 target = "tero_check/types"
 tags = ["diagnostics"]
 [[kind]]
+target = "tero_check/types"
+cases = "^a_variant_(spread|rebuild)_"
+tags = ["regression"]
+[[kind]]
 target = "tero_check/recursive_types"
 tags = ["diagnostics"]
 [[kind]]

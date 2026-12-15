@@ -332,10 +332,11 @@ fn a_variant_takes_type_arguments_after_its_name() {
 }
 
 #[test]
-fn a_spread_in_a_variant_value_is_undecided() {
+fn a_spread_in_a_variant_constructor_breaks_the_variant_rule() {
+    rejects_expression("Option . Some { ... other }", "types.variant.spread");
     rejects_expression(
-        "Option . Some { ... other }",
-        "types.variant.spread undecided",
+        "Ticket . Open { ... ticket , priority }",
+        "types.variant.spread",
     );
 }
 

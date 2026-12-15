@@ -342,11 +342,6 @@ impl<'a> Parser<'a> {
         Abort
     }
 
-    pub(crate) fn soft_undecided(&mut self, rule: RuleId, span: Span, construct: &str) {
-        self.diagnostics
-            .push(Diagnostic::undecided(rule, span, construct));
-    }
-
     pub(crate) fn unexpected(&mut self, rule: RuleId, expected: &str) -> Abort {
         let token = self.peek();
         let message = format!("expected {expected}, found {}", describe(token));

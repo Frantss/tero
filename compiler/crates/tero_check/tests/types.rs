@@ -172,6 +172,42 @@ fn a_variant_with_fields_needs_them() {
 }
 
 #[test]
+fn a_variant_spread_marks_the_source_even_for_the_same_variant() {
+    let outcome = support::check_source(
+        "fn copy(value: Int) -> Option<Int> {\n  return Option.Some { ...Option.Some { value } };\n}\n",
+    );
+    let [diagnostic] = outcome.diagnostics.as_slice() else {
+        panic!("expected one diagnostic: {}", outcome.render());
+    };
+    assert_eq!(
+        diagnostic.code,
+        tero_base::Code::Rule(tero_rules::types::variant::SPREAD)
+    );
+    let span = diagnostic.span;
+    let file = outcome.sources.get(span.file);
+    assert_eq!(
+        &file.text[span.start as usize..span.end as usize],
+        "...Option.Some { value }"
+    );
+}
+
+#[test]
+fn a_variant_rebuild_allows_pattern_rest_shorthand_and_nested_record_spread() {
+    accepts(
+        "type PostalAddress = { city: String, street: String };
+type Order = | Pending | Sent { day: Int, address: PostalAddress };
+
+fn redirect(order: Order, city: String, day: Int) -> Order {
+  return match order {
+    Order.Pending => Order.Pending,
+    Order.Sent { address, ... } => Order.Sent { day, address: PostalAddress { city, ...address } },
+  };
+}
+",
+    );
+}
+
+#[test]
 fn a_generic_variant_with_no_context_needs_type_arguments() {
     rejects(
         "fn make() -> Int {\n  let none = Option.None;\n  return 1i;\n}\n",

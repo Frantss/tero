@@ -128,7 +128,8 @@ FunctionValue = "(" [ ValueParameter { "," ValueParameter } [ "," ] ] ")" "=>" (
 ValueParameter = snake_name | "_" .
 RecordValue  = type_name "{" [ FieldInit { "," FieldInit } [ "," ] ] "}" .
 FieldInit    = field_name [ ":" Expression ] | "..." Expression .
-VariantValue = type_name "." variant_name [ TypeArgs ] [ "{" [ FieldInit { "," FieldInit } [ "," ] ] "}" ] .
+VariantValue = type_name "." variant_name [ TypeArgs ] [ "{" [ VariantField { "," VariantField } [ "," ] ] "}" ] .
+VariantField = field_name [ ":" Expression ] .
 ArrayValue  = "[" [ ArrayItem { "," ArrayItem } [ "," ] ] "]" .
 ArrayItem   = Expression | "..." Expression .
 MapValue    = "#{" [ MapEntry { "," MapEntry } [ "," ] ] "}" .
@@ -141,7 +142,7 @@ PatternRow    = Pattern { "," Pattern } .
 Guard         = "when" Expression .
 ```
 
-From: `Literal` 3.5, `Expression` 7.1, `UnaryExpr` 7.1, `Operand` 7.1, `Call` 7.6, `Namespace` 7.6, `ArgumentList` 7.6, `FieldAccess` 7.7, `PipeExpr` 7.8, `PipeStep` 7.8, `FunctionValue` 7.10, `ValueParameter` 7.10, `RecordValue` 6.5, `FieldInit` 6.5, `VariantValue` 6.7, `ArrayValue` 6.13, `ArrayItem` 6.13, `MapValue` 6.13, `MapEntry` 6.13, `SetValue` 6.13, `CollectionValue` 6.13, `MatchExpr` 9.1, `Arm` 9.1, `PatternRow` 9.1, `Guard` 9.1.
+From: `Literal` 3.5, `Expression` 7.1, `UnaryExpr` 7.1, `Operand` 7.1, `Call` 7.6, `Namespace` 7.6, `ArgumentList` 7.6, `FieldAccess` 7.7, `PipeExpr` 7.8, `PipeStep` 7.8, `FunctionValue` 7.10, `ValueParameter` 7.10, `RecordValue` 6.5, `FieldInit` 6.5, `VariantValue` 6.7, `VariantField` 6.7, `ArrayValue` 6.13, `ArrayItem` 6.13, `MapValue` 6.13, `MapEntry` 6.13, `SetValue` 6.13, `CollectionValue` 6.13, `MatchExpr` 9.1, `Arm` 9.1, `PatternRow` 9.1, `Guard` 9.1.
 
 Operator precedence and grouping are in 7.2 to 7.4; the grammar above doesn't encode them. A map literal starts with `#{` and a set literal with `#[` (6.13). A string template is a `string_lit` or `multi_line_lit` that holds an `interpolation` (3.9). A capability operation is called with the `Call` form, as `Clock.now(zone)` and `Db<Primary>.find(id)` (11.3). A `Block` is not an `Operand`: it appears only as a `let` value, an arm value, a function value body and the bodies listed in [bindings.block.only].
 

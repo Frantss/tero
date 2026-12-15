@@ -2,7 +2,7 @@
 
 Status: Open.
 
-This annex lists every rule whose status is Open, Draft or On hold: 18 Open and 126 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
+This annex lists every rule whose status is Open, Draft or On hold: 17 Open and 126 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
 
 The column **Blocks a first compiler** is "yes" when a first compiler can't be written without the answer, because the answer is needed for the grammar, names, types, checking of `needs` and `fails`, exhaustiveness, evaluation order, or numbers and strings, and no safe default exists. A first compiler here means one project with no packages, built to C. A Draft rule never blocks, because an implementation may follow its proposal. No rule blocks.
 
@@ -90,8 +90,7 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 | [types.record.field.duplicate] | Draft | Giving the same field twice in one record value is a compile error. | no |
 | [types.record.spread.type] | Draft | The value after ... must have the same type as the record being built. | no |
 | [types.sum.variant.notype] | Draft | A variant isn't a type; a variant value has the type of its sum type. | no |
-| [types.variant.build] | Draft | Variant values with fields follow record value rules: every field given, `{ name }` shorthand applies. | no |
-| [types.variant.spread] | Open | Is a `...value` spread allowed inside a variant value? | no |
+| [types.variant.build] | Draft | Variant values give every field by name. The `{ name }` shorthand applies. | no |
 | [types.opaque.spread] | Draft | In another module, a record value spreading an opaque type is a compile error. | no |
 | [types.opaque.pattern] | Draft | Other modules may use record patterns on an opaque type to read its fields. | no |
 | [types.generic.args.complete] | Draft | A generic type written in a type must give all its type arguments, like `Array<Invoice>`. | no |

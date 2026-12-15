@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 469 rules that a program can break, so that each one gets a diagnostic: 432 compile errors and 37 defects at run time. By status, 255 are Approved, 137 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 470 rules that a program can break, so that each one gets a diagnostic: 433 compile errors and 37 defects at run time. By status, 255 are Approved, 138 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -170,7 +170,8 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [types.sum.variant.empty] | Provisional | compile error | A variant without fields must be written by its name alone, not with empty braces |
 | [types.variant.qualified] | Approved | compile error | A variant must always be qualified by its type (Type.Variant) in values and patterns, built-in types included |
 | [types.variant.nofields] | Approved | compile error | A variant without fields must be written without braces |
-| [types.variant.build] | Draft | compile error | A variant value with fields must follow the record value rules: every field is given and the shorthand applies |
+| [types.variant.build] | Draft | compile error | A variant value must give every field by name. The shorthand applies |
+| [types.variant.spread] | Provisional | compile error | A variant constructor must not contain a spread, even from the same variant |
 | [types.variant.generic] | Provisional | compile error | A generic variant whose type arguments nothing fixes must write them, as in Option.None<Invoice> |
 | [types.brand.build] | Approved | compile error | A brand value must be built as `Name { value: v }` and read with .value |
 | [types.brand.distinct] | Approved | compile error | A brand must not be used as the type it wraps or as any other brand |
