@@ -5,6 +5,7 @@ use tero_ast::{
 use tero_resolve::{DefId, DefKind, MachineOp, Res};
 use tero_types::{CallTarget, FieldRef};
 
+use super::call::CatchSite;
 use super::expr::FieldSpec;
 use super::mismatch::Ctx;
 use super::{Checker, PendingCall, T, local_binder, res_of};
@@ -84,7 +85,7 @@ impl Checker<'_> {
                         self.outcome(&after.outcome, OutcomeSite::After);
                     }
                     StateItem::Work(work) => {
-                        let (result, _) = self.catch_call(&work.call, &[], &work.call, None);
+                        let (result, _) = self.catch_call(&work.call, CatchSite::Work, &work.call);
                         for arm in &work.arms {
                             for pattern in &arm.patterns {
                                 self.pattern(pattern, &result);

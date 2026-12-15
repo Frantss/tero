@@ -116,19 +116,22 @@ impl Site {
         Diagnostic::rule(rule, at, message)
     }
 
-    fn unreachable(self, patterns: &[Pattern], root: &Domain, b: Builtins) -> Diagnostic {
-        let cant_fail = root.named().is_some_and(|(def, args)| {
-            def == b.result
-                && matches!(args.get(1), Some(Domain::Named(error, _)) if *error == b.never)
-        });
-        let err = matches!(&patterns[0].kind, PatternKind::Variant { variant, .. } if variant.text == "Err");
+    fn unreachable(self, patterns: &[Pattern]) -> Diagnostic {
         let rule = match self {
             Self::On => tero_rules::machines::on::UNREACHABLE,
-            Self::Work if cant_fail && err => tero_rules::machines::work::CANT_FAIL,
             _ => matching::arm::UNREACHABLE,
         };
         let at = patterns[0].span.to(patterns[patterns.len() - 1].span);
         Diagnostic::rule(rule, at, "no possible value reaches this arm")
+    }
+}
+
+fn ok_pattern(pattern: &Pattern) -> bool {
+    match &pattern.kind {
+        PatternKind::Variant { variant, .. } => variant.text == "Ok",
+        PatternKind::As { pattern, .. } => ok_pattern(pattern),
+        PatternKind::Or(alternatives) => alternatives.iter().all(ok_pattern),
+        _ => false,
     }
 }
 
@@ -294,6 +297,12 @@ impl Pass<'_> {
         else {
             return;
         };
+        let nonfailing_work = site == Site::Work
+            && self
+                .typed
+                .catches
+                .get(&id)
+                .is_some_and(|info| info.handled.is_empty());
         let mut patterns = Patterns::new(cx);
         let mut rows = vec![];
         for (index, arm) in arms.iter().enumerate() {
@@ -312,6 +321,14 @@ impl Pass<'_> {
                         if roots.len() == 1 { "" } else { "s" },
                         arm.patterns.len()
                     ),
+                ));
+                return;
+            }
+            if nonfailing_work && (index != 0 || !ok_pattern(&arm.patterns[0])) {
+                self.diagnostics.push(Diagnostic::rule(
+                    tero_rules::machines::work::CANT_FAIL,
+                    arm.patterns[0].span,
+                    "this work call can't fail: give it a single `Result.Ok` arm",
                 ));
                 return;
             }
@@ -374,8 +391,7 @@ impl Pass<'_> {
                 .collect();
             let solution = matrix::solve(&patterns.columns, &cells, &rows, arms.len());
             if let Some(i) = solution.useful.iter().position(|used| !used) {
-                self.diagnostics
-                    .push(site.unreachable(arms[i].patterns, &roots[0], self.b));
+                self.diagnostics.push(site.unreachable(arms[i].patterns));
                 return;
             }
             if let Some((guarded, choices)) = solution.missing {

@@ -5,6 +5,11 @@ use tero_types::{CallTarget, CapRef, CatchError, TyId, UnionError, WithInfo, Wit
 use super::mismatch::Ctx;
 use super::{Checker, PendingCall, PendingCatch, PendingUse, T, VarOrigin, res_of};
 
+pub(super) enum CatchSite<'a> {
+    Expression(&'a [TypeExpr]),
+    Work,
+}
+
 impl Checker<'_> {
     pub(crate) fn call_typed(
         &mut self,
@@ -338,7 +343,9 @@ impl Checker<'_> {
     pub(crate) fn marked_call(&mut self, inner: &Expr, expected: Option<&T>) -> (T, Vec<T>) {
         let (ty, fails) = match &inner.kind {
             ExprKind::Call(call) => self.call_typed(inner, call, expected),
-            ExprKind::Catch { failures, call } => self.catch_call(inner, failures, call, expected),
+            ExprKind::Catch { failures, call } => {
+                self.catch_call(inner, CatchSite::Expression(failures), call)
+            }
             _ => (self.expr(inner, expected), Vec::new()),
         };
         self.body.exprs.push((inner.id, ty.clone()));
@@ -398,14 +405,12 @@ impl Checker<'_> {
         }
     }
 
-    pub(crate) fn catch_call(
+    pub(super) fn catch_call(
         &mut self,
         expr: &Expr,
-        failures: &[TypeExpr],
+        site: CatchSite<'_>,
         call: &Expr,
-        expected: Option<&T>,
     ) -> (T, Vec<T>) {
-        let _ = expected;
         let (value, call_fails) = match &call.kind {
             ExprKind::Call(inner) => {
                 let result = self.call_typed(call, inner, None);
@@ -429,15 +434,14 @@ impl Checker<'_> {
         if not_a_sum {
             return (T::Error, Vec::new());
         }
-        let named: Option<Vec<TyId>> = if failures.is_empty() {
-            None
-        } else {
-            Some(
+        let named: Option<Vec<TyId>> = match site {
+            CatchSite::Work | CatchSite::Expression([]) => None,
+            CatchSite::Expression(failures) => Some(
                 failures
                     .iter()
                     .map(|failure| self.convert_type(failure))
                     .collect(),
-            )
+            ),
         };
         let placeholder = self.error_ty();
         let outcome = crate::failures::catch_result(
@@ -447,14 +451,21 @@ impl Checker<'_> {
             &fail_ids,
             named.as_deref(),
         );
-        match outcome {
+        let (handled, rest, error) = match outcome {
+            Err(CatchError::NothingToCatch) if matches!(site, CatchSite::Work) => {
+                let never = self.typed.types.intern(tero_types::Ty::Named {
+                    def: self.b.never,
+                    args: Vec::new(),
+                });
+                (Vec::new(), Vec::new(), never)
+            }
             Err(CatchError::NothingToCatch) => {
                 self.report_undecided(
                     tero_rules::failures::catch::NOTHING,
                     expr.span,
                     "a catch on a call that can't fail",
                 );
-                (T::Error, Vec::new())
+                return (T::Error, Vec::new());
             }
             Err(CatchError::NotFailedWith(_)) => {
                 self.report(
@@ -462,7 +473,7 @@ impl Checker<'_> {
                     expr.span,
                     "this call can't fail with the type that `catch` names",
                 );
-                (T::Error, Vec::new())
+                return (T::Error, Vec::new());
             }
             Err(CatchError::Union(UnionError::Duplicate(_))) => {
                 self.report(
@@ -470,7 +481,7 @@ impl Checker<'_> {
                     expr.span,
                     "the catch list names the same type more than once",
                 );
-                (T::Error, Vec::new())
+                return (T::Error, Vec::new());
             }
             Err(CatchError::Union(UnionError::NotASumType(_))) => {
                 self.report(
@@ -478,28 +489,25 @@ impl Checker<'_> {
                     expr.span,
                     "a member of a catch list must be a sum type",
                 );
-                (T::Error, Vec::new())
+                return (T::Error, Vec::new());
             }
-            Ok(info) => {
-                let error = self.t_from_ty(info.error, None);
-                let result = T::Named(self.b.result, vec![value.clone(), error]);
-                let rest: Vec<T> = info
-                    .rest
-                    .iter()
-                    .map(|ty| self.t_from_ty(*ty, None))
-                    .collect();
-                self.body.catches.push((
-                    expr.id,
-                    PendingCatch {
-                        handled: info.handled,
-                        rest: info.rest,
-                        error: info.error,
-                        value,
-                    },
-                ));
-                (result, rest)
-            }
-        }
+            Ok(info) => (info.handled, info.rest, info.error),
+        };
+        let result = T::Named(
+            self.b.result,
+            vec![value.clone(), self.t_from_ty(error, None)],
+        );
+        let remaining = rest.iter().map(|ty| self.t_from_ty(*ty, None)).collect();
+        self.body.catches.push((
+            expr.id,
+            PendingCatch {
+                handled,
+                rest,
+                error,
+                value,
+            },
+        ));
+        (result, remaining)
     }
 
     pub(crate) fn catch_block(&mut self, expr: &Expr, block: &tero_ast::Block) -> T {

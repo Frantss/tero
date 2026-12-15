@@ -474,3 +474,100 @@ fn a_program_that_waits_for_ever_is_a_defect_citing_host_run_stalled() {
         r#"{"event":"defect","end":{"kind":"defect","defect":{"rule":"host.run.stalled","site":null}}}"#
     );
 }
+
+#[test]
+fn nonfailing_work_dispatches_a_user_operation_and_binds_its_value() {
+    let mut project = program("hello");
+    project.insert(
+        "app/main.tero",
+        r#"from "@tero/host" import { Console, native_console };
+
+effect Fetch {
+  load() -> String;
+}
+
+needs Console
+handler local() -> Fetch {
+  load() {
+    Console.print("load");
+    return "ready";
+  }
+}
+
+type Event = | Tick;
+type Data = { text: String };
+
+needs Fetch
+machine Loader() -> Machine<Data, Event, Never> {
+  initial { return Data { text: "pending" }; }
+  start state Loading {
+    work catch Fetch.load() {
+      Result.Ok { value } => Loaded set { text: value },
+    }
+    on Event.Tick => stay;
+  }
+  final state Loaded;
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with local();
+  with Loader.run();
+  let loader = Loader.start();
+  let result = Loader.done(loader);
+  Console.print(result.context.text);
+  return ExitCode.Success;
+}
+"#,
+    );
+    let run = run_everywhere("work-load", &compile_valid(&project));
+    assert_eq!(run.end, exit_line(0), "[machines.work.start]");
+    assert_eq!(run.stdout, "load\nready\n", "[machines.work.cant_fail]");
+}
+
+#[test]
+fn nonfailing_work_waits_for_another_machines_done() {
+    let mut project = program("hello");
+    project.insert(
+        "app/main.tero",
+        r#"from "@tero/host" import { Console, native_console };
+
+type Event = | Finish;
+machine Job() -> Machine<Unit, Event, Never> {
+  start state Running {
+    on Event.Finish => Complete;
+  }
+  final state Complete;
+}
+
+type WatchContext = { job: Address<Job>, complete: Bool };
+needs Job
+machine Watch(job: Address<Job>) -> Machine<WatchContext, Event, Never> {
+  initial { return WatchContext { job, complete: false }; }
+  start state Waiting {
+    work catch Job.done(context.job) {
+      Result.Ok { value } => Seen set { complete: value.state == Job.Complete },
+    }
+    on Event.Finish => stay;
+  }
+  final state Seen;
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with Job.run();
+  with Watch.run();
+  let job = Job.start();
+  let watch = Watch.start(job);
+  let _ = catch Watch.snapshot(watch);
+  let _ = catch Job.send(job, Event.Finish);
+  let result = Watch.done(watch);
+  Console.print("complete {result.context.complete}");
+  return ExitCode.Success;
+}
+"#,
+    );
+    let run = run_everywhere("work-done", &compile_valid(&project));
+    assert_eq!(run.end, exit_line(0), "[machines.work.machines]");
+    assert_eq!(run.stdout, "complete true\n", "[machines.work.cant_fail]");
+}

@@ -336,3 +336,55 @@ fn two_machines_that_list_each_other_end_in_ordinary_errors() {
         &["[machines.decl.needs_exact]", "[machines.decl.needs_exact]"],
     );
 }
+
+#[test]
+fn nonfailing_work_requires_a_single_ok_arm() {
+    let source = program(
+        r#"effect Fetch {
+  load() -> Bool;
+}
+
+needs Fetch
+machine Loader() -> Machine<Unit, LampEvent, Never> {
+  start state Loading {
+    work catch Fetch.load() {
+      ARMS
+    }
+    on LampEvent.Toggle => stay;
+  }
+  final state Done;
+}
+
+"#,
+        "",
+    );
+    let ok = source.replace("ARMS", "Result.Ok { ... } => Done,");
+    accepted(&ok);
+    rejected(
+        &ok.replace("work catch", "work"),
+        &["[machines.work.catch]"],
+    );
+    for arms in [
+        "Result.Err { error: _ } => Done,",
+        "Result.Ok { ... } => Done,\n      Result.Err { ... } => Done,",
+        "Result.Err { ... } | Result.Ok { ... } => Done,",
+        "Result.Ok { value: true } => Done,\n      Result.Ok { value: false } => Done,",
+        "_ => Done,",
+    ] {
+        rejected(
+            &source.replace("ARMS", arms),
+            &["[machines.work.cant_fail]"],
+        );
+    }
+}
+
+#[test]
+fn nonfailing_work_does_not_change_an_ordinary_catch() {
+    rejected(
+        &pure_program(
+            "effect Fetch { load() -> Bool; }\nneeds Fetch\nfn read() -> Unit {\n  let _ = catch Fetch.load();\n}\n",
+            "",
+        ),
+        &["[failures.catch.nothing] undecided"],
+    );
+}

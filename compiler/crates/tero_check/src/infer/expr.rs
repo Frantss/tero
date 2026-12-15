@@ -7,6 +7,7 @@ use tero_library::{FieldKind, Intrinsic, IntrinsicType, time_fields};
 use tero_resolve::{DefId, DefKind, Res};
 use tero_types::{FieldRef, TypeDefKind};
 
+use super::call::CatchSite;
 use super::mismatch::Ctx;
 use super::{Checker, Deferred, T, VarOrigin, local_binder, res_of};
 
@@ -112,7 +113,10 @@ impl Checker<'_> {
             ExprKind::Try { call, otherwise } => {
                 self.try_expr(expr, call, otherwise.as_deref(), expected)
             }
-            ExprKind::Catch { failures, call } => self.catch_call(expr, failures, call, expected).0,
+            ExprKind::Catch { failures, call } => {
+                self.catch_call(expr, CatchSite::Expression(failures), call)
+                    .0
+            }
             ExprKind::CatchBlock(block) => self.catch_block(expr, block),
             ExprKind::Transition(_) | ExprKind::Reject(_) => T::Error,
         }

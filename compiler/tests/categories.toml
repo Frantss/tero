@@ -1069,6 +1069,10 @@ tags = ["correctness"]
 target = "tero_check/machines"
 tags = ["correctness"]
 [[kind]]
+target = "tero_check/machines"
+cases = "^nonfailing_work_"
+tags = ["regression"]
+[[kind]]
 target = "tero_check/machine_typing"
 tags = ["correctness"]
 [[kind]]
@@ -1390,6 +1394,10 @@ tags = ["correctness"]
 [[kind]]
 target = "tero_web/machines"
 tags = ["correctness"]
+[[kind]]
+target = "tero_web/machines"
+cases = "^nonfailing_work_"
+tags = ["regression"]
 [[kind]]
 target = "tero_web/times"
 tags = ["correctness"]
