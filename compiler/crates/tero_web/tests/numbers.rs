@@ -1771,7 +1771,7 @@ fn records_holding_decimals_compare_by_value() {
 
 const MAP_KEYS: &str = "
 fn table() -> Map<Decimal, String> {
-  return Map.insert(Map.insert(Map.empty<Decimal, String>(), 1.5d, \"one and a half\"), 2.0d, \"two\");
+  return Map.insert(Map.insert(Map.empty(), 1.5d, \"one and a half\"), 2.0d, \"two\");
 }
 
 fn lookup(key: Decimal) -> String {

@@ -91,7 +91,7 @@ fn source(name: &str, n: u64) -> (String, u64) {
     let sum = n * (n + 1) / 2;
     let (body, call, check, expected) = match name {
         "P1" => (SUM, "go(n, 0i)", "answer", sum),
-        "P2" => (APPEND, "go(n, Array.empty<Int>())", "Int.sum(answer)", sum),
+        "P2" => (APPEND, "go(n, Array.empty())", "Int.sum(answer)", sum),
         "P3" => (
             FOLD,
             "go(input, Acc { x: 0i, y: 0i, z: 0i, pad: 0i })",
@@ -113,25 +113,25 @@ fn source(name: &str, n: u64) -> (String, u64) {
         ),
         "P7" => (
             TWO,
-            "go(n, Array.empty<Int>(), Array.empty<Int>())",
+            "go(n, Array.empty(), Array.empty())",
             "Int.sum(answer.a) + Int.sum(answer.b)",
             3 * sum + n,
         ),
         "Map" => (
             MAP,
-            "go(n, Map.empty<Int, Int>())",
+            "go(n, Map.empty())",
             "Map.size(answer) + Option.value_or(Map.get(answer, n), 0i)",
             2 * n + 1,
         ),
         "Strings" => (
             STRINGS,
-            "go(n, Array.empty<String>())",
+            "go(n, Array.empty())",
             "String.length(String.join(answer, \"\"))",
             n,
         ),
         "Records" => (
             RECORDS,
-            "go(n, Array.empty<Input>())",
+            "go(n, Array.empty())",
             "Array.reduce(answer, 0i, (s, p) => s + p.x + p.y)",
             2 * sum,
         ),

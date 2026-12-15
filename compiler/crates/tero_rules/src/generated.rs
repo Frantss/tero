@@ -261,7 +261,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "types.generic.noclass", status: Status::Approved, kind: Kind::CompileError, section: "6.10 Generics" },
     RuleInfo { id: "types.generic.args.complete", status: Status::Draft, kind: Kind::CompileError, section: "6.10 Generics" },
     RuleInfo { id: "types.generic.infer", status: Status::Approved, kind: Kind::CompileError, section: "6.10 Generics" },
-    RuleInfo { id: "types.generic.explicit", status: Status::Open, kind: Kind::Uncatalogued, section: "6.10 Generics" },
+    RuleInfo { id: "types.generic.explicit", status: Status::Provisional, kind: Kind::CompileError, section: "6.10 Generics" },
     RuleInfo { id: "types.generic.equality", status: Status::Provisional, kind: Kind::CompileError, section: "6.10 Generics" },
     RuleInfo { id: "types.option.def", status: Status::Approved, kind: Kind::Uncatalogued, section: "6.11 Option and Result" },
     RuleInfo { id: "types.result.def", status: Status::Approved, kind: Kind::Uncatalogued, section: "6.11 Option and Result" },

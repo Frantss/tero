@@ -1,7 +1,7 @@
 fn Map.empty<K, V>() -> Map<K, V>;
 
 fn Map.from_array<K, V>(entries: Array<Entry<K, V>>) -> Map<K, V> {
-  return map_insert_all(entries, Map.empty<K, V>());
+  return map_insert_all(entries, Map.empty());
 }
 
 fn map_insert_all<K, V>(entries: Array<Entry<K, V>>, built: Map<K, V>) -> Map<K, V> {
@@ -39,7 +39,7 @@ fn Map.entries<K, V>(map: Map<K, V>) -> Array<Entry<K, V>>;
 
 fn Map.filter<K, V>(map: Map<K, V>, test: (K, V) => Bool) -> Map<K, V> {
   let entries = Map.entries(map);
-  let kept = map_filter_loop(entries, test, Map.empty<K, V>());
+  let kept = map_filter_loop(entries, test, Map.empty());
   return kept;
 }
 

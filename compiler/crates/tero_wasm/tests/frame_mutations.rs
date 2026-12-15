@@ -515,7 +515,7 @@ fn non_tail_construction_keeps_only_the_returned_array_and_elements() {
             r#"{PRELUDE}
 fn build(n: Int) -> Array<{ty}> {{
   return match n {{
-    0i => Array.empty<{ty}>(),
+    0i => Array.empty(),
     _ => Array.append(build(n - 1i), {item}),
   }};
 }}

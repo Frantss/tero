@@ -23,7 +23,7 @@
 05-names-and-scopes#18 7abd5efc wrap matched_keyword
 06-types#5 0d691f6b place app/example.tero
 06-types#25 3fc62879 place app/example.tero
-06-types#48 5b779380 place app/example.tero
+06-types#55 5b779380 place app/example.tero
 07-expressions#4 0220d24c wrap due_flag
 07-expressions#5 3350494d wrap inside_range
 07-expressions#21 740ed151 import @tero/host Clock

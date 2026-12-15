@@ -1,6 +1,6 @@
 fails E
 fn Result.all<T, E>(results: Array<Result<T, E>>) -> Array<T> {
-  return try result_all_loop(results, Array.empty<T>());
+  return try result_all_loop(results, Array.empty());
 }
 
 fails E

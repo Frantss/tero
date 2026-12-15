@@ -2,8 +2,33 @@ use tero_ast::{Call, Expr, ExprKind, HandlerCall, Item, TypeExpr, WithClause};
 use tero_resolve::{DefId, DefKind, LocalId, Res};
 use tero_types::{CallTarget, CapRef, CatchError, TyId, UnionError, WithInfo, WithSource};
 
+use super::explicit::Settle;
 use super::mismatch::Ctx;
 use super::{Checker, PendingCall, PendingCatch, PendingUse, T, VarOrigin, res_of};
+
+/// The order a call reads its arguments in: the values, then the arguments that write type
+/// arguments of their own, which need what the other values fix, then the function values.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Phase {
+    Values,
+    Written,
+    Functions,
+}
+
+impl Phase {
+    pub(super) fn of(arg: &Expr) -> Self {
+        match &arg.kind {
+            ExprKind::Function { .. } => Self::Functions,
+            ExprKind::Call(call) if !call.type_args.is_empty() => Self::Written,
+            ExprKind::Record { type_args, .. } | ExprKind::Variant { type_args, .. }
+                if !type_args.is_empty() =>
+            {
+                Self::Written
+            }
+            _ => Self::Values,
+        }
+    }
+}
 
 pub(super) enum CatchSite<'a> {
     Expression(&'a [TypeExpr]),
@@ -112,7 +137,7 @@ impl Checker<'_> {
                 return (T::Error, Vec::new());
             }
         };
-        self.check_arguments(expr, &call.args, &params, None);
+        self.check_arguments(expr, &call.args, &params, None, None);
         self.body.calls.push((
             expr.id,
             PendingCall {
@@ -131,7 +156,9 @@ impl Checker<'_> {
         args: &[Expr],
         params: &[T],
         tasks_operation: Option<&str>,
+        settle: Option<&Settle>,
     ) {
+        self.begin_explicit(settle);
         if args.len() != params.len() {
             if matches!(tasks_operation, Some("all" | "first")) && args.len() + 1 == params.len() {
                 self.report(
@@ -140,6 +167,7 @@ impl Checker<'_> {
                     "`Tasks.all` and `Tasks.first` take a limit on how many runs happen at a time",
                 );
                 self.args_untyped(args);
+                self.end_explicit(settle);
                 return;
             }
             let message = format!(
@@ -153,11 +181,12 @@ impl Checker<'_> {
                 message,
             );
             self.args_untyped(args);
+            self.end_explicit(settle);
             return;
         }
-        for pass in [false, true] {
+        for phase in [Phase::Values, Phase::Written, Phase::Functions] {
             for (arg, param) in args.iter().zip(params) {
-                if matches!(arg.kind, ExprKind::Function { .. }) != pass {
+                if Phase::of(arg) != phase {
                     continue;
                 }
                 if tasks_operation == Some("first") && matches!(arg.kind, ExprKind::Function { .. })
@@ -169,13 +198,21 @@ impl Checker<'_> {
                 self.expect(arg.span, &ty, param, Ctx::Default, Some(arg));
             }
         }
+        self.end_explicit(settle);
     }
 
-    fn type_arguments(&mut self, expr: &Expr, call: &Call, def: DefId, count: usize) -> Vec<T> {
+    fn type_arguments(
+        &mut self,
+        expr: &Expr,
+        call: &Call,
+        def: DefId,
+        count: usize,
+    ) -> (Vec<T>, Option<Settle>) {
+        let vars: Vec<T> = (0..count)
+            .map(|_| self.fresh(VarOrigin::Generic, expr.span))
+            .collect();
         if call.type_args.is_empty() {
-            return (0..count)
-                .map(|_| self.fresh(VarOrigin::Generic, expr.span))
-                .collect();
+            return (vars, None);
         }
         let mut converted: Vec<T> = call
             .type_args
@@ -185,6 +222,7 @@ impl Checker<'_> {
                 self.t_from_ty(ty, None)
             })
             .collect();
+        let mut malformed = false;
         if converted.len() != count {
             let name = self.def_name(def).to_string();
             self.report(
@@ -195,12 +233,14 @@ impl Checker<'_> {
                     converted.len()
                 ),
             );
+            malformed = true;
             converted.truncate(count);
             while converted.len() < count {
                 converted.push(T::Error);
             }
         }
-        converted
+        let settle = Settle::new(vars.clone(), converted, &call.type_args, malformed);
+        (vars, Some(settle))
     }
 
     fn call_declared(
@@ -234,7 +274,7 @@ impl Checker<'_> {
                 );
             }
         }
-        let type_args = self.type_arguments(expr, call, def, sig.type_params as usize);
+        let (type_args, settle) = self.type_arguments(expr, call, def, sig.type_params as usize);
         let params: Vec<T> = sig
             .params
             .iter()
@@ -257,7 +297,13 @@ impl Checker<'_> {
             }
             _ => None,
         };
-        self.check_arguments(expr, &call.args, &params, tasks_operation.as_deref());
+        self.check_arguments(
+            expr,
+            &call.args,
+            &params,
+            tasks_operation.as_deref(),
+            settle.as_ref(),
+        );
         if call.args.len() != params.len() {
             for argument in &type_args {
                 self.vars.unify(argument, &T::Error);

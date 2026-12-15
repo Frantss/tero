@@ -10,22 +10,24 @@ pub mod counters {
         pub(crate) static OBLIGATIONS: Cell<usize> = const { Cell::new(0) };
         pub(crate) static RECORDS: Cell<usize> = const { Cell::new(0) };
         pub(crate) static MACHINES: Cell<usize> = const { Cell::new(0) };
+        pub(crate) static EXPLICIT: Cell<usize> = const { Cell::new(0) };
     }
 
     pub fn take_constant_steps() -> usize {
         CONSTANTS.replace(0)
     }
 
-    pub const NAMES: [&str; 6] = [
+    pub const NAMES: [&str; 7] = [
         "escape",
         "guards",
         "literals",
         "obligations",
         "records",
         "machines",
+        "explicit",
     ];
 
-    pub fn take() -> [usize; 6] {
+    pub fn take() -> [usize; 7] {
         [
             ESCAPE.replace(0),
             GUARDS.replace(0),
@@ -33,6 +35,7 @@ pub mod counters {
             OBLIGATIONS.replace(0),
             RECORDS.replace(0),
             MACHINES.replace(0),
+            EXPLICIT.replace(0),
         ]
     }
 }

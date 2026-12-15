@@ -1,3 +1,3 @@
 from "@tero/host" import { Console, native_console };
 type Trouble = | Bad { n: Int };
-fn main() -> ExitCode { with native_console();  let answer = catch Result.or_fail(Result.Err<Int, Trouble> { error: Trouble.Bad { n: 1i } }) == Result.Err<Int, Trouble> { error: Trouble.Bad { n: 1i } }; Console.print("{answer}"); return ExitCode.Success; }
+fn main() -> ExitCode { with native_console();  let answer = catch Result.or_fail(Result.Err<Int, Trouble> { error: Trouble.Bad { n: 1i } }) == Result.Err { error: Trouble.Bad { n: 1i } }; Console.print("{answer}"); return ExitCode.Success; }

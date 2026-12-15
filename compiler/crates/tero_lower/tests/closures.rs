@@ -111,7 +111,7 @@ fn a_library_style_map_through_reduce_lowers_with_instances_per_callback_and_typ
 }
 
 fn map<T, U>(items: Array<T>, change: (T) => U) -> Array<U> {
-  return reduce(items, Array.empty<U>(), (mapped, item) => Array.append(mapped, change(item)));
+  return reduce(items, Array.empty(), (mapped, item) => Array.append(mapped, change(item)));
 }
 
 fn main() -> ExitCode {

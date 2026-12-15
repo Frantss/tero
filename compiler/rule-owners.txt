@@ -153,6 +153,7 @@ types.generic.params T5 M2
 types.generic.noclass T5 M2
 types.generic.args.complete T5 M2
 types.generic.infer T5 M2
+types.generic.explicit T5 M2
 types.generic.equality T5 M2
 types.option.wrap T5 M2
 types.union.form T5 M2

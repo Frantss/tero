@@ -1,5 +1,6 @@
 mod body;
 mod call;
+mod explicit;
 mod expr;
 mod finish;
 mod index;
@@ -72,6 +73,7 @@ pub(crate) struct PendingTypeCheck {
 #[derive(Debug, Default)]
 pub(crate) struct BodyState {
     pub(crate) deferred: Vec<Deferred>,
+    pub(crate) explicit: Vec<explicit::PendingExplicit>,
     pub(crate) owner: Option<DefId>,
     pub(crate) module: Option<ModuleId>,
     pub(crate) exprs: Vec<(NodeId, T)>,
@@ -143,11 +145,6 @@ impl<'a> Checker<'a> {
 
     pub(crate) fn defer(&mut self, check: Deferred) {
         self.body.deferred.push(check);
-    }
-
-    pub(crate) fn report_undecided(&mut self, rule: RuleId, span: Span, construct: &str) {
-        self.diagnostics
-            .push(Diagnostic::undecided(rule, span, construct));
     }
 }
 

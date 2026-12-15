@@ -290,7 +290,7 @@ fn options_from_array_get_map_get_and_templates_carry_the_item_or_nothing() {
     Option.Some { value } => value,
     Option.None => "none",
   };
-  let ages = Map.insert(Map.insert(Map.empty<String, Int>(), "ada", 36i), "grace", 45i);
+  let ages = Map.insert(Map.insert(Map.empty(), "ada", 36i), "grace", 45i);
   let found = match Map.get(ages, "grace") {
     Option.Some { value } => value,
     Option.None => 0i,
@@ -332,9 +332,9 @@ fn records_and_arrays_are_keys_by_structure() {
         "structural-keys",
         "type Point = {\n  x: Int,\n  y: Int,\n};\n",
         r#"  let origin = Point { x: 0i, y: 0i };
-  let seen = Set.insert(Set.insert(Set.insert(Set.empty<Point>(), origin), Point { x: 3i, y: 4i }), Point { x: 0i, y: 0i });
+  let seen = Set.insert(Set.insert(Set.insert(Set.empty(), origin), Point { x: 3i, y: 4i }), Point { x: 0i, y: 0i });
   let size = Set.size(seen);
-  let names = Map.insert(Map.empty<Point, String>(), Point { x: 3i, y: 4i }, "far");
+  let names = Map.insert(Map.empty(), Point { x: 3i, y: 4i }, "far");
   let named = match Map.get(names, Point { x: 3i, y: 4i }) {
     Option.Some { value } => value,
     Option.None => "unknown",
@@ -352,7 +352,7 @@ fn records_and_arrays_are_keys_by_structure() {
 
 #[test]
 fn an_array_as_a_key_is_one_item_when_the_arrays_are_equal() {
-    let main = "from \"@tero/host\" import { Console, native_console };\n\nfn main() -> ExitCode {\n  with native_console();\n  let lists = Set.insert(Set.insert(Set.empty<Array<String>>(), [\"a\"]), [\"a\"]);\n  let count = Set.size(lists);\n  Console.print(\"{count}\");\n  return ExitCode.Success;\n}\n";
+    let main = "from \"@tero/host\" import { Console, native_console };\n\nfn main() -> ExitCode {\n  with native_console();\n  let lists = Set.insert(Set.insert(Set.empty(), [\"a\"]), [\"a\"]);\n  let count = Set.size(lists);\n  Console.print(\"{count}\");\n  return ExitCode.Success;\n}\n";
     let run = run_everywhere("array-keys", &compile_valid(&with_main(main)));
     assert_eq!(run.stdout, "1\n");
     assert_eq!(run.end, exit_line(0));
@@ -362,7 +362,7 @@ fn an_array_as_a_key_is_one_item_when_the_arrays_are_equal() {
 fn map_entries_and_set_items_come_back_in_insertion_order() {
     let out = printed(
         "ordered-reads",
-        r#"  let ages = Map.insert(Map.insert(Map.insert(Map.empty<String, Int>(), "ada", 36i), "grace", 45i), "ada", 37i);
+        r#"  let ages = Map.insert(Map.insert(Map.insert(Map.empty(), "ada", 36i), "grace", 45i), "ada", 37i);
   let entries = Map.entries(ages);
   let second = match Array.get(entries, 1i) {
     Option.Some { value } => "{value.key}={value.value}",
@@ -372,7 +372,7 @@ fn map_entries_and_set_items_come_back_in_insertion_order() {
     Option.Some { value } => "{value.key}={value.value}",
     Option.None => "none",
   };
-  let items = Set.to_array(Set.insert(Set.insert(Set.insert(Set.empty<Int>(), 30i), 10i), 20i));
+  let items = Set.to_array(Set.insert(Set.insert(Set.insert(Set.empty(), 30i), 10i), 20i));
   let middle = match Array.get(items, 1i) {
     Option.Some { value } => value,
     Option.None => 0i,
@@ -405,7 +405,7 @@ fn a_borrowed_array_passed_on_with_one_more_item_is_a_new_value() {
     let out = printed_with(
         "borrowed-grow",
         "fn start(items: Array<String>) -> Array<String> {\n  return [...items, \"z\"];\n}\n",
-        r#"  let base = Array.append(Array.empty<String>(), "a");
+        r#"  let base = Array.append(Array.empty(), "a");
   let first = start(base);
   let second = start(base);
   let third = start(first);
@@ -422,10 +422,10 @@ fn sets_and_maps_that_are_inserted_into_without_consuming_keep_their_own_content
     let out = printed_with(
         "borrowed-insert",
         "fn widen(items: Set<String>) -> Set<String> {\n  return Set.insert(items, \"b\");\n}\n\nfn same(items: Set<String>) -> Set<String> {\n  return Set.insert(items, \"a\");\n}\n\nfn price(prices: Map<String, Int>) -> Map<String, Int> {\n  return Map.insert(prices, \"x\", 9i);\n}\n",
-        r#"  let base = Set.insert(Set.empty<String>(), "a");
+        r#"  let base = Set.insert(Set.empty(), "a");
   let wider = widen(base);
   let again = same(base);
-  let prices = Map.insert(Map.empty<String, Int>(), "x", 1i);
+  let prices = Map.insert(Map.empty(), "x", 1i);
   let changed = price(prices);
   let before = match Map.get(prices, "x") {
     Option.Some { value } => value,

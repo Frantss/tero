@@ -45,7 +45,7 @@ fn Array.all<T>(items: Array<T>, test: (T) => Bool) -> Bool {
 }
 
 fn Array.map<T, U>(items: Array<T>, change: (T) => U) -> Array<U> {
-  return array_map_loop(items, change, Array.empty<U>());
+  return array_map_loop(items, change, Array.empty());
 }
 
 fn array_map_loop<T, U>(items: Array<T>, change: (T) => U, built: Array<U>) -> Array<U> {
@@ -56,7 +56,7 @@ fn array_map_loop<T, U>(items: Array<T>, change: (T) => U, built: Array<U>) -> A
 }
 
 fn Array.map_indexed<T, U>(items: Array<T>, change: (T, Int) => U) -> Array<U> {
-  return array_map_indexed_loop(items, change, 0i, Array.empty<U>());
+  return array_map_indexed_loop(items, change, 0i, Array.empty());
 }
 
 fn array_map_indexed_loop<T, U>(items: Array<T>, change: (T, Int) => U, index: Int, built: Array<U>) -> Array<U> {
@@ -67,7 +67,7 @@ fn array_map_indexed_loop<T, U>(items: Array<T>, change: (T, Int) => U, index: I
 }
 
 fn Array.filter<T>(items: Array<T>, test: (T) => Bool) -> Array<T> {
-  return array_filter_loop(items, test, Array.empty<T>());
+  return array_filter_loop(items, test, Array.empty());
 }
 
 fn array_filter_loop<T>(items: Array<T>, test: (T) => Bool, kept: Array<T>) -> Array<T> {
@@ -81,11 +81,11 @@ fn array_filter_loop<T>(items: Array<T>, test: (T) => Bool, kept: Array<T>) -> A
 }
 
 fn Array.flat_map<T, U>(items: Array<T>, change: (T) => Array<U>) -> Array<U> {
-  return Array.reduce(items, Array.empty<U>(), (joined, item) => Array.concat(joined, change(item)));
+  return Array.reduce(items, Array.empty(), (joined, item) => Array.concat(joined, change(item)));
 }
 
 fn Array.flatten<T>(items: Array<Array<T>>) -> Array<T> {
-  return array_flatten_loop(items, Array.empty<T>());
+  return array_flatten_loop(items, Array.empty());
 }
 
 fn array_flatten_loop<T>(items: Array<Array<T>>, joined: Array<T>) -> Array<T> {
@@ -143,7 +143,7 @@ fn Array.drop_while<T>(items: Array<T>, test: (T) => Bool) -> Array<T> {
 fn Array.slice<T>(items: Array<T>, start: Int, end: Int) -> Array<T>;
 
 fn Array.partition<T>(items: Array<T>, test: (T) => Bool) -> Partition<T> {
-  return array_partition_loop(items, test, Array.empty<T>(), Array.empty<T>());
+  return array_partition_loop(items, test, Array.empty(), Array.empty());
 }
 
 fn array_partition_loop<T>(items: Array<T>, test: (T) => Bool, matching: Array<T>, rest: Array<T>) -> Partition<T> {
@@ -157,7 +157,7 @@ fn array_partition_loop<T>(items: Array<T>, test: (T) => Bool, matching: Array<T
 }
 
 fn Array.zip_with<A, B, C>(first: Array<A>, second: Array<B>, combine: (A, B) => C) -> Array<C> {
-  return array_zip_with_loop(first, second, combine, 0i, Array.empty<C>());
+  return array_zip_with_loop(first, second, combine, 0i, Array.empty());
 }
 
 fn array_zip_with_loop<A, B, C>(first: Array<A>, second: Array<B>, combine: (A, B) => C, index: Int, zipped: Array<C>) -> Array<C> {
@@ -178,7 +178,7 @@ fn Array.sort<T>(items: Array<T>, compare: (T, T) => Ordering) -> Array<T> {
       let middle = count / 2i;
       let left = Array.sort(Array.take(items, middle), compare);
       let right = Array.sort(Array.drop(items, middle), compare);
-      let sorted = array_sort_merge(left, right, compare, Array.empty<T>());
+      let sorted = array_sort_merge(left, right, compare, Array.empty());
       return sorted;
     },
   };

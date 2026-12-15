@@ -1,7 +1,7 @@
 from "@tero/host" import { Console, native_console };
 fn main() -> ExitCode {
   with native_console();
-  let m = Map.insert(Map.insert(Map.empty<Int, Int>(), 1i, 10i), 2i, 20i);
+  let m = Map.insert(Map.insert(Map.empty(), 1i, 10i), 2i, 20i);
   let _ = Map.filter(m, (k, v) => { Console.print("{k}"); return v > 0i; });
   Console.print("end");
   return ExitCode.Success;

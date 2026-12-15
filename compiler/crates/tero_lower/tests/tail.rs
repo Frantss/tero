@@ -287,7 +287,7 @@ fn keep(items: Array<Int>, kept: Array<Int>) -> Array<Int> {
 }
 
 fn start() -> Array<Int> {
-  return keep(source(), Array.empty<Int>());
+  return keep(source(), Array.empty());
 }
 
 fn main() -> ExitCode {

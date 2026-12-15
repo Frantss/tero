@@ -10,6 +10,6 @@ fn thrower(n: Int) -> Int { let _ = Array.range(0i, 10i); let l = build(n, L.Nil
 
 fn main() -> ExitCode {
   with native_console();
-let a = build(1_000i, L.Nil); let s = Set.insert(Set.empty<L>(), a); let s2 = Set.insert(s, build(1_000i, L.Nil)); let z = Set.size(s2); Console.print("{z}");
+let a = build(1_000i, L.Nil); let s = Set.insert(Set.empty(), a); let s2 = Set.insert(s, build(1_000i, L.Nil)); let z = Set.size(s2); Console.print("{z}");
   return ExitCode.Success;
 }

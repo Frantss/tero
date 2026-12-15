@@ -126,7 +126,7 @@ fn main() -> ExitCode {
   with native_console();
   with native_clock();
   with native_tasks();
-  Console.print(report(Array.empty<Int>()));
+  Console.print(report(Array.empty()));
   return ExitCode.Success;
 }
 "#;

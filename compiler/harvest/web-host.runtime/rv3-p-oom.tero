@@ -13,7 +13,7 @@ fn main() -> ExitCode {
   let b = f();
   let same = a == b;
   let c = pass(build(1_000_000i, L.Nil));
-  let s1 = Set.insert(Set.empty<L>(), c);
+  let s1 = Set.insert(Set.empty(), c);
   let k = len(c, 0i) + Set.size(s1);
   Console.print("{same} {k}");
   return ExitCode.Success;

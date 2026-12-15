@@ -75,7 +75,7 @@ fn rounds(n: u64) -> u64 {
 const BENCHMARKS: &[Benchmark] = &[
     Benchmark {
         name: "Array.map Int to record",
-        setup: "let input = descending(n, Array.empty<Int>());",
+        setup: "let input = descending(n, Array.empty());",
         work: "Array.map(input, (item) => Point { x: item, y: 1i })",
         check: "point_total(answer)",
         expected: |n| triangle(n) + n,
@@ -83,7 +83,7 @@ const BENCHMARKS: &[Benchmark] = &[
     Benchmark {
         name: "records appended to an array",
         setup: "",
-        work: "points(n, Array.empty<Point>())",
+        work: "points(n, Array.empty())",
         check: "point_total(answer)",
         expected: |n| triangle(n) + n,
     },

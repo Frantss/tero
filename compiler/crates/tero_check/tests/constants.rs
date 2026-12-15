@@ -226,7 +226,7 @@ fn decimal_rounding_functions_follow_the_reference_examples() {
 
 #[test]
 fn decimal_text_and_parse_keep_the_scale() {
-    let source = "let a = Decimal.to_string(2.50d);\nlet b = Decimal.parse(\"2.50\");\nlet c = Decimal.parse(\"2.5e3\");\nlet d = Int.to_decimal(7i);\nlet e = Decimal.sum([1.5d, 2.25d]);\nlet f = Decimal.sum(Array.empty<Decimal>());\n";
+    let source = "let a = Decimal.to_string(2.50d);\nlet b = Decimal.parse(\"2.50\");\nlet c = Decimal.parse(\"2.5e3\");\nlet d = Int.to_decimal(7i);\nlet e = Decimal.sum([1.5d, 2.25d]);\nlet f = Decimal.sum(Array.empty());\n";
     assert_eq!(only(source, "a"), text("2.50"));
     assert_eq!(
         only(source, "b"),

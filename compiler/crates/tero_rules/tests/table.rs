@@ -32,9 +32,9 @@ fn table_counts_match_the_index_rows() {
     assert_eq!(RULES.len(), 995);
     let count = |status| RULES.iter().filter(|rule| rule.status == status).count();
     assert_eq!(count(Status::Approved), 529);
-    assert_eq!(count(Status::Provisional), 320);
+    assert_eq!(count(Status::Provisional), 321);
     assert_eq!(count(Status::Draft), 126);
-    assert_eq!(count(Status::Open), 20);
+    assert_eq!(count(Status::Open), 19);
 }
 
 #[test]

@@ -10,8 +10,8 @@
 05-names-and-scopes#8
 06-types#11
 06-types#20
-06-types#42
-06-types#45
+06-types#49
+06-types#52
 07-expressions#10
 07-expressions#20
 07-expressions#23

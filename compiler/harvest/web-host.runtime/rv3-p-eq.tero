@@ -8,7 +8,7 @@ fn main() -> ExitCode {
   let a = build(1_000_000i, L.Nil);
   let b = build(1_000_000i, L.Nil);
   let same = a == b;
-  let s1 = Set.insert(Set.empty<L>(), a);
+  let s1 = Set.insert(Set.empty(), a);
   let has = Set.contains(s1, b);
   Console.print("{same} {has}");
   return ExitCode.Success;

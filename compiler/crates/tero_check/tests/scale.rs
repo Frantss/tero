@@ -20,6 +20,8 @@ fn digits(value: usize) -> String {
     grouped
 }
 
+const RUN: &str = "fn run<T>(_: (T) => Int, last: Int) -> Int {\n  return last;\n}\n\n";
+
 fn main_with(declarations: &str, statements: &str) -> String {
     pure_program(declarations, statements)
 }
@@ -33,7 +35,7 @@ fn shape(name: &str, n: usize) -> String {
             main_with(
                 "",
                 &format!(
-                    "let _ = Array.append(Array.empty<() => Int>(), match {}  {{\n{arms}    _ => () => 0i,\n  }},);",
+                    "let _ = Array.append(Array.empty(), match {}  {{\n{arms}    _ => () => 0i,\n  }},);",
                     int(n)
                 ),
             )
@@ -43,7 +45,7 @@ fn shape(name: &str, n: usize) -> String {
             let close = " }".repeat(n);
             main_with(
                 "",
-                &format!("let _ = Array.append(Array.empty<() => Int>(), {open}() => 1i{close});"),
+                &format!("let _ = Array.append(Array.empty(), {open}() => 1i{close});"),
             )
         }
         "guards" => {
@@ -57,9 +59,28 @@ fn shape(name: &str, n: usize) -> String {
                 ),
             )
         }
+        "explicit_functions" => {
+            let lets: String = (0..n)
+                .map(|i| format!("  let _ = run<Int>((_) => {}, 1i);\n", int(i)))
+                .collect();
+            main_with(RUN, &lets)
+        }
+        "explicit_nesting" => {
+            let open: String = (0..n).map(|_| "run<Int>((_) => ".to_string()).collect();
+            let close: String = (0..n).map(|_| ", 1i)".to_string()).collect();
+            main_with(RUN, &format!("let _ = {open}0i{close};"))
+        }
+        "explicit_sites" => {
+            let lets: String = (0..n)
+                .map(|i| {
+                    format!("  let v{i} = Array.empty<Int>();\n  let _ = Array.length(v{i});\n")
+                })
+                .collect();
+            main_with("", &lets)
+        }
         "statements" => {
             let lets: String = (0..n)
-                .map(|i| format!("  let v{i} = match true {{ _ => () => {} }};\n  let _ = Array.append(Array.empty<() => Int>(), v{i});\n", int(i)))
+                .map(|i| format!("  let v{i} = match true {{ _ => () => {} }};\n  let _ = Array.append(Array.empty(), v{i});\n", int(i)))
                 .collect();
             main_with("", &lets)
         }
@@ -155,13 +176,13 @@ fn shape(name: &str, n: usize) -> String {
     }
 }
 
-fn baseline() -> [usize; 6] {
+fn baseline() -> [usize; 7] {
     work_counters::take();
     compile_app(&pure_program("", ""), Stop::AfterCheck);
     work_counters::take()
 }
 
-fn measure(name: &str, n: usize) -> [usize; 6] {
+fn measure(name: &str, n: usize) -> [usize; 7] {
     let base = baseline();
     let source = shape(name, n);
     work_counters::take();
@@ -197,6 +218,8 @@ fn the_checks_grow_linearly_with_the_program() {
                 ("literals", 2),
                 ("obligations", 3),
                 ("records", 4),
+                ("explicit_sites", 6),
+                ("explicit_functions", 6),
             ] {
                 let before = measure(name, 250)[index];
                 let after = measure(name, 1000)[index];
@@ -206,6 +229,23 @@ fn the_checks_grow_linearly_with_the_program() {
                     work_counters::NAMES[index]
                 );
             }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn nested_function_values_that_take_written_type_arguments_are_read_once() {
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(|| {
+            let before = measure("explicit_nesting", 8)[6];
+            let after = measure("explicit_nesting", 16)[6];
+            assert!(
+                before >= 8 && after > before && after <= 3 * before,
+                "explicit_nesting: {before} -> {after}"
+            );
         })
         .unwrap()
         .join()

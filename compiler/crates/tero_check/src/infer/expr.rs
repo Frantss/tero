@@ -8,6 +8,8 @@ use tero_resolve::{DefId, DefKind, Res};
 use tero_types::{FieldRef, TypeDefKind};
 
 use super::call::CatchSite;
+use super::call::Phase;
+use super::explicit::Settle;
 use super::mismatch::Ctx;
 use super::{Checker, Deferred, T, VarOrigin, local_binder, res_of};
 
@@ -384,6 +386,7 @@ impl Checker<'_> {
 
     fn field_read(&mut self, base: &Expr, field: &Name) -> T {
         let base_ty = self.expr(base, None);
+        self.force_explicit(&base_ty);
         let shown = self.shallow(&base_ty);
         match &shown {
             T::Error => T::Error,
@@ -464,14 +467,8 @@ impl Checker<'_> {
             self.field_values_only(fields);
             return T::Error;
         }
-        if !type_args.is_empty() {
-            self.report_undecided(
-                tero_rules::types::generic::EXPLICIT,
-                type_name.span,
-                "explicit type arguments on a record value",
-            );
-        }
         let args = self.fresh_args(def, VarOrigin::Other, expr.span);
+        let settle = self.written_arguments(type_args, &args, &type_name.text, expr.span);
         let record_t = T::Named(def, args.clone());
         if let Some(expected) = expected {
             self.vars.hint(&record_t, expected);
@@ -515,7 +512,7 @@ impl Checker<'_> {
                 ),
             );
         }
-        self.build_fields(def, &specs, fields, &record_t, expr.span);
+        self.build_fields(def, &specs, fields, &record_t, expr.span, settle.as_ref());
         record_t
     }
 
@@ -540,7 +537,9 @@ impl Checker<'_> {
         inits: &[FieldInit],
         record_t: &T,
         span: Span,
+        settle: Option<&Settle>,
     ) {
+        self.begin_explicit(settle);
         let mut given: Vec<&str> = Vec::new();
         let mut spread = false;
         let mut unknown_field = false;
@@ -559,70 +558,82 @@ impl Checker<'_> {
                 tero_rules::types::record::COMPLETE,
             )
         };
-        for init in inits {
-            match init {
-                FieldInit::Spread { value, .. } => {
-                    spread = true;
-                    let ty = self.expr(value, Some(record_t));
-                    self.expect(value.span, &ty, record_t, Ctx::Spread, Some(value));
+        for phase in [Phase::Values, Phase::Written, Phase::Functions] {
+            for init in inits {
+                let field_phase = match init {
+                    FieldInit::Field {
+                        value: Some(value), ..
+                    } => Phase::of(value),
+                    _ => Phase::Values,
+                };
+                if field_phase != phase {
+                    continue;
                 }
-                FieldInit::Field { name, value } => {
-                    let found = specs
-                        .iter()
-                        .enumerate()
-                        .find(|(_, spec)| spec.name == name.text);
-                    let expected = found.map(|(_, spec)| spec.ty.clone());
-                    if let Some((index, _)) = found {
-                        self.typed.fields.insert(
-                            name.id,
-                            FieldRef {
-                                owner,
-                                index: index as u32,
-                            },
-                        );
+                match init {
+                    FieldInit::Spread { value, .. } => {
+                        spread = true;
+                        let ty = self.expr(value, Some(record_t));
+                        self.expect(value.span, &ty, record_t, Ctx::Spread, Some(value));
                     }
-                    if given.contains(&name.text.as_str()) {
-                        self.report(
-                            tero_rules::types::record::field::DUPLICATE,
-                            name.span,
-                            format!("the field `{}` is given twice", name.text),
-                        );
-                    }
-                    given.push(&name.text);
-                    let (ty, value_span, literal): (T, Span, Option<&Expr>) = match value {
-                        Some(value) => {
-                            if let ExprKind::Name(source) = &value.kind
-                                && source.text == name.text
-                            {
+                    FieldInit::Field { name, value } => {
+                        let found = specs
+                            .iter()
+                            .enumerate()
+                            .find(|(_, spec)| spec.name == name.text);
+                        let expected = found.map(|(_, spec)| spec.ty.clone());
+                        if let Some((index, _)) = found {
+                            self.typed.fields.insert(
+                                name.id,
+                                FieldRef {
+                                    owner,
+                                    index: index as u32,
+                                },
+                            );
+                        }
+                        if given.contains(&name.text.as_str()) {
+                            self.report(
+                                tero_rules::types::record::field::DUPLICATE,
+                                name.span,
+                                format!("the field `{}` is given twice", name.text),
+                            );
+                        }
+                        given.push(&name.text);
+                        let (ty, value_span, literal): (T, Span, Option<&Expr>) = match value {
+                            Some(value) => {
+                                if let ExprKind::Name(source) = &value.kind
+                                    && source.text == name.text
+                                {
+                                    self.report(
+                                        tero_rules::types::record::SHORTHAND,
+                                        value.span,
+                                        format!(
+                                            "write `{{ {} }}` instead of `{}: {}`",
+                                            name.text, name.text, name.text
+                                        ),
+                                    );
+                                }
+                                (self.expr(value, expected.as_ref()), value.span, Some(value))
+                            }
+                            None => (self.name_value(name), name.span, None),
+                        };
+                        match &expected {
+                            Some(expected) => {
+                                self.expect(value_span, &ty, expected, Ctx::Default, literal);
+                            }
+                            None => {
+                                unknown_field = true;
                                 self.report(
-                                    tero_rules::types::record::SHORTHAND,
-                                    value.span,
-                                    format!(
-                                        "write `{{ {} }}` instead of `{}: {}`",
-                                        name.text, name.text, name.text
-                                    ),
+                                    unknown_rule,
+                                    name.span,
+                                    format!("there is no field `{}` here", name.text),
                                 );
                             }
-                            (self.expr(value, expected.as_ref()), value.span, Some(value))
-                        }
-                        None => (self.name_value(name), name.span, None),
-                    };
-                    match &expected {
-                        Some(expected) => {
-                            self.expect(value_span, &ty, expected, Ctx::Default, literal);
-                        }
-                        None => {
-                            unknown_field = true;
-                            self.report(
-                                unknown_rule,
-                                name.span,
-                                format!("there is no field `{}` here", name.text),
-                            );
                         }
                     }
                 }
             }
         }
+        self.end_explicit(settle);
         if spread && !unknown_field && !brand {
             let covered = specs.iter().all(|spec| given.contains(&spec.name.as_str()));
             if covered && !specs.is_empty() {
@@ -672,29 +683,8 @@ impl Checker<'_> {
         else {
             return T::Error;
         };
-        let arity = self
-            .typed
-            .type_defs
-            .get(&parent)
-            .map_or(0, |info| info.params as usize);
-        let args: Vec<T> = if type_args.is_empty() {
-            self.fresh_args(parent, VarOrigin::Variant, expr.span)
-        } else if type_args.len() == arity {
-            type_args
-                .iter()
-                .map(|arg| {
-                    let ty = self.convert_type(arg);
-                    self.t_from_ty(ty, None)
-                })
-                .collect()
-        } else {
-            self.report(
-                tero_rules::types::generic::args::COMPLETE,
-                expr.span,
-                format!("`{}` takes {arity} type argument(s)", type_name.text),
-            );
-            vec![T::Error; arity]
-        };
+        let args = self.fresh_args(parent, VarOrigin::Variant, expr.span);
+        let settle = self.written_arguments(type_args, &args, &type_name.text, expr.span);
         let value_t = T::Named(parent, args.clone());
         if let Some(expected) = expected {
             self.vars.hint(&value_t, expected);
@@ -713,8 +703,9 @@ impl Checker<'_> {
         }
         let specs = self.field_specs(parent, &args, Some(index as usize));
         match (specs, fields) {
-            (None, None) => {}
+            (None, None) => self.settle_explicit(settle.as_ref()),
             (None, Some(inits)) => {
+                self.settle_explicit(settle.as_ref());
                 self.report(
                     tero_rules::types::variant::NOFIELDS,
                     expr.span,
@@ -725,16 +716,26 @@ impl Checker<'_> {
                 );
                 self.field_values_only(inits);
             }
-            (Some(_), None) => self.report(
-                tero_rules::types::variant::BUILD,
-                expr.span,
-                format!(
-                    "the variant `{}` has fields: give them in braces",
-                    variant.text
-                ),
-            ),
+            (Some(_), None) => {
+                self.settle_explicit(settle.as_ref());
+                self.report(
+                    tero_rules::types::variant::BUILD,
+                    expr.span,
+                    format!(
+                        "the variant `{}` has fields: give them in braces",
+                        variant.text
+                    ),
+                );
+            }
             (Some(specs), Some(inits)) => {
-                self.build_fields(variant_def, &specs, inits, &value_t, expr.span);
+                self.build_fields(
+                    variant_def,
+                    &specs,
+                    inits,
+                    &value_t,
+                    expr.span,
+                    settle.as_ref(),
+                );
             }
         }
         value_t
@@ -948,6 +949,11 @@ impl Checker<'_> {
     fn fix_parameter_types(&mut self, params: &[Binder], types: &[T]) {
         for (binder, ty) in params.iter().zip(types) {
             let mut open = Vec::new();
+            self.vars.unresolved(ty, &mut open);
+            for var in &open {
+                self.force_explicit(&T::Var(*var));
+            }
+            open.clear();
             self.vars.unresolved(ty, &mut open);
             let span = match binder {
                 Binder::Name(name) => name.span,

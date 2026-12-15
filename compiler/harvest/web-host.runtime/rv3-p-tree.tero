@@ -16,10 +16,10 @@ fn main() -> ExitCode {
   let c = build(20_000i, 1i, T.Node { left: T.Leaf, val: 5i, right: T.Leaf });
   let same = a == b;
   let diff = a == c;
-  let set = Set.insert(Set.insert(Set.empty<T>(), a), c);
+  let set = Set.insert(Set.insert(Set.empty(), a), c);
   let found = Set.contains(set, b);
   let sz = Set.size(set);
-  let m = Map.insert(Map.empty<T, Int>(), a, 7i);
+  let m = Map.insert(Map.empty(), a, 7i);
   let v = Option.value_or(Map.get(m, b), 0i);
   let r = capture(a);
   let got = r();

@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 467 rules that a program can break, so that each one gets a diagnostic: 430 compile errors and 37 defects at run time. By status, 255 are Approved, 135 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 468 rules that a program can break, so that each one gets a diagnostic: 431 compile errors and 37 defects at run time. By status, 255 are Approved, 136 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -182,6 +182,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [types.generic.noclass] | Approved | compile error | Programs must not declare or use type classes, traits or constraints, and generic code must not call behaviour defined per type |
 | [types.generic.args.complete] | Draft | compile error | A generic type written in a type annotation must supply all its type arguments (Array<Invoice>, not Array) |
 | [types.generic.infer] | Approved | compile error | When nothing in the body supplies a call's type arguments, the call must name them explicitly (e.g. Array.empty<Invoice>()) |
+| [types.generic.explicit] | Provisional | compile error | A call, record value or variant value must not write type arguments that inference finds from where it is written |
 | [types.generic.equality] | Provisional | compile error | A type parameter used with == must not be filled with a type that holds a function value |
 | [types.option.wrap] | Approved | compile error | A T value must not be used where Option<T> is expected; the program must build Option.Some { value } explicitly |
 | [types.union.form] | Approved | compile error | A union must be written A \ |

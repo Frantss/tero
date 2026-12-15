@@ -407,7 +407,7 @@ impl Checker<'_> {
                 return (T::Error, Vec::new());
             }
         };
-        self.check_arguments(expr, &call.args, &params, None);
+        self.check_arguments(expr, &call.args, &params, None, None);
         self.body.calls.push((
             expr.id,
             PendingCall {

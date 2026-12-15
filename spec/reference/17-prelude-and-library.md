@@ -676,7 +676,8 @@ See [types.function.effects].
 ```tero
 // Valid
 fn draft_ids() -> Array<InvoiceId> {
-  return Array.empty<InvoiceId>();
+  let ids = Array.empty<InvoiceId>();
+  return ids;
 }
 ```
 
@@ -766,7 +767,8 @@ Status: Provisional.
 ```tero
 // Valid
 fn word_counts(words: Array<String>) -> Map<String, Int> {
-  return Array.reduce(words, Map.empty<String, Int>(), (counts, word) => Map.update(counts, word, 1i, (count) => count + 1i));
+  let start = Map.empty<String, Int>();
+  return Array.reduce(words, start, (counts, word) => Map.update(counts, word, 1i, (count) => count + 1i));
 }
 ```
 

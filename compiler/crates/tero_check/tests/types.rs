@@ -331,12 +331,157 @@ fn type_arguments_are_inferred_or_written() {
     );
 }
 
+const EXPLICIT: &str = "types.generic.explicit";
+const SHELF: &str = "type Shelf<T> = { label: String };\ntype Page<T> = { items: Array<T>, next: Option<String> };\n";
+
 #[test]
-fn explicit_type_arguments_on_a_record_value_are_undecided() {
-    rejects(
-        "type Page<T> = { items: Array<T> };\n\nfn make() -> Page<Int> {\n  return Page<Int> { items: [] };\n}\n",
-        &["types.generic.explicit undecided"],
+fn type_arguments_are_written_where_nothing_else_gives_them() {
+    for body in [
+        "let none = Array.empty<Int>();\n  return Array.length(none);",
+        "let none = Option.None<Int>;\n  return match none { Option.None => 0i, Option.Some { value } => value };",
+        "let shelf = Shelf<Int> { label: \"x\" };\n  return String.length(shelf.label);",
+        "let page = Page<Int> { items: [], next: Option.None };\n  return Array.length(page.items);",
+        "let counts = Map.empty<String, Int>();\n  return Map.size(counts);",
+    ] {
+        accepts(&format!("{SHELF}fn check() -> Int {{\n  {body}\n}}\n"));
+    }
+}
+
+#[test]
+fn type_arguments_the_site_already_fixes_are_a_compile_error() {
+    let cases = [
+        "fn check() -> Array<Int> {\n  return Array.empty<Int>();\n}\n",
+        "fn check() -> Option<Int> {\n  return Option.None<Int>;\n}\n",
+        "fn check() -> Shelf<Int> {\n  return Shelf<Int> { label: \"x\" };\n}\n",
+        "fn check() -> Page<Int> {\n  return Page<Int> { items: [], next: Option.None };\n}\n",
+        "fn check(items: Array<Int>) -> Option<Int> {\n  return Array.get<Int>(items, 0i);\n}\n",
+        "fn check() -> Array<Int> {\n  return Array.append(Array.empty<Int>(), 1i);\n}\n",
+        "fn check() -> Map<String, Int> {\n  return Map.insert(Map.empty<String, Int>(), \"a\", 1i);\n}\n",
+        "fn take(items: Array<Int>) -> Int {\n  return Array.length(items);\n}\nfn check() -> Int {\n  return take(Array.empty<Int>());\n}\n",
+        "fn check(flag: Bool) -> Array<Int> {\n  return match flag {\n    true => Array.empty<Int>(),\n    false => [1i],\n  };\n}\n",
+    ];
+    for source in cases {
+        rejects(&format!("{SHELF}{source}"), &[EXPLICIT]);
+    }
+}
+
+#[test]
+fn a_later_use_does_not_fix_the_type_arguments_written_at_a_site() {
+    accepts(
+        "fn check() -> Int {\n  let none = Array.empty<Int>();\n  let more = Array.append(none, 1i);\n  return Array.length(more);\n}\n",
     );
+    accepts("fn check() -> Array<Int> {\n  let none = Array.empty<Int>();\n  return none;\n}\n");
+}
+
+#[test]
+fn a_site_writes_all_its_type_arguments_or_none() {
+    rejects(
+        "fn check() -> Int {\n  let counts = Map.empty<String>();\n  return Map.size(counts);\n}\n",
+        &["types.generic.args.complete"],
+    );
+    rejects(
+        &format!(
+            "{SHELF}fn check() -> Int {{\n  let shelf = Shelf<Int, Int> {{ label: \"x\" }};\n  return 0i;\n}}\n"
+        ),
+        &["types.generic.args.complete"],
+    );
+}
+
+#[test]
+fn written_type_arguments_that_disagree_with_the_site_are_a_type_error() {
+    rejects(
+        "fn check() -> Array<Int> {\n  return Array.empty<String>();\n}\n",
+        &["types.subtype.none"],
+    );
+}
+
+const LINES: &str = "type Line = { amount: Decimal };\n";
+const RUN: &str = "fn run<T>(act: (T) => Int, last: Int) -> Int {\n  return last;\n}\n\n";
+
+#[test]
+fn a_function_value_that_inference_types_alone_makes_written_arguments_redundant() {
+    accepts(&format!(
+        "{LINES}fn check(lines: Array<Line>) -> Int {{\n  let amounts = Array.map(lines, (line) => line.amount);\n  return Array.length(amounts);\n}}\n"
+    ));
+    rejects(
+        &format!(
+            "{LINES}fn check(lines: Array<Line>) -> Int {{\n  let amounts = Array.map<Line, Decimal>(lines, (line) => line.amount);\n  return Array.length(amounts);\n}}\n"
+        ),
+        &[EXPLICIT],
+    );
+    rejects(
+        "fn check() -> Int {\n  let none = Array.empty<Int>();\n  let more = Array.map<Int, Int>(none, (item) => item + 1i);\n  return Array.length(more);\n}\n",
+        &[EXPLICIT],
+    );
+    accepts(&format!(
+        "{RUN}fn check() -> Int {{\n  return run((item) => String.length(Int.to_string(item)), 1i);\n}}\n"
+    ));
+    rejects(
+        &format!(
+            "{RUN}fn check() -> Int {{\n  return run<Int>((item) => String.length(Int.to_string(item)), 1i);\n}}\n"
+        ),
+        &[EXPLICIT],
+    );
+}
+
+#[test]
+fn a_function_value_that_needs_a_type_nothing_else_gives_takes_it_from_the_written_arguments() {
+    accepts(&format!(
+        "{RUN}fn check() -> Int {{\n  return run<Int>((item) => 0i, 1i);\n}}\n"
+    ));
+    rejects(
+        &format!("{RUN}fn check() -> Int {{\n  return run((item) => 0i, 1i);\n}}\n"),
+        &["types.generic.infer"],
+    );
+    accepts(&format!(
+        "{RUN}fn check() -> Int {{\n  return run((item) => item + 1i, 1i);\n}}\n"
+    ));
+    rejects(
+        &format!("{RUN}fn check() -> Int {{\n  return run<Int>((item) => item + 1i, 1i);\n}}\n"),
+        &[EXPLICIT],
+    );
+    accepts(&format!(
+        "{LINES}{RUN}fn check() -> Int {{\n  return run<Line>((line) => String.length(Decimal.to_string(line.amount)), 1i);\n}}\n"
+    ));
+    rejects(
+        &format!(
+            "{LINES}{RUN}fn check() -> Int {{\n  return run((line) => String.length(Decimal.to_string(line.amount)), 1i);\n}}\n"
+        ),
+        &["types.generic.infer"],
+    );
+}
+
+#[test]
+fn a_function_value_bound_by_let_has_no_context_and_written_arguments_at_a_later_call_do_not_give_one()
+ {
+    for call in [
+        "Array.map(lines, amount_of)",
+        "Array.map<Line, Decimal>(lines, amount_of)",
+    ] {
+        rejects(
+            &format!(
+                "{LINES}fn check(lines: Array<Line>) -> Int {{\n  let amount_of = (line) => line.amount;\n  let amounts = {call};\n  return Array.length(amounts);\n}}\n"
+            ),
+            &["expressions.function.inference_fails"],
+        );
+    }
+}
+
+#[test]
+fn written_arguments_that_disagree_with_a_function_value_are_a_type_error() {
+    rejects(
+        &format!(
+            "{LINES}fn check(lines: Array<Line>) -> Int {{\n  let amounts = Array.map<Line, Int>(lines, (line) => line.amount);\n  return Array.length(amounts);\n}}\n"
+        ),
+        &["types.conversion.none"],
+    );
+}
+
+#[test]
+fn a_function_value_in_an_argument_of_a_site_that_writes_type_arguments_is_read_once() {
+    accepts(&format!(
+        "{RUN}fn check() -> Int {{\n  return run<Int>((item) => run<Int>((inner) => 0i, 1i), 2i);\n}}\n"
+    ));
 }
 
 #[test]

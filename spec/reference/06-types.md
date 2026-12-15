@@ -525,7 +525,7 @@ fn assume_valid(id: InvoiceId) -> ValidInvoice {
 
 ## 6.10 Generics
 
-Status: Open.
+Status: Draft.
 
 `TypeParams` and `TypeArgs` are in 6.4. Type parameters on functions are in chapter 10.
 
@@ -539,7 +539,7 @@ See [names.case.type_parameter].
 
 [types.generic.infer] **Approved.** Inside a body, the type arguments of a call are inferred. Where nothing gives them, the call writes them after the function name: `Array.empty<Invoice>()`.
 
-[types.generic.explicit] **Open.** Are explicit type arguments allowed when inference already finds them? Can a record value of a generic type name its type arguments, as in `Page<Invoice> { ... }`?
+[types.generic.explicit] **Provisional.** A call, a record value or a variant value writes type arguments only where inference would otherwise fail: `Array.empty<Invoice>()`, `Option.None<Invoice>` and `Tagged<Invoice> { label }`. Inference reads the site as if the type arguments were left out. It uses the type that the place the site is written in expects, such as a returned value, a field or an argument, and the values the site gives, in any order, function values included. Each function value takes its parameter types from that context and from its own body, and a later use never counts ([expressions.function.inference_fails]). Type arguments that this reading already fixes are a compile error, and a program that writes type arguments writes all of them. A written argument is needed when a function value uses a type that nothing else gives before the function value ends, as in `run<Line>((line) => ...)`. Type arguments in a type, such as `Array<Invoice>`, are not affected ([types.generic.args.complete]). Follows [types.generic.infer] and the rule of one form: `[]` is the empty array where the context fixes its type.
 
 See [modules.program.specialise].
 
@@ -556,6 +556,80 @@ type Page<T> = {
 
 fn first<T>(items: Array<T>) -> Option<T> {
   return Array.get(items, 0i);
+}
+```
+
+```tero
+// Valid
+type Tagged<T> = { label: String };
+
+fn label_of(tagged: Tagged<Invoice>) -> String {
+  return tagged.label;
+}
+
+fn late_label() -> String {
+  let tagged = Tagged<Invoice> { label: "late" };
+  return label_of(tagged);
+}
+
+fn no_invoice() -> Option<Invoice> {
+  let nothing = Option.None<Invoice>;
+  return nothing;
+}
+```
+
+```tero
+// Valid
+type Line = { amount: Decimal };
+
+fn run<T>(_: (T) => Int, last: Int) -> Int {
+  return last;
+}
+
+fn size(lines: Array<Line>) -> Int {
+  let amounts = Array.map(lines, (line) => line.amount);
+  let steps = run<Line>((line) => String.length(Decimal.to_string(line.amount)), 1i);
+  return Array.length(amounts) + steps;
+}
+```
+
+```tero
+// Invalid: [types.generic.explicit]
+fn draft_ids() -> Array<InvoiceId> {
+  return Array.empty<InvoiceId>();
+}
+```
+
+```tero
+// Invalid: [types.generic.explicit]
+type Line = { amount: Decimal };
+
+fn count_amounts(lines: Array<Line>) -> Int {
+  let amounts = Array.map<Line, Decimal>(lines, (line) => line.amount);
+  return Array.length(amounts);
+}
+```
+
+```tero
+// Invalid: [types.generic.explicit]
+fn first_amount(amounts: Array<Decimal>) -> Option<Decimal> {
+  return Array.get<Decimal>(amounts, 0i);
+}
+```
+
+```tero
+// Invalid: [types.generic.explicit]
+type Tagged<T> = { label: String };
+
+fn late() -> Tagged<Invoice> {
+  return Tagged<Invoice> { label: "late" };
+}
+```
+
+```tero
+// Invalid: [types.generic.explicit]
+fn nothing() -> Option<Invoice> {
+  return Option.None<Invoice>;
 }
 ```
 

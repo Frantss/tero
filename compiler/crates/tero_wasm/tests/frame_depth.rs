@@ -196,9 +196,9 @@ fn main() -> ExitCode {
   let collision = probe_hash_equal(a, shorter);
   let same = a == b;
   let old = len(a, 0i);
-  let set = Set.insert(small_set(9i, Set.empty<L>()), a);
+  let set = Set.insert(small_set(9i, Set.empty()), a);
   let found = Set.contains(set, b);
-  let map = Map.insert(small_map(9i, Map.empty<L, Int>()), a, n);
+  let map = Map.insert(small_map(9i, Map.empty()), a, n);
   let value = Option.value_or(Map.get(map, b), 0i);
   let count = match catch bubble(4i, n) {
     Result.Err { error: Bad.Deep { list } } => len(list, 0i),

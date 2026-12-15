@@ -1,7 +1,7 @@
 fn Set.empty<T>() -> Set<T>;
 
 fn Set.from_array<T>(items: Array<T>) -> Set<T> {
-  return set_insert_all(items, Set.empty<T>());
+  return set_insert_all(items, Set.empty());
 }
 
 fn set_insert_all<T>(items: Array<T>, built: Set<T>) -> Set<T> {
@@ -33,13 +33,13 @@ fn Set.union<T>(set: Set<T>, other: Set<T>) -> Set<T> {
 
 fn Set.intersection<T>(set: Set<T>, other: Set<T>) -> Set<T> {
   let items = Set.to_array(set);
-  let shared = set_select_loop(items, other, true, Set.empty<T>());
+  let shared = set_select_loop(items, other, true, Set.empty());
   return shared;
 }
 
 fn Set.difference<T>(set: Set<T>, other: Set<T>) -> Set<T> {
   let items = Set.to_array(set);
-  let remaining = set_select_loop(items, other, false, Set.empty<T>());
+  let remaining = set_select_loop(items, other, false, Set.empty());
   return remaining;
 }
 
