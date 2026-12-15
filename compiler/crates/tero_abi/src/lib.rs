@@ -78,6 +78,7 @@ const fn spec(
 pub enum HostImport {
     Write,
     Defect,
+    ExplicitDefect,
     Undecided,
     InternalError,
     SteadyNow,
@@ -87,9 +88,10 @@ pub enum HostImport {
 }
 
 impl HostImport {
-    pub const ALL: [HostImport; 8] = [
+    pub const ALL: [HostImport; 9] = [
         HostImport::Write,
         HostImport::Defect,
+        HostImport::ExplicitDefect,
         HostImport::Undecided,
         HostImport::InternalError,
         HostImport::SteadyNow,
@@ -103,6 +105,9 @@ impl HostImport {
             HostImport::Write => spec("write", &[I32, I32, I32], &[], Milestone::M1),
             HostImport::Undecided => spec("undecided", &[I32, I32], &[], Milestone::M3),
             HostImport::Defect => spec("defect", &[I32, I32], &[], Milestone::M1),
+            HostImport::ExplicitDefect => {
+                spec("explicit_defect", &[I32, I32, I32, I32], &[], Milestone::M3)
+            }
             HostImport::InternalError => spec("internal_error", &[I32], &[], Milestone::M1),
             HostImport::SteadyNow => spec("steady_now", &[], &[I64], Milestone::M3),
             HostImport::WallNow => spec("wall_now", &[], &[I64], Milestone::M3),

@@ -117,6 +117,7 @@ The emitter imports a function only when the program uses it. `ModuleBuilder` re
 | `write` | `(stream: i32, address: i32, len: i32)` | Write UTF-8 bytes to stdout (1) or stderr (2). | M1 |
 | `undecided` | `(rule: i32, site: i32)` | Stop at an Open rule. Report `undecided` with the rule and source location. Never returns. | M3 |
 | `defect` | `(rule: i32, site: i32)` | Stop the program with a defect. Never returns: the host throws. | M1 |
+| `explicit_defect` | `(rule: i32, site: i32, address: i32, len: i32)` | Stop for [memory.defect.explicit]. Read the exact UTF-8 reason from the String view before throwing. Never returns. | M3 |
 | `internal_error` | `(code: i32)` | Stop the program with a bug report. Never returns. | M1 |
 | `steady_now` | `() -> i64` | Steady time in nanoseconds ([host.clock.steady]). | M3 |
 | `wall_now` | `() -> i64` | Wall time in nanoseconds since the Unix epoch. | M3 |
