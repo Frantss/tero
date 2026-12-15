@@ -5,7 +5,7 @@ Three tiers, one command each. Run commands from `compiler/`.
 | Tier | Command | Runs | Use it |
 |---|---|---|---|
 | fast | `scripts/check.sh <category>...`, `--changed [base]`, `--tag`, `--sample <fraction>` | the categories and kinds you name, or your diff touches | while you iterate |
-| full | `scripts/check.sh --full` (= `scripts/gate.sh`) | every test except the slow tier, the web and browser tests, the conformance floors | before every merge |
+| full | `scripts/check.sh --full` (= `scripts/gate.sh`) | everything except the slow tier: every Rust test, the web and browser tests, the conformance floors | before every merge |
 | release | `scripts/check.sh --release` | the full tier, the slow tier, `scripts/bench.sh` | milestone gates and before merging big work |
 
 ## Categories and kinds
@@ -47,9 +47,10 @@ one line in `[[unit]]` and one in `[[kind]]` (a glob such as `tero_wasm/frame_*`
 ## Slow tier
 
 A test that needs more than about twenty seconds in release, or a lot of memory, is `#[ignore = "slow"]` and listed
-under `[[slow]]` in the manifest, so `cargo test` and the gate skip it. `check.sh --release`, `check.sh --slow-only` and `check.sh --slow
-<category>` run those cases by name. Harvested programs that need a long time go in `harvest/<category>/slow/`.
-The slow tier builds in release, whatever `TERO_PROFILE` says. Cases ignored until the language owner decides a rule are listed under `[[blocked]]`; no tier runs them.
+under `[[slow]]` in the manifest, so `cargo test` and the gate skip it. `check.sh --release`,
+`check.sh --slow-only` and `check.sh --slow <category>` run those cases by name, always on release builds. Harvested
+programs that need a long time or a lot of memory go in `harvest/<category>/slow/`. Cases ignored until the
+language owner decides a rule are listed under `[[blocked]]`; no tier runs them.
 
 ## Benchmarks
 
@@ -64,4 +65,8 @@ The benchmarks are not part of the gate.
 program exits with 0, `<name>.end` (`exit N`, or `defect RULE PLACE`). A program that needs other files is a folder
 with `expected.stdout` and `expected.end`. `tero_web/tests/harvest.rs` compiles them, runs them in one host
 process and compares. Each expected output was checked against the Reference; the harvested programs are tagged
-`regression` and `correctness`.
+`regression` and `correctness`. A program that pins an Open rule, a point the Reference leaves unspecified (such as the
+order of calls to a compare function), or a host-dependent stack depth is not harvested. Programs written for the
+`probes` feature have their `probe_` stubs renamed `stub_`, so their output does not depend on it. A leaf with
+more than about forty programs is split into topics (`collections-strings.arrays.*`); the tests that were already
+there sit in `<leaf>.core`.
