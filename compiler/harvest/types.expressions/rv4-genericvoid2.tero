@@ -1,0 +1,2 @@
+fn ignore<T>(_: T) -> Unit { let _ = 1i; }
+fn main() -> ExitCode { ignore(() => 1i); return ExitCode.Success; }

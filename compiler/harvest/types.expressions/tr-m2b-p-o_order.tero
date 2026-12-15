@@ -1,0 +1,20 @@
+from "@tero/host" import { Console, native_console };
+
+type R = { a: Int, b: Int, c: Int };
+needs Console
+fn t(label: String, v: Int) -> Int { Console.print(label); return v; }
+needs Console
+fn s(label: String) -> String { Console.print(label); return label; }
+fn three(x: Int, y: Int, z: Int) -> Int { return x * 100i + y * 10i + z; }
+
+fn main() -> ExitCode {
+  with native_console();
+let a = t("a", 1i) + t("b", 2i) * t("c", 3i);
+  let b = three(t("d", 1i), t("e", 2i), t("f", 3i));
+  let r = R { c: t("g", 1i), a: t("h", 2i), b: t("i", 3i) };
+  let arr = [t("j", 1i), t("k", 2i)];
+  let m = #{ s("l"): t("m", 1i), s("n"): t("o", 2i) };
+  let x = r.a; let y = Array.length(arr); let z = Map.size(m);
+  Console.print("{a} {b} {x} {y} {z}");
+  return ExitCode.Success;
+}

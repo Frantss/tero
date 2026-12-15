@@ -1,0 +1,4 @@
+from "@tero/host" import { Console, native_console };
+needs Console
+fn log(n: Int) -> Int { Console.print("{n}"); return n; }
+fn main() -> ExitCode { with native_console(); let _ = false and log(1i) > 0i; let _ = true or log(2i) > 0i; return ExitCode.Success; }

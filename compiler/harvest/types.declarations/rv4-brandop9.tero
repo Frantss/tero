@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+type Age = brand Int;
+fn main() -> ExitCode { with native_console(); let left = Age { value: 7i }; let right = Age { value: 3i }; let answer = left >= right; Console.print("{answer}"); return ExitCode.Success; }

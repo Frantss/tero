@@ -1,0 +1,5 @@
+
+fn main() -> ExitCode {
+  let _ = Option.None<Int>;
+  return ExitCode.Success;
+}
