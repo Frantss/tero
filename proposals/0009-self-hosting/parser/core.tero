@@ -17,7 +17,9 @@ type Tag =
   | VariantPattern | Wildcard | With | Work;
 
 type Node = { tag: Tag, first: Int, stop: Int, children: Array<Node> };
-type Syntax = | Invalid { rule: String, index: Int };
+type Syntax =
+  | Invalid { rule: String, index: Int }
+  | Range { rule: String, first: Int, stop: Int };
 
 fn node(tag: Tag, first: Int, stop: Int, children: Array<Node>) -> Node {
   return Node { tag, first, stop, children };

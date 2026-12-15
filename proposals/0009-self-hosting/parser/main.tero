@@ -87,6 +87,11 @@ fn render_file(ts: Array<Token>) -> Unit {
   let items = parse_file(ts);
   Array.each(items, (item) => match item {
     FilePart.Parsed { tree } => show(ts, tree),
+    FilePart.Rejected { error: Syntax.Range { rule, first, stop } } => {
+      let start = peek(ts, first).start;
+      let end = peek(ts, stop - 1i).end;
+      Console.print("rule {rule} {start} {end}");
+    },
     FilePart.Rejected { error: Syntax.Invalid { rule, index } } => {
       let site = peek(ts, index);
       Console.print("rule {rule} {site.start} {site.end}");

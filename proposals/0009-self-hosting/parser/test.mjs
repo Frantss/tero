@@ -35,6 +35,13 @@ for (const expr of [
 ]) test(`[expressions.precedence.table] ${expr}`, () => compare(`let value = ${expr};`));
 
 for (const [rule, expr] of [
+  ["expressions.pipe.two_steps", "x |> f(%)"],
+  ["expressions.pipe.placeholder", "x |> f() |> g(%)"],
+  ["expressions.pipe.placeholder", "x |> f(%, %) |> g(%)"],
+  ["expressions.pipe.placeholder_depth", "x |> f(g(%)) |> h(%)"],
+  ["expressions.pipe.placeholder_outside", "f(%)"],
+  ["expressions.pipe.steps", "x |> y |> f(%)"],
+  ["expressions.precedence.pipe_step", "x |> f(%) |> g(%) + 1i"],
   ["expressions.logic.no_mixing", "x and y or z"],
   ["expressions.precedence.chained_comparison", "x < y < z"],
   ["expressions.arithmetic.no_remainder", "x % y"],

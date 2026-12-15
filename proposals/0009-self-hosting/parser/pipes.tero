@@ -1,0 +1,65 @@
+fn step_call(step: Node) -> Option<Node> {
+  return match Array.first(step.children) {
+    Option.Some { value: first } when step.tag == Tag.Try or step.tag == Tag.Catch => step_call(first),
+    Option.Some { ... } | Option.None when step.tag == Tag.Call => Option.Some { value: step },
+    Option.Some { ... } | Option.None => Option.None,
+  };
+}
+
+fn placeholders(tree: Node) -> Int {
+  return match tree.tag == Tag.Placeholder {
+    true => 1i,
+    false when tree.tag == Tag.Pipe => 0i,
+    false => Array.reduce(tree.children, 0i, (total, child) => total + placeholders(child)),
+  };
+}
+
+fails Syntax
+fn pipe_step(ts: Array<Token>, i: Int) -> Node {
+  let step = try prefix(ts, i);
+  return match step_call(step) {
+    Option.None => fail Syntax.Range { rule: "expressions.pipe.steps", first: i, stop: step.stop },
+    Option.Some { value } => {
+      let direct = Array.length(Array.filter(value.children, (arg) => arg.tag == Tag.Placeholder));
+      let total = placeholders(step);
+      return match total == direct, direct == 1i {
+        false, _ => fail Syntax.Range { rule: "expressions.pipe.placeholder_depth", first: i, stop: step.stop },
+        true, false => fail Syntax.Range { rule: "expressions.pipe.placeholder", first: i, stop: step.stop },
+        true, true => step,
+      };
+    },
+  };
+}
+
+fails Syntax
+fn pipe(ts: Array<Token>, start: Int, bar: Int, children: Array<Node>) -> Node {
+  let step = try pipe_step(ts, bar + 1i);
+  let more = Array.append(children, step);
+  return match token(ts, step.stop) {
+    "|>" => {
+      return try pipe(ts, start, step.stop, more);
+    },
+    _ when Array.length(more) == 2i => fail Syntax.Invalid { rule: "expressions.pipe.two_steps", index: bar },
+    _ when power(token(ts, step.stop)) > 0i =>
+      fail Syntax.Invalid { rule: "expressions.precedence.pipe_step", index: step.stop },
+    _ => node(Tag.Pipe, start, step.stop, more),
+  };
+}
+
+fn outside_step(tree: Node) -> Option<Int> {
+  return match Array.first(tree.children) {
+    Option.None when tree.tag == Tag.Placeholder => Option.Some { value: tree.first },
+    Option.Some { value: head } when tree.tag == Tag.Pipe => outside_step(head),
+    Option.Some { ... } | Option.None => outside_children(tree.children),
+  };
+}
+
+fn outside_children(items: Array<Node>) -> Option<Int> {
+  return match items {
+    [] => Option.None,
+    [first, ...rest] => match outside_step(first) {
+      Option.Some { value } => Option.Some { value },
+      Option.None => outside_children(rest),
+    },
+  };
+}

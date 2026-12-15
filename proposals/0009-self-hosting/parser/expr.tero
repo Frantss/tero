@@ -1,6 +1,5 @@
 fn power(op: String) -> Int {
   return match op {
-    "|>" => 1i,
     "and" | "or" => 2i,
     "==" | "!=" | "<" | ">" | "<=" | ">=" => 3i,
     "+" | "-" => 4i,
@@ -11,7 +10,13 @@ fn power(op: String) -> Int {
 
 fails Syntax
 fn expression(ts: Array<Token>, i: Int) -> Node {
-  return try binary(ts, i, 1i);
+  let head = try binary(ts, i, 2i);
+  return match token(ts, head.stop) {
+    "|>" => {
+      return try pipe(ts, i, head.stop, [head]);
+    },
+    _ => head,
+  };
 }
 
 fails Syntax
@@ -36,11 +41,7 @@ fn extend(ts: Array<Token>, left: Node, minimum: Int, previous: String) -> Node 
       fail Syntax.Invalid { rule: "lexical.token.angle", index: i },
     _ => {
       let right = try binary(ts, i + 1i, rank + 1i);
-      let combined = match op {
-        "|>" when left.tag == Tag.Pipe => node(Tag.Pipe, left.first, right.stop, Array.append(left.children, right)),
-        "|>" => node(Tag.Pipe, left.first, right.stop, [left, right]),
-        _ => node(Tag.Binary, left.first, right.stop, [left, right]),
-      };
+      let combined = node(Tag.Binary, left.first, right.stop, [left, right]);
       return try extend(ts, combined, minimum, op);
     },
   };

@@ -211,7 +211,12 @@ fn parse_items(ts: Array<Token>, i: Int, items: Array<FilePart>) -> Array<FilePa
     "" => items,
     _ => match catch declaration(ts, i) {
       Result.Ok { value } => {
-        let item = FilePart.Parsed { tree: value };
+        let item = match outside_step(value) {
+          Option.None => FilePart.Parsed { tree: value },
+          Option.Some { value: index } => FilePart.Rejected {
+            error: Syntax.Invalid { rule: "expressions.pipe.placeholder_outside", index },
+          },
+        };
         return parse_items(ts, value.stop, Array.append(items, item));
       },
       Result.Err { error } => {
