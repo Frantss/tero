@@ -455,7 +455,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "functions.tail.else", status: Status::Provisional, kind: Kind::Uncatalogued, section: "10.7 Recursion and tail calls" },
     RuleInfo { id: "functions.tail.pipe", status: Status::Provisional, kind: Kind::Uncatalogued, section: "10.7 Recursion and tail calls" },
     RuleInfo { id: "functions.tail.handlers", status: Status::Provisional, kind: Kind::Uncatalogued, section: "10.7 Recursion and tail calls" },
-    RuleInfo { id: "functions.tail.function_values", status: Status::Open, kind: Kind::Uncatalogued, section: "10.7 Recursion and tail calls" },
+    RuleInfo { id: "functions.tail.function_values", status: Status::Provisional, kind: Kind::Uncatalogued, section: "10.7 Recursion and tail calls" },
     RuleInfo { id: "capabilities.capability.operations", status: Status::Approved, kind: Kind::Uncatalogued, section: "11.1 Capabilities" },
     RuleInfo { id: "capabilities.capability.sources", status: Status::Approved, kind: Kind::Uncatalogued, section: "11.1 Capabilities" },
     RuleInfo { id: "capabilities.effect.form", status: Status::Approved, kind: Kind::CompileError, section: "11.2 Effect declarations" },

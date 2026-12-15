@@ -550,7 +550,7 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 312 Provis
 | [functions.tail.else] | Provisional | 10.7 Recursion and tail calls |
 | [functions.tail.pipe] | Provisional | 10.7 Recursion and tail calls |
 | [functions.tail.handlers] | Provisional | 10.7 Recursion and tail calls |
-| [functions.tail.function_values] | Open | 10.7 Recursion and tail calls |
+| [functions.tail.function_values] | Provisional | 10.7 Recursion and tail calls |
 | [capabilities.capability.operations] | Approved | 11.1 Capabilities |
 | [capabilities.capability.sources] | Approved | 11.1 Capabilities |
 | [capabilities.effect.form] | Approved | 11.2 Effect declarations |

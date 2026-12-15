@@ -1,6 +1,6 @@
 # 10. Functions
 
-Status: Open.
+Status: Draft.
 
 This chapter defines function declarations, the `needs` and `fails` lines, type namespaces, parameters, the function body, recursion and the entry point. Function values are in chapter 7. Capabilities and handlers are in chapter 11. Failures, `try` and `catch` are in chapter 12.
 
@@ -279,7 +279,7 @@ fn Invoice.is_overdue(invoice: Invoice, today: Date) -> Bool {
 
 ## 10.7 Recursion and tail calls
 
-Status: Open.
+Status: Draft.
 
 [functions.recursion.allowed] **Approved.** A function may call itself, directly or through other functions.
 
@@ -304,7 +304,7 @@ The block of a `catch` is never in tail position ([failures.catch.block]). A cal
 
 [functions.tail.handlers] **Provisional.** A call in tail position is not a tail call while a `with` of the same function is in effect, because the handler is removed and its cleanup runs after the call. Follows [functions.tail.marked], where `catch` isn't a tail call because work follows it.
 
-[functions.tail.function_values] **Open.** It is not decided whether a call to a function value in tail position is a tail call.
+[functions.tail.function_values] **Provisional.** A call through a function value is a tail call under the same conditions as a call to a named function ([functions.tail.position], [functions.tail.handlers]). The guarantee in [functions.tail.guaranteed] applies even when the two kinds of call alternate.
 
 ```tero
 // Valid
