@@ -14,7 +14,7 @@ fn f0 main() -> ExitCode
   local l2 _variant: ExitCode owned
   body source {
     let l0 = call f1() -> Array<Int>
-    let l1 = call intrinsic ArrayLength(l0!) -> Int
+    let l1 = call intrinsic ArrayLength<Int>(l0!) -> Int
     let l2 = variant ExitCode#1 (l1!)
     yield l2!
   }

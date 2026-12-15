@@ -550,6 +550,7 @@ pub struct Call {
     pub callee: Callee,
     pub args: Vec<Operand>,
     pub evidence: Vec<EvidenceRef>,
+    pub type_args: Vec<TypeId>,
     pub result: TypeId,
     pub on_failure: Vec<FailRoute>,
     pub suspends: bool,

@@ -1475,6 +1475,7 @@ fn insert_copies(functions: &mut Vec<Function>, types: &[TypeDef], plans: &[Copy
                         callee: Callee::Function(function),
                         args: vec![argument],
                         evidence: Vec::new(),
+                        type_args: Vec::new(),
                         result: ty,
                         on_failure: Vec::new(),
                         suspends: false,

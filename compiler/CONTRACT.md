@@ -50,6 +50,10 @@ Answers to `BACKEND.md` §12.2 (R1 to R10):
 
 No shared type that T3, T4, T9 or T11 consume changed.
 
+After M4 plain tests:
+
+19. `Call.type_args: Vec<TypeId>` holds the instantiated type arguments of a call to an intrinsic, in declaration order, and is empty for every other callee. A backend that needs the type an intrinsic works on, such as `Expect.equal<T>` for a brand over `Int`, reads it here and does not guess it from the operands, which a literal or a brand construction erases. `tero_core::validate` checks that the types exist and that no other callee has any.
+
 ### Rule assignments
 
 - `rule-owners.txt` now gives every one of the 414 Annex B rules exactly one track and milestone, and a test checks it. It overrides the prefixes of section 9 where they differ.
@@ -2366,6 +2370,7 @@ pub struct Call {
     pub callee: Callee,
     pub args: Vec<Operand>,
     pub evidence: Vec<EvidenceRef>,
+    pub type_args: Vec<TypeId>,
     pub result: TypeId,
     pub on_failure: Vec<FailRoute>,
     pub suspends: bool,
@@ -2642,7 +2647,7 @@ A capability call is a `Call` whose callee is `Operation` or `Machine`, whether 
 
 ### 6.9 Defects and undecided operations
 
-- `Expr::Prim.defect` names the rule of a primitive check ([memory.defect.overflow]). `Call.defects` lists every rule the call can break beyond `UNIVERSAL_DEFECTS` (the intrinsic's catalogue, or `host_defects` for a host operation). `UNIVERSAL_DEFECTS` can happen at any statement (6.3). [host.entry.exit_code] is reported at the entry function's span.
+- `Expr::Prim.defect` names the rule of a primitive check ([memory.defect.overflow]). `Call.defects` lists every rule the call can break beyond `UNIVERSAL_DEFECTS` (the intrinsic's catalogue, or `host_defects` for a host operation). `Call.type_args` is the instantiated type arguments of an intrinsic call (empty otherwise); the lowerer fills it from the checked call, so a generic wrapper gives the type of its own instance. `UNIVERSAL_DEFECTS` can happen at any statement (6.3). [host.entry.exit_code] is reported at the entry function's span.
 - `Expr::Undecided { rule, span, operation }` wraps an operation whose run-time meaning the Reference leaves Open, such as a zero wait ([host.clock.not_positive]). The checker accepted it and `operation` keeps its typed form. A backend compiles a stop at this point that reports `rule` and `span` like a defect: a program that never reaches it runs normally; one that reaches it stops instead of choosing a meaning. `Program.undecided` lists the same uses so a tool can show them before running. When the owner answers, lowering stops wrapping and nothing else changes.
 
 ### 6.10 Machines (M3)

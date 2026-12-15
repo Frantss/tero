@@ -184,6 +184,7 @@ pub fn call(callee: Callee, args: Vec<Operand>, result: TypeId) -> Call {
         callee,
         args,
         evidence: vec![],
+        type_args: Vec::new(),
         result,
         on_failure: vec![],
         suspends: false,

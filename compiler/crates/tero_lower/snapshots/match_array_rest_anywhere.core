@@ -52,7 +52,7 @@ fn f1 ends(l0: Array<Int>) -> Int
             let l3 = array_item l0 back 0 of Array<Int>
             let l4 = array_slice l0! skip 1..1 of Array<Int>
             let l5 = intadd l2!, l3! defect memory.defect.overflow
-            let l6 = call intrinsic ArrayLength(l4!) -> Int
+            let l6 = call intrinsic ArrayLength<Int>(l4!) -> Int
             let l7 = intadd l5!, l6! defect memory.defect.overflow
             yield l7!
           }

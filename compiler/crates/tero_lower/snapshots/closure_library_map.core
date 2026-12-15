@@ -20,7 +20,7 @@ fn f0 main() -> ExitCode
     let l0 = array Array<Int> [1i, 2i]
     let l1 = closure f1 captures [] evidence []
     let l2 = call f2(l0!, l1!) -> Array<Int>
-    let l3 = call intrinsic ArrayLength(l2!) -> Int
+    let l3 = call intrinsic ArrayLength<Int>(l2!) -> Int
     let l4 = variant ExitCode#1 (l3!)
     yield l4!
   }

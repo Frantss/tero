@@ -656,6 +656,27 @@ fn call_defects_are_the_catalogue_of_the_callee() {
     refused(&program, "catalogue");
 }
 
+#[test]
+fn type_arguments_of_a_call_belong_to_intrinsics_and_name_known_types() {
+    let mut c = call(
+        Callee::Intrinsic(IntrinsicFunction::ArrayLength),
+        vec![int(1)],
+        INT,
+    );
+    c.type_args = vec![TypeId(9_999)];
+    let mut program = program_with(vec![]);
+    program.functions[0].locals = vec![scalar("x", INT)];
+    program.functions[0].body = block(vec![let_(0, Expr::Call(c))], success());
+    refused(&program, "type argument");
+
+    let mut c = call(Callee::Function(FunctionId(0)), vec![], EXIT);
+    c.type_args = vec![INT];
+    let mut program = program_with(vec![]);
+    program.functions[0].locals = vec![local("x", EXIT, Ownership::Owned)];
+    program.functions[0].body = block(vec![let_(0, Expr::Call(c))], success());
+    refused(&program, "Call.type_args belongs to intrinsic calls");
+}
+
 fn tero_core_universal() -> Vec<RuleId> {
     UNIVERSAL_DEFECTS.to_vec()
 }

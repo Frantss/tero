@@ -18,7 +18,7 @@ fn f0 main() -> ExitCode
     let l0 = array Array<Int> []
     let l1 = array Array<Int> [4i, 5i, 6i]
     let l2 = call f1(l0!, l1!) -> Array<Int>
-    let l3 = call intrinsic ArrayLength(l2!) -> Int
+    let l3 = call intrinsic ArrayLength<Int>(l2!) -> Int
     let l4 = variant ExitCode#1 (l3!)
     yield l4!
   }
@@ -38,7 +38,7 @@ fn f1 build(l0: Array<Int>, l1: Array<Int>) -> Array<Int>
       case length 1+ source {
         let l2 = array_item l1 front 0 of Array<Int>
         let l3 = array_slice l1! skip 1..0 of Array<Int>
-        let l4 = call intrinsic ArrayLength(l0) -> Int
+        let l4 = call intrinsic ArrayLength<Int>(l0) -> Int
         let l5 = intadd l2!, l4! defect memory.defect.overflow
         let l6 = grow append Array<Int> base l0! args [l5!] consumes true
         tailcall call f1(l6!, l3!) -> Array<Int> modes [reuses l0, borrowed] frontiers [clean, whole]

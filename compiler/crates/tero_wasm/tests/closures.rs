@@ -102,6 +102,7 @@ fn invoke(callee: Operand, args: Vec<Operand>, result: TypeId) -> Expr {
         callee: Callee::Closure(callee),
         args,
         evidence: Vec::new(),
+        type_args: Vec::new(),
         result,
         on_failure: Vec::new(),
         suspends: false,

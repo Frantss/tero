@@ -256,6 +256,100 @@ fn main() -> ExitCode {
 }
 
 #[test]
+fn a_brand_of_a_scalar_is_written_as_its_constructor_however_the_check_reaches_its_values() {
+    let main = with_report(
+        r#"type Code = brand Int;
+type Label = brand String;
+type Flag = brand Bool;
+
+fn code(value: Int) -> Code {
+  return Code { value };
+}
+
+needs Console
+fn through_helper(actual: Code, expected: Code) -> Unit {
+  report("helper", catch Expect.equal(actual, expected));
+}
+
+fn compare<T>(actual: T, expected: T) -> Result<Unit, ExpectFailure> {
+  return catch Expect.equal(actual, expected);
+}
+
+fn compare_again<T>(actual: T, expected: T) -> Result<Unit, ExpectFailure> {
+  return compare(actual, expected);
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  report("literal", catch Expect.equal(Code { value: 1i }, Code { value: 2i }));
+  report("negative", catch Expect.equal(Code { value: -1_000i }, Code { value: 1_000i }));
+  let first = code(3i);
+  let second = code(4i);
+  report("local", catch Expect.equal(first, second));
+  report("mixed", catch Expect.equal(first, Code { value: 5i }));
+  report("mixed swapped", catch Expect.equal(Code { value: 5i }, first));
+  through_helper(Code { value: 6i }, Code { value: 7i });
+  report("generic", compare(Code { value: 8i }, Code { value: 9i }));
+  report("nested generic", compare_again(Code { value: 10i }, Code { value: 11i }));
+  report("generic int", compare_again(12i, 13i));
+  report("label", catch Expect.equal(Label { value: "a" }, Label { value: "b" }));
+  report("flag", catch Expect.equal(Flag { value: true }, Flag { value: false }));
+  report("equal", catch Expect.equal(Code { value: 1i }, Code { value: 1i }));
+  return ExitCode.Success;
+}
+"#,
+    );
+    let run = run_source("expect-equal-brand", &main);
+    assert_eq!(
+        run.stdout,
+        lines(&[
+            "literal: path=<> expected=<Code { value: 2i }> actual=<Code { value: 1i }>",
+            "negative: path=<> expected=<Code { value: 1_000i }> actual=<Code { value: -1_000i }>",
+            "local: path=<> expected=<Code { value: 4i }> actual=<Code { value: 3i }>",
+            "mixed: path=<> expected=<Code { value: 5i }> actual=<Code { value: 3i }>",
+            "mixed swapped: path=<> expected=<Code { value: 3i }> actual=<Code { value: 5i }>",
+            "helper: path=<> expected=<Code { value: 7i }> actual=<Code { value: 6i }>",
+            "generic: path=<> expected=<Code { value: 9i }> actual=<Code { value: 8i }>",
+            "nested generic: path=<> expected=<Code { value: 11i }> actual=<Code { value: 10i }>",
+            "generic int: path=<> expected=<13i> actual=<12i>",
+            r#"label: path=<> expected=<Label { value: "b" }> actual=<Label { value: "a" }>"#,
+            "flag: path=<> expected=<Flag { value: false }> actual=<Flag { value: true }>",
+            "equal: pass",
+        ])
+    );
+    assert_eq!(run.end, exit_line(0));
+}
+
+#[test]
+fn a_brand_of_a_type_without_a_lowering_is_refused_at_its_call_like_the_type_itself() {
+    for (name, declarations, call) in [
+        (
+            "brand of float",
+            "type Ratio = brand Float;",
+            "Expect.equal(Ratio { value: 1.5f }, Ratio { value: 2.5f })",
+        ),
+        (
+            "brand of array",
+            "type Items = brand Array<Int>;",
+            "Expect.equal(Items { value: [1i] }, Items { value: [2i] })",
+        ),
+    ] {
+        let main = format!(
+            "from \"@tero/test\" import {{ Expect, ExpectFailure }};\n{declarations}\nfails ExpectFailure\nfn main() -> ExitCode {{\n  try {call};\n  return ExitCode.Success;\n}}\n"
+        );
+        let diagnostics = diagnostics(&project(&main));
+        assert!(
+            diagnostics.contains("Expect.equal on a type other than Int, Bool and String"),
+            "{name}: {diagnostics}"
+        );
+        assert!(
+            diagnostics.contains(r#""start":{"line":5,"column":7"#),
+            "{name}: {diagnostics}"
+        );
+    }
+}
+
+#[test]
 fn a_check_on_a_type_that_has_no_lowering_yet_is_refused_at_its_call() {
     for (name, declarations, call) in [
         ("float", "", "Expect.equal(1.5f, 1.5f)"),

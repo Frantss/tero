@@ -83,16 +83,31 @@ fn each_test_keeps_its_own_call_operands_and_propagates_the_failure() {
     let text = tero_core::print_program(core(&compilation));
     assert!(
         text.contains(
-            "fn f1 test \"equal numbers\"() -> Unit\n  kind Test; suspends false; tail_group -\n  instance app/plain_test.tero:3:1 test \"equal numbers\" <> []\n  evidence []; captures []; fails [ExpectFailure]\n  body source {\n    yield call intrinsic ExpectEqual(1i, 1i) -> Unit on_failure [ExpectFailure => function]\n  }"
+            "fn f1 test \"equal numbers\"() -> Unit\n  kind Test; suspends false; tail_group -\n  instance app/plain_test.tero:3:1 test \"equal numbers\" <> []\n  evidence []; captures []; fails [ExpectFailure]\n  body source {\n    yield call intrinsic ExpectEqual<Int>(1i, 1i) -> Unit on_failure [ExpectFailure => function]\n  }"
         ),
         "{text}"
     );
     assert!(
         text.contains(
-            "fn f2 test \"different numbers\"() -> Unit\n  kind Test; suspends false; tail_group -\n  instance app/plain_test.tero:7:1 test \"different numbers\" <> []\n  evidence []; captures []; fails [ExpectFailure]\n  body source {\n    yield call intrinsic ExpectEqual(1i, 2i) -> Unit on_failure [ExpectFailure => function]\n  }"
+            "fn f2 test \"different numbers\"() -> Unit\n  kind Test; suspends false; tail_group -\n  instance app/plain_test.tero:7:1 test \"different numbers\" <> []\n  evidence []; captures []; fails [ExpectFailure]\n  body source {\n    yield call intrinsic ExpectEqual<Int>(1i, 2i) -> Unit on_failure [ExpectFailure => function]\n  }"
         ),
         "{text}"
     );
+}
+
+#[test]
+fn an_equality_check_carries_the_type_it_compares_whatever_its_operands_are() {
+    let source = format!(
+        "{EXPECT_FAILURE}type Code = brand Int;\n\nfails ExpectFailure\nfn same<T>(actual: T, expected: T) -> Unit {{\n  try Expect.equal(actual, expected);\n}}\n\ntest \"brands\" {{\n  try Expect.equal(Code {{ value: 1i }}, Code {{ value: 2i }});\n  try same(Code {{ value: 3i }}, Code {{ value: 4i }});\n}}\n"
+    );
+    let compilation = lowered(&source, PLAIN);
+    let text = tero_core::print_program(core(&compilation));
+    assert_eq!(
+        text.matches("call intrinsic ExpectEqual<Code>(").count(),
+        2,
+        "{text}"
+    );
+    assert!(!text.contains("ExpectEqual<Int>"), "{text}");
 }
 
 #[test]

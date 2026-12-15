@@ -62,7 +62,7 @@ Files inside `tero_wasm/src/` and their owners (section 10):
 | `closures.rs` | B6 | `Closure`, closure calls, closure descriptors |
 | `arith.rs` | B7 | `Prim` on Int, Float, Decimal and Bool, checked Int arithmetic |
 | `intrinsics.rs` | B8 | `Callee::Intrinsic`, `Grow`, `MatchTemplate`, map and set literals |
-| `expect.rs` | B8 | `Expect.equal` on Int, Bool and String: ordinary equality, and `literal_T` of both values only on a mismatch |
+| `expect.rs` | B8 | `Expect.equal` on Int, Bool and String and their brands: the compared type is `Call.type_args[0]`, ordinary equality, and `literal_T` of both values only on a mismatch |
 | `frame.rs` | B9 | returns, `BlockEnd::TailCall`, self tail calls as loops, the mapper chain |
 | `suspend.rs` | B10 | suspendable functions: frames, resume points, cancellation paths |
 | `machines.rs` | B13 | machine callbacks |

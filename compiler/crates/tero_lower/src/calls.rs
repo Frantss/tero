@@ -141,6 +141,7 @@ impl FnLower<'_, '_> {
                     callee: Callee::Function(id),
                     args,
                     evidence,
+                    type_args: Vec::new(),
                     result,
                     on_failure,
                     suspends: false,
@@ -156,6 +157,7 @@ impl FnLower<'_, '_> {
                     callee: Callee::Closure(operand),
                     args,
                     evidence: Vec::new(),
+                    type_args: Vec::new(),
                     result,
                     on_failure: Vec::new(),
                     suspends: false,
@@ -211,6 +213,7 @@ impl FnLower<'_, '_> {
                     },
                     args,
                     evidence,
+                    type_args: Vec::new(),
                     result,
                     on_failure,
                     suspends: false,
@@ -244,6 +247,7 @@ impl FnLower<'_, '_> {
                     },
                     args,
                     evidence: Vec::new(),
+                    type_args: Vec::new(),
                     result,
                     on_failure,
                     suspends: false,
@@ -266,7 +270,6 @@ impl FnLower<'_, '_> {
         plan: &RoutePlan,
         _b: &mut BlockBuilder,
     ) -> Lowered<CoreExpr> {
-        let _ = type_args;
         let definition = self.l.def(def);
         let namespace = definition
             .namespace
@@ -348,6 +351,7 @@ impl FnLower<'_, '_> {
                     callee: Callee::Intrinsic(function),
                     args,
                     evidence: Vec::new(),
+                    type_args,
                     result,
                     on_failure,
                     suspends: false,

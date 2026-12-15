@@ -1,5 +1,5 @@
 use tero_abi::{offset, status};
-use tero_core::{Call, Literal, Operand, TypeId, TypeKind};
+use tero_core::{Call, TypeId, TypeKind};
 use wasm_encoder::{BlockType, ValType};
 
 use crate::EmitError;
@@ -77,41 +77,13 @@ impl FunctionEmitter<'_, '_> {
     }
 
     fn compared_type(&self, call: &Call) -> Result<TypeId, EmitError> {
-        let mut literal = None;
-        for argument in &call.args {
-            match argument {
-                Operand::Literal(value) => literal = literal.or(Some(value)),
-                _ => {
-                    let ty = self.operand_type(argument)?;
-                    return self.supported_type(ty, call);
-                }
-            }
-        }
-        let kind = match literal {
-            Some(Literal::Int(_)) => TypeKind::Int,
-            Some(Literal::Bool(_)) => TypeKind::Bool,
-            Some(Literal::String(_)) => TypeKind::String,
-            _ => return Err(self.expect_unsupported(call)),
+        let [ty] = call.type_args.as_slice() else {
+            return Err(EmitError::Internal(
+                "Expect.equal has one type argument".to_string(),
+            ));
         };
-        let program = self.emitter.program;
-        program
-            .types
-            .iter()
-            .enumerate()
-            .find(|(index, def)| {
-                def.kind == kind
-                    && !program
-                        .brands
-                        .iter()
-                        .any(|(brand, _)| brand.0 as usize == *index)
-            })
-            .map(|(index, _)| TypeId(index as u32))
-            .ok_or_else(|| EmitError::Internal(format!("the program has no {kind:?} type")))
-    }
-
-    fn supported_type(&self, ty: TypeId, call: &Call) -> Result<TypeId, EmitError> {
-        match self.emitter.program.type_def(ty).kind {
-            TypeKind::Int | TypeKind::Bool | TypeKind::String => Ok(ty),
+        match self.emitter.program.type_def(*ty).kind {
+            TypeKind::Int | TypeKind::Bool | TypeKind::String => Ok(*ty),
             _ => Err(self.expect_unsupported(call)),
         }
     }

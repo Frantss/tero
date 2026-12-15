@@ -55,7 +55,7 @@ fn f2 build.closure0(l0: Int) -> Int
   local l2 _call: Int scalar
   local l3 _value: Int scalar
   body source {
-    let l2 = call intrinsic ArrayLength(l1!) -> Int
+    let l2 = call intrinsic ArrayLength<Int>(l1!) -> Int
     let l3 = intadd l2!, l0! defect memory.defect.overflow
     yield l3!
   }

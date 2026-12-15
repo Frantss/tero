@@ -435,7 +435,17 @@ impl Printer<'_> {
                 evidence_text(handler)
             ),
         };
-        let mut text = format!("call {callee}({})", self.operands(&call.args));
+        let type_args = if call.type_args.is_empty() {
+            String::new()
+        } else {
+            let names: Vec<String> = call
+                .type_args
+                .iter()
+                .map(|ty| self.type_name(*ty))
+                .collect();
+            format!("<{}>", names.join(", "))
+        };
+        let mut text = format!("call {callee}{type_args}({})", self.operands(&call.args));
         if !call.evidence.is_empty() {
             text.push_str(&format!(
                 " evidence [{}]",

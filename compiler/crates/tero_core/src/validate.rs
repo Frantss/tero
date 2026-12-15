@@ -928,8 +928,14 @@ impl Validator<'_> {
                 if !call.defects.is_empty() {
                     return fail("Call.defects belongs to intrinsic and host calls");
                 }
+                if !call.type_args.is_empty() {
+                    return fail("Call.type_args belongs to intrinsic calls");
+                }
             }
             Callee::Intrinsic(intrinsic) => {
+                for ty in &call.type_args {
+                    self.type_in_range(*ty, "intrinsic call type argument")?;
+                }
                 let entry = tero_library::INTRINSICS
                     .iter()
                     .find(|entry| entry.intrinsic == Intrinsic::Function(*intrinsic));
