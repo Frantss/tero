@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readFileSync, readdirSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { test } from "node:test";
 import { buildOracle } from "../lexer/oracle.mjs";
 import { parse } from "./run.mjs";
@@ -12,9 +12,9 @@ const oracle = buildOracle(compiler, join(here, "oracle.rs"),
   ["tero_base", "tero_lexer", "tero_ast", "tero_parser"]);
 const diagnostic = row => /^(rule|undecided) /.test(row);
 
-async function compare(input, issue) {
-  const expected = execFileSync(oracle, { input, encoding: "utf8" }).trimEnd().split("\n").filter(Boolean);
-  const actual = await parse(input);
+async function compare(input, issue, mode = "source") {
+  const expected = execFileSync(oracle, [mode], { input, encoding: "utf8" }).trimEnd().split("\n").filter(Boolean);
+  const actual = await parse(input, mode === "source" ? mode : "build");
   if (issue) {
     assert.deepEqual(actual.filter(diagnostic), expected.filter(diagnostic));
     assert.ok(actual.some(row => row.startsWith(`rule ${issue} `)));
@@ -68,7 +68,15 @@ for (const expr of [
 test("[matching.match.expression] a bare variant before the arms", () =>
   compare("let result = match kind == Kind.Eof { true => 1i, false => 0i };"));
 
-for (const name of ["hello", "tour_effects", "tour_failures", "tour_matching"]) {
-  test(`[capabilities.handler.form] ${name}`, () =>
-    compare(readFileSync(join(compiler, "programs", name, "app/main.tero"), "utf8")));
+for (const [label, directory] of [
+  ["parser", here], ["lexer", join(here, "../lexer")],
+  ["cli", join(here, "../../0007-cli-builder/spike")],
+  ["config", join(here, "../../0008-configuration-manager/spike")],
+  ["programs", join(compiler, "programs")],
+]) {
+  for (const file of readdirSync(directory, { recursive: true }).filter(f => f.endsWith(".tero")).sort()) {
+    const mode = basename(file) === "project.tero" ? "project" : basename(file) === "mod.tero" ? "module" : "source";
+    test(`[notation.grammar] ${label}/${file}`, () =>
+      compare(readFileSync(join(directory, file), "utf8"), undefined, mode));
+  }
 }

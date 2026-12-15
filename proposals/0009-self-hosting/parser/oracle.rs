@@ -84,7 +84,12 @@ fn main() {
     let mut text = String::new();
     io::stdin().read_to_string(&mut text).unwrap();
     let mut map = SourceMap::default();
-    let id = map.add("input.tero", &text, FileKind::Source, Origin::User);
+    let kind = match std::env::args().nth(1).as_deref() {
+        Some("project") => FileKind::Project,
+        Some("module") => FileKind::Module,
+        _ => FileKind::Source,
+    };
+    let id = map.add("input.tero", &text, kind, Origin::User);
     let file = map.get(id);
     let mut diagnostics = Diagnostics::new();
     let tokens = tero_lexer::lex(file, &mut diagnostics);
