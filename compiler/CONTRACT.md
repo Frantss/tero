@@ -2671,6 +2671,12 @@ Every machine callback takes the machine's evidence (`Machine.evidence`, bound b
 
 In a test build, `Program.tests` lists every `test` (`integration` ones only when asked) and `Program.suites` every suite; `Expr::Check` runs a suite's cases with the handlers in place ([host.test.check_suite]).
 
+- `SuiteId` is the position in `Program.suites`, which follows declaration order. `SuiteDef.params` are the parameter types of the suite and `cases` its cases in source order.
+- A case function has kind `SuiteCase` and takes exactly `SuiteDef.params` as its parameters, with no evidence and no captures. Its `fails` are the failures of that case alone. Each case has its own locals.
+- `Check.args` has one operand for each parameter, evaluated once, where the `check` stands; every case receives the same values. A `Check` appears only in a `Test` or `SuiteCase` function, also inside the region of a `with` statement, and has no failure routes: a failed case is reported on its own line, not passed on. A suite case may check another suite.
+- A function that contains a `Check` suspends when any case of that suite suspends.
+- Lowering does not yet build a suite that has a `needs` line, nor a `check` of one, nor a generated argument (`any`). The checker reports each with `Diagnostic::not_implemented` for `Pass::Tests` and the build stops before lowering.
+
 ### 6.12 Time fields
 
 `Expr::TimeField { value, ty, field }` reads one field of an intrinsic time value ([prelude.time.fields], [prelude.duration.fields], [prelude.instant.more]). `ty` must be `TypeKind::Time(kind)` and the type of `value`. `field` indexes `tero_core::time_kind_fields(kind)`, which is `tero_library::time_fields` for that kind. The result type is the one the entry names: `Int`, `Bool`, `String` or the `TimeZone` type. The validator refuses a `ty` that is not a time type, a `field` out of range and a receiver of another type. The read never fails and never defects. A `String` or `TimeZone` result is a new value, so it does not share storage with `value`.

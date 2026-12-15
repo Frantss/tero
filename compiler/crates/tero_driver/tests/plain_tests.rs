@@ -228,40 +228,81 @@ fn stops_as_not_implemented(test_file: &str) {
     );
 }
 
-#[test]
-fn a_suite_still_stops_as_not_implemented() {
-    stops_as_not_implemented(&format!(
-        "{EXPECT}suite Same(value: Int) {{\n  \"is itself\" {{\n    try Expect.equal(value, value);\n  }}\n}}\n"
-    ));
-}
+const SAME: &str =
+    "suite Same(value: Int) {\n  \"is itself\" {\n    try Expect.equal(value, value);\n  }\n}\n\n";
+const NEEDY: &str = "needs Journal\nsuite Needy {\n  \"writes\" {\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n}\n\n";
 
-#[test]
-fn a_check_statement_still_stops_as_not_implemented_next_to_plain_tests() {
-    stops_as_not_implemented(&format!(
-        "{EXPECT}suite Same(value: Int) {{\n  \"is itself\" {{\n    try Expect.equal(value, value);\n  }}\n}}\n\ntest \"plain\" {{\n  try Expect.equal(1i, 1i);\n}}\n\ntest \"suite\" {{\n  check Same(1i);\n}}\n"
-    ));
-}
-
-#[test]
-fn the_unsupported_construct_is_where_the_diagnostic_points() {
-    let compilation = lowered(
-        &format!(
-            "{EXPECT}test \"suite\" {{\n  check Same(1i);\n}}\n\nsuite Same(value: Int) {{\n  \"is itself\" {{\n    try Expect.equal(value, value);\n  }}\n}}\n"
-        ),
-        PLAIN,
-    );
-    let diagnostic = compilation
+fn unimplemented_at(test_file: &str) -> (u32, u32) {
+    let compilation = lowered(test_file, PLAIN);
+    let diagnostics: Vec<_> = compilation
         .diagnostics
         .iter()
-        .find(|diagnostic| diagnostic.code == Code::NotImplemented(Pass::Tests))
-        .expect("not implemented");
-    let file = compilation.sources.get(diagnostic.span.file);
+        .filter(|diagnostic| diagnostic.code == Code::NotImplemented(Pass::Tests))
+        .collect();
+    assert_eq!(diagnostics.len(), 1, "{test_file}");
+    assert!(
+        compilation
+            .diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.code == Code::NotImplemented(Pass::Tests)),
+        "{test_file}"
+    );
+    let file = compilation.sources.get(diagnostics[0].span.file);
     assert_eq!(file.path, FILE);
-    assert_eq!(file.line_col(diagnostic.span.start), (4, 3));
+    file.line_col(diagnostics[0].span.start)
+}
+
+#[test]
+fn a_plain_suite_lowers_whether_or_not_a_test_checks_it() {
+    let compilation = lowered(&format!("{EXPECT}{SAME}"), PLAIN);
+    let program = core(&compilation);
+    assert_eq!(tero_core::validate(program), Ok(()));
+    assert_eq!(program.suites.len(), 1);
+    assert!(program.tests.is_empty());
+}
+
+#[test]
+fn a_suite_with_a_needs_line_still_stops_as_not_implemented_at_its_name() {
+    assert_eq!(
+        unimplemented_at(&format!("{EXPECT}{JOURNAL}{NEEDY}")),
+        (19, 7)
+    );
+    stops_as_not_implemented(&format!("{EXPECT}{JOURNAL}{NEEDY}"));
+}
+
+#[test]
+fn a_generated_argument_still_stops_as_not_implemented_next_to_plain_tests() {
+    let source = format!(
+        "{EXPECT}{SAME}test \"plain\" {{\n  try Expect.equal(1i, 1i);\n}}\n\ntest \"generated\" {{\n  check Same(any Int);\n}}\n"
+    );
+    stops_as_not_implemented(&source);
+    assert_eq!(unimplemented_at(&source), (14, 3));
+    let ranged = source.replace("any Int", "any 1i..=5i");
+    assert_eq!(unimplemented_at(&ranged), (14, 3));
+}
+
+#[test]
+fn a_check_of_a_suite_with_a_needs_line_stops_where_the_check_is() {
+    let source = format!(
+        "{EXPECT}{JOURNAL}test \"provided\" {{\n  with memory_journal();\n  check Needy;\n}}\n\n{NEEDY}"
+    );
+    assert_eq!(unimplemented_at(&source), (20, 3));
+}
+
+#[test]
+fn a_generated_check_in_a_suite_case_stops_where_the_check_is() {
+    let source = format!(
+        "{EXPECT}{SAME}suite Outer {{\n  \"nests\" {{\n    check Same(any Int);\n  }}\n}}\n"
+    );
+    assert_eq!(unimplemented_at(&source), (11, 5));
 }
 
 fn rejected(test_file: &str, mode: BuildMode) -> Vec<(String, u32, u32)> {
     rejected_beside_fallbacks(test_file, mode, 0)
+}
+
+fn rejected_beside_needs(test_file: &str, mode: BuildMode) -> Vec<(String, u32, u32)> {
+    rejected_beside_fallbacks(test_file, mode, 1)
 }
 
 fn rejected_beside_fallbacks(
@@ -430,10 +471,6 @@ const CACHE: &str = "effect Cache {\n  get(key: String) -> Int;\n}\n\nhandler me
 const USED: &str = "[capabilities.needs.used]";
 const HANDLER_NEEDS: &str = "[capabilities.with.handler_needs]";
 
-fn rejected_suite(test_file: &str, mode: BuildMode) -> Vec<(String, u32, u32)> {
-    rejected_beside_fallbacks(test_file, mode, 1)
-}
-
 fn suite_source(prelude: &str, suite: &str, test_body: &str) -> String {
     format!(
         "{EXPECT}{JOURNAL}{prelude}{suite}\ntest \"checks\" {{\n{test_body}  check Subject;\n}}\n"
@@ -444,7 +481,7 @@ fn suite_source(prelude: &str, suite: &str, test_body: &str) -> String {
 fn a_suite_whose_need_the_checking_test_does_not_provide_is_rejected_at_the_check() {
     let suite = "needs Journal\nsuite Subject {\n  \"writes\" {\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n}\n";
     assert_eq!(
-        rejected_suite(&suite_source("", suite, ""), PLAIN),
+        rejected_beside_needs(&suite_source("", suite, ""), PLAIN),
         [(COMPLETE.to_string(), 27, 3)]
     );
 }
@@ -463,7 +500,7 @@ fn a_provider_in_the_test_covers_a_check_of_a_parameterised_suite_with_generated
     stops_as_not_implemented(&source);
     let unprovided = source.replace("  with memory_journal();\n", "");
     assert_eq!(
-        rejected_suite(&unprovided, PLAIN),
+        rejected_beside_needs(&unprovided, PLAIN),
         [(COMPLETE.to_string(), 27, 3)]
     );
 }
@@ -472,7 +509,7 @@ fn a_provider_in_the_test_covers_a_check_of_a_parameterised_suite_with_generated
 fn a_suite_that_uses_a_capability_its_needs_line_does_not_list_is_rejected_at_the_use() {
     let suite = "suite Subject {\n  \"writes\" {\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n}\n";
     assert_eq!(
-        rejected_suite(&suite_source("", suite, ""), PLAIN),
+        rejected(&suite_source("", suite, ""), PLAIN),
         [(COMPLETE.to_string(), 20, 5)]
     );
 }
@@ -481,7 +518,7 @@ fn a_suite_that_uses_a_capability_its_needs_line_does_not_list_is_rejected_at_th
 fn a_handler_put_in_place_in_one_case_does_not_provide_the_capability_in_another() {
     let suite = "suite Subject {\n  \"provided\" {\n    with memory_journal();\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n  \"bare\" {\n    Journal.write(\"y\");\n    try Expect.equal(2i, 2i);\n  }\n}\n";
     assert_eq!(
-        rejected_suite(&suite_source("", suite, ""), PLAIN),
+        rejected(&suite_source("", suite, ""), PLAIN),
         [(COMPLETE.to_string(), 25, 5)]
     );
 }
@@ -495,7 +532,7 @@ fn needs_used_in_different_cases_are_aggregated_for_the_suite_and_the_check() {
         "  with memory_journal();\n  with memory_cache();\n",
     ));
     assert_eq!(
-        rejected_suite(
+        rejected_beside_needs(
             &suite_source(CACHE, suite, "  with memory_journal();\n"),
             PLAIN
         ),
@@ -507,7 +544,7 @@ fn needs_used_in_different_cases_are_aggregated_for_the_suite_and_the_check() {
 fn a_need_that_no_case_uses_is_rejected_as_unused() {
     let suite = "needs Cache, Journal\nsuite Subject {\n  \"journal\" {\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n}\n";
     assert_eq!(
-        rejected_suite(
+        rejected_beside_needs(
             &suite_source(
                 CACHE,
                 suite,
@@ -523,7 +560,7 @@ fn a_need_that_no_case_uses_is_rejected_as_unused() {
 fn a_handler_dependency_installed_in_a_case_is_a_need_of_the_suite() {
     let suite = "suite Subject {\n  \"cached\" {\n    with logging_cache();\n    try Expect.equal(Cache.get(\"k\"), 0i);\n  }\n}\n";
     assert_eq!(
-        rejected_suite(
+        rejected(
             &format!(
                 "{EXPECT}{JOURNAL}{LOGGING_CACHE}{suite}\ntest \"checks\" {{\n  check Subject;\n}}\n"
             ),
@@ -536,7 +573,7 @@ fn a_handler_dependency_installed_in_a_case_is_a_need_of_the_suite() {
         "{EXPECT}{JOURNAL}{LOGGING_CACHE}{declared}\ntest \"checks\" {{\n  check Subject;\n}}\n"
     );
     assert_eq!(
-        rejected_suite(&source, PLAIN),
+        rejected_beside_needs(&source, PLAIN),
         [(COMPLETE.to_string(), 39, 3)]
     );
     stops_as_not_implemented(&source.replace(
@@ -552,7 +589,7 @@ fn a_suite_that_checks_another_suite_needs_what_the_inner_suite_needs() {
         "{EXPECT}{JOURNAL}{inner}suite Subject {{\n  \"nested\" {{\n    check Inner;\n  }}\n}}\n"
     );
     assert_eq!(
-        rejected_suite(&bare, PLAIN),
+        rejected_beside_needs(&bare, PLAIN),
         [(COMPLETE.to_string(), 28, 5)]
     );
     let listed = bare.replace("suite Subject", "needs Journal\nsuite Subject");

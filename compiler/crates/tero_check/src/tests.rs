@@ -1,9 +1,9 @@
 use tero_ast::visit::{Visit, walk_test_body};
-use tero_ast::{Expr, ExprKind, Item, Stmt, TestBody, TestStmt};
+use tero_ast::{CheckArg, CheckStmt, Expr, ExprKind, Item, Stmt, TestBody, TestStmt};
 use tero_base::{Diagnostic, Diagnostics, Pass, Span};
 use tero_library::StdModule;
 use tero_project::ModuleKind;
-use tero_resolve::{DefId, DefKind};
+use tero_resolve::{DefId, DefKind, Res};
 use tero_types::{Ty, TypedProgram};
 
 use crate::CheckInput;
@@ -50,15 +50,48 @@ pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &
             }
         }
     }
-    if let Some(span) = first_unsupported(input) {
+    if let Some((span, message)) = first_unsupported(input, typed) {
         diagnostics.push(Diagnostic {
-            message: "suites and `check` statements are not implemented yet".to_string(),
+            message: message.to_string(),
             ..Diagnostic::not_implemented(Pass::Tests, span)
         });
     }
 }
 
-fn first_unsupported(input: &CheckInput) -> Option<Span> {
+fn first_unsupported(input: &CheckInput, typed: &TypedProgram) -> Option<(Span, &'static str)> {
+    let needs_evidence = |suite: DefId| {
+        typed
+            .signatures
+            .get(&suite)
+            .is_some_and(|signature| !signature.needs.is_empty())
+    };
+    let unsupported_check = |check: &CheckStmt| {
+        if check
+            .args
+            .iter()
+            .any(|argument| !matches!(argument, CheckArg::Value(_)))
+        {
+            return Some((
+                check.span,
+                "generated arguments of `check` are not implemented yet",
+            ));
+        }
+        match input.resolved.res(check.suite.id) {
+            Some(Res::Def(suite)) if needs_evidence(suite) => Some((
+                check.span,
+                "`check` of a suite with a `needs` line is not implemented yet",
+            )),
+            _ => None,
+        }
+    };
+    let body_unsupported = |body: &TestBody| {
+        body.statements
+            .iter()
+            .find_map(|statement| match statement {
+                TestStmt::Check(check) => unsupported_check(check),
+                TestStmt::Stmt(_) => None,
+            })
+    };
     input
         .program
         .files
@@ -66,15 +99,17 @@ fn first_unsupported(input: &CheckInput) -> Option<Span> {
         .filter(|file| input.is_user_file(file.file))
         .flat_map(|file| &file.items)
         .find_map(|item| match item {
-            Item::Suite(suite) => Some(suite.name.span),
-            Item::Test(test) => test
-                .body
-                .statements
+            Item::Suite(suite) if suite.needs.as_ref().is_some_and(|needs| !needs.is_empty()) => {
+                Some((
+                    suite.name.span,
+                    "a suite with a `needs` line is not implemented yet",
+                ))
+            }
+            Item::Suite(suite) => suite
+                .cases
                 .iter()
-                .find_map(|statement| match statement {
-                    TestStmt::Check(check) => Some(check.span),
-                    TestStmt::Stmt(_) => None,
-                }),
+                .find_map(|case| body_unsupported(&case.body)),
+            Item::Test(test) => body_unsupported(&test.body),
             _ => None,
         })
 }

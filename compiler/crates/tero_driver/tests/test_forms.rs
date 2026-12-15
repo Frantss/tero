@@ -139,7 +139,7 @@ fn building_a_function_value_that_holds_a_check_does_not_run_it() {
 
 #[test]
 fn a_suite_check_statement_counts_as_a_check() {
-    assert_clean_but_unimplemented(&format!(
+    assert_clean(&format!(
         "{EXPECT}suite Stages(days: Int) {{\n  \"works\" {{\n    try Expect.equal(days, days);\n  }}\n}}\n\ntest \"stages\" {{\n  check Stages(1i);\n}}\n"
     ));
 }
@@ -215,7 +215,7 @@ fn a_suite_case_whose_calls_use_the_parameters_and_cannot_fail_with_expect_failu
 
 #[test]
 fn a_suite_case_that_calls_a_helper_failing_with_expect_failure_has_a_check() {
-    assert_clean_but_unimplemented(&format!(
+    assert_clean(&format!(
         "{EXPECT_FAILURE}fails ExpectFailure\nfn same(left: Int, right: Int) -> Unit {{\n  try Expect.equal(left, right);\n}}\n\nsuite Stages(days: Int) {{\n  \"helper\" {{\n    try same(days, days);\n  }}\n}}\n"
     ));
 }
@@ -230,7 +230,7 @@ fn a_suite_case_that_calls_a_helper_failing_with_another_type_has_no_check() {
 
 #[test]
 fn a_suite_case_that_only_checks_another_suite_has_a_check() {
-    assert_clean_but_unimplemented(&format!(
+    assert_clean(&format!(
         "{EXPECT}suite Inner {{\n  \"works\" {{\n    try Expect.equal(1i, 1i);\n  }}\n}}\n\nsuite Outer {{\n  \"nests\" {{\n    check Inner;\n  }}\n}}\n"
     ));
 }
@@ -250,7 +250,7 @@ fn only_the_suite_cases_without_a_check_are_diagnosed() {
 
 #[test]
 fn every_suite_case_sees_the_parameters_and_keeps_its_locals() {
-    assert_clean_but_unimplemented(&format!(
+    assert_clean(&format!(
         "{EXPECT}suite Stages(days: Int, label: String) {{\n  \"number\" {{\n    let value = days + 1i;\n    try Expect.equal(value, 2i);\n  }}\n  \"text\" {{\n    let value = label;\n    try Expect.equal(value, \"text\");\n  }}\n}}\n"
     ));
 }
@@ -270,7 +270,7 @@ fn a_type_error_in_an_earlier_or_later_suite_case_is_reported_and_the_other_case
 
 #[test]
 fn a_suite_parameter_used_in_one_case_only_is_used() {
-    assert_clean_but_unimplemented(&format!(
+    assert_clean(&format!(
         "{EXPECT}suite Stages(days: Int, label: String) {{\n  \"first\" {{\n    try Expect.equal(days, days);\n  }}\n  \"second\" {{\n    try Expect.equal(label, label);\n  }}\n}}\n"
     ));
 }
@@ -307,14 +307,14 @@ fn checked_in_test(statements: &str) -> String {
 
 #[test]
 fn a_check_of_a_suite_with_matching_arguments_is_clean() {
-    assert_clean_but_unimplemented(&checked_in_test(
+    assert_clean(&checked_in_test(
         "  check StageFor(1i, \"one\");\n  check StageFor(2i + 3i, \"ab\");\n  check Always;\n",
     ));
 }
 
 #[test]
 fn a_check_argument_may_use_a_local_of_the_test() {
-    assert_clean_but_unimplemented(&checked_in_test(
+    assert_clean(&checked_in_test(
         "  let days = 4i;\n  check StageFor(days + 1i, \"day\");\n",
     ));
 }
@@ -362,7 +362,7 @@ fn a_type_error_inside_a_check_argument_is_diagnosed() {
 
 #[test]
 fn a_check_inside_a_suite_case_is_checked_against_the_suite_parameters() {
-    assert_clean_but_unimplemented(&format!(
+    assert_clean(&format!(
         "{EXPECT}{STAGE_FOR}suite Outer(days: Int, label: String) {{\n  \"nests\" {{\n    check StageFor(days, label);\n    check StageFor(days + 1i, \"nested\");\n  }}\n}}\n"
     ));
 }
@@ -478,7 +478,7 @@ fn a_test_body_that_ends_with_a_fail_or_a_check_is_a_valid_block() {
     assert_clean(&format!(
         "{EXPECT}{BROKEN}test \"fails last\" {{\n  try Expect.equal(1i, 1i);\n  fail Broken.Broken;\n}}\n"
     ));
-    assert_clean_but_unimplemented(&format!(
+    assert_clean(&format!(
         "{EXPECT}{ALWAYS}test \"check last\" {{\n  let _ = 1i;\n  check Always;\n}}\n"
     ));
 }

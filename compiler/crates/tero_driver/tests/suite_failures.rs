@@ -153,15 +153,26 @@ fn a_check_argument_failure_does_not_leak_into_the_next_statement() {
     );
 }
 
+fn unimplemented_count(source: &str) -> usize {
+    compiled(source)
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| matches!(diagnostic.code, Code::NotImplemented(_)))
+        .count()
+}
+
 #[test]
-fn a_suite_and_its_checks_still_stop_the_build_as_not_implemented() {
-    let compilation = compiled("test \"table\" {\n  check Table(try risky(), 1i);\n}\n");
+fn a_plain_check_with_a_failing_argument_no_longer_stops_the_build() {
     assert_eq!(
-        compilation
-            .diagnostics
-            .iter()
-            .filter(|diagnostic| matches!(diagnostic.code, Code::NotImplemented(_)))
-            .count(),
+        unimplemented_count("test \"table\" {\n  check Table(try risky(), 1i);\n}\n"),
+        0
+    );
+}
+
+#[test]
+fn a_generated_argument_still_stops_the_build_as_not_implemented() {
+    assert_eq!(
+        unimplemented_count("test \"table\" {\n  check Table(any Int, 1i);\n}\n"),
         1
     );
 }

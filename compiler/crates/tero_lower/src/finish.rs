@@ -1,9 +1,10 @@
-use tero_core::{Block, BlockEnd, Call, Callee, Expr, FailAction, Function, Stmt, With};
+use tero_core::{Block, BlockEnd, Call, Callee, Expr, FailAction, Function, Stmt, SuiteId, With};
 
 pub trait NodeVisit {
     fn call(&mut self, _call: &mut Call) {}
     fn with(&mut self, _with: &mut With) {}
     fn map(&mut self, _action: &mut FailAction) {}
+    fn check(&mut self, _suite: SuiteId) {}
 }
 
 pub fn walk_function(function: &mut Function, visit: &mut dyn NodeVisit) {
@@ -58,6 +59,7 @@ fn walk_expr(expr: &mut Expr, visit: &mut dyn NodeVisit) {
             walk_block(&mut with.body, visit);
         }
         Expr::Catch(catch) => walk_block(&mut catch.body, visit),
+        Expr::Check { suite, .. } => visit.check(*suite),
         Expr::Undecided { operation, .. } => walk_expr(operation, visit),
         _ => {}
     }

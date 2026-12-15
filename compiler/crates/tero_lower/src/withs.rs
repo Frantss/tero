@@ -1,4 +1,4 @@
-use tero_ast::{Binder, HandlerCall, Stmt, WithClause};
+use tero_ast::{Binder, HandlerCall, WithClause};
 use tero_base::Span;
 use tero_core::{
     Block, BlockEnd, Expr as CoreExpr, FailAction, FailExit, FailRoute, Operand, ScopeKind, TypeId,
@@ -8,7 +8,7 @@ use tero_types::{WithInfo, WithSource};
 
 use crate::builder::BlockBuilder;
 use crate::calls::RoutePlan;
-use crate::function::FnLower;
+use crate::function::{FnLower, Step};
 use crate::state::{Lowered, internal, unsupported};
 
 type Body<'b, 'l, 'a> = &'b mut dyn FnMut(&mut FnLower<'l, 'a>) -> Lowered<Block>;
@@ -18,14 +18,14 @@ impl<'l, 'a> FnLower<'l, 'a> {
         &mut self,
         clause: &WithClause,
         b: &mut BlockBuilder,
-        rest: &[Stmt],
+        rest: &[Step],
         tail: bool,
         result: TypeId,
         block_span: Span,
     ) -> Lowered<CoreExpr> {
         let mut body = |this: &mut FnLower<'l, 'a>| {
             let mut inner = BlockBuilder::new(ScopeKind::Source, block_span);
-            let end = this.statements(&mut inner, rest, tail, result, block_span)?;
+            let end = this.steps(&mut inner, rest, tail, result, block_span)?;
             Ok(inner.finish(end))
         };
         self.with_expr(clause, b, result, &mut body)

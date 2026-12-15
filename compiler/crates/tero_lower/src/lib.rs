@@ -10,6 +10,7 @@ mod machines;
 mod program;
 mod roots;
 mod state;
+mod suites;
 mod suspension;
 mod tasks;
 mod withs;

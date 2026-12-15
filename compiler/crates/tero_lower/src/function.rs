@@ -1,15 +1,33 @@
 use std::collections::HashMap;
 
-use tero_ast::{Block as AstBlock, Body, Expr, ExprKind, LetStmt, PatternKind, Stmt};
+use tero_ast::{
+    Binder, Block as AstBlock, Body, CheckStmt, Expr, ExprKind, LetStmt, Param, PatternKind, Stmt,
+    TestStmt,
+};
 use tero_base::Span;
 use tero_core::{
     Block, BlockEnd, CapabilityId, EvidenceRef, Expr as CoreExpr, FailExit, FunctionId, Literal,
-    LocalId as CoreLocal, Operand, Ownership, RegionId, ScopeKind, TypeId,
+    LocalId as CoreLocal, Operand, Ownership, RegionId, ScopeKind, TypeId, TypeKind,
 };
 use tero_resolve::{DefId, LocalId as SourceLocal};
 
 use crate::builder::{BlockBuilder, FunctionBuilder};
 use crate::state::{Lowered, Lowering, Subst, internal};
+
+#[derive(Clone, Copy)]
+pub enum Step<'s> {
+    Stmt(&'s Stmt),
+    Check(&'s CheckStmt),
+}
+
+impl<'s> Step<'s> {
+    pub fn of(statement: &'s TestStmt) -> Step<'s> {
+        match statement {
+            TestStmt::Stmt(stmt) => Step::Stmt(stmt),
+            TestStmt::Check(check) => Step::Check(check),
+        }
+    }
+}
 
 pub struct FnLower<'l, 'a> {
     pub l: &'l mut Lowering<'a>,
@@ -149,6 +167,54 @@ impl<'l, 'a> FnLower<'l, 'a> {
         Ok(b.finish(end))
     }
 
+    pub fn lower_steps(
+        &mut self,
+        steps: &[Step],
+        span: Span,
+        scope: ScopeKind,
+        tail: bool,
+        result: TypeId,
+    ) -> Lowered<Block> {
+        let mut b = BlockBuilder::new(scope, span);
+        let end = self.steps(&mut b, steps, tail, result, span)?;
+        Ok(b.finish(end))
+    }
+
+    pub fn declare_params(
+        &mut self,
+        params: &[Param],
+        types: &[tero_types::TyId],
+        subst: &Subst,
+    ) -> Lowered<Vec<CoreLocal>> {
+        let mut locals = Vec::new();
+        let mut callback_position = 0;
+        for (position, param) in params.iter().enumerate() {
+            let ty = self.l.ty(types[position], subst)?;
+            let (text, span) = match &param.binder {
+                Binder::Name(name) => (name.text.clone(), name.span),
+                Binder::Wildcard(span) => ("_".to_string(), *span),
+            };
+            let local = self.declare(&text, ty, span);
+            if let Binder::Name(name) = &param.binder
+                && let Some(source_local) = self.l.input.resolved.binders.get(&name.id).copied()
+            {
+                self.env.insert(
+                    source_local,
+                    Operand::Local {
+                        local,
+                        last_use: false,
+                    },
+                );
+            }
+            if matches!(self.l.types[ty.0 as usize].kind, TypeKind::Function { .. }) {
+                self.callback_params.insert(local, callback_position);
+                callback_position += 1;
+            }
+            locals.push(local);
+        }
+        Ok(locals)
+    }
+
     pub fn statements(
         &mut self,
         b: &mut BlockBuilder,
@@ -157,12 +223,31 @@ impl<'l, 'a> FnLower<'l, 'a> {
         result: TypeId,
         block_span: Span,
     ) -> Lowered<BlockEnd> {
+        let steps: Vec<Step> = statements.iter().map(Step::Stmt).collect();
+        self.steps(b, &steps, tail, result, block_span)
+    }
+
+    pub fn steps(
+        &mut self,
+        b: &mut BlockBuilder,
+        steps: &[Step],
+        tail: bool,
+        result: TypeId,
+        block_span: Span,
+    ) -> Lowered<BlockEnd> {
         let unit_result = matches!(
             self.l.types[result.0 as usize].kind,
             tero_core::TypeKind::Unit
         );
-        for (index, statement) in statements.iter().enumerate() {
-            let last = index + 1 == statements.len();
+        for (index, step) in steps.iter().enumerate() {
+            let last = index + 1 == steps.len();
+            let statement = match step {
+                Step::Stmt(statement) => *statement,
+                Step::Check(check) => {
+                    self.check_statement(b, check)?;
+                    continue;
+                }
+            };
             match statement {
                 Stmt::Let(binding) => self.let_statement(b, binding)?,
                 Stmt::Expr(expr) => {
@@ -184,7 +269,7 @@ impl<'l, 'a> FnLower<'l, 'a> {
                 }
                 Stmt::Fail { value, span } => return self.fail_end(value, *span, b),
                 Stmt::With(clause) => {
-                    let rest = &statements[index + 1..];
+                    let rest = &steps[index + 1..];
                     let span = clause.span;
                     let value = self.with_statement(clause, b, rest, tail, result, block_span)?;
                     let _ = span;

@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use tero_ast::NodeId;
 use tero_core::{
     Callee, CapabilityId, FailAction, Function, FunctionId, HandlerKind, LocalId, MachineOperation,
-    Operand, Program, Stmt, TypeId, TypeKind, host_operation_waits,
+    Operand, Program, Stmt, SuiteId, TypeId, TypeKind, host_operation_waits,
 };
 use tero_library::HostCapability;
 
@@ -84,6 +84,7 @@ struct State<'p> {
     signature_of_type: &'p HashMap<TypeId, String>,
     suspending_signatures: HashSet<String>,
     handler_suspends: Vec<bool>,
+    suite_cases: Vec<Vec<FunctionId>>,
     operation_slots: HashMap<(CapabilityId, u32), Vec<FunctionId>>,
 }
 
@@ -176,6 +177,12 @@ impl NodeVisit for Evaluate<'_, '_> {
         }
     }
 
+    fn check(&mut self, suite: SuiteId) {
+        self.any |= self.state.suite_cases[suite.0 as usize]
+            .iter()
+            .any(|case| self.state.suspends[case.0 as usize]);
+    }
+
     fn map(&mut self, action: &mut FailAction) {
         if let FailAction::Map {
             mapper, suspends, ..
@@ -216,6 +223,11 @@ pub fn apply(
         signature_of_type,
         suspending_signatures: HashSet::new(),
         handler_suspends: vec![false; program.handlers.len()],
+        suite_cases: program
+            .suites
+            .iter()
+            .map(|suite| suite.cases.iter().map(|case| case.function).collect())
+            .collect(),
         operation_slots,
     };
     let types = program.types.clone();

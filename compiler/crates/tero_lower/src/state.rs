@@ -4,8 +4,8 @@ use tero_ast::{Binder, FunctionDecl, HandlerDecl, Item, NodeId, WithClause};
 use tero_base::Span;
 use tero_core::{
     Capability, CapabilityId, Constant, ConstantId, FieldDef, Function, FunctionId, HandlerId,
-    InstanceKey, Literal, Machine, MachineId, Operand, OperationSig, TimeKind, TypeDef, TypeId,
-    TypeKind, UndecidedUse, VariantDef,
+    InstanceKey, Literal, Machine, MachineId, Operand, OperationSig, SuiteDef, SuiteId, TimeKind,
+    TypeDef, TypeId, TypeKind, UndecidedUse, VariantDef,
 };
 use tero_library::{HostCapability, Intrinsic, IntrinsicType};
 use tero_resolve::{Def, DefId, DefKind};
@@ -107,6 +107,11 @@ pub enum Work {
         id: FunctionId,
         def: DefId,
     },
+    SuiteCase {
+        id: FunctionId,
+        def: DefId,
+        case: usize,
+    },
 }
 
 pub struct Lowering<'a> {
@@ -133,6 +138,8 @@ pub struct Lowering<'a> {
     pub machines: Vec<MachineSlot>,
     machine_ids: HashMap<DefId, MachineId>,
     pub pending_machines: VecDeque<MachineId>,
+    pub suites: Vec<SuiteDef>,
+    pub suite_ids: HashMap<DefId, SuiteId>,
 }
 
 impl<'a> Lowering<'a> {
@@ -161,6 +168,8 @@ impl<'a> Lowering<'a> {
             machines: Vec::new(),
             machine_ids: HashMap::new(),
             pending_machines: VecDeque::new(),
+            suites: Vec::new(),
+            suite_ids: HashMap::new(),
         }
     }
 

@@ -1,21 +1,21 @@
 use std::collections::HashMap;
 
-use tero_ast::Binder;
-use tero_ast::{Item, Stmt, TestStmt};
+use tero_ast::Item;
 use tero_base::{BuildMode, Origin, Roots};
 use tero_core::{
     CapabilityId, Function, FunctionId, FunctionKind, Handler, HandlerKind, InstanceKey, Program,
-    ScopeKind, TestEntry, TypeId, TypeKind,
+    ScopeKind, TestEntry, TypeId,
 };
 use tero_library::Intrinsic;
 use tero_resolve::DefKind;
 
 use crate::LowerInput;
 use crate::finish::remap_slots;
-use crate::function::FnLower;
+use crate::function::{FnLower, Step};
 use crate::handlers::lower_pending_operations;
 use crate::roots::root_every_declaration;
-use crate::state::{LowerError, Lowered, Lowering, Oracle, Subst, Work, internal, unsupported};
+use crate::state::{LowerError, Lowered, Lowering, Oracle, Subst, Work, internal};
+use crate::suites::{lower_suite_case, queue_suites};
 use crate::suspension::{ClosureFacts, apply};
 
 pub fn lower_program(input: &LowerInput) -> Result<Program, LowerError> {
@@ -85,6 +85,7 @@ fn lower_once(input: &LowerInput, oracle: &Oracle) -> Lowered<Outcome> {
         root_every_declaration(&mut l)?;
     }
     let tests = queue_tests(&mut l);
+    queue_suites(&mut l)?;
     loop {
         while let Some(work) = l.queue.pop_front() {
             match work {
@@ -95,6 +96,7 @@ fn lower_once(input: &LowerInput, oracle: &Oracle) -> Lowered<Outcome> {
                     bits,
                 } => lower_declared(&mut l, id, def, type_args, bits, id == entry)?,
                 Work::Test { id, def } => lower_test(&mut l, id, def)?,
+                Work::SuiteCase { id, def, case } => lower_suite_case(&mut l, id, def, case)?,
             }
         }
         let operations = lower_pending_operations(&mut l)?;
@@ -131,32 +133,7 @@ fn lower_declared(
         .enumerate()
         .map(|(position, capability)| (*capability, tero_core::EvidenceRef::Param(position as u32)))
         .collect();
-    let mut params = Vec::new();
-    let mut callback_position = 0;
-    for (position, param) in decl.params.iter().enumerate() {
-        let ty = f.l.ty(signature.params[position], &subst)?;
-        let (text, span) = match &param.binder {
-            Binder::Name(name) => (name.text.clone(), name.span),
-            Binder::Wildcard(span) => ("_".to_string(), *span),
-        };
-        let local = f.declare(&text, ty, span);
-        if let Binder::Name(name) = &param.binder
-            && let Some(source_local) = f.l.input.resolved.binders.get(&name.id).copied()
-        {
-            f.env.insert(
-                source_local,
-                tero_core::Operand::Local {
-                    local,
-                    last_use: false,
-                },
-            );
-        }
-        if matches!(f.l.types[ty.0 as usize].kind, TypeKind::Function { .. }) {
-            f.callback_params.insert(local, callback_position);
-            callback_position += 1;
-        }
-        params.push(local);
-    }
+    let params = f.declare_params(&decl.params, &signature.params, &subst)?;
     let result = f.l.ty(signature.result, &subst)?;
     let fails = f.l.failures_in_order(&signature.fails, &subst)?;
     f.tail_failures = Some(fails.clone());
@@ -198,19 +175,7 @@ fn lower_test(l: &mut Lowering, id: FunctionId, def: tero_resolve::DefId) -> Low
     let Item::Test(decl) = l.item(def) else {
         return internal(format!("definition {} is not a test", l.def(def).name));
     };
-    let mut statements: Vec<Stmt> = Vec::new();
-    for statement in &decl.body.statements {
-        match statement {
-            TestStmt::Stmt(stmt) => statements.push(stmt.clone()),
-            TestStmt::Check(check) => {
-                return unsupported("a `check` statement", Some(check.span));
-            }
-        }
-    }
-    let body = tero_ast::Block {
-        statements,
-        span: decl.body.span,
-    };
+    let steps: Vec<Step> = decl.body.statements.iter().map(Step::of).collect();
     let file = l.input.sources.get(decl.span.file);
     let (line, column) = file.line_col(decl.span.start);
     let source = format!("{}:{line}:{column} test {:?}", file.path, decl.name);
@@ -226,7 +191,7 @@ fn lower_test(l: &mut Lowering, id: FunctionId, def: tero_resolve::DefId) -> Low
             .unwrap_or_default();
     let fails = f.l.failures_in_order(&failures, &subst)?;
     f.tail_failures = Some(fails.clone());
-    let block = f.lower_block(&body, ScopeKind::Source, true, result)?;
+    let block = f.lower_steps(&steps, decl.body.span, ScopeKind::Source, true, result)?;
     let locals = std::mem::take(&mut f.builder.locals);
     let function = Function {
         name: format!("test {:?}", decl.name),
@@ -367,7 +332,7 @@ fn assemble(mut l: Lowering, entry: FunctionId, tests: Vec<TestEntry>) -> Lowere
         constants: l.constants.clone(),
         entry,
         tests,
-        suites: Vec::new(),
+        suites: l.suites.clone(),
         undecided: l.undecided.clone(),
     };
     let closures: HashMap<FunctionId, ClosureFacts> = l
