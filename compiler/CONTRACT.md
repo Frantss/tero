@@ -2820,7 +2820,7 @@ The report's total row counts compile-time and runtime passes together. The dept
 | [memory.scope.captured] | O | Backend. |
 | [memory.copy.cost] | O | Backend. |
 | [memory.machine.free] | A | Provisional: a final machine's region is freed when its `run()` region ends (about 570 bytes kept for each ended machine until then). |
-| [memory.defect.proven] | N | No diagnostic; the defect happens at run time. |
+| [memory.defect.proven] | A | Provisional: an overflow in a constant's value is the compile error [bindings.constant.compile_time], and its message cites [memory.defect.overflow]. Anywhere else the defect happens at run time, when the program evaluates the operation, whatever the compiler can prove. No diagnostic of its own. |
 | [memory.defect.report] | O | The playground shows the rule ID and the source position (question 15). |
 | [memory.defect.explicit] | A | Provisional: `Never.unreachable` stops with its rule, reason and call site. Constant evaluation reports [bindings.constant.compile_time]. |
 | [host.clock.not_positive] | A | Provisional: `Clock.wait` of zero or less yields once (the task goes to the back of the ready queue) and reads no clock. |

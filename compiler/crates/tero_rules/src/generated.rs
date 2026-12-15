@@ -733,7 +733,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "memory.defect.unhandled", status: Status::Approved, kind: Kind::Uncatalogued, section: "15.8 Defects" },
     RuleInfo { id: "memory.defect.overflow", status: Status::Approved, kind: Kind::Defect, section: "15.8 Defects" },
     RuleInfo { id: "memory.defect.memory", status: Status::Approved, kind: Kind::Defect, section: "15.8 Defects" },
-    RuleInfo { id: "memory.defect.proven", status: Status::Open, kind: Kind::Uncatalogued, section: "15.8 Defects" },
+    RuleInfo { id: "memory.defect.proven", status: Status::Provisional, kind: Kind::Uncatalogued, section: "15.8 Defects" },
     RuleInfo { id: "memory.defect.report", status: Status::Open, kind: Kind::Uncatalogued, section: "15.8 Defects" },
     RuleInfo { id: "memory.defect.explicit", status: Status::Provisional, kind: Kind::Defect, section: "15.8 Defects" },
     RuleInfo { id: "host.reach.capability", status: Status::Approved, kind: Kind::CompileError, section: "16.1 What the host provides" },

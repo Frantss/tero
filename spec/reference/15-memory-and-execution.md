@@ -187,7 +187,7 @@ Status: Open.
 
 See [functions.recursion.stack].
 
-[memory.defect.proven] **Open.** Whether an overflow that the implementation can prove at compile time is a compile error.
+[memory.defect.proven] **Provisional.** An overflow is a compile error only in the value of a top-level constant, because an implementation works out that value while compiling ([bindings.constant.value], [bindings.constant.compile_time]). Anywhere else an overflow is a defect only when the program evaluates the operation ([memory.defect.overflow]). An implementation must not report it at compile time, whatever it can prove. An operation that the program doesn't evaluate is not a defect.
 
 See [expressions.arithmetic.float], [types.decimal.precision] and [expressions.arithmetic.int_division].
 
@@ -211,7 +211,7 @@ fn too_large_factorial() -> Int {
 }
 ```
 
-*Note:* The second example compiles. It stops the program at run time, because 21! is larger than the largest Int. `factorial` is defined in 15.6.
+*Note:* The second example compiles, even if an implementation can prove that the call overflows ([memory.defect.proven]). It stops the program at run time, because 21! is larger than the largest Int. `factorial` is defined in 15.6.
 
 ```tero
 // Valid

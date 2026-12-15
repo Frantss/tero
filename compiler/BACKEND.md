@@ -1009,7 +1009,7 @@ Run worker (`run-worker.ts`), one per run:
 | [memory.copy.cost] | Open | Copies happen only at the places listed in 4.4 to 4.7. No limit, no report yet. |
 | [memory.machine.free] | Provisional | The final state and context stay until the machine's scope ends (section 7); decided by the owner with [machines.done.already_ended]. |
 | [memory.defect.report] | Open | Playground: rule ID and `path:line:column`, no exit status (2.10). Native: undecided. Owner. |
-| [memory.defect.proven] | Open | No compile-time diagnostic; the defect happens at run time. |
+| [memory.defect.proven] | Provisional | No compile-time diagnostic in the backend; the defect happens when the program evaluates the operation. The front end reports an overflow in a constant ([bindings.constant.compile_time]). |
 | Every rule in `Program.undecided` | Open | `Expr::Undecided` compiles to a stop that reports its Open rule and span through `tero_host.undecided` (`CONTRACT.md` 6.9). A program that never reaches it runs normally. |
 | [failures.defect.list] | Open | Only the rules in the Reference are defects; anything else that stops the program is an internal error (2.10). |
 | [functions.tail.handlers] | Open | The front end makes no `TailCall` under a `With`; the backend makes an ordinary call. |
