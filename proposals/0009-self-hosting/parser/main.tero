@@ -18,6 +18,7 @@ fn show(ts: Array<Token>, tree: Node) -> Unit {
   let start = peek(ts, tree.first).start;
   let end = peek(ts, tree.stop - 1i).end;
   match tree.tag {
+    "Row" | "Arm" | "Arms" | "Absent" | "Rest" | "Shorthand" => (),
     "Init" | "Entry" | "Spread" | "Block" | "Statement" | "RecordType" | "Sum" | "Case" | "Brand" => (),
     _ => Console.print("{tree.tag} {start} {end}"),
   };

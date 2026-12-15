@@ -56,11 +56,19 @@ fn statement(ts: Array<Token>, i: Int) -> Node {
   };
 }
 
-fails Syntax
-fn binding(ts: Array<Token>, i: Int) -> Node {
+fn lambda_start(ts: Array<Token>, i: Int) -> Bool {
   return match token(ts, i) {
-    _ when peek(ts, i).kind == Kind.SnakeName => node("Bind", i, i + 1i, []),
-    "_" => node("Wildcard", i, i + 1i, []),
-    _ => fail Syntax.Invalid { rule: "matching.pattern.name", index: i },
+    ")" => token(ts, i + 1i) == "=>",
+    "," | "_" => lambda_start(ts, i + 1i),
+    _ when peek(ts, i).kind == Kind.SnakeName => lambda_start(ts, i + 1i),
+    _ => false,
   };
+}
+
+fails Syntax
+fn lambda(ts: Array<Token>, i: Int) -> Node {
+  let arrow = try parameters(ts, i + 1i, ")", "binder");
+  let start = try expect(ts, arrow, "=>", "expressions.precedence.lambda_body");
+  let body = try body_value(ts, start);
+  return node("Function", i, body.stop, [body]);
 }

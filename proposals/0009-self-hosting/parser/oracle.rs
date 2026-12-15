@@ -34,7 +34,15 @@ impl Visit for Tree {
         let tag = match &p.kind {
             PatternKind::Bind(_) => "Bind",
             PatternKind::Wildcard => "Wildcard",
-            _ => panic!("unhandled pattern {p:?}"),
+            PatternKind::Literal { .. } => "LiteralPattern",
+            PatternKind::Range { .. } => "Range",
+            PatternKind::Array { .. } => "ArrayPattern",
+            PatternKind::Record { .. } => "RecordPattern",
+            PatternKind::Variant { .. } => "VariantPattern",
+            PatternKind::Type(_) => "TypePattern",
+            PatternKind::Template(_) => "Template",
+            PatternKind::Or(_) => "Or",
+            PatternKind::As { .. } => "As",
         };
         emit(tag, p.span);
     }

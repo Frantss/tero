@@ -53,3 +53,13 @@ test("[lexical.end.semicolon] recover at the next declaration", async () => {
   await compare(text, "lexical.end.semicolon");
   assert.ok((await parse(text)).includes(`FunctionDecl ${text.indexOf("fn good")} ${text.length}`));
 });
+
+for (const expr of [
+  "match a { Option.Some { value } => value, Option.None => 0i }",
+  "match x, y { [a, ...rest], true when a > 0i => { return rest; }, _, _ => [] }",
+  "match x { ..=0i => false, 1i..=3i | 5i => true, _ => false }",
+  'match s { "id_{id}" => id, _ => "" }',
+  "match x { Box { item: Option.Some { value }, ... } => value, _ => 0i }",
+  "Array.map(items, (item) => item.count * 2i)",
+  "(x, _) => { let y = x; return y; }",
+]) test(`[matching.match.expression] ${expr}`, () => compare(`let sample = ${expr};`));

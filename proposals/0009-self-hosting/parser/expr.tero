@@ -84,6 +84,12 @@ fn atom(ts: Array<Token>, i: Int) -> Node {
   let current = peek(ts, i);
   let next = token(ts, i + 1i);
   return match current.text {
+    "match" => {
+      return try match_value(ts, i);
+    },
+    "(" when lambda_start(ts, i + 1i) => {
+      return try lambda(ts, i);
+    },
     "%" => node("Placeholder", i, i + 1i, []),
     "(" when next == ")" => node("Literal", i, i + 2i, []),
     "(" => {
