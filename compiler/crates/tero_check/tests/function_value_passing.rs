@@ -438,8 +438,14 @@ fn callback_results_enter_the_task_array_but_the_task_itself_stays_local() {
 }
 
 fn shadowed(before: &str, inside: &str) -> String {
+    shadowed_with("", before, inside)
+}
+
+fn shadowed_with(extra: &str, before: &str, inside: &str) -> String {
     console_program(
-        r#"fn same<T>(value: T) -> T {
+        &format!(
+            "{extra}{}",
+            r#"fn same<T>(value: T) -> T {
   return value;
 }
 
@@ -457,7 +463,8 @@ handler logger(prefix: String) -> Log {
     Console.print("{prefix}{text}");
   }
 }
-"#,
+"#
+        ),
         &format!(
             "with logger(\"outer\");\n  {before}\n  let run = with logger(\"inner\") {{\n    Log.write(\"inside\");\n    {inside}\n  }};\n  run();"
         ),
@@ -492,4 +499,115 @@ fn callback_results_keep_the_handler_in_place_where_they_were_written() {
             &["[capabilities.with.region]"],
         );
     }
+}
+
+const MEMO: &str = "fn memo<T>(make: () => T) -> () => T {
+  let value = make();
+  return () => value;
+}
+
+fn thunk<T>(value: T) -> () => T {
+  return () => value;
+}
+
+";
+
+fn thunk_findings(statements: &str) -> Vec<String> {
+    let source = console_program(&format!("{DECLARATIONS}{MEMO}"), statements);
+    compile_app(&source, tero_driver::Stop::AfterLower).findings
+}
+
+#[test]
+fn a_callback_result_carried_by_a_returned_function_value_is_stored_like_an_argument() {
+    for (through_callback, through_argument) in [
+        (
+            "let _ = [memo(() => {PRINT})];",
+            "let _ = [thunk({PRINT})];",
+        ),
+        (
+            "let again = memo(() => {PRINT});\n  let first = again();\n  first();",
+            "let again = thunk({PRINT});\n  let first = again();\n  first();",
+        ),
+        (
+            "let _ = (() => {PRINT}) |> memo(%) |> same(%);",
+            "let _ = ({PRINT}) |> thunk(%) |> same(%);",
+        ),
+        (
+            "let _ = same(memo(() => {PRINT}));",
+            "let _ = same(thunk({PRINT}));",
+        ),
+        (
+            "let build = () => {PRINT};\n  let _ = memo(build);",
+            "let _ = thunk({PRINT});",
+        ),
+    ] {
+        let through_callback = through_callback.replace("{PRINT}", PRINT);
+        let through_argument = through_argument.replace("{PRINT}", PRINT);
+        let callback = thunk_findings(&through_callback);
+        let argument = thunk_findings(&through_argument);
+        assert_eq!(callback, argument, "{through_callback}");
+        assert_eq!(callback[..1], [STORED], "{through_callback}");
+    }
+    rejected(
+        &console_program(
+            &format!(
+                "{DECLARATIONS}{MEMO}needs Console\nfn fresh() -> () => () => Unit {{\n  return memo(() => {PRINT});\n}}\n"
+            ),
+            "let _ = fresh();",
+        ),
+        &[STORED],
+    );
+    rejected(
+        &pure_program(
+            &format!(
+                "{MEMO}fn job(make: () => () => Unit) -> () => () => Unit {{\n  return memo(make);\n}}\n"
+            ),
+            "",
+        ),
+        &[STORED_PARAMETER],
+    );
+}
+
+#[test]
+fn a_function_value_carried_by_a_returned_function_value_cannot_leave_an_inner_handler() {
+    let before = "Log.write(\"outside\");";
+    for inside in [
+        "return memo(() => () => Log.write(\"inside\"));",
+        "let again = memo(() => () => Log.write(\"inside\"));\n    return again;",
+        "let again = memo(() => () => Log.write(\"inside\"));\n    return () => again();",
+        "return thunk(() => Log.write(\"inside\"));",
+    ] {
+        rejected(
+            &shadowed_with(MEMO, before, inside).replace("run();", "let _ = run();"),
+            &[STORED],
+        );
+    }
+}
+
+#[test]
+fn a_returned_function_value_may_carry_pure_callback_results_and_run_locally() {
+    for statements in [
+        "let _ = [memo(() => 1i)];",
+        "let _ = [memo(() => () => 1i)];",
+        "let _ = [memo(() => { Console.print(\"x\"); return () => 1i; })];",
+        "let again = memo(() => Console.print(\"x\"));\n  again();",
+        "let again = memo(() => 1i);\n  let _ = again();",
+        "let again = memo(() => same(1i));\n  let _ = again();",
+        "let _ = memo(() => same(() => 1i));",
+    ] {
+        accepted(&console_program(
+            &format!("{DECLARATIONS}{MEMO}"),
+            statements,
+        ));
+    }
+    lowers(&shadowed_with(
+        MEMO,
+        "Log.write(\"outside\");",
+        "let again = memo(() => Log.write(\"inside\"));\n    again();\n    return () => ();",
+    ));
+    lowers(&shadowed_with(
+        MEMO,
+        "Log.write(\"outside\");",
+        "let _ = memo(() => 1i);\n    return same(() => ());",
+    ));
 }

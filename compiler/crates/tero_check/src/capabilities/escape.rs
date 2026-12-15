@@ -706,7 +706,7 @@ impl<'a> Walker<'_, 'a> {
         };
         if let Some(output) = self.ctx.function_result(*parameter) {
             if self.function_type_argument(output, &info.type_args)
-                && matches!(self.ctx.typed.types.get(signature.result), Ty::Named { .. })
+                && !matches!(self.ctx.typed.types.get(signature.result), Ty::Param { .. })
                 && self.comes_back(output, signature.result)
             {
                 let reach = source(self);
