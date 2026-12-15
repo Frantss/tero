@@ -1,0 +1,9 @@
+from "@tero/test" import { Expect };
+
+test "a new invoice is not due" {
+  try Expect.equal(Stage.for_days(0i), Stage.NotDue);
+}
+
+test "an invoice 14 days late gets a firm reminder" {
+  try Expect.equal(Stage.for_days(14i), Stage.Firm);
+}

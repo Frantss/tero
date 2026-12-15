@@ -1,0 +1,12 @@
+type Stage =
+  | NotDue
+  | Gentle
+  | Firm;
+
+fn Stage.for_days(days: Int) -> Stage {
+  return match days {
+    ..=0i => Stage.NotDue,
+    1i..=14i => Stage.Gentle,
+    15i.. => Stage.Firm,
+  };
+}

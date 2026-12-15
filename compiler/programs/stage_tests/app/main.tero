@@ -1,0 +1,15 @@
+from "@tero/host" import { Console, native_console };
+
+fn Stage.label(stage: Stage) -> String {
+  return match stage {
+    Stage.NotDue => "not due",
+    Stage.Gentle => "gentle",
+    Stage.Firm => "firm",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  Console.print(Stage.label(Stage.for_days(14i)));
+  return ExitCode.Success;
+}

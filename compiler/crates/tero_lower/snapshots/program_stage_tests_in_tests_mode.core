@@ -1,0 +1,105 @@
+types
+  t0 sum Stage = NotDue | Gentle | Firm
+  t1 sum ExitCode = Success | Failure { code: Int }
+  t2 Int
+  t3 Unit
+  t4 String
+  t5 sum ExpectFailure = Mismatch { path: String, expected: String, actual: String }
+capabilities
+  c0 Console host Console
+    slot 0 print<>(String) -> Unit
+handlers
+  h0 native_console -> c0 host Console
+entry f0
+test "a new invoice is not due" integration=false f1
+test "an invoice 14 days late gets a firm reminder" integration=false f2
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _call: Stage scalar
+  local l1 _call: String borrowed
+  local l2 _variant: ExitCode owned
+  body source {
+    yield with r0 h0() evidence [] suspends false -> ExitCode {
+      body source {
+        let l0 = call f3(14i) -> Stage
+        let l1 = call f4(l0!) -> String
+        do call operation c0.0 via region 0(l1!) -> Unit defects [host.console.no_fail]
+        let l2 = variant ExitCode#0 ()
+        yield l2!
+      }
+    }
+  }
+fn f1 test "a new invoice is not due"() -> Unit
+  kind Test; suspends false; tail_group -
+  instance app/stage_test.tero:3:1 test "a new invoice is not due" <> []
+  evidence []; captures []; fails [ExpectFailure]
+  local l0 _call: Stage scalar
+  local l1 _variant: Stage scalar
+  body source {
+    let l0 = call f3(0i) -> Stage
+    let l1 = variant Stage#0 ()
+    yield call intrinsic ExpectEqual<Stage>(l0!, l1!) -> Unit on_failure [ExpectFailure => function]
+  }
+fn f2 test "an invoice 14 days late gets a firm reminder"() -> Unit
+  kind Test; suspends false; tail_group -
+  instance app/stage_test.tero:7:1 test "an invoice 14 days late gets a firm reminder" <> []
+  evidence []; captures []; fails [ExpectFailure]
+  local l0 _call: Stage scalar
+  local l1 _variant: Stage scalar
+  body source {
+    let l0 = call f3(14i) -> Stage
+    let l1 = variant Stage#2 ()
+    yield call intrinsic ExpectEqual<Stage>(l0!, l1!) -> Unit on_failure [ExpectFailure => function]
+  }
+fn f3 Stage.for_days(l0: Int) -> Stage
+  kind Declared; suspends false; tail_group -
+  instance Stage.for_days <> []
+  evidence []; captures []; fails []
+  local l0 days: Int scalar
+  local l1 _variant: Stage scalar
+  local l2 _variant: Stage scalar
+  local l3 _variant: Stage scalar
+  body source {
+    yield switch l0: Int -> Stage {
+      case -9223372036854775808..=0 source {
+        let l1 = variant Stage#0 ()
+        yield l1!
+      }
+      default synthetic {
+        yield switch l0!: Int -> Stage {
+          case 1..=14 source {
+            let l2 = variant Stage#1 ()
+            yield l2!
+          }
+          default source {
+            let l3 = variant Stage#2 ()
+            yield l3!
+          }
+        }
+      }
+    }
+  }
+fn f4 Stage.label(l0: Stage) -> String
+  kind Declared; suspends false; tail_group -
+  instance Stage.label <> []
+  evidence []; captures []; fails []
+  local l0 stage: Stage scalar
+  body source {
+    yield switch l0: Stage -> String {
+      case variant 0 source {
+        yield "not due"
+      }
+      default synthetic {
+        yield switch l0!: Stage -> String {
+          case variant 1 source {
+            yield "gentle"
+          }
+          default source {
+            yield "firm"
+          }
+        }
+      }
+    }
+  }
