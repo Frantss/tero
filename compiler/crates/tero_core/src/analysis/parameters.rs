@@ -92,3 +92,87 @@ pub(super) fn assign(
         }
     }
 }
+
+pub(super) fn transfers(
+    functions: &mut [Function],
+    types: &[TypeDef],
+    props: &Properties,
+    entries: &IndirectEntries,
+) -> HashMap<(TypeId, usize), usize> {
+    let mut seen = HashSet::new();
+    let mut candidates = HashMap::new();
+    for (index, f) in functions.iter().enumerate() {
+        let key = (f.result, f.params.len());
+        if f.kind != FunctionKind::FunctionValue || !entries.signatures.contains(&key) {
+            continue;
+        }
+        if !seen.insert(key) {
+            candidates.remove(&key);
+            continue;
+        }
+        let id = FunctionId(index as u32);
+        if !f.captures.is_empty()
+            || !f.evidence.is_empty()
+            || f.suspends
+            || !f.fails.is_empty()
+            || matches!(types[f.result.0 as usize].kind, TypeKind::Never)
+            || entries.ordinary_only.get(&id) != Some(&false)
+            || entries.mappers.contains(&id)
+        {
+            continue;
+        }
+        let params: Vec<_> = f.params.iter().map(|p| f.locals[p.0 as usize].ty).collect();
+        let mut storage = params
+            .iter()
+            .enumerate()
+            .filter(|(_, ty)| !props.scalar(**ty));
+        if let Some((position, &ty)) = storage.next()
+            && storage.next().is_none()
+            && props.flat(ty)
+        {
+            candidates.insert(key, (index, position, params));
+        }
+    }
+    for f in functions.iter_mut() {
+        if candidates.is_empty() {
+            break;
+        }
+        let owned: HashSet<_> = f
+            .params
+            .iter()
+            .copied()
+            .filter(|p| f.locals[p.0 as usize].ownership == Ownership::Owned)
+            .collect();
+        each_tail_call(&mut f.body, &mut |tail, _| {
+            let call = &tail.call;
+            let Callee::Closure(operand) = &call.callee else {
+                return;
+            };
+            let key = (call.result, call.args.len());
+            let Some((_, position, signature)) = candidates.get(&key) else {
+                return;
+            };
+            work!(ANALYSIS, 1 + call.args.len());
+            let signature_matches = match operand {
+                Operand::Local { local, .. } => {
+                    let ty = f.locals[local.0 as usize].ty;
+                    matches!(&types[ty.0 as usize].kind, TypeKind::Function { params, .. } if params == signature)
+                }
+                _ => false,
+            };
+            let private = matches!(call.args[*position], Operand::Local { local, last_use: true }
+                if owned.contains(&local) && f.locals[local.0 as usize].ty == signature[*position]);
+            if !signature_matches || !private || f.suspends || call.suspends {
+                candidates.remove(&key);
+            }
+        });
+    }
+    candidates
+        .into_iter()
+        .map(|(key, (index, position, _))| {
+            let f = &mut functions[index];
+            f.locals[f.params[position].0 as usize].ownership = Ownership::Owned;
+            (key, position)
+        })
+        .collect()
+}

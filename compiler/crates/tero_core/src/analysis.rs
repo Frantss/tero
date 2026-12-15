@@ -253,6 +253,7 @@ impl LastUse<'_> {
                 mapper, captures, ..
             } = &mut route.action
             {
+                self.entries.mappers.insert(*mapper);
                 self.entries.ordinary_only.insert(*mapper, false);
                 for capture in captures.iter_mut().rev() {
                     self.retain(capture, live);
@@ -498,7 +499,7 @@ fn derive_ownership(
     }
     if function.kind == FunctionKind::FunctionValue && indirect_entry {
         for id in params.iter().chain(captures.iter()) {
-            if locals[id.0 as usize].ownership != Ownership::Scalar {
+            if locals[id.0 as usize].ownership == Ownership::Borrowed {
                 prov[id.0 as usize] = Prov::Unknown;
             }
         }
@@ -882,6 +883,7 @@ pub fn assign_tail_groups(functions: &mut [Function]) {
 struct IndirectEntries {
     signatures: HashSet<(TypeId, usize)>,
     ordinary_only: HashMap<FunctionId, bool>,
+    mappers: HashSet<FunctionId>,
 }
 
 impl IndirectEntries {
@@ -1201,6 +1203,7 @@ fn tail_arguments(
     types: &Properties,
     copies: &HashSet<FunctionId>,
     indirect_entry: bool,
+    transfers: &HashMap<(TypeId, usize), usize>,
 ) -> Vec<TailArguments> {
     work!(ANALYSIS, function.locals.len() + 1);
     let prov = derive_ownership(
@@ -1218,6 +1221,11 @@ fn tail_arguments(
     each_tail_call(&mut function.body, &mut |tail, statements| {
         if matches!(tail.call.callee, Callee::Closure(_)) {
             tail.arg_modes.clear();
+            let arity = tail.call.args.len();
+            if let Some(&position) = transfers.get(&(tail.call.result, arity)) {
+                tail.arg_modes.resize(arity, ArgMode::Scalar);
+                tail.arg_modes[position] = ArgMode::OwnedPassThrough;
+            }
             return;
         }
         let elements = Elements {
@@ -1321,7 +1329,12 @@ pub fn finalize_ownership(
 
 type CopyPlan = Vec<Vec<(CopySite, TypeId)>>;
 
-fn copy_plans(functions: &mut [Function], props: &Properties, scalars: &[bool]) -> Vec<CopyPlan> {
+fn copy_plans(
+    functions: &mut [Function],
+    types: &[TypeDef],
+    props: &Properties,
+    scalars: &[bool],
+) -> Vec<CopyPlan> {
     let copies: HashSet<_> = functions
         .iter()
         .enumerate()
@@ -1333,6 +1346,7 @@ fn copy_plans(functions: &mut [Function], props: &Properties, scalars: &[bool]) 
         mark_uses(function, props, &copies, &mut entries);
     }
     parameters::assign(functions, props, &copies, &entries);
+    let transfers = parameters::transfers(functions, types, props, &entries);
     let mut needs_copy = Vec::with_capacity(functions.len());
     for index in 0..functions.len() {
         let indirect_entry = entries.accepts(index, &functions[index]);
@@ -1342,6 +1356,7 @@ fn copy_plans(functions: &mut [Function], props: &Properties, scalars: &[bool]) 
             props,
             &copies,
             indirect_entry,
+            &transfers,
         );
         let mut per_call = Vec::new();
         for call in found {
@@ -1377,7 +1392,7 @@ fn settle_ownership(
     props: &Properties,
 ) {
     loop {
-        let needs_copy = copy_plans(functions, props, scalars);
+        let needs_copy = copy_plans(functions, types, props, scalars);
         if needs_copy.iter().flatten().all(|copies| copies.is_empty()) {
             break;
         }
@@ -1514,7 +1529,7 @@ fn insert_copies(functions: &mut Vec<Function>, types: &[TypeDef], plans: &[Copy
 pub fn rederive(program: &mut crate::Program) -> Vec<String> {
     let props = Properties::new(&program.types);
     let scalars = constant_scalars(&props, &program.constants);
-    let plans = copy_plans(&mut program.functions, &props, &scalars);
+    let plans = copy_plans(&mut program.functions, &program.types, &props, &scalars);
     let mut problems = Vec::new();
     for (function, plan) in program.functions.iter().zip(plans) {
         for sites in plan {

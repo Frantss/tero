@@ -22,7 +22,7 @@ impl FunctionEmitter<'_, '_> {
                 .global_set(floor);
         }
         if let Callee::Closure(closure) = &call.callee {
-            return self.tail_closure(call, closure, mark, Some((result, parent)));
+            return self.tail_closure(tail, closure, mark, Some((result, parent)));
         }
         let Callee::Function(target) = call.callee else {
             return Err(self.unsupported("a tail transfer to a non-function"));

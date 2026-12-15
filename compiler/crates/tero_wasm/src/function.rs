@@ -772,7 +772,7 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         let call = &tail.call;
         if let Callee::Closure(closure) = &call.callee {
             let mark = self.mark_local();
-            return self.tail_closure(call, closure, mark, None);
+            return self.tail_closure(tail, closure, mark, None);
         }
         let Callee::Function(target) = &call.callee else {
             return Err(self.unsupported("a tail call that is not to a function"));

@@ -63,6 +63,7 @@ pub(super) fn check(
     flat: &[bool],
     effects: &[bool],
     indirect_entry: bool,
+    transfer_entry: bool,
 ) -> Checked {
     let mut proof = Proof {
         program,
@@ -79,7 +80,9 @@ pub(super) fn check(
     for id in function.params.iter().chain(&function.captures) {
         proof.storage[id.0 as usize] = match function.locals[id.0 as usize].ownership {
             Ownership::Owned => {
-                if function.kind != FunctionKind::Declared || function.tail_group.is_none() {
+                if (function.kind != FunctionKind::Declared && !transfer_entry)
+                    || function.tail_group.is_none()
+                {
                     return fail("an owned parameter needs a function in a tail group");
                 }
                 Storage::Private(ArgMode::OwnedPassThrough)
@@ -207,8 +210,14 @@ impl Proof<'_> {
     fn tail(&mut self, tail: &TailCall) -> Checked {
         if let Callee::Closure(value) = &tail.call.callee {
             self.read(value, false)?;
-            for argument in &tail.call.args {
-                self.read(argument, false)?;
+            for (i, argument) in tail.call.args.iter().enumerate() {
+                let storage = self.read(argument, false)?;
+                if tail.arg_modes.get(i) == Some(&ArgMode::OwnedPassThrough)
+                    && (storage != Storage::Private(ArgMode::OwnedPassThrough)
+                        || !matches!(argument, Operand::Local { last_use: true, .. }))
+                {
+                    return fail("indirect transfer needs the last use of an owned parameter");
+                }
             }
             return Ok(());
         }

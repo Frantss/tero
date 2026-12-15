@@ -427,3 +427,155 @@ fn every_construction_must_stay_local_to_borrow_across_a_tail_call() {
         [vec![ArgMode::Fresh, ArgMode::Scalar]]
     );
 }
+
+fn transfer_program(body: &str, step: &str) -> tero_core::Program {
+    let program = lower_fixture(&fixture(&format!(
+        r#"fn apply(next: (Int, Array<Int>) => Array<Int>, n: Int, built: Array<Int>) -> Array<Int> {{
+  {body}
+}}
+fn grow(n: Int, built: Array<Int>) -> Array<Int> {{
+  return match n {{ 0i => built, _ => {step} }};
+}}
+fn main() -> ExitCode {{
+  let answer = grow(3i, Array.empty());
+  return ExitCode.Failure {{ code: Int.sum(answer) }};
+}}"#
+    )));
+    tero_core::validate(&program).unwrap();
+    let mut rederived = program.clone();
+    assert!(tero_core::rederive(&mut rederived).is_empty());
+    assert_eq!(rederived.functions, program.functions);
+    program
+}
+
+const TRANSFER: &str = "apply((k, items) => grow(k - 1i, items), n, Array.append(built, n))";
+
+#[test]
+fn indirect_transfer_requires_an_owned_last_use_and_matching_entry() {
+    let program = transfer_program("return next(n, built);", TRANSFER);
+    let apply = program
+        .functions
+        .iter()
+        .position(|f| f.name == "apply")
+        .unwrap();
+    let target = program
+        .functions
+        .iter()
+        .position(|f| f.kind == FunctionKind::FunctionValue)
+        .unwrap();
+    let modes = [vec![ArgMode::Scalar, ArgMode::OwnedPassThrough]];
+    assert_eq!(tail_modes(&program.functions[apply]), modes);
+    assert_eq!(tail_modes(&program.functions[target]), modes);
+    let grow = program.functions.iter().find(|f| f.name == "grow").unwrap();
+    assert_eq!(tail_modes(grow)[0][2], ArgMode::Reuses(grow.params[1]));
+    for fault in [
+        "missing",
+        "wrong mode",
+        "not last",
+        "borrowed target",
+        "second target",
+    ] {
+        let mut forged = program.clone();
+        let BlockEnd::TailCall(tail) = &mut forged.functions[apply].body.end else {
+            panic!()
+        };
+        match fault {
+            "missing" => {
+                tail.arg_modes.clear();
+                tail.frontiers.clear();
+            }
+            "wrong mode" => tail.arg_modes[1] = ArgMode::Fresh,
+            "not last" => {
+                let tero_core::Operand::Local { last_use, .. } = &mut tail.call.args[1] else {
+                    panic!()
+                };
+                *last_use = false;
+            }
+            "borrowed target" => {
+                let f = &mut forged.functions[target];
+                f.locals[f.params[1].0 as usize].ownership = Ownership::Borrowed;
+            }
+            _ => {
+                let mut extra = forged.functions[target].clone();
+                extra.instance.source.push_str(".extra");
+                forged.functions.push(extra);
+            }
+        }
+        let error = tero_core::validate(&forged).unwrap_err();
+        assert!(error.contains("indirect transfer"), "{fault}: {error}");
+    }
+}
+
+#[test]
+fn indirect_transfer_falls_back_for_aliases_mixed_sites_targets_and_captures() {
+    for (body, step) in [
+        (
+            "let kept = [built]; return next(n + Array.length(kept), built);",
+            TRANSFER,
+        ),
+        (
+            "return match n { 1i => next(n, [2i]), _ => next(n, built) };",
+            TRANSFER,
+        ),
+        (
+            "return next(n, built);",
+            "apply((k, items) => grow(n - 1i, items), n, Array.append(built, n))",
+        ),
+        (
+            "return next(n, built);",
+            "match n { 1i => apply((k, items) => items, n, built), _ => apply((k, items) => grow(k - 1i, items), n, Array.append(built, n)) }",
+        ),
+    ] {
+        let program = transfer_program(body, step);
+        let apply = program
+            .functions
+            .iter()
+            .find(|f| f.name == "apply")
+            .unwrap();
+        assert!(
+            tail_modes(apply).iter().all(Vec::is_empty),
+            "{body}: {step}"
+        );
+        for f in program
+            .functions
+            .iter()
+            .filter(|f| f.kind == FunctionKind::FunctionValue)
+        {
+            assert_eq!(
+                f.locals[f.params[1].0 as usize].ownership,
+                Ownership::Borrowed
+            );
+        }
+    }
+}
+
+#[test]
+fn indirect_transfer_falls_back_after_a_wait_even_with_an_owned_parameter() {
+    let program = lowered(
+        r#"from "@tero/host" import { Console, native_console };
+needs Console
+fn apply(next: (Array<Int>) => Array<Int>, items: Array<Int>) -> Array<Int> {
+  let _ = Console.read_line();
+  return next(items);
+}
+needs Console
+fn launch(n: Int) -> Array<Int> {
+  return apply((items) => Array.append(items, 1i), [n]);
+}
+fn main() -> ExitCode {
+  with native_console();
+  return ExitCode.Failure { code: Int.sum(launch(2i)) };
+}"#,
+    );
+    let apply = program
+        .functions
+        .iter()
+        .find(|f| f.name == "apply")
+        .unwrap();
+    assert!(apply.suspends);
+    assert_eq!(
+        apply.locals[apply.params[1].0 as usize].ownership,
+        Ownership::Owned
+    );
+    assert_eq!(tail_modes(apply), [Vec::<ArgMode>::new()]);
+}

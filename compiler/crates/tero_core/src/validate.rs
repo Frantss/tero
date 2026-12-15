@@ -6,10 +6,10 @@ mod frontier;
 mod ownership;
 mod regions;
 use crate::{
-    ArrayIndex, Block, BlockEnd, Call, Callee, CapabilityId, Case, CaseTest, Catch, Element,
-    EvidenceRef, Expr, FailAction, FailExit, FailRoute, Function, FunctionId, FunctionKind, GrowOp,
-    HandlerKind, Literal, LocalId, Operand, Ownership, Program, RegionId, Stmt, Switch, TimeKind,
-    TypeId, TypeKind, With, host_operation_waits,
+    ArgMode, ArrayIndex, Block, BlockEnd, Call, Callee, CapabilityId, Case, CaseTest, Catch,
+    Element, EvidenceRef, Expr, FailAction, FailExit, FailRoute, Function, FunctionId,
+    FunctionKind, GrowOp, HandlerKind, Literal, LocalId, Operand, Ownership, Program, RegionId,
+    Stmt, Switch, TimeKind, TypeId, TypeKind, With, host_operation_waits,
 };
 
 pub fn validate(program: &Program) -> Result<(), String> {
@@ -38,13 +38,29 @@ pub fn validate(program: &Program) -> Result<(), String> {
         }
     }
     let mut closure_types = Vec::with_capacity(program.functions.len());
-    for function in &program.functions {
+    let mut transfers = HashMap::new();
+    let mut seen = HashSet::new();
+    for (index, function) in program.functions.iter().enumerate() {
         for id in function.params.iter().chain(&function.captures) {
             if id.0 as usize >= function.locals.len() {
                 return fail("parameter or capture is out of range");
             }
         }
         let signature = if function.kind == FunctionKind::FunctionValue {
+            let key = (function.result, function.params.len());
+            let unique = seen.insert(key);
+            if function
+                .params
+                .iter()
+                .any(|p| function.locals[p.0 as usize].ownership == Ownership::Owned)
+            {
+                if !unique {
+                    return fail("indirect transfer has multiple possible targets");
+                }
+                transfers.insert(key, index);
+            } else if transfers.contains_key(&key) {
+                return fail("indirect transfer has multiple possible targets");
+            }
             let params: Vec<_> = function
                 .params
                 .iter()
@@ -62,6 +78,7 @@ pub fn validate(program: &Program) -> Result<(), String> {
         program,
         primitive,
         closure_types,
+        transfers,
         suspending: HashSet::new(),
         scalars,
     }
@@ -97,6 +114,7 @@ struct Validator<'a> {
     program: &'a Program,
     primitive: Vec<(TypeId, &'a TypeKind)>,
     closure_types: Vec<Option<TypeId>>,
+    transfers: HashMap<(TypeId, usize), usize>,
     suspending: HashSet<(CapabilityId, u32)>,
     scalars: Vec<bool>,
 }
@@ -281,6 +299,31 @@ impl Validator<'_> {
             let indirect_entry = indirect_entries
                 .contains(&(function.result, function.params.len()))
                 && (constructions[index] == 0 || local_calls_only[index] != constructions[index]);
+            let transfer_entry = self
+                .transfers
+                .get(&(function.result, function.params.len()))
+                == Some(&index);
+            if transfer_entry {
+                let mut storage = function
+                    .params
+                    .iter()
+                    .map(|p| &function.locals[p.0 as usize])
+                    .filter(|p| p.ownership != Ownership::Scalar);
+                if !indirect_entry
+                    || constructions[index] == 0
+                    || !function.captures.is_empty()
+                    || !function.evidence.is_empty()
+                    || !function.fails.is_empty()
+                    || function.suspends
+                    || matches!(self.kind_of(function.result), TypeKind::Never)
+                    || !storage.next().is_some_and(|p| flat[p.ty.0 as usize])
+                    || storage.next().is_some()
+                {
+                    return fail(
+                        "indirect transfer needs one flat parameter and a capture-free target",
+                    );
+                }
+            }
             ownership::check(
                 program,
                 function,
@@ -288,6 +331,7 @@ impl Validator<'_> {
                 &flat,
                 &effects,
                 indirect_entry,
+                transfer_entry,
             )
             .map_err(|message| format!("f{index} {}: {message}", function.name))?;
             frontier::check(program, function, &self.scalars)
@@ -706,6 +750,9 @@ impl Validator<'_> {
                     {
                         return fail("a mapper takes the failure as its one parameter");
                     }
+                    if target.locals[target.params[0].0 as usize].ownership == Ownership::Owned {
+                        return fail("a mapper cannot be an indirect transfer target");
+                    }
                     if target.captures.len() != captures.len()
                         || target.evidence.len() != evidence.len()
                     {
@@ -741,8 +788,39 @@ impl Validator<'_> {
     fn tail_call(&self, context: &mut FunctionContext, tail: &crate::TailCall) -> Checked {
         if let Callee::Closure(operand) = &tail.call.callee {
             context.used_as_value(operand);
-            if !tail.arg_modes.is_empty() || !tail.frontiers.is_empty() {
-                return fail("an indirect tail call cannot transfer ownership");
+            let key = (tail.call.result, tail.call.args.len());
+            if let Some(&index) = self.transfers.get(&key) {
+                let target = &self.program.functions[index];
+                let ty = self.lookup_operand(context, operand)?;
+                if context.function.suspends
+                    || tail.call.suspends
+                    || tail.arg_modes.len() != target.params.len()
+                    || !matches!(self.kind_of(ty), TypeKind::Function { params, .. }
+                        if params.iter().copied().eq(target.params.iter().map(|p| target.locals[p.0 as usize].ty)))
+                {
+                    return fail("indirect transfer signature or modes do not match");
+                }
+                for ((mode, p), argument) in tail
+                    .arg_modes
+                    .iter()
+                    .zip(&target.params)
+                    .zip(&tail.call.args)
+                {
+                    if *mode == ArgMode::OwnedPassThrough
+                        && self.lookup_operand(context, argument)? != target.locals[p.0 as usize].ty
+                    {
+                        return fail("indirect transfer changes the type of the owned parameter");
+                    }
+                    if !matches!(
+                        (mode, target.locals[p.0 as usize].ownership),
+                        (ArgMode::Scalar, Ownership::Scalar)
+                            | (ArgMode::OwnedPassThrough, Ownership::Owned)
+                    ) {
+                        return fail("indirect transfer mode does not match the target parameter");
+                    }
+                }
+            } else if !tail.arg_modes.is_empty() || !tail.frontiers.is_empty() {
+                return fail("indirect transfer has no owned target");
             }
             self.type_in_range(tail.call.result, "indirect tail call")?;
             if tail.call.result != context.function.result

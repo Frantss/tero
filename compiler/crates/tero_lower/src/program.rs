@@ -281,7 +281,6 @@ fn assemble(mut l: Lowering, entry: FunctionId) -> Lowered<Outcome> {
         suites: Vec::new(),
         undecided: l.undecided.clone(),
     };
-    tero_core::finalize_ownership(&mut program.functions, &program.types, &program.constants);
     let closures: HashMap<FunctionId, ClosureFacts> = l
         .closures
         .iter()
@@ -296,6 +295,7 @@ fn assemble(mut l: Lowering, entry: FunctionId) -> Lowered<Outcome> {
         })
         .collect();
     let facts = apply(&mut program, &closures, &signature_of_type);
+    tero_core::finalize_ownership(&mut program.functions, &program.types, &program.constants);
     if let Err(message) = tero_core::validate(&program) {
         let span = invalid_function(&program, &message).map(|function| function.span);
         return Err(LowerError {

@@ -221,7 +221,7 @@ fn reuse_benchmarks_copy_work_linear_in_what_they_build() {
     }
 }
 
-fn measure(name: &str, n: u64, source: &str, expected: u64) -> (u64, u64) {
+fn measure(name: &str, n: u64, source: &str, expected: u64) -> (u64, u64, u64) {
     let (program, sources) = lower(source);
     let bytes =
         tero_wasm::emit_with_mutation(&program, &sources, tero_wasm::Mutation::Observe).unwrap();
@@ -237,7 +237,7 @@ fn measure(name: &str, n: u64, source: &str, expected: u64) -> (u64, u64) {
     eprintln!(
         "{name} n={n} result={result} peak_bytes={peak} walk_steps={steps} memory_copy_bytes={copied}"
     );
-    (steps, copied)
+    (peak, steps, copied)
 }
 
 const PROBES: &str = r#"
@@ -264,7 +264,7 @@ fn apply(next: (Int, Array<Int>) => Array<Int>, n: Int, built: Array<Int>) -> Ar
             "apply((k, items) => grow(k - 1i, items), n, Array.append(built, n))",
         ),
     ] {
-        for n in [500, 1_000, 2_000] {
+        for n in [500, 1_000, 2_000, 10_000, 100_000] {
             let literal = literal(n);
             let source = format!(
                 r#"from "@tero/host" import {{ Console, native_console }};
@@ -286,7 +286,11 @@ fn main() -> ExitCode {{
 }}
 "#
             );
-            measure(name, n, &source, triangle(n));
+            let (peak, steps, copied) = measure(name, n, &source, triangle(n));
+            assert!(
+                peak <= 32 * n + 256 && steps <= 12 * n && copied <= 64 * n,
+                "[functions.tail.function_values] {name} n={n}: peak {peak}, {steps} walks, {copied} copied bytes"
+            );
         }
     }
 }
@@ -324,7 +328,7 @@ fn main() -> ExitCode {{
 }}
 "#
                 );
-                let (steps, copied) = measure(&name, n, &source, 2 * n);
+                let (_, steps, copied) = measure(&name, n, &source, 2 * n);
                 assert!(
                     steps <= 16 && copied <= 256,
                     "[functions.tail.function_values] {name} n={n}: {steps} walk steps, {copied} bytes"
@@ -332,4 +336,41 @@ fn main() -> ExitCode {{
             }
         }
     }
+}
+
+#[test]
+fn tail_copy_retained_values_survive_ordinary_and_indirect_entries() {
+    let source = format!(
+        r#"{PRELUDE}
+{PROBES}
+fn bump(p: Point) -> Point {{ return Point {{ x: p.x + 1i, ...p }}; }}
+fn relay(next: (Point) => Point, p: Point) -> Point {{ return next(p); }}
+fn send(next: (Point) => Point, n: Int) -> Point {{
+  return relay(next, Point {{ x: n, y: 2i }});
+}}
+fn through(next: (Array<Int>) => Array<Int>, items: Array<Int>) -> Array<Int> {{
+  return next(items);
+}}
+fn retain(items: Array<Int>) -> Array<Int> {{
+  return through((newer) => Array.append(newer, Int.sum(items)), Array.append(items, 7i));
+}}
+fn main() -> ExitCode {{
+  with native_console();
+  let inc = (p) => bump(p);
+  let old = Point {{ x: 5i, y: 2i }};
+  let before = descending(4i, []);
+  Console.print("start");
+  let _ = probe_begin();
+  let updated = inc(old);
+  let moved = send(inc, 9i);
+  let after = retain(before);
+  let peak = probe_peak();
+  Console.print("stop");
+  let result = old.x * 10_000i + updated.x * 1_000i + moved.x * 100i + Int.sum(before) + Int.sum(after);
+  Console.print("{{result}} {{peak}}");
+  return ExitCode.Success;
+}}
+"#
+    );
+    measure("retained", 4, &source, 57_037);
 }

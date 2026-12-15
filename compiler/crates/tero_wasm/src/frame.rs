@@ -684,11 +684,12 @@ impl FunctionEmitter<'_, '_> {
 
     pub(super) fn tail_closure(
         &mut self,
-        call: &Call,
+        tail: &TailCall,
         closure: &Operand,
         mark: u32,
         continuation: Option<(u32, u32)>,
     ) -> Result<(), EmitError> {
+        let call = &tail.call;
         let ty = self.operand_type(closure)?;
         let tero_core::TypeKind::Function { params, .. } = &self.emitter.program.type_def(ty).kind
         else {
@@ -696,19 +697,25 @@ impl FunctionEmitter<'_, '_> {
         };
         self.operand(closure)?;
         let block = self.keep_values(Repr::Pointer)[0];
-        let mut roots = vec![(ty, block)];
+        let mut deep = vec![(ty, block)];
+        let mut roots = Vec::new();
         let mut inputs = vec![block];
         let mut signature = vec![ValType::I32];
-        for (arg, &ty) in call.args.iter().zip(params) {
+        for (i, (arg, &ty)) in call.args.iter().zip(params).enumerate() {
             let repr = self.operand(arg)?;
             let words = self.keep_values(repr);
-            if self.emitter.holds_addresses(ty) {
-                roots.push((ty, words[0]));
+            if tail.arg_modes.get(i) == Some(&ArgMode::OwnedPassThrough)
+                && let Some(root) = self.flat_root(ty)
+            {
+                roots.push(self.measure_root(root, words[0]));
+            } else if self.emitter.holds_addresses(ty) {
+                deep.push((ty, words[0]));
             }
             inputs.extend(words);
             signature.extend_from_slice(repr.wasm());
         }
-        self.compact(mark, &[], &roots, false)?;
+        self.observe_stack()?;
+        self.compact(mark, &roots, &deep, false)?;
         let mut slot = 1 + i32::from(self.emitter.has_suspension);
         let bridge = continuation.is_none() && self.needs_never_bridge(call);
         let results = if let Some((result, parent)) = continuation {
