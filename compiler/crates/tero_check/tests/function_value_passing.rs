@@ -436,3 +436,60 @@ fn callback_results_enter_the_task_array_but_the_task_itself_stays_local() {
         "(n) => { Console.print(\"{n}\"); return () => n; }",
     ));
 }
+
+fn shadowed(before: &str, inside: &str) -> String {
+    console_program(
+        r#"fn same<T>(value: T) -> T {
+  return value;
+}
+
+fn run_now<T>(make: () => T) -> T {
+  return make();
+}
+
+effect Log {
+  write(text: String) -> Unit;
+}
+
+needs Console
+handler logger(prefix: String) -> Log {
+  write(text) {
+    Console.print("{prefix}{text}");
+  }
+}
+"#,
+        &format!(
+            "with logger(\"outer\");\n  {before}\n  let run = with logger(\"inner\") {{\n    Log.write(\"inside\");\n    {inside}\n  }};\n  run();"
+        ),
+    )
+}
+
+#[test]
+fn callback_results_keep_the_handler_in_place_where_they_were_written() {
+    let outer = "let say = () => Log.write(\"outside\");";
+    for inside in [
+        "return say;",
+        "return match say, () => Log.write(\"inside\") { first, _ => first };",
+        "return say |> same(%) |> same(%);",
+        "let call = () => say();\n    return () => call();",
+        "return run_now(() => say);",
+    ] {
+        lowers(&shadowed(outer, inside));
+    }
+    lowers(&shadowed(
+        "Log.write(\"outside\");",
+        "return () => { with logger(\"own\"); Log.write(\"inside\"); };",
+    ));
+    for inside in [
+        "return () => Log.write(\"inside\");",
+        "return match () => (), () => Log.write(\"inside\") { _, second => second };",
+        "let say = () => Log.write(\"inside\");\n    let call = () => say();\n    return () => call();",
+        "return (() => Log.write(\"inside\")) |> same(%) |> same(%);",
+        "return run_now(() => () => Log.write(\"inside\"));",
+    ] {
+        rejected(
+            &shadowed("Log.write(\"outside\");", inside),
+            &["[capabilities.with.region]"],
+        );
+    }
+}

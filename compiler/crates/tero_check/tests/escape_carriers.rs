@@ -109,14 +109,12 @@ fn a_pipe_carries_the_value_it_starts_with() {
 
 #[test]
 fn a_with_block_carries_a_function_value_out_of_its_region() {
-    let carried = rejected_findings(&printing(
-        "",
-        "with quiet_greeter() { return () => Greeter.greet(\"x\"); }",
-    ));
-    assert!(
-        carried.iter().any(|finding| finding == STORED
-            || finding == "[capabilities.with.region] unsupported"),
-        "{carried:?}"
+    rejected(
+        &printing(
+            "Console.print(\"start\");",
+            "with quiet_greeter() { return () => Greeter.greet(\"x\"); }",
+        ),
+        &["[capabilities.with.region]", STORED],
     );
     rejected(
         &parameter(

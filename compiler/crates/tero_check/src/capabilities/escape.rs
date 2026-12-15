@@ -6,15 +6,20 @@ use tero_ast::{
 };
 use tero_base::{Diagnostic, Diagnostics, Span};
 use tero_resolve::{DefId, LocalId, Res};
-use tero_types::{CallTarget, CapRef, Ty, TyId};
+use tero_types::{CallTarget, Ty, TyId};
 
 use super::index::Ctx;
 use super::shape::{Child, Node, children, visit_expr};
 
-pub(super) fn check(ctx: &Ctx, diagnostics: &mut Diagnostics) {
+pub(super) fn check(
+    ctx: &Ctx,
+    regions: &HashMap<NodeId, BTreeSet<NodeId>>,
+    diagnostics: &mut Diagnostics,
+) {
     for site in ctx.sites() {
         let mut walker = Walker {
             ctx,
+            regions,
             diagnostics,
             locals: HashMap::new(),
             callbacks: HashMap::new(),
@@ -48,33 +53,34 @@ enum Flow {
     Discarded,
     Escapes,
     Local {
-        region: BTreeSet<CapRef>,
+        regions: BTreeSet<NodeId>,
         callback: Option<NodeId>,
     },
 }
 
 impl Flow {
-    fn leaving(self, provided: BTreeSet<CapRef>) -> Self {
+    fn leaving(self, clause: NodeId) -> Self {
         match self {
-            Self::Discarded if !provided.is_empty() => Self::Local {
-                region: provided,
+            Self::Discarded => Self::Local {
+                regions: BTreeSet::from([clause]),
                 callback: None,
             },
             Self::Local {
-                mut region,
+                mut regions,
                 callback,
             } => {
-                region.extend(provided);
-                Self::Local { region, callback }
+                regions.insert(clause);
+                Self::Local { regions, callback }
             }
-            other => other,
+            Self::Escapes => Self::Escapes,
         }
     }
 }
 
 #[derive(Clone, Default)]
 struct Reach {
-    capabilities: BTreeSet<CapRef>,
+    uses_capabilities: bool,
+    regions: BTreeSet<NodeId>,
     parameter: bool,
     captures_parameter: bool,
     callbacks: BTreeSet<NodeId>,
@@ -83,13 +89,14 @@ struct Reach {
 impl Reach {
     fn merge(&mut self, other: Reach) {
         self.callbacks.extend(other.callbacks);
-        self.capabilities.extend(other.capabilities);
+        self.uses_capabilities |= other.uses_capabilities;
+        self.regions.extend(other.regions);
         self.parameter |= other.parameter;
         self.captures_parameter |= other.captures_parameter;
     }
 
     fn may_use_capabilities(&self) -> bool {
-        !self.capabilities.is_empty() || self.parameter || self.captures_parameter
+        self.uses_capabilities || self.parameter || self.captures_parameter
     }
 }
 
@@ -101,6 +108,7 @@ struct Callback<'a> {
 
 struct Walker<'c, 'a> {
     ctx: &'c Ctx<'a>,
+    regions: &'c HashMap<NodeId, BTreeSet<NodeId>>,
     diagnostics: &'c mut Diagnostics,
     locals: HashMap<LocalId, Reach>,
     callbacks: HashMap<NodeId, Callback<'a>>,
@@ -108,7 +116,7 @@ struct Walker<'c, 'a> {
 
 impl<'a> Walker<'_, 'a> {
     fn block(&mut self, block: &'a Block, flow: Flow) {
-        let flow = self.flow_out_of(block, flow);
+        let mut flow = flow;
         for stmt in &block.statements {
             match stmt {
                 Stmt::Let(binding) => {
@@ -117,6 +125,7 @@ impl<'a> Walker<'_, 'a> {
                 }
                 Stmt::Return { value, .. } => self.expr(value, flow.clone()),
                 Stmt::With(clause) => {
+                    flow = flow.leaving(clause.id);
                     for argument in super::shape::clause_arguments(clause) {
                         self.expr(argument, Flow::Discarded);
                     }
@@ -126,41 +135,20 @@ impl<'a> Walker<'_, 'a> {
         }
     }
 
-    fn flow_out_of(&self, block: &Block, flow: Flow) -> Flow {
-        let mut provided = BTreeSet::new();
-        for stmt in &block.statements {
-            if let Stmt::With(clause) = stmt {
-                provided.extend(self.provided_by(clause.id));
-            }
-        }
-        flow.leaving(provided)
-    }
-
-    fn provided_by(&self, clause: NodeId) -> BTreeSet<CapRef> {
-        self.ctx
-            .typed
-            .withs
-            .get(&clause)
-            .map(|info| info.provides.iter().copied().collect())
-            .unwrap_or_default()
-    }
-
     fn remember(&mut self, binding: &LetStmt) {
         let reach = self.reach_body(&binding.value);
-        self.bind_reach(std::slice::from_ref(&binding.pattern), &reach);
+        self.bind_reach(&binding.pattern, &reach);
     }
 
-    fn bind_reach(&mut self, patterns: &[Pattern], reach: &Reach) {
+    fn bind_reach(&mut self, pattern: &Pattern, reach: &Reach) {
         if !reach.may_use_capabilities() && reach.callbacks.is_empty() {
             return;
         }
-        for pattern in patterns {
-            let mut names = Vec::new();
-            binder_names(pattern, &mut names);
-            for name in names {
-                if let Some(local) = self.ctx.input.resolved.binders.get(&name.id).copied() {
-                    self.locals.insert(local, reach.clone());
-                }
+        let mut names = Vec::new();
+        binder_names(pattern, &mut names);
+        for name in names {
+            if let Some(local) = self.ctx.input.resolved.binders.get(&name.id).copied() {
+                self.locals.insert(local, reach.clone());
             }
         }
     }
@@ -216,7 +204,7 @@ impl<'a> Walker<'_, 'a> {
                 for argument in super::shape::clause_arguments(clause) {
                     self.expr(argument, Flow::Discarded);
                 }
-                let flow = flow.leaving(self.provided_by(clause.id));
+                let flow = flow.leaving(clause.id);
                 self.block(body, flow);
             }
             ExprKind::CatchBlock(block) => self.block(block, flow),
@@ -232,7 +220,7 @@ impl<'a> Walker<'_, 'a> {
             ExprKind::Function { body, .. } => {
                 let result_flow = if self.returns_function(expr) {
                     Flow::Local {
-                        region: BTreeSet::new(),
+                        regions: BTreeSet::new(),
                         callback: Some(expr.id),
                     }
                 } else {
@@ -308,16 +296,15 @@ impl<'a> Walker<'_, 'a> {
         for scrutinee in &matched.scrutinees {
             self.expr(scrutinee, Flow::Discarded);
         }
-        let scrutinee_reach =
-            matched
-                .scrutinees
-                .iter()
-                .fold(Reach::default(), |mut all, scrutinee| {
-                    all.merge(self.reach(scrutinee));
-                    all
-                });
+        let scrutinees: Vec<_> = matched
+            .scrutinees
+            .iter()
+            .map(|expr| self.reach(expr))
+            .collect();
         for arm in &matched.arms {
-            self.bind_reach(&arm.patterns, &scrutinee_reach);
+            for (pattern, reach) in arm.patterns.iter().zip(&scrutinees) {
+                self.bind_reach(pattern, reach);
+            }
             if let Some(guard) = &arm.guard {
                 self.check_guard(guard);
                 self.expr(guard, Flow::Discarded);
@@ -329,12 +316,16 @@ impl<'a> Walker<'_, 'a> {
     fn value_position(&mut self, expr: &'a Expr, flow: &Flow) {
         match flow {
             Flow::Escapes => self.escaping_position(expr),
-            Flow::Local { region, callback } => {
-                if !region.is_empty() {
-                    self.region_exit(expr, region);
+            Flow::Local { regions, callback } => {
+                let returned = self.reach(expr);
+                if !returned.regions.is_disjoint(regions) {
+                    self.diagnostics.push(Diagnostic::rule(
+                        tero_rules::capabilities::with::REGION,
+                        expr.span,
+                        "a function value cannot leave the region of a handler it uses",
+                    ));
                 }
                 if let Some(id) = callback {
-                    let returned = self.reach(expr);
                     let callback = self.callbacks.entry(*id).or_default();
                     callback.results.push(expr);
                     callback.returned.merge(returned);
@@ -503,11 +494,15 @@ impl<'a> Walker<'_, 'a> {
     fn function_reach(&self, function: &Expr) -> Reach {
         let mut reach = Reach::default();
         if let Some(facts) = self.ctx.typed.function_values.get(&function.id) {
-            reach.capabilities.extend(facts.uses.iter().copied());
+            reach.uses_capabilities = !facts.uses.is_empty();
+        }
+        if let Some(regions) = self.regions.get(&function.id) {
+            reach.regions.clone_from(regions);
         }
         for capture in self.captures(function) {
             let captured = self.local_reach(capture.local);
-            reach.capabilities.extend(captured.capabilities);
+            reach.uses_capabilities |= captured.uses_capabilities;
+            reach.regions.extend(captured.regions);
             reach.captures_parameter |= captured.parameter || captured.captures_parameter;
         }
         if self.callbacks.contains_key(&function.id) {
@@ -596,7 +591,7 @@ impl<'a> Walker<'_, 'a> {
     }
 
     fn check_stored_reach(&mut self, span: Span, reach: Reach) {
-        if !reach.capabilities.is_empty() {
+        if reach.uses_capabilities {
             self.diagnostics.push(Diagnostic::rule(
                 tero_rules::capabilities::lambda::ESCAPE,
                 span,
@@ -654,17 +649,6 @@ impl<'a> Walker<'_, 'a> {
                 )
                 .with_label(function.span, "this function value is stored or returned"),
             );
-        }
-    }
-
-    fn region_exit(&mut self, expr: &Expr, region: &BTreeSet<CapRef>) {
-        let reach = self.reach(expr);
-        if reach.capabilities.intersection(region).next().is_some() {
-            self.diagnostics.push(Diagnostic::unsupported(
-                tero_rules::capabilities::with::REGION,
-                expr.span,
-                "a function value that uses a handler, leaving the `with` region of that handler",
-            ));
         }
     }
 

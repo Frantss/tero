@@ -99,7 +99,7 @@ fn accepted(source: &str) {
     assert!(outcome.checked, "{}: {source}", outcome.rendered);
 }
 
-const REGION: &str = "[capabilities.with.region] unsupported";
+const REGION: &str = "[capabilities.with.region]";
 const PARAMETER: &str = "[capabilities.lambda.escape_check]";
 const STORED: &str = "[capabilities.lambda.escape]";
 

@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use tero_ast::{
     Block, Body, CheckArg, Expr, ExprKind, Item, LetStmt, NodeId, Stmt, TestBody, TestStmt,
@@ -32,6 +32,7 @@ pub(super) struct Collected {
     pub unused: Vec<(CapRef, Span)>,
     pub uses: Vec<Use>,
     pub function_values: Vec<(NodeId, BodyFacts)>,
+    pub regions: HashMap<NodeId, BTreeSet<NodeId>>,
     pub machine_starts: Vec<Span>,
 }
 
@@ -42,12 +43,15 @@ impl Default for Collected {
             unused: Vec::new(),
             uses: Vec::new(),
             function_values: Vec::new(),
+            regions: HashMap::new(),
             machine_starts: Vec::new(),
         }
     }
 }
 
 struct Provided {
+    clause: NodeId,
+    frame_depth: usize,
     cap: CapRef,
     span: Span,
     used: bool,
@@ -55,6 +59,7 @@ struct Provided {
 }
 
 struct Frame {
+    id: NodeId,
     span: Span,
     uses: BTreeSet<CapRef>,
 }
@@ -155,6 +160,8 @@ impl<'c, 'a> Collector<'c, 'a> {
         }
         self.provided
             .extend(info.provides.iter().map(|cap| Provided {
+                clause: clause.id,
+                frame_depth: self.frames.len(),
                 cap: *cap,
                 span: clause.span,
                 used: false,
@@ -213,6 +220,7 @@ impl<'c, 'a> Collector<'c, 'a> {
             }
             ExprKind::Function { body, .. } => {
                 self.frames.push(Frame {
+                    id: expr.id,
                     span: expr.span,
                     uses: BTreeSet::new(),
                 });
@@ -277,9 +285,6 @@ impl<'c, 'a> Collector<'c, 'a> {
     }
 
     fn record(&mut self, cap: CapRef, span: Span, origin: Origin) {
-        for frame in &mut self.frames {
-            frame.uses.insert(cap);
-        }
         if let Some(entry) = self
             .provided
             .iter_mut()
@@ -287,7 +292,18 @@ impl<'c, 'a> Collector<'c, 'a> {
             .find(|entry| entry.cap == cap)
         {
             entry.used = true;
+            for frame in &mut self.frames[entry.frame_depth..] {
+                frame.uses.insert(cap);
+                self.collected
+                    .regions
+                    .entry(frame.id)
+                    .or_default()
+                    .insert(entry.clause);
+            }
             return;
+        }
+        for frame in &mut self.frames {
+            frame.uses.insert(cap);
         }
         let origin = match self.frames.first() {
             Some(frame) => Origin::FunctionValue(frame.span),
@@ -493,6 +509,7 @@ fn report_mixed_tags(
 pub(super) struct Results {
     pub bodies: Vec<(DefId, BTreeSet<CapRef>)>,
     pub function_values: Vec<(NodeId, BodyFacts)>,
+    pub regions: HashMap<NodeId, BTreeSet<NodeId>>,
 }
 
 impl Results {
@@ -500,6 +517,7 @@ impl Results {
         let uses = collected.uses.iter().map(|used| used.cap).collect();
         self.bodies.push((def, uses));
         self.function_values.extend(collected.function_values);
+        self.regions.extend(collected.regions);
     }
 }
 

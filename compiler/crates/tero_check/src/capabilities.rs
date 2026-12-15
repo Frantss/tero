@@ -30,6 +30,6 @@ pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &
     }
     typed.function_values.extend(results.function_values);
     let ctx = Ctx::new(input, typed);
-    escape::check(&ctx, diagnostics);
+    escape::check(&ctx, &results.regions, diagnostics);
     declarations::check(&ctx, diagnostics);
 }
