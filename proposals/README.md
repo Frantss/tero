@@ -6,6 +6,7 @@ Use a proposal for a change that spans several Reference chapters, compiler subs
 
 | ID | Proposal | Status |
 |---|---|---|
+| 0001 | [Runtime observability](0001-runtime-observability/README.md) | Proposed |
 
 ## Writing a proposal
 
