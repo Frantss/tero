@@ -1,4 +1,4 @@
-use tero_ast::{Binder, CheckArg, CheckStmt, Item, TestStmt};
+use tero_ast::{Binder, CheckArg, CheckStmt, Item, TestStmt, TypeExpr};
 use tero_resolve::{DefId, DefKind, Res};
 
 use super::mismatch::Ctx;
@@ -115,20 +115,55 @@ impl Checker<'_> {
             return;
         }
         for (argument, param) in check.args.iter().zip(&sig.params) {
-            if let CheckArg::Value(value) = argument {
-                let param = self.t_from_ty(*param, None);
-                let ty = self.expr(value, Some(&param));
-                self.expect(value.span, &ty, &param, Ctx::Default, Some(value));
+            let param = self.t_from_ty(*param, None);
+            match argument {
+                CheckArg::Value(value) => {
+                    let ty = self.expr(value, Some(&param));
+                    self.expect(value.span, &ty, &param, Ctx::Default, Some(value));
+                }
+                CheckArg::GeneratedRange { pattern } => {
+                    self.pattern(pattern, &param);
+                }
+                CheckArg::GeneratedType(expr) => {
+                    let generated = self.generated_type(expr);
+                    self.expect(expr.span, &generated, &param, Ctx::Default, None);
+                }
             }
         }
     }
 
     fn check_arguments_untyped(&mut self, check: &CheckStmt) {
         for argument in &check.args {
-            if let CheckArg::Value(value) = argument {
-                self.expr(value, Some(&T::Error));
+            match argument {
+                CheckArg::Value(value) => {
+                    self.expr(value, Some(&T::Error));
+                }
+                CheckArg::GeneratedRange { .. } => {}
+                CheckArg::GeneratedType(expr) => {
+                    self.generated_type(expr);
+                }
             }
         }
+    }
+
+    fn generated_type(&mut self, expr: &TypeExpr) -> T {
+        let ty = self.convert_type(expr);
+        let generated = self.t_from_ty(ty, None);
+        let dependency = self.dependency(&generated);
+        if dependency.definite || dependency.opaque {
+            let shown = self.show(&generated);
+            let reason = if dependency.opaque {
+                "holds an opaque type"
+            } else {
+                "holds a function value"
+            };
+            self.report(
+                tero_rules::host::test::GENERATION,
+                expr.span,
+                format!("`{shown}` {reason} and can't be generated"),
+            );
+        }
+        generated
     }
 
     fn bind_params(&mut self, params: &[tero_ast::Param], owner: DefId) {

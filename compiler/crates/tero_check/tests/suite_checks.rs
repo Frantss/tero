@@ -138,9 +138,30 @@ fn the_arguments_of_a_check_in_a_suite_case_have_expression_facts() {
 
 #[test]
 fn a_generated_argument_leaves_the_plain_arguments_beside_it_with_facts() {
-    let outcome = check_tests("test \"table\" {\n  check Stages(any 1i..=5i, \"plain\");\n}\n");
+    let outcome = check_tests(
+        "test \"table\" {\n  check Stages(any 1i..=5i, \"plain\");\n  check Stages(any Int, \"typed\");\n}\n",
+    );
     assert_eq!(outcome.rules, Vec::<String>::new());
     assert_fact(&outcome, "\"plain\"", |builtins| builtins.string);
+    assert_fact(&outcome, "\"typed\"", |builtins| builtins.string);
+}
+
+#[test]
+fn a_generated_type_that_holds_a_function_or_an_opaque_type_is_reported_and_the_rest_keeps_its_facts()
+ {
+    let outcome = check_tests(
+        "opaque type Token = { secret: Int };\n\ntype Handler = { run: (Int) => Int };\n\ntest \"table\" {\n  check Stages(any Token, \"first\");\n  check Stages(any Handler, \"second\");\n  check Stages(any Int, \"third\");\n}\n",
+    );
+    assert_eq!(
+        outcome.rules,
+        [
+            "[host.test.generation]",
+            "[types.subtype.none]",
+            "[host.test.generation]",
+            "[types.subtype.none]",
+        ]
+    );
+    assert_fact(&outcome, "\"third\"", |builtins| builtins.string);
 }
 
 #[test]

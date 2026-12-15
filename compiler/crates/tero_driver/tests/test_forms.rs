@@ -377,9 +377,9 @@ fn a_check_inside_a_suite_case_reports_wrong_arguments() {
 }
 
 #[test]
-fn a_generated_argument_is_not_typed_but_the_plain_arguments_beside_it_are() {
+fn a_generated_argument_beside_plain_arguments_is_typed_against_its_parameter() {
     assert_clean_but_unimplemented(&checked_in_test(
-        "  check StageFor(any 1i..=5i, \"one\");\n  check StageFor(1i, \"x\");\n",
+        "  check StageFor(any 1i..=5i, \"one\");\n  check StageFor(1i, \"x\");\n  check StageFor(any Int, any String);\n",
     ));
     assert_diagnosed(
         &checked_in_test(
@@ -411,6 +411,20 @@ fn a_test_body_that_ends_with_a_value_is_diagnosed_where_the_value_is() {
             "{EXPECT}suite Stages {{\n  \"return\" {{\n    try Expect.equal(1i, 1i);\n    return 1i;\n  }}\n}}\n"
         ),
         &["app/forms_test.tero:6:12: [types.literal.type]"],
+    );
+}
+
+#[test]
+fn a_generated_type_must_fit_the_suite_parameter() {
+    assert_diagnosed(
+        &checked_in_test(
+            "  check StageFor(any String, any Int);\n  check StageFor(any Array<Int>, any String);\n",
+        ),
+        &[
+            "app/forms_test.tero:17:22: [types.subtype.none]",
+            "app/forms_test.tero:17:34: [types.subtype.none]",
+            "app/forms_test.tero:18:22: [types.subtype.none]",
+        ],
     );
 }
 
@@ -462,4 +476,190 @@ fn a_test_body_that_ends_with_a_fail_or_a_check_is_a_valid_block() {
     assert_clean_but_unimplemented(&format!(
         "{EXPECT}{ALWAYS}test \"check last\" {{\n  let _ = 1i;\n  check Always;\n}}\n"
     ));
+}
+
+#[test]
+fn a_generated_range_must_fit_the_suite_parameter() {
+    assert_diagnosed(
+        &checked_in_test(
+            "  check StageFor(any 1.5d..=2.5d, any 1i..=3i);\n  check StageFor(any 1i..=3i, any 1i..=3i);\n",
+        ),
+        &[
+            "app/forms_test.tero:17:22: [types.conversion.none]",
+            "app/forms_test.tero:17:39: [types.subtype.none]",
+            "app/forms_test.tero:18:35: [types.subtype.none]",
+        ],
+    );
+}
+
+const SHAPES: &str = "opaque type Token = { secret: Int };
+
+opaque type Serial = brand Int;
+
+type Handler = { run: (Int) => Int };
+
+type Tagged =
+  | Plain
+  | Active { apply: (Int) => Int };
+
+type Wrapped = { inner: Token };
+
+type Tree =
+  | Leaf
+  | Node { left: Tree, right: Tree, visit: (Int) => Int };
+
+type Chain =
+  | End
+  | Link { next: Chain, token: Token };
+
+type Fine =
+  | Empty
+  | Branch { left: Fine, right: Fine, size: Int };
+
+type Level = brand Int;
+
+type Row = { level: Level, label: String, tags: Array<String> };
+
+type Deep<T> =
+  | Stop
+  | More { inner: Deep<Array<T>>, value: T };
+
+type Pair<A, B> = { first: A, second: B };
+
+type Phantom<T> = { size: Int };
+
+";
+
+fn generated_in_test(shapes: &str, parameter: &str, argument: &str) -> String {
+    format!(
+        "{EXPECT}{SHAPES}suite Subject(_: {parameter}) {{\n  \"runs\" {{\n    try Expect.equal(1i, 1i);\n  }}\n}}\n\ntest \"generates\" {{\n  {shapes}check Subject({argument});\n}}\n"
+    )
+}
+
+fn generation_diagnosed(parameter: &str, argument: &str) -> Vec<String> {
+    diagnosed(&generated_in_test("", parameter, argument))
+}
+
+fn generation_rule(rendered: &[String]) -> bool {
+    rendered
+        .iter()
+        .all(|line| line.ends_with("[host.test.generation]"))
+        && !rendered.is_empty()
+}
+
+#[test]
+fn a_function_type_after_any_is_diagnosed() {
+    let found = generation_diagnosed("(Int) => Int", "any (Int) => Int");
+    assert!(generation_rule(&found), "{found:?}");
+}
+
+#[test]
+fn an_opaque_type_after_any_is_diagnosed() {
+    for (parameter, argument) in [("Token", "any Token"), ("Serial", "any Serial")] {
+        let found = generation_diagnosed(parameter, argument);
+        assert!(generation_rule(&found), "{argument}: {found:?}");
+    }
+}
+
+#[test]
+fn a_type_that_holds_a_function_value_is_diagnosed_at_any_depth() {
+    for (parameter, argument) in [
+        ("Handler", "any Handler"),
+        ("Tagged", "any Tagged"),
+        ("Array<Handler>", "any Array<Handler>"),
+        ("Map<String, Tagged>", "any Map<String, Tagged>"),
+        ("Pair<Int, Handler>", "any Pair<Int, Handler>"),
+        ("Tree", "any Tree"),
+    ] {
+        let found = generation_diagnosed(parameter, argument);
+        assert!(generation_rule(&found), "{argument}: {found:?}");
+    }
+}
+
+#[test]
+fn a_type_that_holds_an_opaque_type_is_diagnosed_at_any_depth() {
+    for (parameter, argument) in [
+        ("Wrapped", "any Wrapped"),
+        ("Array<Token>", "any Array<Token>"),
+        ("Set<Serial>", "any Set<Serial>"),
+        ("Map<String, Wrapped>", "any Map<String, Wrapped>"),
+        ("Pair<Token, Int>", "any Pair<Token, Int>"),
+        ("Chain", "any Chain"),
+        ("Deep<Token>", "any Deep<Token>"),
+    ] {
+        let found = generation_diagnosed(parameter, argument);
+        assert!(generation_rule(&found), "{argument}: {found:?}");
+    }
+}
+
+#[test]
+fn a_data_type_after_any_is_generatable_whatever_its_shape() {
+    for (parameter, argument) in [
+        ("Int", "any Int"),
+        ("Decimal", "any Decimal"),
+        ("String", "any String"),
+        ("Level", "any Level"),
+        ("Row", "any Row"),
+        ("Fine", "any Fine"),
+        ("Array<Row>", "any Array<Row>"),
+        ("Map<String, Fine>", "any Map<String, Fine>"),
+        ("Set<Level>", "any Set<Level>"),
+        ("Pair<Fine, Array<Level>>", "any Pair<Fine, Array<Level>>"),
+        ("Deep<Int>", "any Deep<Int>"),
+        ("Phantom<Int>", "any Phantom<Int>"),
+    ] {
+        assert_eq!(
+            generation_diagnosed(parameter, argument),
+            Vec::<String>::new(),
+            "{argument}"
+        );
+    }
+}
+
+#[test]
+fn a_type_parameter_that_the_type_never_uses_does_not_hold_what_it_is_given() {
+    assert_clean_but_unimplemented(&generated_in_test(
+        "",
+        "Phantom<(Int) => Int>",
+        "any Phantom<(Int) => Int>",
+    ));
+    assert_clean_but_unimplemented(&generated_in_test(
+        "",
+        "Phantom<Token>",
+        "any Phantom<Token>",
+    ));
+}
+
+#[test]
+fn every_generated_argument_of_one_check_is_diagnosed_on_its_own() {
+    let source = format!(
+        "{EXPECT}{SHAPES}suite Pairs(_: Token, _: Int, _: Handler) {{\n  \"runs\" {{\n    try Expect.equal(1i, 1i);\n  }}\n}}\n\ntest \"generates\" {{\n  check Pairs(any Token, any Int, any Handler);\n}}\n"
+    );
+    let found = diagnosed(&source);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(generation_rule(&found), "{found:?}");
+}
+
+#[test]
+fn a_generated_type_in_a_suite_case_is_checked_the_same_way() {
+    let source = format!(
+        "{EXPECT}{SHAPES}suite Inner(_: Handler) {{\n  \"runs\" {{\n    try Expect.equal(1i, 1i);\n  }}\n}}\n\nsuite Outer {{\n  \"nests\" {{\n    check Inner(any Handler);\n  }}\n}}\n"
+    );
+    let found = diagnosed(&source);
+    assert!(generation_rule(&found), "{found:?}");
+    assert_clean_but_unimplemented(&format!(
+        "{EXPECT}{SHAPES}suite Inner(_: Row) {{\n  \"runs\" {{\n    try Expect.equal(1i, 1i);\n  }}\n}}\n\nsuite Outer {{\n  \"nests\" {{\n    check Inner(any Row);\n  }}\n}}\n"
+    ));
+}
+
+#[test]
+fn a_generated_type_is_diagnosed_even_when_the_check_has_the_wrong_arity() {
+    let found = diagnosed(&generated_in_test("", "Int", "any Token, 1i"));
+    assert_eq!(
+        found,
+        [
+            "app/forms_test.tero:46:3: [expressions.call.positional]".to_string(),
+            "app/forms_test.tero:46:21: [host.test.generation]".to_string()
+        ]
+    );
 }

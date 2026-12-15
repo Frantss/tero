@@ -18,6 +18,7 @@ pub(crate) enum Number {
 struct Summary {
     definite: bool,
     address: bool,
+    opaque: bool,
     params: BTreeSet<u32>,
     nonzero: BTreeSet<u32>,
 }
@@ -26,6 +27,7 @@ struct Summary {
 pub(crate) struct Dependency {
     pub(crate) definite: bool,
     pub(crate) address: bool,
+    pub(crate) opaque: bool,
     pub(crate) params: Vec<(DefId, u32)>,
 }
 
@@ -316,6 +318,7 @@ impl Checker<'_> {
                     let summary = self.summary_of(*def, approximations);
                     dependency.definite |= summary.definite;
                     dependency.address |= summary.address;
+                    dependency.opaque |= summary.opaque || self.is_opaque_type(*def);
                     for index in summary.params {
                         if let Some(arg) = args.get(index as usize) {
                             self.walk_dependency(arg, dependency, approximations);
@@ -343,6 +346,13 @@ impl Checker<'_> {
             }
             approximations.insert(def, next);
         }
+    }
+
+    fn is_opaque_type(&self, def: DefId) -> bool {
+        self.typed
+            .type_defs
+            .get(&def)
+            .is_some_and(|info| info.opaque)
     }
 
     fn declared_field_types(&self, def: DefId) -> Vec<TyId> {
@@ -396,6 +406,7 @@ impl Checker<'_> {
                         let inner = self.summary_of(def, approximations);
                         summary.definite |= inner.definite;
                         summary.address |= inner.address;
+                        summary.opaque |= inner.opaque || self.is_opaque_type(def);
                         let demanded: Vec<TyId> = inner
                             .nonzero
                             .iter()
