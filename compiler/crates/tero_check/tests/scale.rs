@@ -48,6 +48,14 @@ fn shape(name: &str, n: usize) -> String {
                 &format!("let _ = Array.append(Array.empty(), {open}() => 1i{close});"),
             )
         }
+        "returned_callbacks" => {
+            let nested = "run(() => ".repeat(n);
+            let close = ")".repeat(n);
+            main_with(
+                "fn run<T>(make: () => T) -> T {\n  return make();\n}\n\n",
+                &format!("let _ = [{nested}() => 1i{close}];"),
+            )
+        }
         "mapped_results" => {
             let arms: String = (0..n)
                 .map(|i| format!("    {} => () => {},\n", int(i), int(i)))
@@ -270,12 +278,14 @@ fn the_escape_walk_grows_linearly_with_the_nesting() {
     std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(|| {
-            let before = measure("nesting", 8)[0];
-            let after = measure("nesting", 32)[0];
-            assert!(
-                before >= 8 && after > before && after <= 6 * before,
-                "nesting: {before} -> {after}"
-            );
+            for (name, depth) in [("nesting", 8), ("returned_callbacks", 6)] {
+                let before = measure(name, depth)[0];
+                let after = measure(name, 4 * depth)[0];
+                assert!(
+                    before >= 8 && after > before && after <= 6 * before,
+                    "{name}: {before} -> {after}"
+                );
+            }
         })
         .unwrap()
         .join()

@@ -220,6 +220,7 @@ impl<'a> Walker<'_, 'a> {
                 self.block(body, flow);
             }
             ExprKind::CatchBlock(block) => self.block(block, flow),
+            ExprKind::Catch { call, .. } => self.expr(call, flow),
             ExprKind::Try { call, otherwise } => {
                 self.expr(call, Flow::Discarded);
                 if let Some(otherwise) = otherwise {
@@ -287,8 +288,7 @@ impl<'a> Walker<'_, 'a> {
             | ExprKind::Binary { .. }
             | ExprKind::Field { .. }
             | ExprKind::Fail(_)
-            | ExprKind::Reject(_)
-            | ExprKind::Catch { .. } => self.computed(expr),
+            | ExprKind::Reject(_) => self.computed(expr),
             ExprKind::Literal(_) | ExprKind::Placeholder => {}
         }
     }
@@ -399,9 +399,8 @@ impl<'a> Walker<'_, 'a> {
             | ExprKind::Map(_)
             | ExprKind::Set(_)
             | ExprKind::Fail(_)
-            | ExprKind::Catch { .. }
             | ExprKind::Reject(_) => Reach::default(),
-            ExprKind::Try { call, .. } => self.reach(call),
+            ExprKind::Try { call, .. } | ExprKind::Catch { call, .. } => self.reach(call),
             ExprKind::Call(call) => self.call_reach(expr, call, &Reach::default()),
             ExprKind::Pipe { head, steps } => {
                 let mut current = self.reach(head);
@@ -431,18 +430,7 @@ impl<'a> Walker<'_, 'a> {
                 if !result.is_some_and(|ty| self.ctx.is_function_type(ty)) {
                     return Reach::default();
                 }
-                let reach = self.local_reach(local);
-                if reach.callbacks.is_empty() {
-                    return reach;
-                }
-                let mut returned = Reach {
-                    parameter: reach.parameter,
-                    ..Reach::default()
-                };
-                for id in reach.callbacks {
-                    returned.merge(self.callbacks[&id].returned.clone());
-                }
-                return returned;
+                return self.callback_result(self.local_reach(local));
             }
             CallTarget::Function(def) => def,
             CallTarget::Operation { operation, .. } => operation,
@@ -456,18 +444,37 @@ impl<'a> Walker<'_, 'a> {
         }
         let mut reach = Reach::default();
         for (parameter, argument) in signature.params.iter().zip(&call.args) {
-            if self.ctx.is_function_type(*parameter)
-                || !self.comes_back(*parameter, signature.result)
-            {
-                continue;
-            }
-            if matches!(argument.kind, ExprKind::Placeholder) {
-                reach.merge(placeholder.clone());
-            } else {
-                reach.merge(self.reach(argument));
+            let source = || {
+                if matches!(argument.kind, ExprKind::Placeholder) {
+                    placeholder.clone()
+                } else {
+                    self.reach(argument)
+                }
+            };
+            match self.ctx.function_result(*parameter) {
+                Some(output) if output == signature.result => {
+                    if let Some(callback) = self.callbacks.get(&argument.id) {
+                        reach.merge(callback.returned.clone());
+                    } else {
+                        reach.merge(self.callback_result(source()));
+                    }
+                }
+                None if self.comes_back(*parameter, signature.result) => reach.merge(source()),
+                _ => {}
             }
         }
         reach
+    }
+
+    fn callback_result(&self, callback: Reach) -> Reach {
+        let mut returned = Reach {
+            parameter: callback.parameter,
+            ..Reach::default()
+        };
+        for id in callback.callbacks {
+            returned.merge(self.callbacks[&id].returned.clone());
+        }
+        returned
     }
 
     fn local_reach(&self, local: LocalId) -> Reach {
@@ -513,6 +520,7 @@ impl<'a> Walker<'_, 'a> {
         let ctx = self.ctx;
         let mut captured = Vec::new();
         visit_expr(function, &mut |node| {
+            crate::work::work!(ESCAPE);
             let (id, name, span) = match node {
                 Node::Expr(Expr {
                     kind: ExprKind::Name(name),
@@ -665,7 +673,11 @@ impl<'a> Walker<'_, 'a> {
         match &expr.kind {
             ExprKind::Call(call) => {
                 for (index, argument) in call.args.iter().enumerate() {
-                    self.generic_argument(expr, index, argument);
+                    if !matches!(argument.kind, ExprKind::Placeholder) {
+                        self.generic_argument(expr, index, argument.span, |walker| {
+                            walker.reach(argument)
+                        });
+                    }
                 }
             }
             ExprKind::Pipe { head, steps } => {
@@ -677,7 +689,7 @@ impl<'a> Walker<'_, 'a> {
                     };
                     for (index, argument) in call.args.iter().enumerate() {
                         if matches!(argument.kind, ExprKind::Placeholder) {
-                            self.generic_argument_value(inner, index, span, &current);
+                            self.generic_argument(inner, index, span, |_| current.clone());
                         }
                     }
                     current = self.call_reach(inner, call, &current);
@@ -688,15 +700,13 @@ impl<'a> Walker<'_, 'a> {
         }
     }
 
-    fn generic_argument(&mut self, call: &Expr, index: usize, argument: &Expr) {
-        if matches!(argument.kind, ExprKind::Placeholder) {
-            return;
-        }
-        let reach = self.reach(argument);
-        self.generic_argument_value(call, index, argument.span, &reach);
-    }
-
-    fn generic_argument_value(&mut self, call: &Expr, index: usize, span: Span, reach: &Reach) {
+    fn generic_argument(
+        &mut self,
+        call: &Expr,
+        index: usize,
+        span: Span,
+        source: impl FnOnce(&Self) -> Reach,
+    ) {
         let Some(info) = self.ctx.call(call.id) else {
             return;
         };
@@ -715,6 +725,7 @@ impl<'a> Walker<'_, 'a> {
             if self.function_type_argument(output, &info.type_args)
                 && self.stores_output(def, signature.result, output)
             {
+                let reach = source(self);
                 if reach.parameter {
                     self.diagnostics.push(Diagnostic::rule(
                         tero_rules::capabilities::lambda::ESCAPE_CHECK,
@@ -728,7 +739,7 @@ impl<'a> Walker<'_, 'a> {
         }
         if matches!(self.ctx.typed.types.get(signature.result), Ty::Param { .. })
             || !self.comes_back(*parameter, signature.result)
-            || !reach.may_use_capabilities()
+            || !source(self).may_use_capabilities()
         {
             return;
         }

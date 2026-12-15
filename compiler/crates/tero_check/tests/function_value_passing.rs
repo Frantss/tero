@@ -190,3 +190,132 @@ fn map_runs_parameter_callbacks_without_storing_them() {
         "",
     ));
 }
+
+const RUN: &str = "fn run<T>(f: () => T) -> T {\n  return f();\n}\n\n";
+
+#[test]
+fn callback_results_reach_storage_through_generic_returns() {
+    for value in [
+        format!("run(() => {PRINT})"),
+        format!("Array.reduce([1i], () => (), (_, _) => {PRINT})"),
+        format!("[1i] |> Array.reduce(%, () => (), (_, _) => {PRINT}) |> same(%)"),
+        format!("run(() => run(() => {PRINT}))"),
+    ] {
+        rejected(
+            &console_program(
+                &format!("{DECLARATIONS}{RUN}"),
+                &format!("let _ = Job {{ run: {value} }};"),
+            ),
+            &[STORED],
+        );
+    }
+    rejected(
+        &console_program(
+            RUN,
+            &format!("let _ = Array.map([1i], (_) => run(() => {PRINT}));"),
+        ),
+        &[STORED],
+    );
+    rejected(
+        &console_program(
+            &format!("{DECLARATIONS}{RUN}"),
+            "let make = () => () => Console.print(\"hi\");\n  let _ = [make |> run(%) |> same(%)];",
+        ),
+        &[STORED],
+    );
+    rejected(
+        &pure_program(
+            "fn job(make: (() => Unit, Int) => () => Unit) -> () => Unit {\n  return Array.reduce([1i], () => (), make);\n}\n",
+            "",
+        ),
+        &[STORED_PARAMETER],
+    );
+    rejected(
+        &pure_program(
+            &format!(
+                "{RUN}fn job(make: () => () => Unit) -> () => Unit {{\n  return run(make);\n}}\n"
+            ),
+            "",
+        ),
+        &[STORED_PARAMETER],
+    );
+}
+
+#[test]
+fn callback_results_can_run_locally_and_pure_results_can_escape() {
+    for statements in [
+        format!("let act = run(() => {PRINT});\n  act();"),
+        format!("let act = Array.reduce([1i], () => (), (_, _) => {PRINT});\n  act();"),
+        "let _ = [run(() => { Console.print(\"hi\"); return () => (); })];".into(),
+        "let _ = [Array.reduce([1i], () => (), (_, _) => () => ())];".into(),
+    ] {
+        accepted(&console_program(RUN, &statements));
+    }
+    accepted(&pure_program(
+        &format!(
+            "{RUN}fn job(tick: () => Unit) -> () => Unit {{\n  return run(() => {{ tick(); return () => (); }});\n}}\n"
+        ),
+        "",
+    ));
+}
+
+fn timed(result: &str, body: &str) -> String {
+    pure_program(
+        &format!(
+            "from \"@tero/host\" import {{ Clock, Console }};\n\n{DECLARATIONS}needs Clock, Console, Tasks\nfails TimedOut\nfn timed() -> {result} {{\n  {body}\n}}\n"
+        ),
+        "",
+    )
+}
+
+#[test]
+fn callback_results_from_within_only_escape_when_stored_or_returned() {
+    let call = format!("try Tasks.within(Duration.seconds(1i), () => {PRINT})");
+    rejected(&timed("() => Unit", &format!("return {call};")), &[STORED]);
+    rejected(
+        &timed("Job", &format!("return Job {{ run: {call} }};")),
+        &[STORED],
+    );
+    rejected(
+        &timed(
+            "() => Unit",
+            &format!(
+                "return Duration.seconds(1i) |> try Tasks.within(%, () => {PRINT}) |> same(%);"
+            ),
+        ),
+        &[STORED],
+    );
+    rejected(
+        &pure_program(
+            &format!(
+                "from \"@tero/host\" import {{ Clock, Console }};\n\nneeds Clock, Console, Tasks\nfn timed() -> Result<() => Unit, TimedOut> {{\n  return catch Tasks.within(Duration.seconds(1i), () => {PRINT});\n}}\n"
+            ),
+            "",
+        ),
+        &[STORED],
+    );
+    accepted(&timed(
+        "Unit",
+        "try Tasks.within(Duration.seconds(1i), () => Console.print(\"hi\"));",
+    ));
+    accepted(&timed("Unit", &format!("let act = {call};\n  act();")));
+    accepted(&timed(
+        "() => Unit",
+        "return try Tasks.within(Duration.seconds(1i), () => { Console.print(\"hi\"); return () => (); });",
+    ));
+}
+
+#[test]
+fn callback_results_can_be_callbacks_themselves() {
+    rejected(
+        &console_program(
+            RUN,
+            "let make = run(() => (text) => () => Console.print(text));\n  let _ = Array.map([\"hi\"], make);",
+        ),
+        &[STORED],
+    );
+    accepted(&console_program(
+        RUN,
+        "let show = run(() => (text) => Console.print(text));\n  let _ = Array.map([\"hi\"], show);",
+    ));
+}

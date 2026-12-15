@@ -1065,7 +1065,7 @@ target = "tero_check/function_value_passing"
 tags = ["diagnostics"]
 [[kind]]
 target = "tero_check/function_value_passing"
-cases = "^map_"
+cases = "^(map_|callback_results_)"
 tags = ["regression", "soundness"]
 [[kind]]
 target = "tero_check/effect_rules"
