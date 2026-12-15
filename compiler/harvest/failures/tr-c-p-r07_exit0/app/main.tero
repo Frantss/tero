@@ -1,0 +1,3 @@
+fn main() -> ExitCode {
+  return ExitCode.Failure { code: 0i };
+}

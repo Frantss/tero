@@ -1,0 +1,24 @@
+from "@tero/host" import { Console, native_console };
+
+type A = | Ea { n: Int };
+type B = | Eb { s: String };
+fails A, B
+fn pick(k: Int) -> Int {
+  let t = "b{k}";
+  return match k { 0i => fail A.Ea { n: 7i }, 1i => fail B.Eb { s: t }, _ => k };
+}
+fails B
+fn mid(k: Int) -> String {
+  let r = try catch<A> pick(k);
+  return match r { Result.Ok { value } => "ok {value}", Result.Err { error: A.Ea { n } } => "midA {n}" };
+}
+fn outer(k: Int) -> String {
+  let r = catch mid(k);
+  return match r { Result.Ok { value } => value, Result.Err { error: B.Eb { s } } => "outerB {s}" };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let a = outer(0i); let b = outer(1i); let c = outer(5i);
+  Console.print("{a} | {b} | {c}");
+  return ExitCode.Success;
+}

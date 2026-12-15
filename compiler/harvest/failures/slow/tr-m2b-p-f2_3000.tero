@@ -1,0 +1,24 @@
+from "@tero/host" import { Console, native_console };
+
+type Broken = | Bad { trail: String };
+fails Broken
+fn down(n: Int, seed: Array<Int>) -> Int {
+  let tag = "t{n}";
+  let keep = Array.append(seed, n);
+  return match n {
+    0i => fail Broken.Bad { trail: "" },
+    _ => try down(n - 1i, keep) else (e) => match e {
+      Broken.Bad { trail } => {
+        let c = Array.length(keep);
+        return Broken.Bad { trail: "{trail}{tag}:{c}." };
+      },
+    },
+  };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let r = catch down(3_000i, [7i]);
+  let out = match r { Result.Ok { value: _ } => "ok", Result.Err { error: Broken.Bad { trail } } => trail };
+  Console.print(out);
+  return ExitCode.Success;
+}

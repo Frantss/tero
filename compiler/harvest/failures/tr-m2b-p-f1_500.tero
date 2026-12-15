@@ -1,0 +1,37 @@
+from "@tero/host" import { Console, native_console };
+
+type Rec = { name: String, items: Array<Int>, tags: Array<String> };
+type Boom = | Err { path: Array<String>, rec: Rec, text: String };
+fails Boom
+fn deep(n: Int, trail: Array<String>) -> Int {
+  let local = "level {n}";
+  let junk = Array.range(0i, 300i);
+  return match n {
+    0i => fail Boom.Err { path: trail, rec: Rec { name: local, items: junk, tags: [local, "x"] }, text: "{local}!" },
+    _ => {
+      let v = try deep(n - 1i, Array.append(trail, local));
+      return v + 1i;
+    },
+  };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let r = catch deep(500i, []);
+  let noise = Array.map(Array.range(0i, 50_000i), (x) => x * 3i);
+  let noise_s = Int.sum(noise);
+  let out = match r {
+    Result.Ok { value } => "ok {value}",
+    Result.Err { error: Boom.Err { path, rec, text } } => {
+      let n = Array.length(path);
+      let joined = String.join(path, ",");
+      let l = String.length(joined);
+      let s = Int.sum(rec.items);
+      let tg = String.join(rec.tags, "+");
+      let nm = rec.name;
+      return "err {n} {l} {s} {tg} {nm} {text}";
+    },
+  };
+  Console.print(out);
+  Console.print("{noise_s}");
+  return ExitCode.Success;
+}

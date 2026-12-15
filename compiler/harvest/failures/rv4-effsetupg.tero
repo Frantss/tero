@@ -1,0 +1,22 @@
+from "@tero/host" import { Console, native_console };
+effect Source { read() -> Int; }
+needs Console
+handler fixed(n: Int) -> Source { let _ = Console.print("open {n}"); read() { return n; } cleanup { Console.print("close {n}"); } }
+type A = | Bad { x: Int };
+type B = | Bad { y: Int };
+fails A
+fn bad() -> Int { fail A.Bad { x: 7i }; }
+fails B
+fn other() -> Int { fail B.Bad { y: 9i }; }
+fails A, B
+fn both(b: Bool) -> Int { return match b { true => { return try bad(); }, false => { return try other(); } }; }
+needs Console
+fails A
+handler broken() -> Source { let n = try bad(); read() { return n; } cleanup { Console.print("unexpected"); } }
+needs Console
+fails A
+handler batch() { with fixed(1i); with try broken(); }
+needs Console
+fails A
+fn attempt() -> Int { with try batch(); return Source.read(); }
+fn main() -> ExitCode { with native_console(); let _ = catch attempt(); Console.print("done"); return ExitCode.Success; }

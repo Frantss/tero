@@ -1,0 +1,11 @@
+from "@tero/host" import { Console, native_console };
+type A = | Bad { x: Int };
+type B = | Bad { y: Int };
+fails A
+fn bad() -> Int { fail A.Bad { x: 7i }; }
+fails B
+fn other() -> Int { fail B.Bad { y: 9i }; }
+fails A, B
+fn both(b: Bool) -> Int { return match b { true => { return try bad(); }, false => { return try other(); } }; }
+
+fn main() -> ExitCode { with native_console();  let answer = match catch bad() { Result.Ok { value } => value, Result.Err { error: A.Bad { x } } => x }; Console.print("{answer}"); return ExitCode.Success; }

@@ -1,0 +1,28 @@
+type F =
+  | Bad;
+
+type G =
+  | Wrapped;
+
+fails F
+fn down(n: Int) -> Int {
+  return match n <= 0i {
+    true => fail F.Bad,
+    false => try down(n - 1i),
+  };
+}
+
+fails G
+fn mapped(n: Int) -> Int {
+  return try down(n) else (_) => G.Wrapped;
+}
+
+fn caught(n: Int) -> Result<Int, F> {
+  return catch down(n);
+}
+
+fn main() -> ExitCode {
+  let _ = catch mapped(3i);
+  let _ = caught(3i);
+  return ExitCode.Success;
+}
