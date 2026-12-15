@@ -1,6 +1,8 @@
 use tero_base::{BuildMode, Code, VirtualProject};
 use tero_driver::{Phase, Stop, compile};
 
+mod prune;
+
 const PROJECT: &str = "from \"@tero/build\" import { Project };\n\ntype Layer =\n  | App;\n\nfn project() -> Project<Layer> {\n  return Project { name: \"escapes\", layers: [Layer.App], packages: [] };\n}\n";
 const MODULE: &str = "from \"@tero/build\" import { Module };\nfrom \"project\" import { Layer };\n\nfn module() -> Module<Layer> {\n  return Module { layer: Layer.App, uses: [\"@tero/host\"], exports: [] };\n}\n";
 
@@ -42,7 +44,10 @@ fn compile_app(source: &str, stop: Stop) -> Outcome {
     let mut project = VirtualProject::new();
     project.insert("project.tero", PROJECT);
     project.insert("app/mod.tero", MODULE);
-    project.insert("app/main.tero", &format!("{PRELUDE}{source}"));
+    project.insert(
+        "app/main.tero",
+        &prune::prune_imports(&format!("{PRELUDE}{source}")),
+    );
     let compilation = compile(&project, BuildMode::Program, stop);
     let findings = compilation
         .diagnostics

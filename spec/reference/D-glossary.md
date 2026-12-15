@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 274 Provisional, 125 Draft and 66 Open. None is On hold.
+Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 279 Provisional, 125 Draft and 61 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -192,8 +192,8 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 274 Provis
 | [modules.import.member] | Draft | 4.2 Imports |
 | [modules.import.collision_kind] | Provisional | 4.2 Imports |
 | [modules.import.collision_which] | Provisional | 4.2 Imports |
-| [modules.import.repeat] | Open | 4.2 Imports |
-| [modules.import.unused] | Open | 4.2 Imports |
+| [modules.import.repeat] | Provisional | 4.2 Imports |
+| [modules.import.unused] | Provisional | 4.2 Imports |
 | [modules.path.string] | Approved | 4.3 Module paths |
 | [modules.path.plain] | Draft | 4.3 Module paths |
 | [modules.path.project] | Approved | 4.3 Module paths |
@@ -205,7 +205,7 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 274 Provis
 | [modules.path.folder_case] | Draft | 4.3 Module paths |
 | [modules.path.unknown] | Draft | 4.3 Module paths |
 | [modules.path.package_root] | Draft | 4.3 Module paths |
-| [modules.path.relative] | Open | 4.3 Module paths |
+| [modules.path.relative] | Provisional | 4.3 Module paths |
 | [modules.cycle.none] | Approved | 4.4 Import cycles |
 | [modules.visible.internal] | Approved | 4.5 Visibility and exports |
 | [modules.visible.near] | Approved | 4.5 Visibility and exports |
@@ -291,11 +291,11 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 274 Provis
 | [names.keyword.list] | Approved | 5.7 Keywords |
 | [names.keyword.else_for] | Provisional | 5.7 Keywords |
 | [names.keyword.reserved] | Draft | 5.7 Keywords |
-| [names.keyword.after_dot] | Open | 5.7 Keywords |
+| [names.keyword.after_dot] | Provisional | 5.7 Keywords |
 | [names.keyword.contextual] | Approved | 5.8 Contextual keywords |
 | [names.keyword.contextual_outside] | Approved | 5.8 Contextual keywords |
 | [names.keyword.contextual_inside] | Approved | 5.8 Contextual keywords |
-| [names.keyword.contextual_field] | Open | 5.8 Contextual keywords |
+| [names.keyword.contextual_field] | Provisional | 5.8 Contextual keywords |
 | [names.keyword.test_files] | Provisional | 5.8 Contextual keywords |
 | [names.keyword.build_files] | Provisional | 5.8 Contextual keywords |
 | [types.static.checked] | Approved | 6.1 Type system basics |

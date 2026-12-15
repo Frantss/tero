@@ -41,7 +41,7 @@ See [host.test.form].
 
 ## 4.2 Imports
 
-Status: Open.
+Status: Draft.
 
 ```
 ImportDecl = "from" ModulePath "import" "{" ImportItem { "," ImportItem } [ "," ] "}" ";" .
@@ -67,9 +67,9 @@ ImportName = snake_name | pascal_name .
 
 [modules.import.collision_which] **Provisional.** When two imported names collide, a program must rename at least one of them with `as`. Either one may be renamed, or both.
 
-[modules.import.repeat] **Open.** Whether one module can appear in two imports of the same file, and whether one name can be imported twice.
+[modules.import.repeat] **Provisional.** A module appears in one import of a file, and a name is imported once in a file. A second import of a module, or a repeated name, is a compile error at the repeat. Follows [modules.module.unique] and [types.record.field.duplicate]: a duplicate is an error.
 
-[modules.import.unused] **Open.** Whether an imported name that is never used is a compile error. *Note:* [names.unused.binding] in chapter 5 covers local names only.
+[modules.import.unused] **Provisional.** An imported name that the file never uses is a compile error, at the name in the import. A name counts as used where it is written in the file, and an import counts only in its own file ([names.scope.import_file]). Follows [names.unused.binding].
 
 See [prelude.name_clash].
 
@@ -93,6 +93,8 @@ from "billing/invoices" import *;
 ```tero
 // Invalid: [modules.import.rename]
 from "billing/invoices" import { Invoice as BillingInvoice };
+
+type Reminder = { invoice: BillingInvoice };
 ```
 
 ```tero
@@ -107,9 +109,16 @@ from "billing/invoices" import { InvoiceId };
 from "billing/invoices" import { Invoice.days_overdue };
 ```
 
+```tero
+// Invalid: [modules.import.unused]
+from "billing/invoices" import { Invoice, InvoiceId };
+
+type Reminder = { invoice: Invoice };
+```
+
 ## 4.3 Module paths
 
-Status: Open.
+Status: Draft.
 
 ```
 ModulePath   = string_lit .
@@ -140,7 +149,7 @@ package_path = "@" snake_name { "/" snake_name } .
 
 [modules.path.package_root] **Draft.** A package's name alone, such as `"@stripe"`, isn't a module path. An import from it is a compile error. Forced by [modules.module.root]: a package's root folder holds no source file. *Note:* `"@stripe"` alone is a `uses` entry ([modules.uses.list]).
 
-[modules.path.relative] **Open.** Whether a module path can be relative to the importing module. *Note:* both approved path forms are absolute.
+[modules.path.relative] **Provisional.** A module path is absolute. A path that starts with `.`, such as `"./billing"` or `"../billing"`, is a compile error. Both forms of 4.3 are absolute, and the one-form rule applies.
 
 ```tero
 // Valid
@@ -158,6 +167,11 @@ from "billing/invoices/days_overdue" import { Invoice };
 ```tero
 // Invalid: [modules.path.plain]
 from "billing/{part}" import { Invoice };
+```
+
+```tero
+// Invalid: [modules.path.relative]
+from "./invoices" import { Invoice };
 ```
 
 ## 4.4 Import cycles
@@ -217,12 +231,16 @@ mail/
 // Valid
 // In mail/send.tero:
 from "billing/invoices" import { Invoice };
+
+type Reminder = { invoice: Invoice };
 ```
 
 ```tero
 // Valid
 // In billing/invoices/invoice.tero:
 from "billing/pricing" import { Price };
+
+type Quote = { price: Price };
 ```
 
 ```tero

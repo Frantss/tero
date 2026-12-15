@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 433 rules that a program can break, so that each one gets a diagnostic: 397 compile errors and 36 defects at run time. By status, 255 are Approved, 101 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 437 rules that a program can break, so that each one gets a diagnostic: 401 compile errors and 36 defects at run time. By status, 255 are Approved, 105 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -72,6 +72,8 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [modules.import.member] | Draft | compile error | A type's namespace function or a variant must not be imported on its own. |
 | [modules.import.collision_kind] | Provisional | compile error | An import that collides with a declaration of the importing module must be renamed with as |
 | [modules.import.collision_which] | Provisional | compile error | When two imported names collide, at least one must be renamed with as |
+| [modules.import.repeat] | Provisional | compile error | A file must import a module once, and each name once |
+| [modules.import.unused] | Provisional | compile error | An imported name must be used in the file that imports it |
 | [modules.path.string] | Approved | compile error | A module path must be a string literal of the form module_path |
 | [modules.path.plain] | Draft | compile error | A module path string must have no interpolation and no escape |
 | [modules.path.project] | Approved | compile error | A project module path must be the folder path from the project root, with folder names separated by `/`. |
@@ -82,6 +84,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [modules.path.folder_case] | Draft | compile error | Every folder name in a module path must be snake_case. |
 | [modules.path.unknown] | Draft | compile error | A module path must name an existing module, and a package path must name a package listed in the project file. |
 | [modules.path.package_root] | Draft | compile error | A package name alone, such as "@stripe", must not be imported from |
+| [modules.path.relative] | Provisional | compile error | A module path must not be relative |
 | [modules.cycle.none] | Approved | compile error | Modules must not import each other in a cycle of any length. |
 | [modules.visible.internal] | Approved | compile error | A module must be visible to the importing module |
 | [modules.visible.export] | Approved | compile error | A module below a visible module is visible only when its parent's mod.tero exports it |
@@ -130,6 +133,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [names.unused.binding] | Approved | compile error | Every name bound by `let` or by a pattern must be used; an unused binding is a compile error |
 | [names.unused.parameter] | Provisional | compile error | Every parameter, including those of machines and suites, must be used; a parameter that isn't needed must be written _ |
 | [names.keyword.reserved] | Draft | compile error | A keyword can't be used as a name anywhere |
+| [names.keyword.after_dot] | Provisional | compile error | A keyword must not be used as a field or operation name, in a declaration or after . |
 | [names.keyword.contextual_inside] | Approved | compile error | Inside a `machine` block, a contextual keyword can't be bound as a name |
 | [names.keyword.test_files] | Provisional | compile error | In a test file, test, integration, suite, check and any can't be used as names |
 | [names.keyword.build_files] | Provisional | compile error | In project.tero and mod.tero, project and module can't be used as names |

@@ -233,7 +233,16 @@ impl World {
         self.run()
     }
 
+    /// Resolves the world and leaves out [modules.import.unused], so a test of one rule needn't use every import it writes. `run_all` keeps it.
     pub fn run(&self) -> Outcome {
+        let mut outcome = self.run_all();
+        outcome
+            .diagnostics
+            .retain(|diagnostic| diagnostic.rule_id() != Some(tero_rules::modules::import::UNUSED));
+        outcome
+    }
+
+    pub fn run_all(&self) -> Outcome {
         let program = Program {
             files: self.files.clone(),
         };

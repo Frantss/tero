@@ -18,6 +18,38 @@ impl Resolver<'_> {
         }
     }
 
+    pub(crate) fn check_unused_imports(&mut self) {
+        let program = self.program;
+        for file in &program.files {
+            if self.is_library(file.file) {
+                continue;
+            }
+            let Some(table) = self.imports.get(&file.file) else {
+                continue;
+            };
+            let mut unused = Vec::new();
+            for import in &file.imports {
+                for item in &import.items {
+                    let effective = item.alias.as_ref().unwrap_or(&item.name);
+                    let used = self
+                        .used_imports
+                        .borrow()
+                        .contains(&(file.file, effective.text.clone()));
+                    if !used && table.contains_key(&effective.text) {
+                        unused.push((effective.span, effective.text.clone()));
+                    }
+                }
+            }
+            for (span, name) in unused {
+                self.report(
+                    modules::import::UNUSED,
+                    span,
+                    format!("the import `{name}` is never used"),
+                );
+            }
+        }
+    }
+
     fn declares_member(&self, target: ModuleId, name: &str) -> bool {
         let variant = self.out.defs.iter().any(|def| {
             def.module == target && def.name == name && matches!(def.kind, DefKind::Variant { .. })

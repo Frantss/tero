@@ -648,8 +648,8 @@ fn a_wildcard_in_an_expression_breaks_the_wildcard_rule() {
 }
 
 #[test]
-fn a_keyword_after_a_dot_on_a_value_is_undecided() {
-    rejects_expression("value . match", "names.keyword.after_dot undecided");
+fn a_keyword_after_a_dot_on_a_value_breaks_the_keyword_rule() {
+    rejects_expression("value . match", "names.keyword.after_dot");
 }
 
 #[test]
@@ -705,14 +705,11 @@ fn every_name_in_an_interpolation_has_its_own_node_id() {
 }
 
 #[test]
-fn a_keyword_as_a_field_name_is_undecided_in_a_record_value() {
-    rejects_expression(
-        "Invoice { match : 1i }",
-        "names.keyword.after_dot undecided",
-    );
+fn a_keyword_as_a_field_name_breaks_the_keyword_rule_in_a_record_value() {
+    rejects_expression("Invoice { match : 1i }", "names.keyword.after_dot");
 }
 
 #[test]
-fn a_dot_call_with_a_keyword_name_on_a_value_is_undecided() {
-    rejects_expression("value . from", "names.keyword.after_dot undecided");
+fn a_dot_call_with_a_keyword_name_on_a_value_breaks_the_keyword_rule() {
+    rejects_expression("value . from", "names.keyword.after_dot");
 }

@@ -174,9 +174,9 @@ fn a_handler_without_an_arrow_or_a_body_breaks_the_handler_form_rule() {
 }
 
 #[test]
-fn a_keyword_as_an_operation_name_is_undecided() {
+fn a_keyword_as_an_operation_name_breaks_the_keyword_rule() {
     rejects(
         "effect E { match ( ) -> Unit ; }",
-        "names.keyword.after_dot undecided",
+        "names.keyword.after_dot",
     );
 }

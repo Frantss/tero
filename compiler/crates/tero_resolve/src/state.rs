@@ -27,6 +27,7 @@ pub(crate) struct Resolver<'a> {
     pub scope_cache: RefCell<HashMap<FileId, Rc<Vec<DefId>>>>,
     pub imports: HashMap<FileId, HashMap<String, DefId>>,
     pub failed_imports: HashMap<FileId, HashSet<String>>,
+    pub used_imports: RefCell<HashSet<(FileId, String)>>,
     pub file_modules: HashMap<FileId, ModuleId>,
     pub module_files: HashMap<ModuleId, Vec<FileId>>,
     pub children: HashMap<DefId, Vec<DefId>>,
@@ -68,6 +69,7 @@ impl<'a> Resolver<'a> {
             scope_cache: RefCell::new(HashMap::new()),
             imports: HashMap::new(),
             failed_imports: HashMap::new(),
+            used_imports: RefCell::new(HashSet::new()),
             file_modules,
             module_files,
             children: HashMap::new(),
@@ -169,6 +171,9 @@ impl<'a> Resolver<'a> {
             return Some(def);
         }
         if let Some(def) = self.imports.get(&file).and_then(|table| table.get(text)) {
+            self.used_imports
+                .borrow_mut()
+                .insert((file, text.to_string()));
             return Some(*def);
         }
         if let Some(def) = self

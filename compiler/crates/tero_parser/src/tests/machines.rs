@@ -296,10 +296,9 @@ fn contextual_words_are_ordinary_names_outside_a_machine() {
 }
 
 #[test]
-fn a_machine_word_after_a_dot_inside_a_machine_is_undecided() {
-    rejects(
+fn a_machine_word_after_a_dot_inside_a_machine_is_a_field() {
+    accepts(
         "machine M ( ) -> Machine<C , E , R> { start state S { on E . X => stay set { n : context . state } ; } }",
-        "names.keyword.contextual_field undecided",
     );
 }
 

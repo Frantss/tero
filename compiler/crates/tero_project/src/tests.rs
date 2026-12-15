@@ -819,17 +819,19 @@ fn host_test_form_and_build_modes() {
 }
 
 #[test]
-fn modules_path_relative_and_unused_policy() {
+fn modules_path_relative_is_an_error() {
     let mut fixture = Fixture::base();
     fixture.import("mail/send.tero", "billing/invoices", &[("Unused", None)]);
     fixture.valid();
-    fixture.file("mail/send.tero").imports[0].path = "./billing".to_owned();
-    let diagnostics = fixture.rejects(rules::path::RELATIVE);
-    assert!(
-        diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.code == Code::Undecided(rules::path::RELATIVE))
-    );
+    for path in ["./billing", "../billing"] {
+        fixture.file("mail/send.tero").imports[0].path = path.to_owned();
+        let diagnostics = fixture.rejects(rules::path::RELATIVE);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == Code::Rule(rules::path::RELATIVE))
+        );
+    }
 }
 
 #[test]
@@ -1305,7 +1307,12 @@ fn every_owned_rule_has_accepted_and_rejected_projects() {
             rules::import::COLLISION_WHICH,
             modules_import_collisions_repeat_and_by_name,
         ),
+        (
+            rules::import::REPEAT,
+            modules_import_collisions_repeat_and_by_name,
+        ),
         (rules::path::STRING, modules_paths_and_uses),
+        (rules::path::RELATIVE, modules_path_relative_is_an_error),
         (
             rules::path::PLAIN,
             modules_path_plain_checks_original_spelling,

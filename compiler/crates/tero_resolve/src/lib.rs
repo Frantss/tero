@@ -144,5 +144,6 @@ pub fn resolve(
     resolver.check_duplicates();
     resolver.check_prelude_clash();
     resolver.walk_items();
+    resolver.check_unused_imports();
     resolver.finish()
 }

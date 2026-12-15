@@ -586,7 +586,57 @@ fn a_rename_without_a_collision_is_rejected_in_source() {
     );
     let example = (
         "app/example.tero",
-        "from \"billing/invoices\" import { Invoice as BillingInvoice };\n",
+        "from \"billing/invoices\" import { Invoice as BillingInvoice };\n\ntype Reminder = { invoice: BillingInvoice };\n",
     );
     assert_eq!(compile(&[first, example]).only(), "modules.import.rename");
+}
+
+#[test]
+fn an_import_the_file_never_uses_is_rejected_at_its_name_in_source() {
+    let first = (
+        "billing/invoices/base.tero",
+        "type Invoice = { id: Int };\n\ntype InvoiceId = brand Int;\n",
+    );
+    let example = (
+        "app/example.tero",
+        "from \"billing/invoices\" import { Invoice, InvoiceId };\n\ntype Reminder = { invoice: Invoice };\n",
+    );
+    let compiled = compile(&[first, example]);
+    assert_eq!(compiled.only(), "modules.import.unused");
+    assert!(
+        compiled.rendered().contains("`InvoiceId`"),
+        "{}",
+        compiled.rendered()
+    );
+}
+
+#[test]
+fn an_import_counts_as_used_in_a_type_a_call_a_pattern_and_a_capability_in_source() {
+    let first = (
+        "billing/invoices/base.tero",
+        "type Invoice = { id: Int };\n\nfn Invoice.id_of(invoice: Invoice) -> Int {\n  return invoice.id;\n}\n\nfn standalone() -> Int {\n  return 1i;\n}\n",
+    );
+    let example = (
+        "app/example.tero",
+        "from \"billing/invoices\" import { Invoice, standalone };\n\nfn total(invoice: Invoice) -> Int {\n  return Invoice.id_of(invoice) + standalone();\n}\n",
+    );
+    compile(&[first, example]).clean();
+}
+
+#[test]
+fn an_import_used_only_in_a_sibling_file_is_unused_in_its_own_file_in_source() {
+    let first = (
+        "billing/invoices/base.tero",
+        "type Invoice = { id: Int };\n",
+    );
+    let importing = (
+        "app/example.tero",
+        "from \"billing/invoices\" import { Invoice };\n",
+    );
+    let using = ("app/other.tero", "type Reminder = { invoice: Invoice };\n");
+    let rules = compile(&[first, importing, using]).rules();
+    assert!(
+        rules.contains(&"modules.import.unused".to_string()),
+        "{rules:?}"
+    );
 }

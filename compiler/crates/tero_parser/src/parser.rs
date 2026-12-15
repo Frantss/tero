@@ -493,11 +493,11 @@ impl<'a> Parser<'a> {
     pub(crate) fn expect_field_name(&mut self, expected: &str, rule: RuleId) -> PResult<Name> {
         let token = self.peek();
         if let TokenKind::Keyword(keyword) = &token.kind {
-            return Err(self.error_undecided(
+            return Err(self.error(
                 tero_rules::names::keyword::AFTER_DOT,
                 token.span,
-                &format!(
-                    "the keyword `{}` as a field or operation name",
+                format!(
+                    "the keyword `{}` can't be a field or operation name",
                     keyword.text()
                 ),
             ));

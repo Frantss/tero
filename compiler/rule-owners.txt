@@ -53,6 +53,8 @@ modules.import.free T3 M1
 modules.import.member T2 M1
 modules.import.collision_kind T3 M1
 modules.import.collision_which T3 M1
+modules.import.repeat T3 M1
+modules.import.unused T4 M1
 modules.path.string T3 M1
 modules.path.plain T3 M1
 modules.path.project T3 M1
@@ -63,6 +65,7 @@ modules.path.tero_reserved T3 M1
 modules.path.folder_case T3 M1
 modules.path.unknown T3 M1
 modules.path.package_root T3 M1
+modules.path.relative T3 M1
 modules.cycle.none T3 M1
 modules.visible.internal T3 M1
 modules.visible.export T3 M1
@@ -106,6 +109,7 @@ names.shadow.top_level T4 M1
 names.unused.binding T4 M1
 names.unused.parameter T4 M1
 names.keyword.reserved T2 M1
+names.keyword.after_dot T2 M1
 names.keyword.contextual_inside T2 M1
 names.keyword.test_files T2 M1
 names.keyword.build_files T2 M1

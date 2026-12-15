@@ -595,7 +595,7 @@ fn program_of(shape: &Shape, operation: Operation, constants: bool) -> String {
             ))
         ),
     };
-    format!("{}{body}", header(shape, constants))
+    prune_imports(&format!("{}{body}", header(shape, constants)))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

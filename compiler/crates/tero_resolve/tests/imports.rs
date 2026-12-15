@@ -491,7 +491,7 @@ fn a_keyword_as_a_namespace_function_name_is_accepted() {
 }
 
 #[test]
-fn a_keyword_as_an_operation_name_is_undecided() {
+fn a_keyword_as_an_operation_name_breaks_the_keyword_rule() {
     let outcome = World::new().app(|k| {
         vec![
             k.effect("Gate", &[("else", &[], "Unit")]),
@@ -506,7 +506,7 @@ fn a_keyword_as_an_operation_name_is_undecided() {
     assert_eq!(outcome.diagnostics.len(), 1);
     assert_eq!(
         outcome.diagnostics[0].code,
-        tero_base::Code::Undecided(tero_rules::names::keyword::AFTER_DOT)
+        tero_base::Code::Rule(tero_rules::names::keyword::AFTER_DOT)
     );
 }
 

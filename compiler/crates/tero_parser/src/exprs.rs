@@ -5,9 +5,7 @@ use tero_ast::{
 use tero_base::Span;
 use tero_lexer::{Keyword, Punct, TokenKind};
 
-use crate::parser::{
-    Abort, Flags, PResult, Parser, Trailing, describe, is_contextual_word, keyword_rule,
-};
+use crate::parser::{Abort, Flags, PResult, Parser, Trailing, describe, keyword_rule};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SpreadPolicy {
@@ -202,10 +200,13 @@ impl<'a> Parser<'a> {
         let text = match &token.kind {
             TokenKind::SnakeName(text) => text.clone(),
             TokenKind::Keyword(keyword) => {
-                return Err(self.error_undecided(
+                return Err(self.error(
                     tero_rules::names::keyword::AFTER_DOT,
                     token.span,
-                    &format!("the keyword `{}` after `.`", keyword.text()),
+                    format!(
+                        "the keyword `{}` can't be a field name after `.`",
+                        keyword.text()
+                    ),
                 ));
             }
             _ => {
@@ -222,7 +223,6 @@ impl<'a> Parser<'a> {
                 format!("`.{text}(...)` is a call on a value: a `.` after a value is always field access"),
             ));
         }
-        self.check_field_word(&text, token.span);
         let field = self.name_from(token, &text);
         let span = base.span.to(token.span);
         Ok(self.make_expr(
@@ -232,16 +232,6 @@ impl<'a> Parser<'a> {
             },
             span,
         ))
-    }
-
-    pub(crate) fn check_field_word(&mut self, text: &str, span: Span) {
-        if self.in_machine && is_contextual_word(text) {
-            self.soft_undecided(
-                tero_rules::names::keyword::CONTEXTUAL_FIELD,
-                span,
-                &format!("the machine word `{text}` after `.` inside a machine"),
-            );
-        }
     }
 
     fn parse_primary(&mut self) -> PResult<Expr> {
@@ -594,7 +584,6 @@ impl<'a> Parser<'a> {
         match &token.kind {
             TokenKind::SnakeName(text) => {
                 self.bump();
-                self.check_field_word(text, token.span);
                 let member = self.name_from(token, text);
                 let call_args = self.parse_call_type_args()?;
                 if self.at_punct(Punct::LParen) {
@@ -630,10 +619,13 @@ impl<'a> Parser<'a> {
                 };
                 self.parse_call_arguments(start, Some(namespace), member, Vec::new())
             }
-            TokenKind::Keyword(keyword) => Err(self.error_undecided(
+            TokenKind::Keyword(keyword) => Err(self.error(
                 tero_rules::names::keyword::AFTER_DOT,
                 token.span,
-                &format!("the keyword `{}` after `.`", keyword.text()),
+                format!(
+                    "the keyword `{}` can't be an operation name after `.`",
+                    keyword.text()
+                ),
             )),
             TokenKind::PascalName(text) => {
                 self.bump();

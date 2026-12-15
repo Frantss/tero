@@ -3,9 +3,18 @@
 use tero_base::{BuildMode, Code, VirtualProject};
 use tero_driver::{Phase, Stop, compile};
 
+#[path = "../prune/mod.rs"]
+mod prune;
+
 const PROJECT: &str = "from \"@tero/build\" import { Project };\n\ntype Layer =\n  | App;\n\nfn project() -> Project<Layer> {\n  return Project { name: \"semantics\", layers: [Layer.App], packages: [] };\n}\n";
 const MODULE: &str = "from \"@tero/build\" import { Module };\nfrom \"project\" import { Layer };\n\nfn module() -> Module<Layer> {\n  return Module { layer: Layer.App, uses: [\"@tero/host\"], exports: [] };\n}\n";
-const HOST: &str = "from \"@tero/host\" import { Console, native_console };\n";
+fn host_import(body: &str) -> &'static str {
+    if body.contains("Console") {
+        "from \"@tero/host\" import { Console, native_console };\n"
+    } else {
+        "from \"@tero/host\" import { native_console };\n"
+    }
+}
 
 pub struct Outcome {
     pub findings: Vec<String>,
@@ -18,7 +27,7 @@ pub fn compile_app(source: &str, stop: Stop) -> Outcome {
     let mut project = VirtualProject::new();
     project.insert("project.tero", PROJECT);
     project.insert("app/mod.tero", MODULE);
-    project.insert("app/main.tero", source);
+    project.insert("app/main.tero", &prune::prune_imports(source));
     let compilation = compile(&project, BuildMode::Program, stop);
     let findings = compilation
         .diagnostics
@@ -58,8 +67,9 @@ pub fn pure_program(declarations: &str, statements: &str) -> String {
 }
 
 pub fn console_program(declarations: &str, statements: &str) -> String {
+    let host = host_import(&format!("{declarations}{statements}"));
     format!(
-        "{HOST}{declarations}\nfn main() -> ExitCode {{\n  with native_console();\n  {statements}\n  return ExitCode.Success;\n}}\n"
+        "{host}{declarations}\nfn main() -> ExitCode {{\n  with native_console();\n  {statements}\n  return ExitCode.Success;\n}}\n"
     )
 }
 

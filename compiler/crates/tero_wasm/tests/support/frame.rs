@@ -4,6 +4,8 @@ use tero_base::{BuildMode, SourceMap, VirtualProject};
 use tero_core::Program;
 use tero_driver::{Stop, compile};
 
+include!("prune.rs");
+
 pub fn lower(source: &str) -> (Program, SourceMap) {
     let project = VirtualProject::new()
         .with_file(
@@ -14,7 +16,7 @@ pub fn lower(source: &str) -> (Program, SourceMap) {
             "app/mod.tero",
             include_str!("../../../../programs/hello/app/mod.tero"),
         )
-        .with_file("app/main.tero", source);
+        .with_file("app/main.tero", &prune_imports(source));
     let built = compile(&project, BuildMode::Program, Stop::AfterLower);
     assert!(
         built.diagnostics.is_empty(),

@@ -199,11 +199,11 @@ impl Walker<'_, '_> {
             (DefKind::Effect, Some(operation)) => {
                 self.r.out.names.insert(name.id, Res::Def(operation));
                 if is_keyword(&name.text, self.file_kind) {
-                    self.r.diagnostics.push(tero_base::Diagnostic::undecided(
+                    self.report(
                         names::keyword::AFTER_DOT,
                         name.span,
-                        "a keyword as an operation name",
-                    ));
+                        format!("the keyword `{}` can't be an operation name", name.text),
+                    );
                 }
             }
             (DefKind::Type, Some(function)) => {

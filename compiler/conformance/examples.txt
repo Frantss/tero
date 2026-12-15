@@ -14,8 +14,8 @@
 03-lexical-structure#38 2ed27b53 place app/example.tero
 04-modules-and-projects#1 bf9fa79d exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject
 04-modules-and-projects#2 555c5ccd exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject
-04-modules-and-projects#7 935e90cb exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject
-04-modules-and-projects#21 60406d8c exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject
+04-modules-and-projects#8 935e90cb exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject
+04-modules-and-projects#23 60406d8c exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject
 05-names-and-scopes#4 49d4cb99 wrap option_invoice
 05-names-and-scopes#5 a5894b70 wrap option_invoice
 05-names-and-scopes#12 20bf4803 reference-error reads the field customer, which no declaration of Invoice gives [expressions.field.record]
@@ -56,7 +56,7 @@
 12-failures#25 a58443cf import @tero/host Clock
 12-failures#26 289c5da5 import @tero/host Clock
 12-failures#28 923bf7d7 import @tero/host Clock
-12-failures#29 24cf2123 import @tero/host Clock
+12-failures#29 24cf2123 place app/example.tero
 13-machines#10 8bfa0ee7 wrap machine_13_8
 13-machines#10 8bfa0ee7 import @tero/host Clock
 13-machines#11 e30ea19f wrap machine_13_9

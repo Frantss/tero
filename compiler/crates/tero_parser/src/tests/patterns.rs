@@ -328,6 +328,6 @@ fn a_placeholder_with_a_field_path_breaks_the_binds_rule() {
 }
 
 #[test]
-fn a_keyword_as_a_field_pattern_name_is_undecided() {
-    rejects_pattern("Invoice { match }", "names.keyword.after_dot undecided");
+fn a_keyword_as_a_field_pattern_name_breaks_the_keyword_rule() {
+    rejects_pattern("Invoice { match }", "names.keyword.after_dot");
 }

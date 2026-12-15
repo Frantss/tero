@@ -1,4 +1,3 @@
-from "@tero/host" import { Console, native_console };
 
 type L = | Nil | Cons { head: Int, tail: L };
 fn build(n: Int, acc: L) -> L { return match n { 0i => acc, _ => build(n - 1i, L.Cons { head: n, tail: acc }) }; }

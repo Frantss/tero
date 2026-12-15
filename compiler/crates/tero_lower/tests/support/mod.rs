@@ -95,7 +95,10 @@ pub fn from_project(project: &VirtualProject) -> Fixture {
         .iter()
         .filter(|d| match d.code {
             Code::NotImplemented(pass) => !matches!(pass, tero_base::Pass::Constants),
-            Code::Rule(rule) => !rule.as_str().starts_with("names.unused."),
+            Code::Rule(rule) => {
+                !rule.as_str().starts_with("names.unused.")
+                    && rule != tero_rules::modules::import::UNUSED
+            }
             _ => true,
         })
         .map(|d| d.render(&sources))

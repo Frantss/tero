@@ -280,7 +280,7 @@ fn label(invoice: Invoice) -> String {
 
 ## 5.7 Keywords
 
-Status: Open.
+Status: Draft.
 
 [names.keyword.list] **Approved.** These words are keywords:
 
@@ -295,7 +295,7 @@ when     with
 
 [names.keyword.reserved] **Draft.** A keyword is reserved everywhere. A program can't use a keyword as a name. Forced by [names.keyword.contextual], [names.keyword.test_files] and [names.keyword.build_files], which make only the machine, test and build words contextual.
 
-[names.keyword.after_dot] **Open.** Whether a keyword can be a field or operation name, written after `.`.
+[names.keyword.after_dot] **Provisional.** A keyword can't be the name of a field or of a capability operation, in its declaration or after `.`. A function in a type's namespace is not an operation or a field, so the prelude's `NonZero.from`, `Date.from` and `Option.or` stay. Follows [names.keyword.reserved]: keywords are reserved everywhere.
 
 *Note:* prelude names such as `Option`, `Unit` and `Never`, the entry point name `main`, and machine operations such as `start`, `send`, `wait`, `snapshot`, `done` and `run` are not keywords.
 
@@ -309,9 +309,14 @@ let matched = Array.filter(invoices, (invoice) => Invoice.is_large(invoice));
 let match = Array.filter(invoices, (invoice) => Invoice.is_large(invoice));
 ```
 
+```tero
+// Invalid: [names.keyword.after_dot]
+type Invoice = { type: String };
+```
+
 ## 5.8 Contextual keywords
 
-Status: Open.
+Status: Provisional.
 
 [names.keyword.contextual] **Approved.** These words are keywords only inside a `machine` block:
 
@@ -324,7 +329,7 @@ state    stay     work
 
 [names.keyword.contextual_inside] **Approved.** Inside a `machine` block, the contextual keywords are reserved. A program can't bind one as a name there.
 
-[names.keyword.contextual_field] **Open.** Whether a contextual keyword can be read as a field after `.` inside a `machine` block, such as a context field named `state`.
+[names.keyword.contextual_field] **Provisional.** A contextual keyword can be read as a field after `.` inside a `machine` block: `context.state` reads the field `state`, because a dot after a value is always a field ([types.record.read]). Contextual keywords are ordinary names outside their block, and a dot gives them no other reading.
 
 [names.keyword.test_files] **Provisional.** `test`, `integration`, `suite`, `check` and `any` are keywords only in test files ([host.test.form]). They are reserved there. In any other file they are ordinary names.
 

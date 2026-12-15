@@ -38,11 +38,12 @@ fn plain(sources: &SourceMap, import: &Import, diagnostics: &mut Diagnostics) ->
         return false;
     }
     if import.path.starts_with('.') {
-        diagnostics.push(Diagnostic::undecided(
+        reject(
+            diagnostics,
             rules::path::RELATIVE,
             import.path_span,
-            "A relative module path",
-        ));
+            "A module path is absolute: a path that starts with . is not allowed",
+        );
         return false;
     }
     if import.path.contains(',') {
@@ -251,11 +252,12 @@ fn collisions(index: &Index, graph: &ProjectGraph, file: &FileAst, diagnostics: 
     let mut originals = BTreeSet::new();
     for import in &file.imports {
         if !paths.insert(import.path.as_str()) {
-            diagnostics.push(Diagnostic::undecided(
+            reject(
+                diagnostics,
                 rules::import::REPEAT,
                 import.path_span,
-                "A second import from the same module",
-            ));
+                "A module is imported once in a file: list every name in one import",
+            );
         }
         if import.items.is_empty() {
             reject(
@@ -267,11 +269,12 @@ fn collisions(index: &Index, graph: &ProjectGraph, file: &FileAst, diagnostics: 
         }
         for item in &import.items {
             if !originals.insert((import.path.as_str(), item.name.text.as_str())) {
-                diagnostics.push(Diagnostic::undecided(
+                reject(
+                    diagnostics,
                     rules::import::REPEAT,
                     item.name.span,
-                    "Importing the same name twice",
-                ));
+                    "A name is imported once in a file",
+                );
                 continue;
             }
             if item.name.text == "*" || item.name.text == "_" {

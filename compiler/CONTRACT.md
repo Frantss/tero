@@ -1595,11 +1595,11 @@ Every place that can stop the program names its rule in the Core IR:
 
 ### 3.4 Keywords after a dot
 
-[names.keyword.after_dot] asks whether a keyword can be a **field or operation** name. The prelude itself declares namespace functions named by keywords: `NonZero.from` ([prelude.nonzero.signature]), the time `from` functions ([prelude.time.from], [prelude.time_zone.from]) and `Option.or`. So:
+[names.keyword.after_dot] (decided, Provisional) says a keyword can't be a **field or operation** name. The prelude itself declares namespace functions named by keywords: `NonZero.from` ([prelude.nonzero.signature]), the time `from` functions ([prelude.time.from], [prelude.time_zone.from]) and `Option.or`. So:
 
 - A keyword is accepted as a namespace function name, in `fn Type.from(...)` and in `Type.from(...)`.
-- A keyword as a field name, in a declaration or after `.` on a value, is rejected by the parser with `Diagnostic::undecided` and [names.keyword.after_dot].
-- A keyword as an operation name is rejected with the same rule: by the parser in an `effect` declaration, and by the resolver when `Cap.kw(...)` resolves to an operation.
+- A keyword as a field name, in a declaration or after `.` on a value, is a compile error under [names.keyword.after_dot] (Provisional), reported by the parser.
+- A keyword as an operation name is a compile error under the same rule: by the parser in an `effect` declaration, and by the resolver when `Cap.kw(...)` resolves to an operation.
 
 ### 3.5 Which rule when several apply
 
@@ -2725,17 +2725,17 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [lexical.multi_line.mixed_indent] | A | Provisional: every indentation must be the start of the longest one; otherwise a compile error (lexer). |
 | [lexical.interpolation.spacing] | A | Provisional: whitespace inside interpolation braces is a compile error (lexer). |
 | [lexical.token.hash] | A | Provisional: `#` followed by whitespace is a compile error (lexer). |
-| [modules.import.repeat] | R | A second import of one module in a file, or one name imported twice, is rejected. |
-| [modules.import.unused] | N | No diagnostic. |
-| [modules.path.relative] | R | A path that starts with `.` is rejected. |
+| [modules.import.repeat] | A | Provisional: a second import of one module in a file, or one name imported twice, is a compile error. |
+| [modules.import.unused] | A | Provisional: an imported name that its file never uses is a compile error at the name (resolver); library files are exempt. |
+| [modules.path.relative] | A | Provisional: a path that starts with `.` is a compile error. |
 | [modules.project.version_form] | R | A version that is three dot-separated decimal numbers (`2.4.1`) is accepted as exact; any other version is rejected with this rule. See question 14. |
 | [modules.project.source] | R | A package declaration is checked and accepted ([modules.project.packages], [modules.project.package_unique]). An import from a package path is rejected, because no source can be fetched. |
 | [modules.project.name_use] | N | The name is read and not used. |
 | [modules.project.transitive] | — | Not reached: no package is ever loaded. |
 | [names.case.project] | N | The project name is not checked. |
 | [names.unused.top_level] | N | No diagnostic. |
-| [names.keyword.after_dot] | R | A keyword as a field name or an operation name is rejected (parser, resolver). A keyword as a namespace function name is accepted (section 3.4, question 12). |
-| [names.keyword.contextual_field] | R | A machine word after `.` inside a machine is rejected (parser). |
+| [names.keyword.after_dot] | A | Provisional: a keyword as a field or operation name, in a declaration or after `.`, is a compile error. |
+| [names.keyword.contextual_field] | A | Provisional: a machine word after `.` inside a machine reads a field. |
 | [types.record.spread.form] | R | More than one spread, or a spread that is not first, is rejected. One spread first is accepted, as every Valid example writes it. A useless spread gets no diagnostic. |
 | [types.sum.variant.empty] | R | A variant with empty braces is rejected (parser). |
 | [types.variant.spread] | R | A spread in a variant value is rejected. |
@@ -3166,7 +3166,7 @@ fn average(total: Int, count: Int) -> Option<Int> {
 }
 ```
 
-The prelude needs `NonZero.from`, `Date.from` and `Option.or`. Meanwhile a keyword is accepted as a namespace function name and rejected as a field or operation name. Confirm that the Open question covers fields and operations only.
+The prelude needs `NonZero.from`, `Date.from` and `Option.or`. A keyword is accepted as a namespace function name and rejected as a field or operation name. *Closed:* [names.keyword.after_dot] is decided for fields and operations only, and its text says so.
 
 ### 13. Duplicate keys in a map value
 

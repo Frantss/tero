@@ -253,12 +253,11 @@ fn shapes() -> Vec<Shape> {
 }
 
 fn project_with(deep: &str) -> VirtualProject {
-    let deep = format!("from \"@tero/host\" import {{ Console, native_console }};\n\n{deep}");
     VirtualProject::new()
         .with_file("project.tero", PROJECT)
         .with_file("app/mod.tero", MODULE)
         .with_file("app/main.tero", MAIN)
-        .with_file("app/deep.tero", &deep)
+        .with_file("app/deep.tero", deep)
 }
 
 struct Outcome {
