@@ -20,6 +20,7 @@ fn flat(kind: &str, n: usize) -> VirtualProject {
         "string" => ("x: String", "x", "\"0\"", "_"),
         "pair" => ("x: Int, y: Int", "x, y", "1i, 1i", "_, _"),
         "decimal" | "decimal_range" => ("x: Decimal", "x", "0.0d", "_"),
+        "suffix" | "affix" => ("x: Array<Int>", "x", "[1i]", "_"),
         "payload" => {
             decl = format!(
                 "type Tag = {};\n",
@@ -46,6 +47,8 @@ fn flat(kind: &str, n: usize) -> VirtualProject {
             "int" => integer(i),
             "range" => format!("{}..={}", integer(2 * i), integer(2 * i + 1)),
             "decimal" => decimal(i),
+            "suffix" => format!("[..., {}]", integer(i)),
+            "affix" => format!("[{}, ..., {}]", integer(i), integer(i + 1)),
             "decimal_range" => format!("{}..={}", decimal(2 * i), decimal(2 * i + 1)),
             "string" => format!("\"{i}\""),
             "payload" => format!("Tag.V{i} {{ value }}"),
@@ -89,6 +92,8 @@ fn flat_matches_check_lower_and_drop_on_a_small_stack() {
                 "guard",
                 "decimal",
                 "decimal_range",
+                "suffix",
+                "affix",
             ] {
                 let sizes: &[usize] = match kind {
                     "guard" | "array" => &[16, 256],
@@ -122,6 +127,8 @@ fn flat_work_grows_subquadratically() {
         "pair",
         "decimal",
         "decimal_range",
+        "suffix",
+        "affix",
     ] {
         let work = |n| {
             let p = flat(kind, n);

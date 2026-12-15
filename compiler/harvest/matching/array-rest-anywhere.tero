@@ -1,0 +1,79 @@
+from "@tero/host" import { Console, native_console };
+
+fn describe(amounts: Array<Int>) -> String {
+  return match amounts {
+    [] => "none",
+    [only] => "only {only}",
+    [first, ..., last] => "from {first} to {last}",
+  };
+}
+
+fn between(amounts: Array<Int>) -> String {
+  return match amounts {
+    [] => "empty",
+    [single] => "single {single}",
+    [first, ...middle, last] => {
+      let count = Array.length(middle);
+      let sum = Array.reduce(middle, 0i, (total, item) => total + item);
+      return "{first}, {count} between summing {sum}, {last}";
+    },
+  };
+}
+
+fn ends(flags: Array<Bool>) -> String {
+  return match flags {
+    [] => "none",
+    [_] => "one",
+    [true, ..., true] => "true to true",
+    [true, ..., false] => "true to false",
+    [false, ..., _] => "starts false",
+  };
+}
+
+fn nested(rows: Array<Array<Int>>) -> String {
+  return match rows {
+    [] => "no rows",
+    [_] => "one row",
+    [[], ..., _] => "first row empty",
+    [[head, ...], ..., [..., tail]] => "{head} then {tail}",
+    [_, ..., _] => "last row empty",
+  };
+}
+
+fn either_end(items: Array<Int>) -> String {
+  return match items {
+    [0i, ...] | [..., 0i] => "zero at an end",
+    [first, ..., last] when first == last => "same ends",
+    [_, ...] => "other",
+    [] => "empty",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  Console.print(describe([]));
+  Console.print(describe([7i]));
+  Console.print(describe([1i, 2i]));
+  Console.print(describe([4i, 5i, 6i, 7i]));
+  Console.print(between([]));
+  Console.print(between([7i]));
+  Console.print(between([1i, 2i]));
+  Console.print(between([1i, 2i, 3i, 4i, 5i]));
+  Console.print(ends([]));
+  Console.print(ends([false]));
+  Console.print(ends([true, true]));
+  Console.print(ends([true, false, false, true, false]));
+  Console.print(ends([false, true]));
+  Console.print(nested([]));
+  Console.print(nested([[1i]]));
+  Console.print(nested([[], [1i]]));
+  Console.print(nested([[1i, 2i], [3i], [4i, 5i, 6i]]));
+  Console.print(nested([[1i], []]));
+  Console.print(either_end([0i, 5i]));
+  Console.print(either_end([5i, 0i]));
+  Console.print(either_end([3i, 4i, 3i]));
+  Console.print(either_end([3i]));
+  Console.print(either_end([3i, 4i]));
+  Console.print(either_end([]));
+  return ExitCode.Success;
+}

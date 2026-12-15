@@ -287,13 +287,36 @@ fn array_patterns_have_items_and_a_named_rest() {
     assert!(rest.is_none());
 }
 
+fn rest_of(source: &str) -> (usize, Option<String>, usize) {
+    let PatternKind::Array { items, rest } = one_pattern(source).kind else {
+        panic!("an array");
+    };
+    let rest = rest.expect("a rest");
+    (
+        rest.position,
+        rest.name.map(|name| name.text),
+        items.len() - rest.position,
+    )
+}
+
 #[test]
-fn a_rest_that_is_not_last_or_has_no_name_is_undecided() {
-    rejects_pattern(
-        "[ ... rest , last ]",
-        "matching.array.rest_position undecided",
+fn the_rest_of_an_array_pattern_stands_anywhere_and_its_name_is_optional() {
+    assert_eq!(rest_of("[ first , ... rest ]"), (1, Some("rest".into()), 0));
+    assert_eq!(rest_of("[ ... init , last ]"), (0, Some("init".into()), 1));
+    assert_eq!(rest_of("[ first , ... , last ]"), (1, None, 1));
+    assert_eq!(
+        rest_of("[ a , b , ... middle , y , z ]"),
+        (2, Some("middle".into()), 2)
     );
-    rejects_pattern("[ first , ... ]", "matching.array.rest_position undecided");
+    assert_eq!(rest_of("[ ... ]"), (0, None, 0));
+    assert_eq!(rest_of("[ first , ... ]"), (1, None, 0));
+}
+
+#[test]
+fn a_second_rest_in_an_array_pattern_breaks_the_rest_position_rule() {
+    rejects_pattern("[ ... init , ... tail ]", "matching.array.rest_position");
+    rejects_pattern("[ first , ... , ... ]", "matching.array.rest_position");
+    rejects_pattern("[ ... , last , ... rest ]", "matching.array.rest_position");
 }
 
 #[test]

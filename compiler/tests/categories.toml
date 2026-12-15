@@ -767,6 +767,10 @@ target = "tero_web/matrix"
 categories = ["web-host.emitter", "collections-strings.arrays.core"]
 
 [[unit]]
+target = "tero_web/array_rest"
+categories = ["matching"]
+
+[[unit]]
 target = "tero_web/values"
 cases = "^(a_match|integer_ranges|option_and_result|a_self_tail_call)"
 categories = ["matching"]
@@ -1442,6 +1446,9 @@ tags = ["correctness"]
 [[kind]]
 target = "tero_web/matrix"
 tags = ["correctness"]
+[[kind]]
+target = "tero_web/array_rest"
+tags = ["correctness", "performance"]
 [[kind]]
 target = "tero_web/lib"
 tags = ["correctness"]

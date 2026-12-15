@@ -969,6 +969,13 @@ pub struct Pattern {
     pub span: Span,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct ArrayRest {
+    pub name: Option<Name>,
+    pub position: usize,
+    pub span: Span,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RangeBound {
     Int(i128),
@@ -998,7 +1005,7 @@ pub enum PatternKind {
     },
     Array {
         items: Vec<Pattern>,
-        rest: Option<Name>,
+        rest: Option<ArrayRest>,
     },
     Template(Template),
     Type(Name),
@@ -1847,7 +1854,7 @@ A pass writes only its own fields and never removes another pass's entries.
 
 ### 5.3 matching
 
-- Exact usefulness over the values of the types ([matching.coverage.by_values]). Constructors: `true`/`false`; `Unit` (one value); the variants of a sum; one constructor for a record or brand; union members; Int as i64 intervals ([matching.coverage.int], [matching.coverage.int_bounds]); Decimal as intervals over the representable values, whose gap is one unit in the last place at the magnitude of the bound ([matching.coverage.decimal]); array lengths "exactly n" and "n or more" ([matching.coverage.arrays]).
+- Exact usefulness over the values of the types ([matching.coverage.by_values]). Constructors: `true`/`false`; `Unit` (one value); the variants of a sum; one constructor for a record or brand; union members; Int as i64 intervals ([matching.coverage.int], [matching.coverage.int_bounds]); Decimal as intervals over the representable values, whose gap is one unit in the last place at the magnitude of the bound ([matching.coverage.decimal]); array lengths "exactly n" and "n or more" ([matching.coverage.arrays]). Items after a `...` are read from the back, so a position is an `ArrayItem(i)` from the front or an `ArrayItemFromEnd(j)` from the back, and the two can name one item. To keep every column one place, a match whose patterns end an array pattern with items after `...` splits each such pattern by length: one row for each exact length below `N` (the most items before a `...` or in an exact pattern, plus the most items after one), reading the later items from the front, and one row for "`N` or more", reading them from the back. At `N` items or more the two ends never meet.
 - Strings: a literal is one string and a template is the language `t0 * t1 * … tn` (`*` any text, [matching.template.empty]). A row is useful when its language isn't covered by the union of earlier rows; inclusion of such languages is decidable and must be computed, so `"inv_7"` after `"inv_{number}"` is [matching.arm.unreachable]. Time literals and `String` without a catch-all are infinite domains compared by equality.
 - Uninhabited cases are no cases: `Never`, `Result.Err` of `Result<T, Never>` ([machines.work.cant_fail]), and non-final states for a `done` snapshot ([matching.coverage.final_states]). Recursive types are expanded only as deep as the patterns go.
 - Guarded rows never cover ([matching.guard.no_coverage]). Extra rules: [matching.coverage.no_wildcard_variants], [matching.coverage.sole_name], [matching.coverage.position], [matching.coverage.ignored_fields], [matching.or.same_names], [matching.record.all_fields], [matching.let.definition].
@@ -2765,7 +2772,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [matching.variant.braces] | A | Provisional: a variant with fields matched without braces is a compile error. |
 | [matching.record.field_order] | N | No diagnostic. |
 | [matching.brand.pattern] | A | Provisional: `Brand { value }` and `Brand { value: p }` match the wrapped value. |
-| [matching.array.rest_position] | R | `...` not last, or without a name, is rejected (parser). |
+| [matching.array.rest_position] | A | Provisional: an array pattern has at most one `...`, anywhere among its items, with an optional name; a second `...` is a compile error (parser). `ArrayRest.position` counts the items before it. |
 | [matching.template.alone] | A | Provisional: a template of one placeholder is a compile error. |
 | [matching.several.or_rows] | — | The grammar has no row-level `|`. |
 | [functions.lines.order_in_line] | A | Provisional: the names of a `needs` or `fails` line come in alphabetical order, each once (parser). |

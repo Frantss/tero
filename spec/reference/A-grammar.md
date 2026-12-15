@@ -173,12 +173,13 @@ VariantPattern = pascal_name "." pascal_name [ FieldPatterns ] .
 RecordPattern = pascal_name FieldPatterns .
 FieldPatterns = "{" [ FieldPattern { "," FieldPattern } [ "," "..." ] | "..." ] [ "," ] "}" .
 FieldPattern  = snake_name [ ":" Pattern ] .
-ArrayPattern  = "[" [ Pattern { "," Pattern } [ "," "..." snake_name ] [ "," ] ] "]" .
+ArrayPattern  = "[" [ ArrayPatternItem { "," ArrayPatternItem } [ "," ] ] "]" .
+ArrayPatternItem = Pattern | "..." [ snake_name ] .
 TemplatePattern = string_lit .
 TypePattern   = pascal_name .
 ```
 
-From: `Pattern` 9.3, `AltPattern` 9.3, `SinglePattern` 9.3, `RangePattern` 9.3, `RangeBound` 9.3, `NumberLiteral` 9.3, `VariantPattern` 9.3, `RecordPattern` 9.3, `FieldPatterns` 9.3, `FieldPattern` 9.3, `ArrayPattern` 9.3, `TemplatePattern` 9.3, `TypePattern` 9.3.
+From: `Pattern` 9.3, `AltPattern` 9.3, `SinglePattern` 9.3, `RangePattern` 9.3, `RangeBound` 9.3, `NumberLiteral` 9.3, `VariantPattern` 9.3, `RecordPattern` 9.3, `FieldPatterns` 9.3, `FieldPattern` 9.3, `ArrayPattern` 9.3, `ArrayPatternItem` 9.3, `TemplatePattern` 9.3, `TypePattern` 9.3.
 
 A `TemplatePattern` is a string literal whose interpolations bind names (9.3). A `TypePattern` names one member of a union of failure types ([matching.type.pattern]). `_` in a `let` pattern drops any value; elsewhere it can't stand for a sum type ([bindings.block.drop]).
 

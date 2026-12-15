@@ -395,7 +395,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "matching.record.field_order", status: Status::Open, kind: Kind::Uncatalogued, section: "9.5 Variant and record patterns" },
     RuleInfo { id: "matching.brand.pattern", status: Status::Provisional, kind: Kind::Uncatalogued, section: "9.5 Variant and record patterns" },
     RuleInfo { id: "matching.array.forms", status: Status::Approved, kind: Kind::Uncatalogued, section: "9.6 Array patterns" },
-    RuleInfo { id: "matching.array.rest_position", status: Status::Open, kind: Kind::Uncatalogued, section: "9.6 Array patterns" },
+    RuleInfo { id: "matching.array.rest_position", status: Status::Provisional, kind: Kind::CompileError, section: "9.6 Array patterns" },
     RuleInfo { id: "matching.or.alternatives", status: Status::Approved, kind: Kind::Uncatalogued, section: "9.7 Or-patterns and as" },
     RuleInfo { id: "matching.or.same_names", status: Status::Draft, kind: Kind::CompileError, section: "9.7 Or-patterns and as" },
     RuleInfo { id: "matching.as.binds", status: Status::Approved, kind: Kind::Uncatalogued, section: "9.7 Or-patterns and as" },

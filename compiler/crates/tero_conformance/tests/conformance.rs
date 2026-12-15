@@ -35,8 +35,8 @@ fn harvest_finds_every_marked_example() {
     println!("{}", render_report(&reports));
     let (_, outcomes) = suite.report();
     println!("{}", render_tracks(&suite.track_report(&outcomes)));
-    assert_eq!(valid, 234);
-    assert_eq!(invalid, 264);
+    assert_eq!(valid, 236);
+    assert_eq!(invalid, 265);
 }
 
 fn cites(code: &str, words: &[&str]) -> bool {

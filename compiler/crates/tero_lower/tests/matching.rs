@@ -65,6 +65,33 @@ fn main() -> ExitCode {
 }
 
 #[test]
+fn an_array_rest_in_the_middle_reads_items_from_both_ends_and_slices_between() {
+    let program = lowered(
+        r#"fn ends(items: Array<Int>) -> Int {
+  return match items {
+    [] => 0i,
+    [only] => only,
+    [first, ...middle, last] => first + last + Array.length(middle),
+  };
+}
+
+fn peel(items: Array<Int>, sum: Int) -> Int {
+  return match items {
+    [...init, last] => peel(init, sum + last),
+    [] => sum,
+  };
+}
+
+fn main() -> ExitCode {
+  let total = ends([1i, 2i, 3i]) + peel([4i, 5i], 0i);
+  return ExitCode.Failure { code: total };
+}
+"#,
+    );
+    snapshot("match_array_rest_anywhere", &program);
+}
+
+#[test]
 fn a_string_match_uses_string_cases_and_a_template_binds_its_capture() {
     let program = lowered(
         r#"fn code(text: String) -> Int {

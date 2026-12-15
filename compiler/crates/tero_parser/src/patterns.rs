@@ -376,40 +376,23 @@ impl<'a> Parser<'a> {
             }
             Ok(ArrayItem::Item(parser.parse_pattern()?))
         })?;
-        let count = parsed.len();
         let mut items = Vec::new();
-        let mut rest = None;
-        for (index, item) in parsed.into_iter().enumerate() {
+        let mut rest: Option<ArrayRest> = None;
+        for item in parsed {
             match item {
-                ArrayItem::Item(pattern) => {
-                    if rest.is_some() {
-                        return Err(self.error_undecided(
-                            tero_rules::matching::array::REST_POSITION,
-                            pattern.span,
-                            "an item after the `...` rest of an array pattern",
-                        ));
-                    }
-                    items.push(pattern);
-                }
+                ArrayItem::Item(pattern) => items.push(pattern),
                 ArrayItem::Rest(name, span) => {
-                    let Some(name) = name else {
-                        return Err(self.error_undecided(
+                    if rest.is_some() {
+                        return Err(self.error(
                             tero_rules::matching::array::REST_POSITION,
                             span,
-                            "`...` without a name in an array pattern",
-                        ));
-                    };
-                    if index + 1 != count {
-                        return Err(self.error_undecided(
-                            tero_rules::matching::array::REST_POSITION,
-                            span,
-                            "`...` that is not last in an array pattern",
+                            "an array pattern has at most one `...`",
                         ));
                     }
                     rest = Some(ArrayRest {
                         position: items.len(),
-                        span: span.to(name.span),
-                        name: Some(name),
+                        span: name.as_ref().map_or(span, |name| span.to(name.span)),
+                        name,
                     });
                 }
             }

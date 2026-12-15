@@ -75,14 +75,18 @@ impl<'a> Machine<'a> {
                 if !fits {
                     return Ok(false);
                 }
-                for (item, element) in items.iter().zip(values.iter()) {
+                let (before, after) = rest
+                    .as_ref()
+                    .map_or((items.as_slice(), &[][..]), |rest| rest.split(items));
+                let (head, middle, tail) = split_array(values, before.len(), after.len());
+                let paired = before.iter().zip(head).chain(after.iter().zip(tail));
+                for (item, element) in paired {
                     if !self.matches(item, element, env)? {
                         return Ok(false);
                     }
                 }
                 if let Some(name) = rest.as_ref().and_then(|rest| rest.name.as_ref()) {
-                    let remaining = values[items.len()..].to_vec();
-                    self.bind(name, Rt::Value(Value::Array(remaining.into())), env);
+                    self.bind(name, Rt::Value(Value::Array(middle.to_vec().into())), env);
                 }
                 Ok(true)
             }
@@ -169,6 +173,12 @@ fn literal_matches(literal: &Literal, negative: bool, value: &Value) -> Outcome<
     })
 }
 
+fn split_array(values: &[Value], before: usize, after: usize) -> (&[Value], &[Value], &[Value]) {
+    let (head, rest) = values.split_at(before);
+    let (middle, tail) = rest.split_at(rest.len() - after);
+    (head, middle, tail)
+}
+
 fn range_matches(low: &Option<RangeBound>, high: &Option<RangeBound>, value: &Value) -> bool {
     let order = |bound: &RangeBound| match (bound, value) {
         (RangeBound::Int(bound), Value::Int(number)) => Some(i128::from(*number).cmp(bound)),
@@ -213,6 +223,29 @@ mod tests {
                 .ok()
                 .unwrap()
         );
+    }
+
+    #[test]
+    fn an_array_splits_into_the_items_before_between_and_after_its_rest() {
+        let ints = |from: i64, to: i64| (from..to).map(Value::Int).collect::<Vec<_>>();
+        let values = ints(0, 5);
+        let (head, middle, tail) = split_array(&values, 1, 1);
+        assert_eq!(
+            (head, middle, tail),
+            (&ints(0, 1)[..], &ints(1, 4)[..], &ints(4, 5)[..])
+        );
+        let (head, middle, tail) = split_array(&values, 0, 2);
+        assert_eq!(
+            (head, middle, tail),
+            (&[][..], &ints(0, 3)[..], &ints(3, 5)[..])
+        );
+        let (head, middle, tail) = split_array(&values, 2, 3);
+        assert_eq!(
+            (head, middle, tail),
+            (&ints(0, 2)[..], &[][..], &ints(2, 5)[..])
+        );
+        let (head, middle, tail) = split_array(&values, 5, 0);
+        assert_eq!((head, middle, tail), (&values[..], &[][..], &[][..]));
     }
 
     #[test]

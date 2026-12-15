@@ -1,0 +1,84 @@
+types
+  t0 Int
+  t1 sum ExitCode = Success | Failure { code: Int }
+  t2 Array<Int>
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 _array: Array<Int> owned
+  local l1 _call: Int scalar
+  local l2 _array: Array<Int> owned
+  local l3 _call: Int scalar
+  local l4 total: Int scalar
+  local l5 _variant: ExitCode owned
+  body source {
+    let l0 = array Array<Int> [1i, 2i, 3i]
+    let l1 = call f1(l0!) -> Int
+    let l2 = array Array<Int> [4i, 5i]
+    let l3 = call f2(l2!, 0i) -> Int
+    let l4 = intadd l1!, l3! defect memory.defect.overflow
+    let l5 = variant ExitCode#1 (l4!)
+    yield l5!
+  }
+fn f1 ends(l0: Array<Int>) -> Int
+  kind Declared; suspends false; tail_group -
+  instance ends <> []
+  evidence []; captures []; fails []
+  local l0 items: Array<Int> borrowed
+  local l1 only: Int scalar
+  local l2 first: Int scalar
+  local l3 last: Int scalar
+  local l4 middle: Array<Int> borrowed
+  local l5 _value: Int scalar
+  local l6 _call: Int scalar
+  local l7 _value: Int scalar
+  body source {
+    yield switch l0: Array<Int> -> Int {
+      case length 0 source {
+        yield 0i
+      }
+      default synthetic {
+        yield switch l0: Array<Int> -> Int {
+          case length 1 source {
+            let l1 = array_item l0! front 0 of Array<Int>
+            yield l1!
+          }
+          default source {
+            let l2 = array_item l0 front 0 of Array<Int>
+            let l3 = array_item l0 back 0 of Array<Int>
+            let l4 = array_slice l0! skip 1..1 of Array<Int>
+            let l5 = intadd l2!, l3! defect memory.defect.overflow
+            let l6 = call intrinsic ArrayLength(l4!) -> Int
+            let l7 = intadd l5!, l6! defect memory.defect.overflow
+            yield l7!
+          }
+        }
+      }
+    }
+  }
+fn f2 peel(l0: Array<Int>, l1: Int) -> Int
+  kind Declared; suspends false; tail_group 0
+  instance peel <> []
+  evidence []; captures []; fails []
+  local l0 items: Array<Int> borrowed
+  local l1 sum: Int scalar
+  local l2 last: Int scalar
+  local l3 init: Array<Int> borrowed
+  local l4 _value: Int scalar
+  body source {
+    yield switch l0: Array<Int> -> Int {
+      case length 1+ source {
+        let l2 = array_item l0 back 0 of Array<Int>
+        let l3 = array_slice l0! skip 0..1 of Array<Int>
+        let l4 = intadd l1!, l2! defect memory.defect.overflow
+        tailcall call f2(l3!, l4!) -> Int modes [borrowed, scalar]
+      }
+      default source {
+        yield l1!
+      }
+    }
+  }

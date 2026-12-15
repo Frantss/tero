@@ -127,6 +127,34 @@ impl Site {
     }
 }
 
+struct ArrayShapes {
+    most_before: usize,
+    most_after: usize,
+}
+
+impl Visit for ArrayShapes {
+    fn pattern(&mut self, pattern: &Pattern) {
+        if let PatternKind::Array { items, rest } = &pattern.kind {
+            let before = rest.as_ref().map_or(items.len(), |rest| rest.position);
+            self.most_before = self.most_before.max(before);
+            self.most_after = self.most_after.max(items.len() - before);
+        }
+    }
+}
+
+fn array_bound(arms: &[Branch]) -> u32 {
+    let mut shapes = ArrayShapes {
+        most_before: 0,
+        most_after: 0,
+    };
+    for arm in arms {
+        for pattern in arm.patterns {
+            tero_ast::visit::walk_pattern(&mut shapes, pattern);
+        }
+    }
+    (shapes.most_before + shapes.most_after) as u32
+}
+
 fn ok_pattern(pattern: &Pattern) -> bool {
     match &pattern.kind {
         PatternKind::Variant { variant, .. } => variant.text == "Ok",
@@ -304,7 +332,7 @@ impl Pass<'_> {
                 .catches
                 .get(&id)
                 .is_some_and(|info| info.handled.is_empty());
-        let mut patterns = Patterns::new(cx);
+        let mut patterns = Patterns::new(cx, array_bound(arms));
         let mut rows = vec![];
         for (index, arm) in arms.iter().enumerate() {
             if arm.patterns.len() != roots.len() {

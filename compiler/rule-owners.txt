@@ -229,6 +229,7 @@ matching.range.empty T6 M2
 matching.variant.no_fields T6 M2
 matching.variant.braces T6 M2
 matching.record.all_fields T6 M2
+matching.array.rest_position T6 M2
 matching.or.same_names T6 M2
 matching.type.pattern T6 M2
 matching.template.separated T2 M1

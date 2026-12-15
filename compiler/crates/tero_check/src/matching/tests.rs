@@ -3,7 +3,7 @@ use tero_base::{BuildMode, Code, VirtualProject};
 use tero_driver::{Stop, compile, sources_for};
 use tero_rules::matching::{arm, coverage, guard};
 use tero_rules::{RuleId, bindings};
-use tero_types::{Constructor, TemplatePiece, Test};
+use tero_types::{Binding, Constructor, TemplatePiece, Test};
 
 use super::matrix::{Column, Predicate};
 use super::*;
@@ -530,6 +530,244 @@ fn arrays_split_on_length_before_elements() {
             "Result.Ok { value } => value, Result.Err { error } => error",
         ),
         arm::UNREACHABLE,
+    );
+}
+
+fn bindings_of(tree: &Decision, found: &mut Vec<Binding>) {
+    match tree {
+        Decision::Arm {
+            bindings,
+            otherwise,
+            ..
+        } => {
+            found.extend(bindings.iter().cloned());
+            if let Some(next) = otherwise {
+                bindings_of(next, found);
+            }
+        }
+        Decision::Test {
+            then, otherwise, ..
+        } => {
+            bindings_of(then, found);
+            bindings_of(otherwise, found);
+        }
+        Decision::Switch { cases, default, .. } => {
+            for (_, child) in cases {
+                bindings_of(child, found);
+            }
+            if let Some(child) = default {
+                bindings_of(child, found);
+            }
+        }
+        Decision::Unreachable => {}
+    }
+}
+
+#[test]
+fn an_array_rest_stands_anywhere_and_binds_only_the_items_between() {
+    let source = case(
+        "Array<Int>",
+        "[] => 0i, [first, ...middle, last] => first + last + Array.length(middle), [only] => only",
+    );
+    inspect(&source, |_, plans| {
+        let mut found = Vec::new();
+        bindings_of(&plans[0].tree, &mut found);
+        let places: Vec<_> = found
+            .iter()
+            .flat_map(|binding| binding.place.path.last().cloned())
+            .collect();
+        for expected in [
+            Projection::ArrayItem(0),
+            Projection::ArrayItemFromEnd(0),
+            Projection::ArrayRest {
+                skip_front: 1,
+                skip_back: 1,
+            },
+        ] {
+            assert!(places.contains(&expected), "{expected:?} in {places:?}");
+        }
+    });
+    inspect(
+        &case(
+            "Array<Int>",
+            "[] => 0i, [...init, last] => last + Array.length(init)",
+        ),
+        |_, plans| {
+            let mut found = Vec::new();
+            bindings_of(&plans[0].tree, &mut found);
+            let places: Vec<_> = found
+                .iter()
+                .flat_map(|binding| binding.place.path.last().cloned())
+                .collect();
+            assert!(
+                places.contains(&Projection::ArrayItemFromEnd(0)),
+                "{places:?}"
+            );
+            assert!(
+                places.contains(&Projection::ArrayRest {
+                    skip_front: 0,
+                    skip_back: 1,
+                }),
+                "{places:?}"
+            );
+        },
+    );
+}
+
+#[test]
+fn lengths_zero_one_and_two_or_more_cover_every_array() {
+    accepts(&case(
+        "Array<Int>",
+        "[] => 0i, [_] => 1i, [_, ..., _] => 2i",
+    ));
+    accepts(&case(
+        "Array<Int>",
+        "[] => 0i, [...init, last] => last + Array.length(init)",
+    ));
+    accepts(&case("Array<Int>", "[...] => 0i"));
+    accepts(&case("Array<Int>", "[] => 0i, [_, ...] => 1i"));
+    accepts(&case("Array<Int>", "[] => 0i, [..., _] => 1i"));
+    let hole = rejects(
+        &case("Array<Int>", "[] => 0i, [_, ..., _] => 2i"),
+        coverage::COMPLETE,
+    );
+    assert!(hole.message.contains("[0i]"), "{}", hole.message);
+    let hole = rejects(
+        &case("Array<Int>", "[_] => 1i, [_, ..., _] => 2i"),
+        coverage::COMPLETE,
+    );
+    assert!(hole.message.contains("[]"), "{}", hole.message);
+}
+
+#[test]
+fn an_array_with_two_rests_is_one_rest_position_error() {
+    rejects(
+        &case("Array<Int>", "[_, ..., ..., _] => 0i, _ => 1i"),
+        matching::array::REST_POSITION,
+    );
+    rejects(
+        &case("Array<Int>", "[...init, ...tail] => 0i, _ => 1i"),
+        matching::array::REST_POSITION,
+    );
+}
+
+#[test]
+fn a_prefix_and_a_suffix_cover_the_same_array_from_both_ends() {
+    accepts(&case(
+        "Array<Bool>",
+        "[] => 0i, [_] => 1i, [true, ..., true] => 2i, [true, ..., false] => 3i, [false, ..., _] => 4i",
+    ));
+    let hole = rejects(
+        &case(
+            "Array<Bool>",
+            "[] => 0i, [_] => 1i, [true, ..., true] => 2i, [false, ..., _] => 4i",
+        ),
+        coverage::COMPLETE,
+    );
+    assert!(hole.message.contains("[true, false]"), "{}", hole.message);
+    accepts(&case(
+        "Array<Bool>",
+        "[true] => 1i, [false, ...] => 2i, [..., false] => 3i, [..., true] => 4i, [] => 0i",
+    ));
+    let hole = rejects(
+        &case(
+            "Array<Bool>",
+            "[true] => 1i, [false, ...] => 2i, [..., true] => 4i, [] => 0i",
+        ),
+        coverage::COMPLETE,
+    );
+    assert!(hole.message.contains("[true, false]"), "{}", hole.message);
+    accepts(&case(
+        "Array<Bool>",
+        "[] => 0i, [true, true, ..., true, true] => 1i, [_, _, ..., _, _] => 2i, [_] => 3i, [_, _] => 4i, [_, _, _] => 5i",
+    ));
+}
+
+#[test]
+fn a_suffix_that_an_earlier_arm_covers_is_unreachable() {
+    rejects(
+        &case("Array<Int>", "[] => 0i, [_, ...] => 1i, [..., _] => 2i"),
+        arm::UNREACHABLE,
+    );
+    rejects(
+        &case("Array<Int>", "[] => 0i, [..., _] => 1i, [_, ..., _] => 2i"),
+        arm::UNREACHABLE,
+    );
+    rejects(
+        &case(
+            "Array<Bool>",
+            "[..., true] => 1i, [false, ..., true] => 2i, _ => 3i",
+        ),
+        arm::UNREACHABLE,
+    );
+    accepts(&case(
+        "Array<Bool>",
+        "[..., true] => 1i, [false, ..., false] => 2i, _ => 3i",
+    ));
+}
+
+#[test]
+fn an_empty_rest_is_a_match_and_a_guarded_suffix_covers_nothing() {
+    accepts(&case(
+        "Array<Int>",
+        "[first, ..., last] when first == last => 1i, [_, ...] => 2i, [] => 0i",
+    ));
+    rejects(
+        &case(
+            "Array<Int>",
+            "[] => 0i, [..., last] when last == 0i => 1i, [_] => 2i, [_, _, ...] => 3i, [..., 1i] when false => 4i",
+        ),
+        arm::UNREACHABLE,
+    );
+    rejects(
+        &case("Array<Int>", "[] => 0i, [_, ..., 0i] when true => 1i"),
+        coverage::COMPLETE,
+    );
+}
+
+#[test]
+fn a_named_rest_in_the_middle_must_be_used_and_an_unnamed_one_need_not_be() {
+    rejects(
+        &case(
+            "Array<Int>",
+            "[first, ...middle, last] => first + last, _ => 0i",
+        ),
+        tero_rules::names::unused::BINDING,
+    );
+    accepts(&case(
+        "Array<Int>",
+        "[first, ..., last] => first + last, _ => 0i",
+    ));
+}
+
+#[test]
+fn array_rests_nest_and_mix_with_other_patterns() {
+    accepts(&case(
+        "Array<Array<Bool>>",
+        "[] => 0i, [_] => 1i, [[], ..., _] => 2i, [[_, ...], ..., _] => 3i",
+    ));
+    let hole = rejects(
+        &case(
+            "Array<Array<Bool>>",
+            "[] => 0i, [_] => 1i, [[], ..., [true, ...]] => 2i, [[_, ...], ..., _] => 3i",
+        ),
+        coverage::COMPLETE,
+    );
+    assert!(hole.message.contains("[[], []]"), "{}", hole.message);
+    accepts(&case(
+        "Array<Int>",
+        "[0i, ..., 0i] | [1i, ...] | [..., 2i] => 1i, _ => 0i",
+    ));
+    accepts(
+        "type Pair = { head: Array<Int>, tail: Array<Int> };
+fn pick(x: Pair, y: Array<Int>) -> Int {
+  return match x, y {
+    Pair { head: [], ... }, [] => 0i,
+    Pair { head: [..., last], tail: [first, ...] }, [_, ..., _] => last + first,
+    Pair { ... }, _ => 1i,
+  };
+}
+",
     );
 }
 

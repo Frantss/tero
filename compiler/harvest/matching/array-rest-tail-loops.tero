@@ -1,0 +1,35 @@
+from "@tero/host" import { Console, native_console };
+
+fn sum_from_end(items: Array<Int>, sum: Int) -> Int {
+  return match items {
+    [...init, last] => sum_from_end(init, sum + last),
+    [] => sum,
+  };
+}
+
+fn sum_from_front(items: Array<Int>, sum: Int) -> Int {
+  return match items {
+    [first, ...rest] => sum_from_front(rest, sum + first),
+    [] => sum,
+  };
+}
+
+fn peel_both(items: Array<Int>, sum: Int) -> Int {
+  return match items {
+    [first, ...middle, last] => peel_both(middle, sum + first * last),
+    [only] => sum + only,
+    [] => sum,
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let items = Array.range(1i, 2_001i);
+  let from_end = sum_from_end(items, 0i);
+  let from_front = sum_from_front(items, 0i);
+  let both = peel_both(items, 0i);
+  Console.print("{from_end}");
+  Console.print("{from_front}");
+  Console.print("{both}");
+  return ExitCode.Success;
+}

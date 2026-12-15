@@ -20,10 +20,11 @@ pub(super) struct Patterns<'a> {
     pub templates: Vec<Vec<TemplatePiece>>,
     pub names: Vec<(Place, Span)>,
     pub error: Option<Diagnostic>,
+    array_bound: u32,
 }
 
 impl<'a> Patterns<'a> {
-    pub fn new(cx: Context<'a>) -> Self {
+    pub fn new(cx: Context<'a>, array_bound: u32) -> Self {
         Self {
             cx,
             indices: HashMap::new(),
@@ -31,6 +32,7 @@ impl<'a> Patterns<'a> {
             templates: vec![],
             names: vec![],
             error: None,
+            array_bound,
         }
     }
 
@@ -353,37 +355,50 @@ impl<'a> Patterns<'a> {
             }
             PatternKind::Array { items, rest } => {
                 let item = ty.named()?.1.first()?;
-                let length = items.len() as u32;
-                self.condition(
-                    rows,
-                    place,
-                    ty,
-                    Predicate::Is(Constructor::ArrayLength {
-                        length,
-                        or_more: rest.is_some(),
-                    }),
-                );
-                for (i, pattern) in items.iter().enumerate() {
-                    self.pattern(
-                        rows,
-                        pattern,
+                let Some(rest) = rest else {
+                    return self.array(rows, ty, place, item, (items, false), None);
+                };
+                let (before, after) = rest.split(items);
+                let rest = rest
+                    .name
+                    .as_ref()
+                    .map(|name| (name, before.len(), after.len()));
+                if after.is_empty() {
+                    return self.array(rows, ty, place, item, (before, true), rest);
+                }
+                let shortest = (before.len() + after.len()) as u32;
+                let original = std::mem::take(rows);
+                for length in shortest..self.array_bound {
+                    let mut branch = original.clone();
+                    let behind = (0..after.len())
+                        .map(|i| Projection::ArrayItem(length - after.len() as u32 + i as u32));
+                    self.array_rows(
+                        &mut branch,
+                        ty,
+                        place,
                         item,
-                        &project(place, Projection::ArrayItem(i as u32)),
+                        (length, false),
+                        before,
+                        after.iter().zip(behind),
+                        rest,
                     )?;
+                    rows.extend(branch);
                 }
-                if let Some(name) = rest.as_ref().and_then(|rest| rest.name.as_ref()) {
-                    self.bind(
-                        rows,
-                        name,
-                        &project(
-                            place,
-                            Projection::ArrayRest {
-                                skip_front: length,
-                                skip_back: 0,
-                            },
-                        ),
-                    )?;
-                }
+                let mut branch = original;
+                let from_end = (0..after.len())
+                    .map(|i| Projection::ArrayItemFromEnd((after.len() - 1 - i) as u32));
+                let bound = (self.array_bound, true);
+                self.array_rows(
+                    &mut branch,
+                    ty,
+                    place,
+                    item,
+                    bound,
+                    before,
+                    after.iter().zip(from_end),
+                    rest,
+                )?;
+                rows.extend(branch);
             }
             PatternKind::Template(text) => {
                 if !text
@@ -460,6 +475,68 @@ impl<'a> Patterns<'a> {
                 }
                 self.bind(rows, name, &target)?;
             }
+        }
+        Some(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn array(
+        &mut self,
+        rows: &mut Vec<Row>,
+        ty: &Domain,
+        place: &Place,
+        item: &Domain,
+        (before, or_more): (&[Pattern], bool),
+        rest: Option<(&Name, usize, usize)>,
+    ) -> Option<()> {
+        let length = before.len() as u32;
+        self.array_rows(
+            rows,
+            ty,
+            place,
+            item,
+            (length, or_more),
+            before,
+            std::iter::empty(),
+            rest,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn array_rows<'p>(
+        &mut self,
+        rows: &mut Vec<Row>,
+        ty: &Domain,
+        place: &Place,
+        item: &Domain,
+        (length, or_more): (u32, bool),
+        before: &[Pattern],
+        after: impl Iterator<Item = (&'p Pattern, Projection)>,
+        rest: Option<(&Name, usize, usize)>,
+    ) -> Option<()> {
+        self.condition(
+            rows,
+            place,
+            ty,
+            Predicate::Is(Constructor::ArrayLength { length, or_more }),
+        );
+        for (i, pattern) in before.iter().enumerate() {
+            self.pattern(
+                rows,
+                pattern,
+                item,
+                &project(place, Projection::ArrayItem(i as u32)),
+            )?;
+        }
+        for (pattern, projection) in after {
+            self.pattern(rows, pattern, item, &project(place, projection))?;
+        }
+        if let Some((name, skip_front, skip_back)) = rest {
+            let slice = Projection::ArrayRest {
+                skip_front: skip_front as u32,
+                skip_back: skip_back as u32,
+            };
+            self.bind(rows, name, &project(place, slice))?;
         }
         Some(())
     }

@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 995 rules, 529 Approved, 314 Provisional, 126 Draft and 26 Open. None is On hold.
+Every rule ID, in the order of the chapters: 995 rules, 529 Approved, 315 Provisional, 126 Draft and 25 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -490,7 +490,7 @@ Every rule ID, in the order of the chapters: 995 rules, 529 Approved, 314 Provis
 | [matching.record.field_order] | Open | 9.5 Variant and record patterns |
 | [matching.brand.pattern] | Provisional | 9.5 Variant and record patterns |
 | [matching.array.forms] | Approved | 9.6 Array patterns |
-| [matching.array.rest_position] | Open | 9.6 Array patterns |
+| [matching.array.rest_position] | Provisional | 9.6 Array patterns |
 | [matching.or.alternatives] | Approved | 9.7 Or-patterns and as |
 | [matching.or.same_names] | Draft | 9.7 Or-patterns and as |
 | [matching.as.binds] | Approved | 9.7 Or-patterns and as |

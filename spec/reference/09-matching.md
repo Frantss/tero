@@ -131,7 +131,8 @@ VariantPattern = pascal_name "." pascal_name [ FieldPatterns ] .
 RecordPattern = pascal_name FieldPatterns .
 FieldPatterns = "{" [ FieldPattern { "," FieldPattern } [ "," "..." ] | "..." ] [ "," ] "}" .
 FieldPattern  = snake_name [ ":" Pattern ] .
-ArrayPattern  = "[" [ Pattern { "," Pattern } [ "," "..." snake_name ] [ "," ] ] "]" .
+ArrayPattern  = "[" [ ArrayPatternItem { "," ArrayPatternItem } [ "," ] ] "]" .
+ArrayPatternItem = Pattern | "..." [ snake_name ] .
 TemplatePattern = string_lit .
 TypePattern   = pascal_name .
 ```
@@ -309,11 +310,11 @@ fn amount_of(reading: Reading) -> Decimal {
 
 ## 9.6 Array patterns
 
-Status: Open.
+Status: Provisional.
 
 [matching.array.forms] **Approved.** `[]` matches an empty array. `[p1, p2]` matches an array of exactly that many items, each matching its pattern. `[p1, ...rest]` matches an array with at least the listed items and binds the remaining items, as an array, to `rest`.
 
-[matching.array.rest_position] **Open.** It is not decided whether `...name` may stand anywhere other than last, as in `[...rest, last]`, and whether `...` may stand without a name.
+[matching.array.rest_position] **Provisional.** An array pattern has at most one `...`, and it may stand anywhere among the items: `[first, ...rest]`, `[...init, last]` and `[first, ..., last]`. The items before `...` match from the front of the array and the items after it match from the back. A name after `...` binds the items between them, as an array, and `...` without a name binds nothing. An array pattern with two `...` is a compile error. So `[first, ..., last]` matches an array of two items or more, and `[...init, last]` matches an array of one item or more.
 
 ```tero
 // Valid
@@ -321,6 +322,37 @@ fn Invoice.total(invoices: Array<Invoice>, sum: Decimal) -> Decimal {
   return match invoices {
     [first, ...rest] => Invoice.total(rest, sum + first.amount),
     [] => sum,
+  };
+}
+```
+
+```tero
+// Valid
+fn Invoice.total_from_end(invoices: Array<Invoice>, sum: Decimal) -> Decimal {
+  return match invoices {
+    [...init, last] => Invoice.total_from_end(init, sum + last.amount),
+    [] => sum,
+  };
+}
+```
+
+```tero
+// Valid
+fn Invoice.range(amounts: Array<Decimal>) -> String {
+  return match amounts {
+    [] => "none",
+    [only] => "only {only}",
+    [first, ..., last] => "from {first} to {last}",
+  };
+}
+```
+
+```tero
+// Invalid: [matching.array.rest_position]
+fn Invoice.ends(amounts: Array<Decimal>) -> Decimal {
+  return match amounts {
+    [first, ...middle, ...rest] => first,
+    _ => 0.0d,
   };
 }
 ```
