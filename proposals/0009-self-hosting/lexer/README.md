@@ -37,10 +37,10 @@ Diagnostics are data. For `1024i`, the scanner prints `rule lexical.number.group
 |---|---:|
 | All marked examples in [chapter 3](../../../spec/reference/03-lexical-structure.md) | 29 |
 | Lexer source | 6 |
-| [CLI](../../0007-cli-builder/spike/README.md) and [configuration](../../0008-configuration-manager/spike/README.md) sources | 20 |
+| [CLI](../../0007-cli-builder/spike/README.md) and [configuration](../../0008-configuration-manager/spike/README.md) sources | 19 |
 | Compiler programs | 54 |
 | Compiler conformance fixture | 1 |
-| Focused cases, including mode switches and UTF-8 spans | 20 |
+| Focused cases, including mode switches and UTF-8 spans | 21 |
 
 The suite builds a [Rust adapter](oracle.rs) in a temporary directory. Both implementations receive the same source and mode. The adapter exposes the token and diagnostic streams separately, so the tests preserve order within each stream. They compare categories and spans, including EOF, plus whitespace, line numbers, diagnostic classes and rule IDs. Chapter examples also check the Reference expectation directly. Missing semicolons, comma placement and interpolation printability belong to later passes.
 
