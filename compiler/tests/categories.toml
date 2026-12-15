@@ -680,6 +680,10 @@ target = "tero_check/expect"
 categories = ["library.prelude", "failures"]
 
 [[unit]]
+target = "tero_check/expect_ordered"
+categories = ["library.prelude", "failures"]
+
+[[unit]]
 target = "tero_library/callbacks"
 categories = ["library.prelude", "collections-strings.arrays.core"]
 
@@ -698,6 +702,10 @@ categories = ["programs"]
 [[unit]]
 target = "tero_driver/phases"
 categories = ["programs"]
+
+[[unit]]
+target = "tero_driver/expect_ordered"
+categories = ["failures"]
 
 [[unit]]
 target = "tero_driver/programs"
@@ -1437,6 +1445,10 @@ tags = ["conformance", "correctness"]
 [[kind]]
 target = "tero_check/expect"
 tags = ["correctness", "diagnostics"]
+
+[[kind]]
+target = "tero_check/expect_ordered"
+tags = ["correctness", "diagnostics"]
 [[kind]]
 target = "tero_library/callbacks"
 tags = ["correctness", "performance"]
@@ -1452,6 +1464,9 @@ tags = ["integration"]
 [[kind]]
 target = "tero_driver/phases"
 tags = ["correctness"]
+[[kind]]
+target = "tero_driver/expect_ordered"
+tags = ["correctness", "diagnostics"]
 [[kind]]
 target = "tero_driver/programs"
 tags = ["integration"]

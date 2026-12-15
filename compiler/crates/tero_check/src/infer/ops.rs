@@ -391,6 +391,35 @@ impl Checker<'_> {
         self.bool_t()
     }
 
+    pub(crate) fn has_builtin_ordering(&self, ty: &T) -> bool {
+        let ordered = |ty: &T| match ty {
+            T::Named(def, _) => {
+                self.number_of(ty).is_some()
+                    || [
+                        self.b.string,
+                        self.b.instant,
+                        self.b.zoned_date_time,
+                        self.b.date_time,
+                        self.b.date,
+                        self.b.time,
+                        self.b.year_month,
+                        self.b.duration,
+                    ]
+                    .contains(def)
+            }
+            _ => false,
+        };
+        match self.vars.deep(ty) {
+            T::Param(..) | T::Var(_) | T::Error => true,
+            shown => {
+                ordered(&shown)
+                    || self
+                        .brand_inner(&shown)
+                        .is_some_and(|inner| ordered(&inner))
+            }
+        }
+    }
+
     pub(crate) fn check_orderable(&mut self, span: Span, ty: &T) {
         let shown = self.vars.deep(ty);
         let orderable = match &shown {

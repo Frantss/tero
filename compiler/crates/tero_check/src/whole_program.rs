@@ -71,7 +71,7 @@ fn propagate_obligations(typed: &mut TypedProgram) {
                 };
                 let mut params = Vec::new();
                 match obligation.kind {
-                    ObligationKind::SumType => {
+                    ObligationKind::SumType | ObligationKind::BuiltinOrdering => {
                         if let Ty::Param { owner, index } = typed.types.get(ty) {
                             params.push((*owner, *index));
                         }
@@ -387,6 +387,13 @@ impl Checker<'_> {
                 ) || self.int_or_decimal(&argument);
                 if !accepted && reported.insert((rule, span)) {
                     self.report(rule, span, "NonZero<T> takes Int or Decimal for T");
+                }
+            }
+            ObligationKind::BuiltinOrdering => {
+                let argument = self.t_from_ty(ty, None);
+                if !self.has_builtin_ordering(&argument) && reported.insert((rule, span)) {
+                    let shown = self.show(&argument);
+                    self.report(rule, span, format!("`{shown}` has no built-in ordering"));
                 }
             }
             ObligationKind::NoForeignOpaque => {

@@ -1386,6 +1386,7 @@ pub enum ObligationKind {
     NoForeignOpaque,
     Generatable,
     NonZeroArgument,
+    BuiltinOrdering,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1878,6 +1879,7 @@ Only these checks are deferred from a generic definition to its uses:
 | `SumType` | [failures.generic.fill] | `fails E` ([failures.generic.param]) |
 | `NoForeignOpaque` | [json.codec.opaque] | `Json.to_value`, `Json.decode` |
 | `Generatable` | [host.test.generation] | `any T` |
+| `BuiltinOrdering` | [host.test.expect_ordered] | `Expect.at_most` and `Expect.at_least`, recognised by their intrinsic, for the type argument `T`; the obligation moves to the caller only when the argument is itself a type parameter |
 | `NonZeroArgument` | [types.nonzero.args] | `NonZero.from` and any call whose signature takes a `NonZero` of a type parameter, when the argument is itself a type parameter |
 
 `whole_program` substitutes each `Use` into the callee's `param_obligations`. When the argument is itself a type parameter of the caller, the obligation moves to the caller's `param_obligations`; this repeats to a fixed point. A concrete breach is reported at the `Use` span, reachable or not (12#24).

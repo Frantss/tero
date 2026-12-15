@@ -260,6 +260,7 @@ pub enum ObligationKind {
     NoForeignOpaque,
     Generatable,
     NonZeroArgument,
+    BuiltinOrdering,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

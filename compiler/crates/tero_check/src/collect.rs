@@ -6,6 +6,7 @@ use tero_ast::{
     CapabilityRef, FieldDecl, Item, Param, SignatureLines, TypeBody, TypeDecl, TypeExpr,
 };
 use tero_base::Diagnostics;
+use tero_library::{Intrinsic, IntrinsicFunction};
 use tero_resolve::{DefId, DefKind};
 use tero_types::{
     BodyFacts, FieldInfo, FnSig, ObligationKind, ParamObligation, Ty, TyId, TypeDefInfo,
@@ -328,6 +329,7 @@ impl Checker<'_> {
                     self.typed.bodies.insert(def, BodyFacts::default());
                 }
                 self.codec_obligations(def, decl);
+                self.ordering_obligations(def, decl);
                 self.conv_owner = None;
             }
             Item::Effect(decl) => {
@@ -457,6 +459,27 @@ impl Checker<'_> {
                     span: decl.name.span,
                 });
         }
+    }
+
+    fn ordering_obligations(&mut self, def: DefId, decl: &tero_ast::FunctionDecl) {
+        if !matches!(
+            self.resolved.defs[def.0 as usize].intrinsic,
+            Some(Intrinsic::Function(
+                IntrinsicFunction::ExpectAtMost | IntrinsicFunction::ExpectAtLeast
+            ))
+        ) || decl.type_params.is_empty()
+        {
+            return;
+        }
+        self.declared_obligations
+            .entry(def)
+            .or_default()
+            .push(ParamObligation {
+                kind: ObligationKind::BuiltinOrdering,
+                param: 0,
+                rule: tero_rules::host::test::EXPECT_ORDERED,
+                span: decl.name.span,
+            });
     }
 
     fn unit_ty(&mut self) -> TyId {
