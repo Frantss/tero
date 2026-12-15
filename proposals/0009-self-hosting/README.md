@@ -34,6 +34,8 @@ The current Wasm experiments cannot install native file or argument handlers und
 
 ## Delivery checks
 
+The [lexer](lexer/README.md) and [parser](parser/README.md) spikes can read their own source. The parser comparison ran before the traversal measurements. Performance remains an open question.
+
 | Experiment | Evidence needed to move on |
 |---|---|
 | 0009.1 Lexer | Compare valid and malformed inputs, including the lexer's own source and the 0007 and 0008 programs. List unsupported cases explicitly. |
@@ -64,3 +66,4 @@ For subsequent releases, publish a seed with its digest, source revision, runtim
 ## History
 
 - **15 December 2026 · Draft opened.** Start with a lexer comparison to test source traversal and diagnostics before committing to a frontend rewrite.
+- **15 December 2026 · [Parser spike](parser/README.md).** Compare syntax trees and diagnostic sites on the existing Wasm host. Keep the proposal in Draft while tree coverage and performance remain incomplete.
