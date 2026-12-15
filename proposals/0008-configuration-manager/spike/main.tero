@@ -1,0 +1,102 @@
+from "@tero/host" import { Console, Env, native_console };
+from "terminal" import { run };
+from "cli" import {
+  Body, Command, Label, Mode, choice, enabled, flag, group, named, one, selected,
+};
+from "config" import { Issue, Item, resolve, select, schema, values_file };
+
+type Operation = | Describe | Check | Load;
+type Format = | Table | Json;
+type Request = {
+  operation: Operation,
+  format: Format,
+  verbose: Bool,
+  path: Option<String>,
+  file: Option<String>,
+};
+
+fn command(name: String, summary: String, operation: Operation) -> Command<Request> {
+  let format = choice("--format", "-f", "Report format",
+    Label { text: "table", value: Format.Table },
+    [Label { text: "json", value: Format.Json }],
+  );
+  let verbose = flag("--verbose", "-v", "Include schema line numbers");
+  let path = named("--schema", "-s", "Schema path", Mode.Optional);
+  let file = named("--file", "-p", "Overrides file", Mode.Optional);
+  let fields = match operation {
+    Operation.Describe => [format.field, verbose, path],
+    Operation.Check | Operation.Load => [format.field, verbose, path, file],
+  };
+  return Command {
+    name, summary,
+    body: Body.Leaf {
+      fields,
+      build: (values) => Option.map(selected(values, format), (value) => Request {
+        operation, format: value, verbose: enabled(values, verbose),
+        path: one(values, path), file: one(values, file),
+      }),
+    },
+  };
+}
+
+fn config_command() -> Command<Request> {
+  return group("config", "Inspect an environment contract", [
+    command("describe", "List rules without resolving values", Operation.Describe),
+    command("check", "Validate all declared keys", Operation.Check),
+    command("load", "Show validated public values", Operation.Load),
+  ]);
+}
+
+type Inputs = { file: String, vars: Map<String, String> };
+
+handler supplied_env(vars: Map<String, String>) -> Env {
+  get(name) { return Map.get(vars, name); }
+  all() { return vars; }
+  current_directory() { return "."; }
+}
+
+needs Console
+fn evaluate(request: Request, items: Array<Item>, file: Map<String, String>, vars: Map<String, String>) -> ExitCode {
+  with supplied_env(vars);
+  let entries = Array.map(items, (item) => select(item, file, Env.get(item.key)));
+  let rows = Array.map(entries, (entry) => resolve(entry, entries, request.operation == Operation.Load));
+  return report(request, rows);
+}
+
+needs Console
+fn process_items(request: Request, items: Array<Item>) -> ExitCode {
+  return match request.operation {
+    Operation.Describe => inspect(request, items),
+    Operation.Check | Operation.Load => match inputs() {
+      Option.None => {
+        Console.print(quote_path(request.file));
+        Array.each(items, (item) => Console.print(item.key));
+        return ExitCode.Failure { code: 71i };
+      },
+      Option.Some { value } => match catch values_file(items, value.file) {
+        Result.Err { error: Issue.Invalid { line, code } } => invalid(request, "file", line, code),
+        Result.Ok { value: file } => evaluate(request, items, file, value.vars),
+      },
+    },
+  };
+}
+
+needs Console
+fn execute(request: Request) -> ExitCode {
+  return match schema_source() {
+    Option.None => {
+      Console.print(quote_path(request.path));
+      return ExitCode.Failure { code: 70i };
+    },
+    Option.Some { value } => match catch schema(value) {
+      Result.Err { error: Issue.Invalid { line, code } } => invalid(request, "schema", line, code),
+      Result.Ok { value: items } => process_items(request, items),
+    },
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with supplied(arguments());
+  return run(config_command(), "0.1", (request) => execute(request));
+}

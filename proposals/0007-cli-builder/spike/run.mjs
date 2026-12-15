@@ -18,24 +18,25 @@ for (const dir of ["cli", "terminal", "app"]) {
   }
 }
 
-function literal(arg) {
+export function literal(arg) {
   if (/[}\u0000-\u0008\u000b-\u001f]/u.test(arg) || !arg.isWellFormed()) {
     throw new Error("The Wasm fixture cannot encode this argument as a Tero string literal");
   }
   return JSON.stringify(arg).replaceAll("{", "\\{");
 }
 
-export function compile(argv, source = project["app/main.tero"]) {
+export function compile(argv, source = project["app/main.tero"], extra = {}) {
   const batch = `fn arguments() -> Array<String> {\n  return [${argv.map(literal).join(", ")}];\n}`;
   return compileWith(compiler.exports, {
     ...project,
+    ...extra,
     "app/main.tero": source,
     "app/arguments.tero": batch,
   });
 }
 
-export async function run(argv, source) {
-  const built = compile(argv, source);
+export async function run(argv, source, extra) {
+  const built = compile(argv, source, extra);
   if (!built.ok) {
     throw new Error(built.diagnostics.map(d =>
       `${d.path}:${d.start?.line} [${d.rule}] ${d.message}`).join("\n"));

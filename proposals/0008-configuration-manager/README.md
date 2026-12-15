@@ -67,10 +67,11 @@ Exit 1 means the check failed. Exit 2 means an invalid invocation. Human output 
 
 ## What exists today
 
-[Five reference cases](experiment.md) ran against Varlock 1.26.0. The [0007 prototype](../0007-cli-builder/prototype/check.tero) parses `check` options in Tero. Neither is a Tero implementation of @env-spec. The first deliverable is a Tero `check` that passes those cases and a separate set of tests for intentionally stricter output.
+The [runnable Tero spike](spike/README.md) uses [0007’s CLI builder](../0007-cli-builder/spike/README.md) for `describe`, `check` and `load`. It matched the [five reference cases](experiment.md) against Varlock 1.26.0. The Wasm harness supplies synthetic inputs. Sensitive keys have no value in the output, even in verbose mode.
 
 [0006](../0006-web-servers/README.md) supplies a later integration test: Tracker validates its settings before opening the listener. Keep the application’s choice of modules and handlers explicit. A configuration file cannot register a service or change a module dependency.
 
 ## Decision history
 
 - **15 December 2026 · Draft opened.** Use Varlock as the behavioral reference for a stated subset. Keep schema inspection separate from secret resolution. Start with a standalone CLI and ordinary Tero library code.
+- **15 December 2026 · [First spike](spike/README.md).** Validate a subset of @env-spec, compare resolution against Varlock and test file precedence, references and redaction.

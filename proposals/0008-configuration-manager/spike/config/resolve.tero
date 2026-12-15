@@ -1,0 +1,165 @@
+type Value = | Text { text: String } | Port { number: Int } | Boolean { enabled: Bool };
+type Status = | Valid | Absent | Empty | Missing | Invalid | Blocked { code: String };
+type Report = {
+  key: String,
+  line: Int,
+  source: String,
+  status: Status,
+  public: Option<Value>,
+};
+
+fn kind(rule: Rule) -> String {
+  return match rule {
+    Rule.Text => "string",
+    Rule.Port => "port",
+    Rule.Boolean => "boolean",
+    Rule.Url => "url",
+    Rule.Enum { ... } => "enum",
+  };
+}
+
+fn port(text: String) -> Option<Int> {
+  let chars = String.code_points(text);
+  return match Array.length(chars) <= 5i and Array.all(chars, (c) => digit(c)) {
+    false => Option.None,
+    true => match Int.parse(text) {
+      Option.Some { value } when value >= 0i and value <= 65_535i => Option.Some { value },
+      Option.Some { ... } | Option.None => Option.None,
+    },
+  };
+}
+
+fn hostname(text: String) -> Bool {
+  return Array.all(String.split(text, "."), (part) =>
+    part != "" and not String.starts_with(part, "-") and not String.ends_with(part, "-") and
+    Array.all(String.code_points(part), (c) => (key_char(c) and c != "_") or digit(c) or c == "-"));
+}
+
+fn url_ok(text: String) -> Bool {
+  return match String.split(text, "://") {
+    [scheme, rest] when Array.contains(["http", "https", "postgres", "postgresql"], scheme) and literal_value(rest) => {
+      let authority = Option.value_or(Array.first(String.split(rest, "/")), "");
+      return match String.split(authority, ":") {
+        [host] => hostname(host),
+        [host, number] => hostname(host) and Option.is_some(port(number)),
+        _ => false,
+      };
+    },
+    _ => false,
+  };
+}
+
+fn convert(rule: Rule, text: String) -> Option<Value> {
+  return match rule {
+    Rule.Text => Option.Some { value: Value.Text { text } },
+    Rule.Port => Option.map(port(text), (number) => Value.Port { number }),
+    Rule.Boolean when text == "true" or text == "false" =>
+      Option.Some { value: Value.Boolean { enabled: text == "true" } },
+    Rule.Url when url_ok(text) => Option.Some { value: Value.Text { text } },
+    Rule.Enum { choices } when Array.contains(choices, text) => Option.Some { value: Value.Text { text } },
+    Rule.Enum { ... } | Rule.Boolean | Rule.Url => Option.None,
+  };
+}
+
+fails Issue
+fn file_lines(items: Array<Item>, remaining: Array<String>, line: Int, values: Map<String, String>) -> Map<String, String> {
+  return match remaining {
+    [] => values,
+    [first, ...rest] => {
+      let text = String.trim(first);
+      return match text {
+        _ when text == "" or (String.starts_with(text, "#") and not String.contains(text, "@")) => {
+          return try file_lines(items, rest, line + 1i, values);
+        },
+        _ => {
+          let pair = try assignment(text, line);
+          return match Map.has(values, pair.key), Array.any(items, (item) => item.key == pair.key) {
+            true, _ => fail Issue.Invalid { line, code: "DUPLICATE_KEY" },
+            false, false => fail Issue.Invalid { line, code: "UNKNOWN_KEY" },
+            false, true => {
+              let next = Map.insert(values, pair.key, pair.value);
+              return try file_lines(items, rest, line + 1i, next);
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
+fails Issue
+fn values_file(items: Array<Item>, text: String) -> Map<String, String> {
+  return try file_lines(items, String.split(text, "\n"), 1i, Map.empty<String, String>());
+}
+
+fn assess(item: Item, source: String, raw: String, expose: Bool) -> Report {
+  let base = Report { key: item.key, line: item.line, source, status: Status.Invalid, public: Option.None };
+  return match raw {
+    "" when source == "schema" and item.policy.required => Report { ...base, status: Status.Missing },
+    "" when source == "schema" => Report { ...base, status: Status.Absent },
+    "" when item.policy.required => Report { ...base, status: Status.Empty },
+    _ => match convert(item.rule, raw) {
+      Option.None => base,
+      Option.Some { value } when expose and not item.policy.sensitive =>
+        Report { ...base, status: Status.Valid, public: Option.Some { value } },
+      Option.Some { ... } => Report { ...base, status: Status.Valid },
+    },
+  };
+}
+
+type Candidate = { item: Item, source: String, raw: String };
+
+fn select(item: Item, file: Map<String, String>, env: Option<String>) -> Candidate {
+  return match env {
+    Option.Some { value } => Candidate { item, source: "environment", raw: value },
+    Option.None => match Map.get(file, item.key) {
+      Option.Some { value } => Candidate { item, source: "file", raw: value },
+      Option.None => Candidate { item, source: "schema", raw: item.fallback },
+    },
+  };
+}
+
+type Expansion =
+  | Resolved { text: String }
+  | Blocked { code: String };
+
+fn expand(candidate: Candidate, entries: Array<Candidate>, seen: Array<String>) -> Expansion {
+  let raw = candidate.raw;
+  return match candidate.source == "environment" or not String.starts_with(raw, "$") {
+    true => Expansion.Resolved { text: raw },
+    false => {
+      let key = String.slice(raw, 1i, String.length(raw));
+      let target = Array.find(entries, (entry) => entry.item.key == key);
+      return match target {
+        Option.None => Expansion.Blocked { code: "UNKNOWN_REFERENCE" },
+        Option.Some { value } when value.item.policy.sensitive and not candidate.item.policy.sensitive =>
+          Expansion.Blocked { code: "SENSITIVE_REFERENCE" },
+        Option.Some { ... } when Array.contains(seen, key) => Expansion.Blocked { code: "CYCLE" },
+        Option.Some { value } => match expand(value, entries, Array.append(seen, key)) {
+          Expansion.Blocked { code } => Expansion.Blocked { code },
+          Expansion.Resolved { text } when text == "" or Option.is_none(convert(value.item.rule, text)) =>
+            Expansion.Blocked { code: "INVALID_REFERENCE" },
+          Expansion.Resolved { text } => Expansion.Resolved { text },
+        },
+      };
+    },
+  };
+}
+
+fn resolve(candidate: Candidate, entries: Array<Candidate>, expose: Bool) -> Report {
+  let item = candidate.item;
+  return match expand(candidate, entries, [item.key]) {
+    Expansion.Resolved { text } => assess(item, candidate.source, text, expose),
+    Expansion.Blocked { code } => Report {
+      key: item.key, line: item.line, source: candidate.source,
+      status: Status.Blocked { code }, public: Option.None,
+    },
+  };
+}
+
+fn accepted(row: Report) -> Bool {
+  return match row.status {
+    Status.Valid | Status.Absent => true,
+    Status.Invalid | Status.Missing | Status.Empty | Status.Blocked { ... } => false,
+  };
+}

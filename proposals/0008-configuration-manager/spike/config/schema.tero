@@ -1,0 +1,181 @@
+type Rule =
+  | Text
+  | Port
+  | Boolean
+  | Url
+  | Enum { choices: Array<String> };
+
+type Policy = { required: Bool, sensitive: Bool };
+
+type Item = {
+  line: Int,
+  key: String,
+  rule: Rule,
+  policy: Policy,
+  fallback: String,
+};
+
+type Issue = | Invalid { line: Int, code: String };
+
+type Header = {
+  defaults: Policy,
+  policy: Policy,
+  rule: Rule,
+  root: Bool,
+  tags: Array<String>,
+};
+
+type Assignment = { key: String, value: String };
+
+fn key_char(point: String) -> Bool {
+  return String.contains("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_", point);
+}
+
+fn digit(point: String) -> Bool {
+  return String.contains("0123456789", point);
+}
+
+fn valid_key(text: String) -> Bool {
+  return match String.code_points(text) {
+    [] => false,
+    [first, ...rest] => key_char(first) and Array.all(rest, (c) => key_char(c) or digit(c)),
+  };
+}
+
+fn label_ok(text: String) -> Bool {
+  return text != "" and Array.all(String.code_points(text), (c) =>
+    key_char(c) or digit(c) or c == "-" or c == ".");
+}
+
+fn literal_value(text: String) -> Bool {
+  return Array.all(String.code_points(text), (c) =>
+    key_char(c) or digit(c) or String.contains("-.:/@%?&=+~", c));
+}
+
+fails Issue
+fn assignment(text: String, line: Int) -> Assignment {
+  let parts = String.split(text, "=");
+  let key = Option.value_or(Array.first(parts), "");
+  let value = String.join(Array.drop(parts, 1i), "=");
+  let reference = String.starts_with(value, "$") and valid_key(String.slice(value, 1i, String.length(value)));
+  return match Array.length(parts) >= 2i and valid_key(key), literal_value(value) or reference {
+    false, _ => fail Issue.Invalid { line, code: "BAD_ASSIGNMENT" },
+    true, false => fail Issue.Invalid { line, code: "UNSUPPORTED_VALUE" },
+    true, true => Assignment { key, value },
+  };
+}
+
+fails Issue
+fn type_rule(text: String, line: Int) -> Rule {
+  return match text {
+    "string" => Rule.Text,
+    "boolean" => Rule.Boolean,
+    "port" => Rule.Port,
+    "url" => Rule.Url,
+    _ when String.starts_with(text, "enum(") and String.ends_with(text, ")") => {
+      let inner = String.slice(text, 5i, String.length(text) - 1i);
+      let choices = String.split(inner, ",");
+      return match Array.all(choices, (item) => label_ok(item)) {
+        true => Rule.Enum { choices },
+        false => fail Issue.Invalid { line, code: "BAD_ENUM" },
+      };
+    },
+    _ => fail Issue.Invalid { line, code: "UNSUPPORTED_TYPE" },
+  };
+}
+
+fn header(defaults: Policy) -> Header {
+  return Header { defaults, policy: defaults, rule: Rule.Text, root: false, tags: [] };
+}
+
+fails Issue
+fn tag(state: Header, token: String, line: Int) -> Header {
+  let parts = String.split(token, "=");
+  let name = Option.value_or(Array.first(parts), "");
+  let arg = Option.value_or(Array.get(parts, 1i), "true");
+  let root = name == "@defaultRequired" or name == "@defaultSensitive";
+  let bad_scope = not Array.is_empty(state.tags) and root != state.root;
+  let next = Header { ...state, root, tags: Array.append(state.tags, name) };
+  let on = arg == "true";
+  return match name {
+    _ when bad_scope => fail Issue.Invalid { line, code: "MISSING_HEADER_END" },
+    _ when Array.contains(state.tags, name) => fail Issue.Invalid { line, code: "DUPLICATE_TAG" },
+    _ when Array.length(parts) > 2i => fail Issue.Invalid { line, code: "BAD_DECORATOR" },
+    "@type" => {
+      let rule = try type_rule(arg, line);
+      return Header { ...next, rule };
+    },
+    _ when not on and arg != "false" => fail Issue.Invalid { line, code: "BAD_DECORATOR" },
+    "@defaultSensitive" | "@sensitive" => Header { ...next, policy: Policy { ...state.policy, sensitive: on } },
+    "@defaultRequired" | "@required" => Header { ...next, policy: Policy { ...state.policy, required: on } },
+    _ => fail Issue.Invalid { line, code: "UNKNOWN_DECORATOR" },
+  };
+}
+
+fails Issue
+fn tags(state: Header, tokens: Array<String>, line: Int) -> Header {
+  return match tokens {
+    [] => state,
+    [first, ...rest] => {
+      let next = try tag(state, first, line);
+      return try tags(next, rest, line);
+    },
+  };
+}
+
+type Document = { items: Array<Item>, pending: Header, header_done: Bool };
+
+fails Issue
+fn read_line(doc: Document, text: String, line: Int) -> Document {
+  let pending = doc.pending;
+  return match text {
+    "" => doc,
+    "# ---" when doc.header_done or not Array.is_empty(doc.items) or
+      (not pending.root and not Array.is_empty(pending.tags)) =>
+        fail Issue.Invalid { line, code: "BAD_HEADER" },
+    "# ---" => Document { ...doc, header_done: true, pending: header(pending.policy) },
+    _ when String.starts_with(text, "#") => {
+      let comment = String.trim(String.slice(text, 1i, String.length(text)));
+      return match String.contains(comment, "@") {
+        false => doc,
+        true => {
+          let words = Array.filter(String.split(comment, " "), (word) => word != "");
+          let changed = try tags(pending, words, line);
+          return match changed.root and (doc.header_done or not Array.is_empty(doc.items)) {
+            true => fail Issue.Invalid { line, code: "LATE_DEFAULT" },
+            false => Document { ...doc, pending: changed },
+          };
+        },
+      };
+    },
+    _ when pending.root => fail Issue.Invalid { line, code: "MISSING_HEADER_END" },
+    _ => {
+      let pair = try assignment(text, line);
+      let item = Item { line, key: pair.key, fallback: pair.value, rule: pending.rule, policy: pending.policy };
+      return match Array.any(doc.items, (other) => other.key == pair.key) {
+        true => fail Issue.Invalid { line, code: "DUPLICATE_KEY" },
+        false => Document { ...doc, items: Array.append(doc.items, item), pending: header(pending.defaults) },
+      };
+    },
+  };
+}
+
+fails Issue
+fn lines(doc: Document, rest: Array<String>, line: Int) -> Array<Item> {
+  return match rest {
+    [] when not Array.is_empty(doc.pending.tags) =>
+      fail Issue.Invalid { line: line - 1i, code: "ORPHAN_DECORATOR" },
+    [] => doc.items,
+    [first, ...tail] => {
+      let next = try read_line(doc, String.trim(first), line);
+      return try lines(next, tail, line + 1i);
+    },
+  };
+}
+
+fails Issue
+fn schema(text: String) -> Array<Item> {
+  let defaults = Policy { required: false, sensitive: true };
+  let doc = Document { items: [], pending: header(defaults), header_done: false };
+  return try lines(doc, String.split(text, "\n"), 1i);
+}

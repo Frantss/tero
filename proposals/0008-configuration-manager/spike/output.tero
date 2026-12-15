@@ -1,0 +1,139 @@
+from "@tero/host" import { Console };
+from "config" import { Item, Status, Value, Rule, Report, kind, accepted };
+from "cli" import { quote, strings };
+
+fn quote_path(path: Option<String>) -> String {
+  return match path {
+    Option.Some { value } => quote(value),
+    Option.None => "null",
+  };
+}
+
+fn location(line: Int, verbose: Bool) -> String {
+  return match verbose {
+    true => "  line {line}",
+    false => "",
+  };
+}
+
+fn token(status: Status) -> String {
+  return match status {
+    Status.Valid => "valid",
+    Status.Absent => "absent",
+    Status.Missing => "missing",
+    Status.Empty => "empty",
+    Status.Invalid | Status.Blocked { ... } => "invalid",
+  };
+}
+
+fn reason(status: Status) -> String {
+  return match status {
+    Status.Valid | Status.Absent => "",
+    Status.Blocked { code } => code,
+    Status.Invalid => "INVALID_VALUE",
+    Status.Missing => "REQUIRED",
+    Status.Empty => "EMPTY",
+  };
+}
+
+fn public_value(value: Value) -> String {
+  return match value {
+    Value.Port { number } => Int.to_string(number),
+    Value.Boolean { enabled } => "{enabled}",
+    Value.Text { text } => quote(text),
+  };
+}
+
+fn line_member(line: Int, verbose: Bool) -> String {
+  return match verbose {
+    true => ",[\"line\",{line}]",
+    false => "",
+  };
+}
+
+fn metadata(item: Item, request: Request) -> String {
+  let label = kind(item.rule);
+  let required = item.policy.required;
+  let sensitive = item.policy.sensitive;
+  let labels = match item.rule {
+    Rule.Enum { choices } when not sensitive => choices,
+    Rule.Text | Rule.Boolean | Rule.Port | Rule.Url | Rule.Enum { ... } => [],
+  };
+  return match request.format {
+    Format.Table => {
+      let suffix = location(item.line, request.verbose);
+      let allowed = String.join(labels, "|");
+      return String.trim("{item.key}  {label}  required={required}  sensitive={sensitive}{suffix}  {allowed}");
+    },
+    Format.Json => {
+      let line = line_member(item.line, request.verbose);
+      let choices = strings(labels);
+      return "[[\"key\",\"{item.key}\"],[\"type\",\"{label}\"],[\"required\",{required}],[\"sensitive\",{sensitive}],[\"choices\",{choices}]{line}]";
+    },
+  };
+}
+
+fn result_row(row: Report, request: Request) -> String {
+  let status = token(row.status);
+  let code = reason(row.status);
+  return match request.format {
+    Format.Table => {
+      let line = location(row.line, request.verbose);
+      let suffix = match row.public {
+        Option.Some { value } => public_value(value),
+        Option.None => code,
+      };
+      return String.trim("{row.key}  {status}  {row.source}{line}  {suffix}");
+    },
+    Format.Json => {
+      let line = line_member(row.line, request.verbose);
+      let failure = match code {
+        "" => "",
+        _ => ",[\"code\",\"{code}\"]",
+      };
+      let exposed = match row.public {
+        Option.None => "",
+        Option.Some { value } => {
+          let raw = public_value(value);
+          return ",[\"value\",{raw}]";
+        },
+      };
+      return "[[\"key\",\"{row.key}\"],[\"status\",\"{status}\"],[\"source\",\"{row.source}\"]{failure}{line}{exposed}]";
+    },
+  };
+}
+
+needs Console
+fn emit(format: Format, ok: Bool, rows: Array<String>) -> ExitCode {
+  match format {
+    Format.Table => Array.each(rows, (row) => Console.print(row)),
+    Format.Json => {
+      let body = String.join(rows, ",");
+      Console.print("[\"report\",1,{ok},[{body}]]");
+    },
+  };
+  return match ok {
+    true => ExitCode.Success,
+    false => ExitCode.Failure { code: 1i },
+  };
+}
+
+needs Console
+fn inspect(request: Request, items: Array<Item>) -> ExitCode {
+  return emit(request.format, true, Array.map(items, (item) => metadata(item, request)));
+}
+
+needs Console
+fn report(request: Request, rows: Array<Report>) -> ExitCode {
+  let ok = Array.all(rows, (row) => accepted(row));
+  return emit(request.format, ok, Array.map(rows, (row) => result_row(row, request)));
+}
+
+needs Console
+fn invalid(request: Request, source: String, line: Int, code: String) -> ExitCode {
+  match request.format {
+    Format.Table => Console.print_error("{source}:{line}: {code}"),
+    Format.Json => Console.print("[\"error\",1,\"{source}\",{line},\"{code}\"]"),
+  };
+  return ExitCode.Failure { code: 1i };
+}
