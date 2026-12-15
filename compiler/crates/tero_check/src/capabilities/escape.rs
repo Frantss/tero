@@ -737,7 +737,7 @@ fn binder_names<'p>(pattern: &'p Pattern, into: &mut Vec<&'p Name>) {
             for item in items {
                 binder_names(item, into);
             }
-            into.extend(rest);
+            into.extend(rest.as_ref().and_then(|rest| rest.name.as_ref()));
         }
         PatternKind::Template(template) => {
             for part in &template.parts {

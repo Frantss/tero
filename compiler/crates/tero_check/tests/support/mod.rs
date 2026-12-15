@@ -1010,11 +1010,15 @@ impl<'a> FlatResolver<'a> {
                 self.field_patterns(fields, kind);
             }
             PatternKind::Array { items, rest } => {
-                for item in items {
+                let split = rest.as_ref().map_or(items.len(), |rest| rest.position);
+                for item in &items[..split] {
                     self.pattern(item, kind);
                 }
-                if let Some(rest) = rest {
-                    self.new_local(rest, kind);
+                if let Some(name) = rest.as_ref().and_then(|rest| rest.name.as_ref()) {
+                    self.new_local(name, kind);
+                }
+                for item in &items[split..] {
+                    self.pattern(item, kind);
                 }
             }
             PatternKind::Template(template) => {

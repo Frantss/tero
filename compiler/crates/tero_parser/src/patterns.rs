@@ -1,4 +1,6 @@
-use tero_ast::{FieldPattern, FieldPatterns, Literal, Name, Pattern, PatternKind, RangeBound};
+use tero_ast::{
+    ArrayRest, FieldPattern, FieldPatterns, Literal, Name, Pattern, PatternKind, RangeBound,
+};
 use tero_base::{Decimal, Span, StringLiteral, StringPart, decimal};
 use tero_lexer::{Keyword, Punct, Token, TokenKind};
 
@@ -404,7 +406,11 @@ impl<'a> Parser<'a> {
                             "`...` that is not last in an array pattern",
                         ));
                     }
-                    rest = Some(name);
+                    rest = Some(ArrayRest {
+                        position: items.len(),
+                        span: span.to(name.span),
+                        name: Some(name),
+                    });
                 }
             }
         }

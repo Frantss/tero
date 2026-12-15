@@ -706,11 +706,15 @@ impl Resolver<'_> {
                 self.field_patterns(fields);
             }
             PatternKind::Array { items, rest } => {
-                for item in items {
+                let split = rest.as_ref().map_or(items.len(), |rest| rest.position);
+                for item in &items[..split] {
                     self.pattern(item, LocalKind::PatternBinding);
                 }
-                if let Some(rest) = rest {
-                    self.local(rest, LocalKind::PatternBinding);
+                if let Some(name) = rest.as_ref().and_then(|rest| rest.name.as_ref()) {
+                    self.local(name, LocalKind::PatternBinding);
+                }
+                for item in &items[split..] {
+                    self.pattern(item, LocalKind::PatternBinding);
                 }
             }
             PatternKind::Or(alternatives) => {

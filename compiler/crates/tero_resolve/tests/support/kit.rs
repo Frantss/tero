@@ -308,9 +308,14 @@ impl<'w> Kit<'w> {
     }
 
     pub fn p_array(&self, items: Vec<Pattern>, rest: Option<&str>) -> Pattern {
+        let position = items.len();
         self.pattern(PatternKind::Array {
             items,
-            rest: rest.map(|rest| self.name(rest)),
+            rest: rest.map(|rest| ArrayRest {
+                position,
+                name: Some(self.name(rest)),
+                span: self.span(1),
+            }),
         })
     }
 

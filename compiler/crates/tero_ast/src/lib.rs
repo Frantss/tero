@@ -555,6 +555,19 @@ pub enum BinaryOp {
     Or,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct ArrayRest {
+    pub name: Option<Name>,
+    pub position: usize,
+    pub span: Span,
+}
+
+impl ArrayRest {
+    pub fn split<'a>(&self, items: &'a [Pattern]) -> (&'a [Pattern], &'a [Pattern]) {
+        items.split_at(self.position)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RangeBound {
     Int(i128),
@@ -591,7 +604,7 @@ pub enum PatternKind {
     },
     Array {
         items: Vec<Pattern>,
-        rest: Option<Name>,
+        rest: Option<ArrayRest>,
     },
     Template(Template),
     Type(Name),

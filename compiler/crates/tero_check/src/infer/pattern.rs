@@ -117,8 +117,8 @@ impl Checker<'_> {
                 for sub in items {
                     self.pattern(sub, &item);
                 }
-                if let Some(rest) = rest {
-                    self.bind_local(rest, &array);
+                if let Some(name) = rest.as_ref().and_then(|rest| rest.name.as_ref()) {
+                    self.bind_local(name, &array);
                 }
                 array
             }

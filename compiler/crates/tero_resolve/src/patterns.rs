@@ -25,8 +25,8 @@ pub(crate) fn binder_names(pattern: &Pattern, into: &mut HashSet<String>) {
             for item in items {
                 binder_names(item, into);
             }
-            if let Some(rest) = rest {
-                into.insert(rest.text.clone());
+            if let Some(name) = rest.as_ref().and_then(|rest| rest.name.as_ref()) {
+                into.insert(name.text.clone());
             }
         }
         PatternKind::Template(template) => {
@@ -115,11 +115,15 @@ impl Walker<'_, '_> {
             }
             PatternKind::Array { items, rest } => {
                 let mut ok = true;
-                for item in items {
+                let split = rest.as_ref().map_or(items.len(), |rest| rest.position);
+                for item in &items[..split] {
                     ok &= self.pattern(item, kinds, false);
                 }
-                if let Some(rest) = rest {
-                    self.bind(rest, kinds.nested);
+                if let Some(name) = rest.as_ref().and_then(|rest| rest.name.as_ref()) {
+                    self.bind(name, kinds.nested);
+                }
+                for item in &items[split..] {
+                    ok &= self.pattern(item, kinds, false);
                 }
                 ok
             }

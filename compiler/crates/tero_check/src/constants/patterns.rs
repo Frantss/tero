@@ -80,9 +80,9 @@ impl<'a> Machine<'a> {
                         return Ok(false);
                     }
                 }
-                if let Some(rest) = rest {
+                if let Some(name) = rest.as_ref().and_then(|rest| rest.name.as_ref()) {
                     let remaining = values[items.len()..].to_vec();
-                    self.bind(rest, Rt::Value(Value::Array(remaining.into())), env);
+                    self.bind(name, Rt::Value(Value::Array(remaining.into())), env);
                 }
                 Ok(true)
             }

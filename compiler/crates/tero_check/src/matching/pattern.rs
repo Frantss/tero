@@ -371,7 +371,7 @@ impl<'a> Patterns<'a> {
                         &project(place, Projection::ArrayItem(i as u32)),
                     )?;
                 }
-                if let Some(name) = rest {
+                if let Some(name) = rest.as_ref().and_then(|rest| rest.name.as_ref()) {
                     self.bind(
                         rows,
                         name,

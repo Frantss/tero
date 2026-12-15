@@ -277,7 +277,9 @@ fn array_patterns_have_items_and_a_named_rest() {
         panic!("an array");
     };
     assert_eq!(items.len(), 1);
-    assert_eq!(rest.expect("rest").text, "rest");
+    let rest = rest.expect("rest");
+    assert_eq!(rest.name.expect("a name").text, "rest");
+    assert_eq!(rest.position, 1);
     let PatternKind::Array { items, rest } = one_pattern("[ ]").kind else {
         panic!("an array");
     };
