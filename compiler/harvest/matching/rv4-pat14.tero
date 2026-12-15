@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console();  let answer = match "abc" { "a{x}" => x, "b{y}" => y, _ => "z" }; Console.print("{answer}"); return ExitCode.Success; }

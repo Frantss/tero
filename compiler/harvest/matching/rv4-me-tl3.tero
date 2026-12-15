@@ -1,0 +1,7 @@
+from "@tero/host" import { Console, native_console };
+fn main() -> ExitCode {
+  with native_console();
+  let r = match @2026-12-14 { @2026-12-14 => "yes", _ => "no" };
+  Console.print(r);
+  return ExitCode.Success;
+}
