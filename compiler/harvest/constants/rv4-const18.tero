@@ -1,0 +1,4 @@
+from "@tero/host" import { Console, native_console };
+
+let computed = String.length("🙂");
+fn main() -> ExitCode { with native_console();  let answer = computed; Console.print("{answer}"); return ExitCode.Success; }

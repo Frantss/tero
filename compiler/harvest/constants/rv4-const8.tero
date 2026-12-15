@@ -1,0 +1,4 @@
+from "@tero/host" import { Console, native_console };
+
+let computed = Set.size(Set.from_array([1i, 1i]));
+fn main() -> ExitCode { with native_console();  let answer = computed; Console.print("{answer}"); return ExitCode.Success; }

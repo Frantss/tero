@@ -1,0 +1,4 @@
+from "@tero/host" import { Console, native_console };
+
+let computed = Option.is_some(Float.parse("-1.25e10"));
+fn main() -> ExitCode { with native_console();  let answer = computed; Console.print("{answer}"); return ExitCode.Success; }

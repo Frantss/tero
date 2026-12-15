@@ -1,0 +1,2 @@
+let cmp = Float.compare(Float.sqrt(Option.value_or(Float.parse("-1"), 0.0f)), 1.0f);
+fn main() -> ExitCode { let _ = cmp; return ExitCode.Success; }

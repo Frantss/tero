@@ -1,0 +1,2 @@
+let computed = String.split("a,," , ",");
+fn main() -> ExitCode { let _ = computed; return ExitCode.Success; }

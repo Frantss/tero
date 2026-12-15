@@ -1,0 +1,2 @@
+let compared = Date.compare(@2024-02-29, @2024-03-01);
+fn main() -> ExitCode { let _ = compared == Ordering.Less; return ExitCode.Success; }

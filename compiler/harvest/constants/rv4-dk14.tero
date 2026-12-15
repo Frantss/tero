@@ -1,0 +1,2 @@
+let computed = Option.value_or(Int.parse("-9223372036854775808"), 0i);
+fn main() -> ExitCode { let _ = computed; return ExitCode.Success; }

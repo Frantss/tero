@@ -1,0 +1,2 @@
+let a = Duration.hours(1i);
+fn main() -> ExitCode { let _ = Duration.compare(a, a); return ExitCode.Success; }

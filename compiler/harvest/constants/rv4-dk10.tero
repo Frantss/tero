@@ -1,0 +1,2 @@
+let computed = Date.compare(@2024-02-29, @2024-02-29);
+fn main() -> ExitCode { let _ = computed; return ExitCode.Success; }

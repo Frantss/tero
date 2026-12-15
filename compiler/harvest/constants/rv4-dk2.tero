@@ -1,0 +1,2 @@
+let computed = String.to_lower("HELLO");
+fn main() -> ExitCode { let _ = computed; return ExitCode.Success; }

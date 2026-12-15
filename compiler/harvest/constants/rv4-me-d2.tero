@@ -1,0 +1,5 @@
+
+fn main() -> ExitCode {
+  let _ = #[0.0f, -0.0f];
+  return ExitCode.Success;
+}

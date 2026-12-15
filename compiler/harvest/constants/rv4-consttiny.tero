@@ -1,0 +1,2 @@
+let one = 1i;
+fn main() -> ExitCode { let _ = one; return ExitCode.Success; }
