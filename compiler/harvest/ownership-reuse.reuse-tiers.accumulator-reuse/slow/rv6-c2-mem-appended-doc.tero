@@ -1,7 +1,7 @@
 from "@tero/host" import { Console, native_console };
-fn probe_begin() -> Int { return 0i; }
-fn probe_peak() -> Int { return 0i; }
-fn probe_live() -> Int { return 0i; }
+fn stub_begin() -> Int { return 0i; }
+fn stub_peak() -> Int { return 0i; }
+fn stub_live() -> Int { return 0i; }
 type Node = { id: Int, tags: Array<String> };
 type Doc = { names: Array<String>, count: Int };
 fn tagsum(tags: Array<String>) -> Int { return Array.reduce(tags, 0i, (s, t) => s + String.length(t)); }
@@ -14,10 +14,10 @@ fn loop(n: Int, acc: Array<Node>, d: Doc) -> Int {
 }
 fn main() -> ExitCode {
   with native_console();
-  let _ = probe_begin();
+  let _ = stub_begin();
   let answer = loop(100_000i, [], Doc { names: ["x"], count: 0i });
-  let live = probe_live();
-  let peak = probe_peak();
+  let live = stub_live();
+  let peak = stub_peak();
   Console.print("{answer} live={live} peak={peak}");
   return ExitCode.Success;
 }

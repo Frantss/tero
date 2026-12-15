@@ -1,7 +1,7 @@
 from "@tero/host" import { Console, native_console };
-fn probe_begin() -> Int { return 0i; }
-fn probe_peak() -> Int { return 0i; }
-fn probe_live() -> Int { return 0i; }
+fn stub_begin() -> Int { return 0i; }
+fn stub_peak() -> Int { return 0i; }
+fn stub_live() -> Int { return 0i; }
 type Doc = { names: Array<String>, count: Int };
 type Point = { x: Int };
 
@@ -9,8 +9,8 @@ needs Console
 fn loop(n: Int, doc: Doc, p: Point) -> Int {
   return match n {
     0i => {
-      let live = probe_live();
-      let peak = probe_peak();
+      let live = stub_live();
+      let peak = stub_peak();
       Console.print("{live} {peak}");
       return doc.count + p.x;
     },
@@ -19,7 +19,7 @@ fn loop(n: Int, doc: Doc, p: Point) -> Int {
 }
 fn main() -> ExitCode {
   with native_console();
-  let _ = probe_begin();
+  let _ = stub_begin();
   let answer = loop(1_000_000i, Doc { names: ["x"], count: 0i }, Point { x: 0i });
   Console.print("{answer}");
   return ExitCode.Success;
