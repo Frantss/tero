@@ -796,6 +796,14 @@ machine Busy() -> Machine<Unit, Go, Never> {
 
 type Report = { last: Snapshot<Handling>, name: String };
 
+type Wrapped<M> = { snapshot: Snapshot<M> };
+
+type Nested<M> = { inner: Wrapped<M>, count: Int };
+
+type Chain<M> = { snapshot: Snapshot<M>, rest: Array<Chain<M>> };
+
+type Phantom<M> = { count: Int };
+
 ";
 
 fn generated_machine(parameter: &str, argument: &str) -> Vec<String> {
@@ -839,6 +847,36 @@ fn a_snapshot_with_a_state_field_that_holds_a_function_is_diagnosed_unless_the_s
     assert_generation_diagnosed("Snapshot<Busy>");
     let found = generated_machine("FinalSnapshot<Busy>", "any FinalSnapshot<Busy>");
     assert_eq!(found, Vec::<String>::new());
+}
+
+#[test]
+fn a_snapshot_held_through_a_generic_parameter_is_diagnosed_through_its_context() {
+    for type_name in [
+        "Wrapped<Handling>",
+        "Wrapped<Secret>",
+        "Nested<Handling>",
+        "Array<Nested<Secret>>",
+        "Chain<Handling>",
+        "Chain<Secret>",
+        "Wrapped<Remembering>",
+    ] {
+        assert_generation_diagnosed(type_name);
+    }
+}
+
+#[test]
+fn a_generic_type_that_holds_a_snapshot_of_plain_data_or_none_is_generated() {
+    for type_name in [
+        "Wrapped<Plain>",
+        "Wrapped<Echoing>",
+        "Nested<Plain>",
+        "Chain<Plain>",
+        "Phantom<Handling>",
+        "Phantom<Secret>",
+    ] {
+        let found = generated_machine(type_name, &format!("any {type_name}"));
+        assert_eq!(found, Vec::<String>::new(), "{type_name}");
+    }
 }
 
 #[test]

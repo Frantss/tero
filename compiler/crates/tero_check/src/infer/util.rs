@@ -34,6 +34,7 @@ struct Summary {
     opaque: bool,
     hidden: Held,
     context: Held,
+    snapshots: BTreeSet<u32>,
     params: BTreeSet<u32>,
     nonzero: BTreeSet<u32>,
 }
@@ -334,11 +335,9 @@ impl Checker<'_> {
                         self.walk_dependency(arg, dependency, approximations);
                     }
                     if *def == self.b.snapshot
-                        && let Some(T::Named(machine, _)) =
-                            args.first().map(|arg| self.vars.shallow(arg))
+                        && let Some(arg) = args.first()
                     {
-                        let summary = self.summary_of(machine, approximations);
-                        dependency.hidden.merge(summary.context);
+                        self.walk_snapshotted(arg, dependency, approximations);
                     }
                 }
                 Some(_) => {
@@ -347,6 +346,11 @@ impl Checker<'_> {
                     dependency.address |= summary.address;
                     dependency.opaque |= summary.opaque || self.is_opaque_type(*def);
                     dependency.hidden.merge(summary.hidden);
+                    for index in &summary.snapshots {
+                        if let Some(arg) = args.get(*index as usize) {
+                            self.walk_snapshotted(arg, dependency, approximations);
+                        }
+                    }
                     for index in summary.params {
                         if let Some(arg) = args.get(index as usize) {
                             self.walk_dependency(arg, dependency, approximations);
@@ -355,6 +359,18 @@ impl Checker<'_> {
                 }
             },
             _ => {}
+        }
+    }
+
+    fn walk_snapshotted(
+        &self,
+        machine: &T,
+        dependency: &mut Dependency,
+        approximations: &mut HashMap<DefId, Summary>,
+    ) {
+        if let T::Named(machine, _) = self.vars.shallow(machine) {
+            let summary = self.summary_of(machine, approximations);
+            dependency.hidden.merge(summary.context);
         }
     }
 
@@ -445,11 +461,9 @@ impl Checker<'_> {
                     None => {}
                     Some(TypeDefKind::Intrinsic) => {
                         if def == self.b.snapshot
-                            && let Some(Ty::Named { def: machine, .. }) =
-                                args.first().map(|arg| self.typed.types.get(*arg).clone())
+                            && let Some(arg) = args.first()
                         {
-                            let inner = self.summary_of(machine, approximations);
-                            summary.hidden.merge(inner.context);
+                            self.summarise_snapshotted(*arg, owner, summary, approximations);
                         }
                         for arg in args {
                             self.summarise_ty(arg, owner, summary, approximations);
@@ -461,6 +475,11 @@ impl Checker<'_> {
                         summary.address |= inner.address;
                         summary.opaque |= inner.opaque || self.is_opaque_type(def);
                         summary.hidden.merge(inner.hidden);
+                        for index in &inner.snapshots {
+                            if let Some(arg) = args.get(*index as usize) {
+                                self.summarise_snapshotted(*arg, owner, summary, approximations);
+                            }
+                        }
                         let demanded: Vec<TyId> = inner
                             .nonzero
                             .iter()
@@ -480,6 +499,28 @@ impl Checker<'_> {
                 summary.hidden.merge(inner.context);
             }
             Ty::Error => {}
+        }
+    }
+
+    fn summarise_snapshotted(
+        &self,
+        machine: TyId,
+        owner: DefId,
+        summary: &mut Summary,
+        approximations: &mut HashMap<DefId, Summary>,
+    ) {
+        match self.typed.types.get(machine).clone() {
+            Ty::Named { def, .. } => {
+                let inner = self.summary_of(def, approximations);
+                summary.hidden.merge(inner.context);
+            }
+            Ty::Param {
+                owner: param_owner,
+                index,
+            } if param_owner == owner => {
+                summary.snapshots.insert(index);
+            }
+            _ => {}
         }
     }
 
