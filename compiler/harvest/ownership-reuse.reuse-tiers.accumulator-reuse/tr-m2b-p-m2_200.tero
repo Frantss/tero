@@ -1,0 +1,13 @@
+from "@tero/host" import { Console, native_console };
+
+fn go(n: Int, acc: Array<Int>, olds: Array<Array<Int>>) -> Array<Array<Int>> {
+  return match n { 0i => olds, _ => go(n - 1i, Array.append(acc, n), Array.append(olds, acc)) };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let a = go(200i, [], []);
+  let l = Array.length(a);
+  let s = Int.sum(Array.map(a, (x) => Int.sum(x)));
+  Console.print("{l} {s}");
+  return ExitCode.Success;
+}

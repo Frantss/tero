@@ -1,0 +1,27 @@
+from "@tero/host" import { Console, native_console };
+type Doc = { names: Array<String>, count: Int };
+type Pair = { left: Array<String>, right: Array<String> };
+fn first(items: Array<String>) -> String { return Option.value_or(Array.first(items), "empty"); }
+fn last(items: Array<String>) -> String { return Option.value_or(Array.last(items), "empty"); }
+
+effect Store { read() -> Doc; }
+handler holder(initial: Doc) -> Store { read() { return initial; } }
+needs Store
+fn loop(n: Int, d: Doc) -> Bool {
+  return match n {
+    0i => {
+      let original = Store.read();
+      return original.count == 1i and Array.length(original.names) == 1i and first(original.names) == "original" and d.count == 501i;
+    },
+    _ => loop(n - 1i, Doc { names: Array.append(d.names, "{n}"), count: d.count + 1i }),
+  };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let d = Doc { names: ["original"], count: 1i };
+  with holder(d);
+  let result = loop(500i, d);
+  let original = Store.read();
+  Console.print("{result} {original.count}");
+  return ExitCode.Success;
+}

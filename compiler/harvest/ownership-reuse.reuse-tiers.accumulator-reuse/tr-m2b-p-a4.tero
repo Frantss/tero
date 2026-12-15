@@ -1,0 +1,16 @@
+from "@tero/host" import { Console, native_console };
+
+fn go(n: Int, s: String, olds: Array<String>) -> Array<String> {
+  return match n { ..=0i => Array.append(olds, s), _ => go(n - 1i, "{s}{n}", Array.append(olds, s)) };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let all = go(6i, "x", []);
+  Console.print(String.join(all, "/"));
+  let base = "abc";
+  let p = "{base}d";
+  let q = "{base}e";
+  let r1 = "{p}1"; let r2 = "{p}2";
+  Console.print("{base} {p} {q} {r1} {r2}");
+  return ExitCode.Success;
+}

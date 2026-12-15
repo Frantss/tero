@@ -1,0 +1,19 @@
+type P = {
+  x: Int,
+  y: Int,
+};
+
+type W = {
+  inner: P,
+};
+
+fn make(p: P) -> (Int) => Int {
+  return (n) => p.x + n;
+}
+
+fn main() -> ExitCode {
+  let a = P { x: 1i, y: 2i };
+  let g = make(a);
+  let c = P { ...a, x: 10i };
+  return ExitCode.Failure { code: g(c.x) };
+}

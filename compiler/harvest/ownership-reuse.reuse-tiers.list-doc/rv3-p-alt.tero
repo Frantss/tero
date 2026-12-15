@@ -1,0 +1,11 @@
+from "@tero/host" import { Console, native_console };
+type L = | Nil | Cons { head: Int, tail: L };
+fn show(l: L, acc: String) -> String { return match l { L.Nil => acc, L.Cons { head, tail } => show(tail, "{acc}{head},") }; }
+fn build(n: Int, acc: L) -> L { return match n { 0i => acc, _ => build(n - 1i, L.Cons { head: n, tail: acc }) }; }
+fn s(l: L) -> String { return show(l, ""); }
+fn go(n: Int, acc: L) -> L {
+  return match Int.remainder(n, 2i) { 0i => { let t = Array.repeat(n, 3_000i); let k = Array.length(t); return go2(n, k, acc); }, _ => match n { 1i => L.Cons { head: 1i, tail: acc }, _ => go(n - 1i, L.Cons { head: n, tail: acc }) } };
+}
+fn go2(n: Int, k: Int, acc: L) -> L { return go(n - 1i, L.Cons { head: n + k - 3_000i, tail: acc }); }
+fn sum(l: L, a: Int) -> Int { return match l { L.Nil => a, L.Cons { head, tail } => sum(tail, a + head) }; }
+fn main() -> ExitCode { with native_console(); let a = go(3_000i, L.Nil); let x = sum(a, 0i); let y = s(a); let z = String.length(y); Console.print("{x} {z}"); return ExitCode.Success; }

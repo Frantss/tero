@@ -1,0 +1,20 @@
+fn id(p: Array<Int>) -> Array<Int> {
+  return p;
+}
+
+fn grow(acc: Array<Int>, i: Int) -> Array<Int> {
+  return match i >= 3i {
+    true => acc,
+    false => grow(Array.append(acc, i), i + 1i),
+  };
+}
+
+fn start(source: Array<Int>) -> Array<Int> {
+  let b = id(source);
+  return grow(b, 0i);
+}
+
+fn main() -> ExitCode {
+  let items = start([7i]);
+  return ExitCode.Failure { code: Array.length(items) };
+}

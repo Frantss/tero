@@ -1,0 +1,9 @@
+fn f(a: Map<Int, Int>, b: Map<Int, Int>, i: Int, n: Int) -> Int {
+  return match i >= n {
+    true => Map.size(a) + Map.size(b),
+    false => f(b, Map.insert(b, 0i, i), i + 1i, n),
+  };
+}
+fn main() -> ExitCode {
+  return ExitCode.Failure { code: f(#{}, #{}, 0i, 5i) };
+}

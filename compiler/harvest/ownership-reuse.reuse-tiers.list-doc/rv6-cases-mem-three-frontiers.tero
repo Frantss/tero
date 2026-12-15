@@ -1,0 +1,26 @@
+from "@tero/host" import { Console, native_console };
+type Doc = { names: Array<String>, count: Int };
+type Pair = { left: Array<String>, right: Array<String> };
+fn first(items: Array<String>) -> String { return Option.value_or(Array.first(items), "empty"); }
+fn last(items: Array<String>) -> String { return Option.value_or(Array.last(items), "empty"); }
+fn probe_begin() -> Int { return 0i; }
+fn probe_peak() -> Int { return 0i; }
+
+fn loop(n: Int, phase: Int, arr: Array<String>, doc: Doc) -> Int {
+  return match n {
+    0i => doc.count + Array.length(arr),
+    _ => match phase {
+      0i => loop(n - 1i, 1i, Array.append(arr, "{n}"), Doc { ...doc, count: doc.count + 1i }),
+      1i => loop(n - 1i, 2i, arr, Doc { ...doc, names: ["{n}"], count: doc.count + 1i }),
+      _ => loop(n - 1i, 0i, ["reset"], Doc { ...doc, count: doc.count + 1i }),
+    },
+  };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let _ = probe_begin();
+  let result = loop(100_000i, 0i, [], Doc { names: [], count: 0i });
+  let peak = probe_peak();
+  Console.print("{result} {peak}");
+  return ExitCode.Success;
+}

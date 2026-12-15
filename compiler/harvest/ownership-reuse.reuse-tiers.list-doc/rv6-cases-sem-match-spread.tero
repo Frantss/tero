@@ -1,0 +1,27 @@
+from "@tero/host" import { Console, native_console };
+type Doc = { names: Array<String>, count: Int };
+type Pair = { left: Array<String>, right: Array<String> };
+fn first(items: Array<String>) -> String { return Option.value_or(Array.first(items), "empty"); }
+fn last(items: Array<String>) -> String { return Option.value_or(Array.last(items), "empty"); }
+
+fn loop(n: Int, d: Doc, ok: Bool) -> Bool {
+  return match n {
+    0i => ok,
+    _ => {
+      let box = [d];
+      let get = () => d;
+      let changed = Doc { ...d, names: [...d.names, "{n}"], count: d.count + 1i };
+      let old = match box { [v] => v, _ => d };
+      let captured = get();
+      let p = Pair { left: old.names, right: captured.names };
+      let valid = ok and Array.length(p.left) == d.count and Array.length(p.right) == d.count and changed.count == old.count + 1i;
+      return loop(n - 1i, changed, valid);
+    },
+  };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let result = loop(500i, Doc { names: [], count: 0i }, true);
+  Console.print("{result}");
+  return ExitCode.Success;
+}

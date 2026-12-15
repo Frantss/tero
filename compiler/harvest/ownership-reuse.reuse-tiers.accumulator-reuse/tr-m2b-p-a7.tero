@@ -1,0 +1,18 @@
+from "@tero/host" import { Console, native_console };
+
+fn show(a: Array<Int>) -> String { return String.join(Array.map(a, (x) => Int.to_string(x)), ","); }
+fn go(n: Int, acc: Array<Int>, firsts: Array<Array<Int>>) -> Array<Array<Int>> {
+  return match acc {
+    [first, ...rest] => match n {
+      ..=0i => Array.append(firsts, rest),
+      _ => go(n - 1i, Array.append(acc, first + n), Array.append(firsts, rest)),
+    },
+    [] => go(n - 1i, [n], firsts),
+  };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let all = go(6i, [], []);
+  Console.print(String.join(Array.map(all, (a) => show(a)), "/"));
+  return ExitCode.Success;
+}

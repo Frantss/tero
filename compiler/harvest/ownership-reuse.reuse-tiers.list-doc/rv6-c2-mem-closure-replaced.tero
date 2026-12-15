@@ -1,0 +1,23 @@
+from "@tero/host" import { Console, native_console };
+fn probe_begin() -> Int { return 0i; }
+fn probe_peak() -> Int { return 0i; }
+fn probe_live() -> Int { return 0i; }
+type Node = { id: Int, tags: Array<String> };
+type Doc = { names: Array<String>, count: Int };
+fn tagsum(tags: Array<String>) -> Int { return Array.reduce(tags, 0i, (s, t) => s + String.length(t)); }
+needs Console
+fn loop(n: Int, d: Doc, get: () => Doc) -> Int {
+  return match n {
+    0i => get().count + d.count,
+    _ => loop(n - 1i, Doc { ...d, count: d.count + 1i }, () => d),
+  };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let _ = probe_begin();
+  let answer = loop(100_000i, Doc { names: ["x", "y"], count: 0i }, () => Doc { names: [], count: 0i });
+  let live = probe_live();
+  let peak = probe_peak();
+  Console.print("{answer} live={live} peak={peak}");
+  return ExitCode.Success;
+}

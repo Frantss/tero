@@ -1,0 +1,17 @@
+from "@tero/host" import { Console, native_console };
+
+fn show(a: Array<Int>) -> String { return String.join(Array.map(a, (x) => Int.to_string(x)), ","); }
+fn grow(n: Int, acc: Array<Int>) -> Array<Int> {
+  return match n { ..=0i => acc, _ => grow(n - 1i, Array.append(acc, n)) };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let a = grow(5i, []);
+  let c = Array.append(a, 99i);
+  let d = Array.append(a, 77i);
+  let e = Array.concat(a, [1i, 2i]);
+  let f = Array.concat(a, [3i, 4i]);
+  let s1 = show(a); let s2 = show(c); let s3 = show(d); let s4 = show(e); let s5 = show(f);
+  Console.print("{s1}|{s2}|{s3}|{s4}|{s5}");
+  return ExitCode.Success;
+}

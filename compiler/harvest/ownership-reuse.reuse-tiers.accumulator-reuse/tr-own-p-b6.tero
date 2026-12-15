@@ -1,0 +1,13 @@
+type P = { x: Int, y: Int };
+fn pick(acc: P, keep: P, flag: Bool, i: Int) -> Int {
+  let chosen = match flag { true => P { ...acc, x: i }, false => keep };
+  let again = P { ...chosen, y: i };
+  return match i >= 3i {
+    true => again.x + keep.x,
+    false => pick(again, keep, flag, i + 1i),
+  };
+}
+fn main() -> ExitCode {
+  let p = P { x: 1i, y: 2i };
+  return ExitCode.Failure { code: pick(p, p, true, 0i) };
+}

@@ -1,0 +1,26 @@
+from "@tero/host" import { Console, native_console };
+fn probe_begin() -> Int { return 0i; }
+fn probe_peak() -> Int { return 0i; }
+fn probe_live() -> Int { return 0i; }
+type Doc = { names: Array<String>, count: Int };
+type Point = { x: Int };
+
+needs Console
+fn loop(n: Int, doc: Doc, p: Point) -> Int {
+  return match n {
+    0i => {
+      let live = probe_live();
+      let peak = probe_peak();
+      Console.print("{live} {peak}");
+      return doc.count + p.x;
+    },
+    _ => loop(n - 1i, Doc { ...doc, count: doc.count + 1i }, Point { x: n }),
+  };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let _ = probe_begin();
+  let answer = loop(1_000_000i, Doc { names: ["x"], count: 0i }, Point { x: 0i });
+  Console.print("{answer}");
+  return ExitCode.Success;
+}

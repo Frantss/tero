@@ -1,0 +1,6 @@
+from "@tero/host" import { Console, native_console };
+type G<T> = | Nil | Cons { head: T, tail: G<T> };
+fn b<T>(n: Int, x: T, acc: G<T>) -> G<T> { return match n { 0i => acc, _ => b(n - 1i, x, G.Cons { head: x, tail: acc }) }; }
+fn bi(n: Int, acc: G<Int>) -> G<Int> { return match n { 0i => acc, _ => bi(n - 1i, G.Cons { head: n, tail: acc }) }; }
+fn c<T>(l: G<T>, k: Int) -> Int { return match l { G.Nil => k, G.Cons { head: _, tail } => c(tail, k + 1i) }; }
+fn main() -> ExitCode { with native_console(); let a = b(20_000i, 1i, G.Nil); let x = c(a, 0i); Console.print("{x}"); return ExitCode.Success; }

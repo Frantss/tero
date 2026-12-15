@@ -1,0 +1,7 @@
+from "@tero/host" import { Console, native_console };
+type L = | Nil | Cons { head: Int, tail: L };
+fn show(l: L, acc: String) -> String { return match l { L.Nil => acc, L.Cons { head, tail } => show(tail, "{acc}{head},") }; }
+fn build(n: Int, acc: L) -> L { return match n { 0i => acc, _ => build(n - 1i, L.Cons { head: n, tail: acc }) }; }
+fn s(l: L) -> String { return show(l, ""); }
+fn go(n: Int, acc: L) -> L { return match n { 0i => acc, 1i => match acc { L.Nil => acc, L.Cons { head: _, tail } => tail }, _ => go(n - 1i, L.Cons { head: n, tail: acc }) }; }
+fn main() -> ExitCode { with native_console(); let a = go(5i, L.Nil); let b = go(4i, a); let x = s(a); let y = s(b); Console.print("{x}|{y}"); return ExitCode.Success; }

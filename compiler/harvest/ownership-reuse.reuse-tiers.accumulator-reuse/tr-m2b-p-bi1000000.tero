@@ -1,0 +1,18 @@
+from "@tero/host" import { Console, native_console };
+
+fn check(a: Array<Int>) -> String { let l = Array.length(a); let s = Int.sum(a); return "{l}:{s}"; }
+fn go(n: Int, i: Int, c: Int, acc: Array<Int>, olds: Array<Array<Int>>) -> Array<Array<Int>> {
+  return match i == n {
+    true => Array.append(olds, acc),
+    false => match c {
+      0i => go(n, i + 1i, 99_999i, Array.append(acc, i), Array.append(olds, acc)),
+      _ => go(n, i + 1i, c - 1i, Array.append(acc, i), olds),
+    },
+  };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let all = go(1_000_000i, 0i, 0i, [], []);
+  Console.print(String.join(Array.map(all, (a) => check(a)), " "));
+  return ExitCode.Success;
+}

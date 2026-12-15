@@ -1,0 +1,13 @@
+from "@tero/host" import { Console, native_console };
+
+fn go(n: Int, acc: Array<Int>, f: () => Int, g: () => Int) -> Int {
+  let h = () => Int.sum(acc) * 1_000i + Array.length(acc);
+  return match n { ..=0i => f() * 1_000_000i + g() * 1_000i + h(), _ => go(n - 1i, Array.append(acc, n), match n { 3i => h, _ => f }, h) };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let start = [100i];
+  let r = go(6i, start, () => Array.length(start), () => 0i);
+  Console.print("{r}");
+  return ExitCode.Success;
+}

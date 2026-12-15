@@ -1,0 +1,12 @@
+from "@tero/host" import { Console, native_console };
+type L = | Nil | Cons { head: Int, tail: L };
+fn show(l: L, acc: String) -> String { return match l { L.Nil => acc, L.Cons { head, tail } => show(tail, "{acc}{head},") }; }
+fn build(n: Int, acc: L) -> L { return match n { 0i => acc, _ => build(n - 1i, L.Cons { head: n, tail: acc }) }; }
+fn s(l: L) -> String { return show(l, ""); }
+type Bad = | Old { list: L };
+fails Bad
+fn go(n: Int, acc: L) -> L { return match n { 0i => acc, 3i => fail Bad.Old { list: acc }, _ => try go(n - 1i, L.Cons { head: n, tail: acc }) }; }
+fn main() -> ExitCode { with native_console();
+  let r = match catch go(6i, L.Nil) { Result.Err { error: Bad.Old { list } } => s(list), Result.Ok { value } => s(value) };
+  let q = match catch go(2i, build(2i, L.Nil)) { Result.Err { error: Bad.Old { list } } => s(list), Result.Ok { value } => s(value) };
+  Console.print("{r}|{q}"); return ExitCode.Success; }

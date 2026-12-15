@@ -1,0 +1,20 @@
+type P = {
+  x: Int,
+  y: Int,
+};
+
+type W = {
+  inner: P,
+};
+
+fn step(keep: W, acc: P, i: Int) -> Int {
+  return match i >= 3i {
+    true => keep.inner.x + acc.x,
+    false => step(W { inner: acc }, P { ...acc, x: i }, i + 1i),
+  };
+}
+
+fn main() -> ExitCode {
+  let start = P { x: 1i, y: 2i };
+  return ExitCode.Failure { code: step(W { inner: start }, start, 0i) };
+}

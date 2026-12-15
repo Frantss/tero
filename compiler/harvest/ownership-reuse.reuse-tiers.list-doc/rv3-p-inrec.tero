@@ -1,0 +1,8 @@
+from "@tero/host" import { Console, native_console };
+type L = | Nil | Cons { head: Int, tail: L };
+fn show(l: L, acc: String) -> String { return match l { L.Nil => acc, L.Cons { head, tail } => show(tail, "{acc}{head},") }; }
+fn build(n: Int, acc: L) -> L { return match n { 0i => acc, _ => build(n - 1i, L.Cons { head: n, tail: acc }) }; }
+fn s(l: L) -> String { return show(l, ""); }
+type R = { name: String, list: L };
+fn go(n: Int, r: R) -> R { return match n { 0i => r, _ => go(n - 1i, R { ...r, list: L.Cons { head: n, tail: r.list } }) }; }
+fn main() -> ExitCode { with native_console(); let r0 = R { name: "a", list: L.Nil }; let r1 = go(3i, r0); let r2 = go(2i, r1); let x = s(r1.list); let y = s(r2.list); Console.print("{x}|{y}|{r2.name}"); return ExitCode.Success; }

@@ -1,0 +1,19 @@
+type P = {
+  x: Int,
+  y: Int,
+};
+
+type W = {
+  inner: P,
+};
+
+fn id(p: P) -> P {
+  return p;
+}
+
+fn main() -> ExitCode {
+  let a = P { x: 1i, y: 2i };
+  let b = id(a);
+  let c = P { ...b, x: 10i };
+  return ExitCode.Failure { code: a.x + c.x };
+}

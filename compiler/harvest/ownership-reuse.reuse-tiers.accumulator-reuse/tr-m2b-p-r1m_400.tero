@@ -1,0 +1,30 @@
+from "@tero/host" import { Console, native_console };
+
+type St = { count: Int, name: String, items: Array<Int>, log: Array<String> };
+type Sc = { a: Int, b: Int };
+fn desc(s: St) -> String {
+  let c = s.count; let l = Array.length(s.items); let su = Int.sum(s.items); let j = String.join(s.log, ""); let nm = s.name;
+  return "{c}/{l}/{su}/{j}/{nm}";
+}
+fn go(n: Int, s: St, olds: Array<St>) -> Array<St> {
+  return match n {
+    0i => Array.append(olds, s),
+    _ => go(n - 1i, St { ...s, count: s.count + 1i, items: Array.append(s.items, n), log: Array.append(s.log, "e{n}") }, Array.append(olds, s)),
+  };
+}
+fn gs(n: Int, s: Sc, olds: Array<Sc>) -> Array<Sc> {
+  return match n {
+    0i => Array.append(olds, s),
+    _ => gs(n - 1i, Sc { ...s, a: s.a + n }, Array.append(olds, s)),
+  };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let all = go(400i, St { count: 0i, name: "start", items: [], log: [] }, []);
+  let last = Array.length(all);
+  Console.print("{last}");
+  Console.print(String.join(Array.map(all, (s) => desc(s)), " "));
+  let sc = gs(400i, Sc { a: 0i, b: 5i }, []);
+  Console.print(String.join(Array.map(sc, (s) => { let a = s.a; let b = s.b; return "{a},{b}"; }), " "));
+  return ExitCode.Success;
+}

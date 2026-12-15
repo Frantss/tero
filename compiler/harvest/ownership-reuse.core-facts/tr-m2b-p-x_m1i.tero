@@ -1,0 +1,6 @@
+from "@tero/host" import { Console, native_console };
+fn main() -> ExitCode {
+  with native_console();
+  Console.print("hi");
+  return ExitCode.Failure { code: -1i };
+}

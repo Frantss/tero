@@ -1,0 +1,17 @@
+from "@tero/host" import { Console, native_console };
+
+fn show(a: Array<Int>) -> String { return String.join(Array.map(a, (x) => Int.to_string(x)), ","); }
+type Pair = { x: Array<Int>, y: Array<Int> };
+fn pa(n: Int, x: Array<Int>, y: Array<Int>) -> Pair {
+  return match n { ..=0i => Pair { x, y }, _ => pb(n - 1i, Array.append(y, n), x) };
+}
+fn pb(n: Int, x: Array<Int>, y: Array<Int>) -> Pair {
+  return match n { ..=0i => Pair { x, y }, _ => pa(n - 1i, y, Array.append(x, n * 10i)) };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let p = pa(7i, [], []);
+  let sx = show(p.x); let sy = show(p.y);
+  Console.print("{sx} | {sy}");
+  return ExitCode.Success;
+}

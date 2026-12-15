@@ -1,0 +1,10 @@
+fn grow(acc: Array<Int>, i: Int, n: Int) -> Array<Int> {
+  return match i >= n {
+    true => acc,
+    false => grow([...acc, i], i + 1i, n),
+  };
+}
+fn main() -> ExitCode {
+  let a = grow([], 0i, 5i);
+  return ExitCode.Failure { code: Array.length(a) };
+}

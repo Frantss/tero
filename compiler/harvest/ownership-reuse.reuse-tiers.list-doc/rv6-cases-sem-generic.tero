@@ -1,0 +1,22 @@
+from "@tero/host" import { Console, native_console };
+type Doc = { names: Array<String>, count: Int };
+type Pair = { left: Array<String>, right: Array<String> };
+fn first(items: Array<String>) -> String { return Option.value_or(Array.first(items), "empty"); }
+fn last(items: Array<String>) -> String { return Option.value_or(Array.last(items), "empty"); }
+
+type G<T> = | Nil | Cons { tail: G<T>, head: T };
+fn build<T>(n: Int, value: T, acc: G<T>) -> G<T> {
+  return match n { 0i => acc, _ => build(n - 1i, value, G.Cons { tail: acc, head: value }) };
+}
+fn size<T>(items: G<T>, count: Int) -> Int {
+  return match items { G.Nil => count, G.Cons { tail, head: _ } => size(tail, count + 1i) };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let a = build(500i, 7i, G.Nil);
+  let b = build(500i, "hello", G.Nil);
+  let c = build(500i, Doc { names: ["text"], count: 1i }, G.Nil);
+  let result = size(a, 0i) + size(b, 0i) + size(c, 0i);
+  Console.print("{result}");
+  return ExitCode.Success;
+}

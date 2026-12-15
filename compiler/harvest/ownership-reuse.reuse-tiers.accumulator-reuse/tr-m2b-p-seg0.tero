@@ -1,0 +1,26 @@
+from "@tero/host" import { Console, native_console };
+
+fn go(n: Int, s: String, keep: Array<String>) -> Array<String> {
+  return match n { 0i => Array.append(keep, s), _ => go(n - 1i, "{s}{n}", Array.append(keep, String.slice(s, 0i, 5i))) };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let big = String.repeat("ab", 100_000i);
+  let p = "{big}X";
+  let q = "{big}Y";
+  let sl = String.slice(p, 199_998i, 200_001i);
+  let sq = String.slice(q, 199_998i, 200_001i);
+  let keep = go(50i, big, []);
+  let lens = Int.sum(Array.map(keep, (k) => String.length(k)));
+  let last = Option.value_or(Array.last(keep), "");
+  let ll = String.length(last);
+  let tail = String.slice(last, 199_990i, ll);
+  let arr = Array.range(0i, 100_000i);
+  let a2 = Array.append(arr, 7i);
+  let a3 = Array.append(arr, 8i);
+  let x2 = Option.value_or(Array.last(a2), 0i);
+  let x3 = Option.value_or(Array.last(a3), 0i);
+  let s = Int.sum(arr);
+  Console.print("{sl} {sq} {lens} {ll} {tail} {x2} {x3} {s}");
+  return ExitCode.Success;
+}

@@ -1,0 +1,9 @@
+fn f(a: Array<Int>, b: Array<Int>, i: Int, n: Int) -> Int {
+  return match i >= n {
+    true => Array.length(a) + Array.length(b),
+    false => f(b, [...b, i], i + 1i, n),
+  };
+}
+fn main() -> ExitCode {
+  return ExitCode.Failure { code: f([], [], 0i, 5i) };
+}

@@ -1,0 +1,23 @@
+type P = { x: Int, y: Int };
+effect Store { get() -> P; }
+handler hold(p: P) -> Store {
+  let kept = P { ...p, y: 7i };
+  get() { return kept; }
+  cleanup { let _ = p.x; }
+}
+needs Store
+fn loop(acc: P, i: Int) -> Int {
+  let s = Store.get();
+  let next = P { ...acc, x: i + s.x };
+  return match i >= 3i { true => next.x, false => loop(next, i + 1i) };
+}
+fn run(acc: P) -> Int {
+  let r = with hold(acc) {
+    let next = P { ...acc, x: 1i };
+    return loop(next, 0i);
+  };
+  return r + acc.x;
+}
+fn main() -> ExitCode {
+  return ExitCode.Failure { code: run(P { x: 1i, y: 2i }) };
+}

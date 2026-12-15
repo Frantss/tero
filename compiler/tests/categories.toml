@@ -63,8 +63,12 @@ about = "pinned regions and peak memory under tail loops"
 about = "mutations, the collection library on frames, spikes"
 [category."ownership-reuse.frames.generated"]
 about = "generated programs against the Core evaluator on the emitted module"
-[category."ownership-reuse.reuse-tiers"]
+[category."ownership-reuse.reuse-tiers.core"]
 about = "in-place appends, storage reuse, snapshots"
+[category."ownership-reuse.reuse-tiers.accumulator-reuse"]
+about = "harvested reviewer programs: accumulator reuse"
+[category."ownership-reuse.reuse-tiers.list-doc"]
+about = "harvested reviewer programs: list doc"
 [category."numbers-text.int.core"]
 about = "Int arithmetic and defects"
 [category."numbers-text.int.parse"]
@@ -376,7 +380,7 @@ categories = ["ownership-reuse.core-facts"]
 
 [[unit]]
 target = "tero_lower/tail"
-categories = ["ownership-reuse.core-facts", "ownership-reuse.reuse-tiers"]
+categories = ["ownership-reuse.core-facts", "ownership-reuse.reuse-tiers.core"]
 
 [[unit]]
 target = "tero_lower/scale"
@@ -491,7 +495,7 @@ categories = ["collections-strings.strings"]
 [[unit]]
 target = "tero_rt/lib"
 cases = "^storage::"
-categories = ["ownership-reuse.reuse-tiers", "collections-strings.arrays.core"]
+categories = ["ownership-reuse.reuse-tiers.core", "collections-strings.arrays.core"]
 
 [[unit]]
 target = "tero_rt/lib"
@@ -510,7 +514,7 @@ categories = ["machines"]
 
 [[unit]]
 target = "tero_rt/snapshots"
-categories = ["ownership-reuse.reuse-tiers"]
+categories = ["ownership-reuse.reuse-tiers.core"]
 
 [[unit]]
 target = "tero_rt/program"
@@ -546,7 +550,7 @@ categories = ["collections-strings.arrays.core", "types.declarations"]
 
 [[unit]]
 target = "tero_wasm/storage"
-categories = ["ownership-reuse.reuse-tiers"]
+categories = ["ownership-reuse.reuse-tiers.core"]
 
 [[unit]]
 target = "tero_wasm/constants"
@@ -593,7 +597,7 @@ categories = ["ownership-reuse.frames.generated"]
 
 [[unit]]
 target = "tero_wasm/frame_reuse"
-categories = ["ownership-reuse.reuse-tiers"]
+categories = ["ownership-reuse.reuse-tiers.core"]
 
 [[unit]]
 target = "tero_wasm/frame_addresses"
@@ -649,7 +653,7 @@ categories = ["library.prelude", "collections-strings.arrays.core"]
 
 [[unit]]
 target = "tero_library/reuse"
-categories = ["library.prelude", "ownership-reuse.reuse-tiers"]
+categories = ["library.prelude", "ownership-reuse.reuse-tiers.core"]
 
 [[unit]]
 target = "tero_library/fields"
@@ -754,7 +758,7 @@ categories = ["collections-strings.strings"]
 [[unit]]
 target = "tero_web/storage"
 cases = "^(?!.*(map|set|keys|string|text|template))"
-categories = ["collections-strings.arrays.core", "ownership-reuse.reuse-tiers"]
+categories = ["collections-strings.arrays.core", "ownership-reuse.reuse-tiers.core"]
 
 [[unit]]
 target = "tero_web/numbers"

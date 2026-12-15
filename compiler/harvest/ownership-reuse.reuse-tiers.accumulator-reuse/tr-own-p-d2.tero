@@ -1,0 +1,19 @@
+type P = { x: Int, y: Int };
+type Oops = | Bad;
+fails Oops
+fn check(p: P) -> P { return match p.x >= 100i { true => { fail Oops.Bad; }, false => p }; }
+fn go(acc: P, i: Int) -> Result<P, Oops> {
+  let r = catch {
+    let next = P { ...acc, x: i };
+    let checked = try check(next);
+    return checked;
+  };
+  return match r {
+    Result.Ok { value } => match i >= 3i { true => Result.Ok { value }, false => go(value, i + 1i) },
+    Result.Err { error } => Result.Err { error },
+  };
+}
+fn main() -> ExitCode {
+  let r = go(P { x: 1i, y: 2i }, 0i);
+  return match r { Result.Ok { value } => ExitCode.Failure { code: value.x }, Result.Err { error: Oops.Bad } => ExitCode.Success };
+}
