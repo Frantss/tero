@@ -232,3 +232,32 @@ fn work_that_waits_exactly_the_limit_is_stopped_at_the_wait_and_one_nanosecond_l
     );
     assert_eq!(run.1.last(), Some(&exit_line(0)));
 }
+
+#[test]
+fn a_zero_or_negative_limit_has_passed_already() {
+    for limit in ["Duration.seconds(0i)", "Duration.milliseconds(-5i)"] {
+        let run = within(
+            "within-passed",
+            &format!(
+                r#"let stopped = catch Tasks.within({limit}, () => pause(1_000_000i));
+    Console.print(outcome(stopped));
+    let plain = catch Tasks.within({limit}, () => Array.length([1i, 2i]));
+    Console.print(outcome(plain));"#
+            ),
+            &Host::FakeClock,
+        );
+        assert_eq!(
+            run.0,
+            "timed out after PT0S\nvalue 2\n".replace(
+                "PT0S",
+                if limit.contains("-5") {
+                    "-PT0.005S"
+                } else {
+                    "PT0S"
+                }
+            ),
+            "[host.clock.not_positive] {limit}"
+        );
+        assert_eq!(run.1.last(), Some(&exit_line(0)), "{limit}");
+    }
+}

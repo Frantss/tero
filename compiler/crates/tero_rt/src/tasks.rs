@@ -286,11 +286,11 @@ impl<P: Platform> Runtime<P> {
         site: i32,
     ) -> Result<u32, Stop> {
         let task = self.register(offset::REGISTERS_TASK);
-        let Some(deadline) = self.deadline(duration, site)? else {
-            return Err(Stop::Undecided {
-                rule: RuntimeRule::ClockNotPositive,
-                site,
-            });
+        // A zero or negative limit has passed already: the alarm is due now, so the function
+        // stops at its first capability call ([host.clock.not_positive]).
+        let deadline = match self.deadline(duration, site)? {
+            Some(deadline) => deadline,
+            None => i128::from(self.platform.steady_now()),
         };
         let frame = self.allocate_block(TIMEOUT_SIZE, site)?;
         let p = &self.platform;
