@@ -232,7 +232,7 @@ See [names.scope.handler_setup] and [names.scope.handler_parameter].
 
 ### Operations
 
-[capabilities.handler.complete] **Draft.** A handler must implement every operation of its capability exactly once. A missing operation, an operation implemented twice, and an operation the capability doesn't declare are compile errors. Forced by: every call in the handler's region uses the handler ([capabilities.with.region]), so each operation needs a meaning.
+[capabilities.handler.complete] **Draft.** A handler must implement every operation of its capability exactly once. A missing operation, an operation implemented twice, and an operation the capability doesn't declare are compile errors. Forced by: a call to the capability's operations made in the handler's region uses the handler ([capabilities.with.region]), except a call by a function value written outside the region, so each operation needs a meaning.
 
 [capabilities.handler.operation_types] **Approved.** An operation is written without types. It takes its parameter types, its return type and its failures from the effect declaration. Writing a type on an operation's parameter or result is a compile error.
 

@@ -187,7 +187,7 @@ Status: Provisional.
 | `fn Float.truncate(value: Float) -> Float` | rounded toward zero | Core |
 | `fn Float.round(value: Float) -> Float` | rounded to the nearest whole value, half away from zero | Core |
 | `fn Float.to_int(value: Float) -> Option<Int>` | the Int, for a finite whole value in range ([prelude.float.convert]) | Core |
-| `fn Float.to_decimal(value: Float) -> Option<Decimal>` | the Decimal with the digits of `Float.to_string(value)` | Common |
+| `fn Float.to_decimal(value: Float) -> Option<Decimal>` | the Decimal equal to `Float.to_string(value)`, by value ([prelude.float.convert]) | Common |
 | `fn Float.sqrt(value: Float) -> Float` | the square root | Core |
 | `fn Float.exp(value: Float) -> Float` | e raised to `value` | Core |
 | `fn Float.ln(value: Float) -> Float` | the natural logarithm | Core |
@@ -224,7 +224,7 @@ Status: Provisional.
 
 [prelude.float.compare] **Provisional.** `Float.compare` orders by the totalOrder predicate of IEEE 754: `-0.0f` comes before `0.0f`, and a NaN comes after positive infinity. `Float.smallest` and `Float.largest` use this order. *Note:* a sort needs a total order, or its result depends on the input order.
 
-[prelude.float.convert] **Provisional.** `Float.to_int` gives `Option.Some` only for a finite whole value inside the range of `Int`: `Float.to_int(2.5f)` is `Option.None`. `Float.to_decimal` gives the Decimal that `Decimal.parse(Float.to_string(value))` gives: `Float.to_decimal(0.1f)` is `Option.Some { value: 0.1d }`. It gives `Option.None` for NaN, for the infinities, and for a value that a Decimal can't hold.
+[prelude.float.convert] **Provisional.** `Float.to_int` gives `Option.Some` only for a finite whole value inside the range of `Int`: `Float.to_int(2.5f)` is `Option.None`. `Float.to_decimal` gives the Decimal that is equal to the Float's shortest text ([lexical.interpolation.text]), written without an exponent and with at least one fraction digit; it doesn't parse that text, so the exponent form of a Float doesn't matter: `Float.to_decimal(0.1f)` is `Option.Some { value: 0.1d }` and `Float.to_decimal(1.0e21f)` is `Option.Some` of `1000000000000000000000.0d`. It gives `Option.None` for NaN, for the infinities, and when the digits and the scale don't fit a Decimal (28 digits, scale 0 to 28): `Float.to_decimal(1.0e-30f)` is `Option.None`.
 
 [prelude.float.aggregate] **Provisional.** `Float.sum` and `Float.product` combine the items from left to right, so the result is that of `+` or `*` in item order. For an empty array, `Float.sum` gives `0.0f`, `Float.product` gives `1.0f`, and `Float.smallest` and `Float.largest` give `Option.None`.
 

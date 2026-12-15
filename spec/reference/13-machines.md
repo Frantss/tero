@@ -1038,7 +1038,7 @@ See [memory.machine.region].
 
 [machines.capability.fake_form] **Open.** How is a handler for a machine's capability written, and what operation signatures does it implement?
 
-[machines.capability.other_region] **Provisional.** An address works through any `run()` region of its machine type while the machine is running. Once the region that started the machine has ended, the machine has ended: `send`, `wait` and `snapshot` fail with `MachineEnded` ([machines.ops.ended]). `done` can't fail ([machines.done.no_fail]), so on a machine that ended because its region ended, without reaching a final state, it stops the program with a defect that cites this rule.
+[machines.capability.other_region] **Provisional.** An address works through any `run()` region of its machine type while the machine is running. Once the region that started the machine has ended, the machine has ended: `send`, `wait` and `snapshot` fail with `MachineEnded` ([machines.ops.ended]). `done` can't fail ([machines.done.no_fail]), so on a machine that ended because its region ended, without reaching a final state, it stops the program with a defect that cites this rule. This holds even for a machine that had reached a final state: the region of a machine is freed when the region that started it ends ([memory.machine.free]), so its final snapshot is gone.
 
 ```tero
 // Valid

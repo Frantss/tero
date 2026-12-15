@@ -406,7 +406,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [machines.done.type] | Provisional | compile error | A FinalSnapshot<M> and a Snapshot<M> are different types and don't convert |
 | [machines.done.final_required] | Approved | compile error | done must not be called on a machine that has no final state; doing so is a compile error. |
 | [machines.done.no_fail] | Approved | compile error | done can't fail, so a call to it must not be treated as a failing call (no try). |
-| [machines.capability.other_region] | Provisional | defect | `done` on a machine that ended because its region ended, without reaching a final state, stops the program |
+| [machines.capability.other_region] | Provisional | defect | `done` on a machine whose region has ended stops the program, even if the machine had reached a final state, because its region is freed |
 | [machines.address.equality] | Provisional | compile error | `==` and `!=` must not compare an address or a value whose type holds an address, and an address must not be a map key or a set item |
 | [machines.background] | Approved | compile error | Work that outlives its call must be handed to a machine by sending an event, and the function must list the machine in needs. No other form lets work outlive its call. |
 
