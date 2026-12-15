@@ -1330,10 +1330,9 @@ impl FunctionEmitter<'_, '_> {
         range: &Range,
         delta: u32,
     ) -> Result<(), EmitError> {
-        let copy = self
-            .emitter
-            .copy_function(item, self.span)
-            .ok_or_else(|| EmitError::Internal("missing item copy".into()))?;
+        let Some(copy) = self.emitter.copy_function(item, self.span) else {
+            return Ok(());
+        };
         let repr = self.emitter.layouts.repr(item);
         let slot = self.new_local(ValType::I32);
         let last = self.new_local(ValType::I32);
