@@ -1,0 +1,1 @@
+opaque type Seal = { n: Int }; opaque type Code = brand Int; fn create() -> Seal { return Seal { n: 3i }; } fn code() -> Code { return Code { value: 3i }; }

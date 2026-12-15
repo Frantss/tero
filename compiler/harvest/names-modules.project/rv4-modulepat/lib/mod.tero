@@ -1,0 +1,6 @@
+from "@tero/build" import { Module };
+from "project" import { Layer };
+
+fn module() -> Module<Layer> {
+  return Module { layer: Layer.App, uses: [], exports: [] };
+}

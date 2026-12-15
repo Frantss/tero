@@ -1,0 +1,2 @@
+from "lib/in" import { one };
+fn main() -> ExitCode { let _ = one(); return ExitCode.Success; }
