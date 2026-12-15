@@ -87,6 +87,9 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         let base = self.new_local(ValType::I32);
         let sp = self.emitter.globals.sp;
         self.ins().global_get(sp).local_set(base);
+        if self.function.kind == FunctionKind::FunctionValue {
+            self.ins().local_get(0);
+        }
         for &param in &self.function.params {
             let decl = &self.function.locals[param.0 as usize];
             let start = self.local_map[param.0 as usize];
@@ -767,6 +770,10 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
         pinned: Option<u32>,
     ) -> Result<(), EmitError> {
         let call = &tail.call;
+        if let Callee::Closure(closure) = &call.callee {
+            let mark = self.mark_local();
+            return self.tail_closure(call, closure, mark, None);
+        }
         let Callee::Function(target) = &call.callee else {
             return Err(self.unsupported("a tail call that is not to a function"));
         };

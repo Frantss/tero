@@ -36,16 +36,16 @@ fn f0 main() -> ExitCode
     }
   }
 fn f1 main.closure0(l0: Int) -> String
-  kind FunctionValue; suspends false; tail_group -
+  kind FunctionValue; suspends false; tail_group 0
   instance main#0.closure0 <> []
   evidence []; captures []; fails []
   local l0 days: Int scalar
   local l1 _call: Stage borrowed
-  local l2 _call: String borrowed
+  local l2 _copy: Stage owned
   body source {
     let l1 = call f2(l0!) -> Stage
-    let l2 = call f3(l1!) -> String
-    yield l2!
+    let l2 = call f6(l1!) -> Stage
+    tailcall call f3(l2!) -> String modes [fresh] frontiers [clean]
   }
 fn f2 Stage.for_days(l0: Int) -> Stage
   kind Declared; suspends false; tail_group -
@@ -85,10 +85,10 @@ fn f2 Stage.for_days(l0: Int) -> Stage
     }
   }
 fn f3 Stage.label(l0: Stage) -> String
-  kind Declared; suspends false; tail_group -
+  kind Declared; suspends false; tail_group 0
   instance Stage.label <> []
   evidence []; captures []; fails []
-  local l0 stage: Stage borrowed
+  local l0 stage: Stage owned
   local l1 days: Int scalar
   local l2 _text: String owned
   body source {
@@ -118,7 +118,7 @@ fn f3 Stage.label(l0: Stage) -> String
     }
   }
 fn f4 Array.map<Int, String>(l0: Array<Int>, l1: (Int) => String) -> Array<String>
-  kind Declared; suspends false; tail_group 0
+  kind Declared; suspends false; tail_group 1
   instance Array.map <Int, String> [direct]
   evidence []; captures []; fails []
   local l0 items: Array<Int> borrowed
@@ -129,7 +129,7 @@ fn f4 Array.map<Int, String>(l0: Array<Int>, l1: (Int) => String) -> Array<Strin
     tailcall call f5(l0!, l1!, l2!) -> Array<String> modes [borrowed, borrowed, fresh] frontiers [whole, whole, clean]
   }
 fn f5 array_map_loop<Int, String>(l0: Array<Int>, l1: (Int) => String, l2: Array<String>) -> Array<String>
-  kind Declared; suspends false; tail_group 0
+  kind Declared; suspends false; tail_group 1
   instance array_map_loop <Int, String> [direct]
   evidence []; captures []; fails []
   local l0 items: Array<Int> borrowed
@@ -146,7 +146,7 @@ fn f5 array_map_loop<Int, String>(l0: Array<Int>, l1: (Int) => String, l2: Array
         let l3 = array_item l0 front 0 of Array<Int>
         let l4 = array_slice l0! skip 1..0 of Array<Int>
         let l5 = call closure l1(l3!) -> String
-        let l7 = call f6(l5!) -> String
+        let l7 = call f7(l5!) -> String
         let l6 = grow append Array<String> base l2! args [l7!] consumes true
         tailcall call f5(l4!, l1, l6!) -> Array<String> modes [borrowed, borrowed, reuses l2] frontiers [whole, whole, appended l2]
       }
@@ -155,7 +155,15 @@ fn f5 array_map_loop<Int, String>(l0: Array<Int>, l1: (Int) => String, l2: Array
       }
     }
   }
-fn f6 copy<String>(l0: String) -> String
+fn f6 copy<Stage>(l0: Stage) -> Stage
+  kind Declared; suspends false; tail_group -
+  instance $copy <Stage> []
+  evidence []; captures []; fails []
+  local l0 value: Stage borrowed
+  body source {
+    yield l0!
+  }
+fn f7 copy<String>(l0: String) -> String
   kind Declared; suspends false; tail_group -
   instance $copy <String> []
   evidence []; captures []; fails []

@@ -93,17 +93,27 @@ impl Emitter<'_> {
             return Ok(info);
         }
         let layout = self.closure_layout(id);
-        let entry = self.functions[id.0 as usize].entry;
-        let slot = self.module.add_table_entry(entry);
-        if self.has_suspension {
-            let f = self.program.function(id);
-            let asynchronous = if f.suspends {
-                entry
-            } else {
-                let (params, _) = self.function_signature(f);
-                self.async_adapter(entry, params, self.layouts.repr(f.result), false)?
-            };
-            self.module.add_table_entry(asynchronous);
+        let crate::program::FunctionEntry { entry, inner } = self.functions[id.0 as usize];
+        let f = self.program.function(id);
+        let slot = self.module.table_len();
+        for target in std::iter::once(entry).chain(inner) {
+            self.module.add_table_entry(target);
+            if self.has_suspension {
+                let asynchronous = if f.suspends {
+                    target
+                } else {
+                    let tail = target != entry;
+                    let (params, _) = self.function_signature(f);
+                    self.async_adapter(
+                        target,
+                        params,
+                        self.layouts.repr(f.result),
+                        tail && self.group_status(f),
+                        tail,
+                    )?
+                };
+                self.module.add_table_entry(asynchronous);
+            }
         }
         let copy = self.closure_copy_function(&layout, span)?;
         let relocate = self.closure_relocate_function(&layout, span)?;

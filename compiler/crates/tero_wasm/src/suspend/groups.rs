@@ -4,23 +4,16 @@ use tero_abi::{Route, RouteTable};
 use tero_core::{Callee, FailExit, Ownership, TailCall};
 
 impl FunctionEmitter<'_, '_> {
+    pub(crate) fn restore_parent(&mut self, parent: u32) {
+        self.task();
+        self.ins().local_get(parent).i32_store(mem(TOP));
+    }
+
     pub(super) fn state_tail(&mut self, tail: &TailCall) -> Result {
         let call = &tail.call;
-        let Callee::Function(target) = call.callee else {
-            return Err(self.unsupported("a tail transfer to a non-function"));
-        };
-        let entry = self.emitter.functions[target.0 as usize];
-        let inner = entry
-            .inner
-            .ok_or_else(|| EmitError::Internal("missing tail entry".into()))?;
         let parent = self.word(offset::FRAME_PARENT);
         let result = self.word(offset::FRAME_RESULT_SLOT);
         let mark = self.mark_local();
-        let evidence = call
-            .evidence
-            .iter()
-            .map(|&e| self.frame_evidence(e))
-            .collect::<Result<Vec<_>>>()?;
         if self.emitter.group_status(self.function) {
             let floor = self.emitter.globals.mapper_floor;
             self.ins()
@@ -28,9 +21,23 @@ impl FunctionEmitter<'_, '_> {
                 .i32_load(mem(HEAD))
                 .global_set(floor);
         }
+        if let Callee::Closure(closure) = &call.callee {
+            return self.tail_closure(call, closure, mark, Some((result, parent)));
+        }
+        let Callee::Function(target) = call.callee else {
+            return Err(self.unsupported("a tail transfer to a non-function"));
+        };
+        let entry = self.emitter.functions[target.0 as usize];
+        let inner = entry
+            .inner
+            .ok_or_else(|| EmitError::Internal("missing tail entry".into()))?;
+        let evidence = call
+            .evidence
+            .iter()
+            .map(|&e| self.frame_evidence(e))
+            .collect::<Result<Vec<_>>>()?;
         let args = self.tail_arguments(tail, target, false, None)?;
-        self.task();
-        self.ins().local_get(parent).i32_store(mem(TOP));
+        self.restore_parent(parent);
         for arg in args {
             self.restore_values(&arg);
         }

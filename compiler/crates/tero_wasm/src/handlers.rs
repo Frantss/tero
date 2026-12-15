@@ -286,6 +286,7 @@ impl Emitter<'_> {
                 self.operation_params(signature),
                 self.layouts.repr(signature.result),
                 !signature.fails.is_empty(),
+                false,
             )?
         } else {
             entry

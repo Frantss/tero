@@ -618,6 +618,11 @@ categories = ["ownership-reuse.frames.addresses"]
 
 [[unit]]
 target = "tero_wasm/frame_depth"
+cases = "^indirect_tail_calls_resume"
+categories = ["tasks-clock.suspension"]
+
+[[unit]]
+target = "tero_wasm/frame_depth"
 categories = ["ownership-reuse.frames.addresses"]
 
 [[unit]]
@@ -1273,6 +1278,10 @@ target = "tero_wasm/clock"
 tags = ["correctness"]
 [[kind]]
 target = "tero_wasm/suspension"
+cases = "^indirect_tail_"
+tags = ["regression", "soundness"]
+[[kind]]
+target = "tero_wasm/suspension"
 tags = ["correctness"]
 [[kind]]
 target = "tero_wasm/lib"
@@ -1310,6 +1319,10 @@ tags = ["soundness"]
 [[kind]]
 target = "tero_wasm/frame_shapes"
 tags = ["soundness", "regression"]
+[[kind]]
+target = "tero_wasm/frame_depth"
+cases = "^indirect_tail_"
+tags = ["regression", "performance", "soundness"]
 [[kind]]
 target = "tero_wasm/frame_depth"
 tags = ["robustness", "correctness"]
@@ -1812,6 +1825,12 @@ categories = ["names-modules.project", "library"]
 glob = "compiler/crates/tero_library/Cargo.toml"
 categories = ["library"]
 [[path]]
+glob = "compiler/crates/tero_lower/snapshots/closure_*.core"
+categories = ["effects-handlers.handlers"]
+[[path]]
+glob = "compiler/crates/tero_lower/snapshots/program_*.core"
+categories = ["programs"]
+[[path]]
 glob = "compiler/crates/tero_lower/src/builder.rs"
 categories = ["types.expressions"]
 [[path]]
@@ -2039,6 +2058,9 @@ categories = ["web-host.runtime"]
 [[path]]
 glob = "compiler/web/src/**"
 categories = ["web-host.worker", "web-host.browser"]
+[[path]]
+glob = "spec/README.md"
+categories = ["conformance.harness"]
 [[path]]
 glob = "spec/reference/00-*.md"
 categories = ["conformance.harness"]

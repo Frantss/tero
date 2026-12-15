@@ -46,6 +46,7 @@ fn exercise(source: &str, depth: usize, report: bool, pages: u32) -> String {
         process::{Command, Stdio},
     };
     let depth_literal = match depth {
+        10_000 => "10_000i",
         100_000 => "100_000i",
         1_000_000 => "1_000_000i",
         256 => "256i",
@@ -77,6 +78,78 @@ fn exercise(source: &str, depth: usize, report: bool, pages: u32) -> String {
         "[memory.value.semantics] depth {depth}"
     );
     String::from_utf8(run.stdout).unwrap().trim().to_owned()
+}
+
+const INDIRECT: &str = r#"from "@tero/host" import { Console, native_console };
+
+fn probe_begin() -> Int { return 0i; }
+fn probe_peak() -> Int { return 0i; }
+
+fn apply(next: (Array<Int>) => Int, n: Int) -> Int {
+  let values = [n];
+  let _ = probe_peak();
+  return next(values);
+}
+
+NEEDS
+fn advance(values: Array<Int>, saved: Array<Int>) -> Int {
+  let _ = probe_peak();
+  return count(Int.sum(values) - 1i, Int.sum(saved) + Int.sum(values));
+}
+
+NEEDS
+fn count(n: Int, sum: Int) -> Int {
+  return match n {
+    0i => sum,
+    _ => {
+      let saved = [sum];
+      return apply((values) => BODY, n);
+    },
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let _ = probe_begin();
+  let answer = count(DEPTH, 0i);
+  let peak = probe_peak();
+  Console.print("{answer} {peak}");
+  return ExitCode.Success;
+}
+"#;
+
+fn indirect_depth(needs: &str, body: &str) {
+    let source = INDIRECT.replace("NEEDS", needs).replace("BODY", body);
+    let run = |n| {
+        let text = exercise(&source, n, false, 256);
+        let (answer, peak) = text.split_once(' ').unwrap();
+        assert_eq!(
+            answer,
+            (n * (n + 1) / 2).to_string(),
+            "[functions.tail.function_values]"
+        );
+        let peak = peak.parse::<u32>().unwrap();
+        eprintln!("[functions.tail.function_values] {n}: {answer}, peak {peak} bytes");
+        assert!(
+            (1..4096).contains(&peak),
+            "[functions.tail.guaranteed] {peak}"
+        );
+        peak
+    };
+    assert_eq!(run(10_000), run(100_000), "[functions.tail.guaranteed]");
+}
+
+#[test]
+fn indirect_tail_calls_keep_captures_and_arguments_at_constant_depth() {
+    indirect_depth("", "advance(values, saved)");
+}
+
+#[test]
+fn indirect_tail_calls_resume_at_constant_depth() {
+    indirect_depth(
+        "needs Console",
+        "{ let _ = Console.read_line(); return advance(values, saved); }",
+    );
 }
 
 const OPERATIONS: &str = r#"

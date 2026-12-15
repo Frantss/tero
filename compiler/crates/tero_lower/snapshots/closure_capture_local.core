@@ -29,7 +29,7 @@ fn f1 compute(l0: Int) -> Int
     tailcall call f3(l2!, 5i) -> Int modes [fresh, scalar] frontiers [clean, whole]
   }
 fn f2 compute.closure0(l0: Int) -> Int
-  kind FunctionValue; suspends false; tail_group -
+  kind FunctionValue; suspends false; tail_group 0
   instance compute#1.closure0 <> []
   evidence []; captures [l1]; fails []
   local l0 n: Int scalar
@@ -46,5 +46,5 @@ fn f3 apply(l0: (Int) => Int, l1: Int) -> Int
   local l0 change: (Int) => Int owned
   local l1 value: Int scalar
   body source {
-    yield call closure l0!(l1!) -> Int
+    tailcall call closure l0!(l1!) -> Int modes []
   }

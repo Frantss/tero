@@ -469,7 +469,7 @@ Sections 4.4 to 4.6 cite the numbered "backend obligations for ownership" of `CO
 
 **Marks.** Every activation has one **mark**, the value of `$sp` when it starts.
 
-- In a function outside a tail group, a function value, an operation, a handler setup and a cleanup, the mark is `$sp` in the prologue, held in a local.
+- In a function outside a tail group, an operation, a handler setup and a cleanup, the mark is `$sp` in the prologue, held in a local.
 - In a tail group (4.5), `f$outer` takes `$sp` as the group's **base** and passes it to `f$inner`. Every member of the group uses `base` as its mark, and a tail transfer never changes it.
 - Everything in `[mark, $sp)` belongs to the activation: this is **activation-local** memory. Everything below the mark, in static data or in another task belongs to someone else and is never written (O1).
 
@@ -804,7 +804,8 @@ A failure is a status plus a value:
 
 - `Closure { function, captures, evidence }` allocates a closure block (3.4).
 - A direct closure function's signature is `(closure: i32, params...) -> repr(result)`. It reads its captures and evidence from the block.
-- A call is `call_indirect` through `ClosureHeader.code`. It is never a tail call ([functions.tail.function_values] is Open).
+- An ordinary call uses `call_indirect` through `ClosureHeader.code`. A tail call uses `return_call_indirect` to the group's inner entry ([functions.tail.function_values]). The table holds the ordinary entry first, then the inner entry for a group member. In modules with suspension, each entry is followed by its suspendable form.
+- For an indirect tail transfer, save the closure and arguments before compacting their reachable activation-local storage to the group base. Pass that base as the last parameter. In a suspension frame, save the result slot and parent before compaction, restore the parent as the task's top frame, and forward both to the suspendable entry. An adapter for a direct target passes the same base to its inner entry.
 
 ### 5.6 Suspendable functions
 
@@ -1009,7 +1010,7 @@ Run worker (`run-worker.ts`), one per run:
 | Every rule in `Program.undecided` | Open | `Expr::Undecided` compiles to a stop that reports its Open rule and span through `tero_host.undecided` (`CONTRACT.md` 6.9). A program that never reaches it runs normally. |
 | [failures.defect.list] | Open | Only the rules in the Reference are defects; anything else that stops the program is an internal error (2.10). |
 | [functions.tail.handlers] | Open | The front end makes no `TailCall` under a `With`; the backend makes an ordinary call. |
-| [functions.tail.function_values] | Open | Closure calls are ordinary calls, never `return_call_indirect`. |
+| [functions.tail.function_values] | Provisional | Tail calls through closures use `return_call_indirect` with the group base. |
 | [functions.tail.else] | Provisional | A tail call with a mapper chain (4.6). Owner: question 5. |
 | [capabilities.cleanup.defect] | Open | No cleanup runs after a defect: the host stops the run at once. Owner. |
 | [host.cancel.signal] | Open | The Stop button is a hard stop with no cleanups (2.8). Owner. |

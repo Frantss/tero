@@ -17,9 +17,14 @@ impl Emitter<'_> {
         mut params: Vec<ValType>,
         result: Repr,
         fallible: bool,
+        tail: bool,
     ) -> Result<u32> {
         let slot = params.len() as u32;
         params.extend([ValType::I32; 2]);
+        if tail {
+            params.push(ValType::I32);
+        }
+        let first_local = params.len() as u32;
         let signature = self.module.signature(&params, &[ValType::I32]);
         let adapter = self.module.declare_function(signature);
         let mut code = Code::default();
@@ -27,12 +32,15 @@ impl Emitter<'_> {
         for i in 0..slot {
             sink.local_get(i);
         }
+        if tail {
+            sink.local_get(slot + 2);
+        }
         sink.call(entry);
         let mut locals = result.wasm().to_vec();
         for i in (0..locals.len() as u32).rev() {
-            sink.local_set(slot + 2 + i);
+            sink.local_set(first_local + i);
         }
-        let status_local = slot + 2 + locals.len() as u32;
+        let status_local = first_local + locals.len() as u32;
         if fallible {
             locals.push(ValType::I32);
             sink.local_tee(status_local)
@@ -42,7 +50,7 @@ impl Emitter<'_> {
                 .end();
         }
         for (i, ty) in result.wasm().iter().enumerate() {
-            sink.local_get(slot).local_get(slot + 2 + i as u32);
+            sink.local_get(slot).local_get(first_local + i as u32);
             match *ty {
                 ValType::I32 if result == Repr::Bool => sink.i32_store8(memory_argument(0, 0)),
                 ValType::I32 => sink.i32_store(mem(0)),

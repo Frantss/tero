@@ -55,11 +55,9 @@ fn f3 map.closure0(l0: Array<Int>, l1: Int) -> Array<Int>
   local l1 item: Int scalar
   local l2 change: (Int) => Int borrowed
   local l3 _call: Int scalar
-  local l4 _call: Array<Int> owned
   body source {
     let l3 = call closure l2!(l1!) -> Int
-    let l4 = grow append Array<Int> base l0! args [l3!] consumes false
-    yield l4!
+    yield grow append Array<Int> base l0! args [l3!] consumes false
   }
 fn f4 reduce<Int, Array<Int>>(l0: Array<Int>, l1: Array<Int>, l2: (Array<Int>, Int) => Array<Int>) -> Array<Int>
   kind Declared; suspends false; tail_group 0

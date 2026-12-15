@@ -83,6 +83,12 @@ pub(super) fn check(
                 }
                 Storage::Private(ArgMode::OwnedPassThrough)
             }
+            Ownership::Borrowed
+                if function.kind == FunctionKind::FunctionValue
+                    && function.tail_group.is_some() =>
+            {
+                Storage::Uncertain
+            }
             _ => Storage::Outside,
         };
     }
@@ -199,8 +205,15 @@ impl Proof<'_> {
     }
 
     fn tail(&mut self, tail: &TailCall) -> Checked {
+        if let Callee::Closure(value) = &tail.call.callee {
+            self.read(value, false)?;
+            for argument in &tail.call.args {
+                self.read(argument, false)?;
+            }
+            return Ok(());
+        }
         let Callee::Function(target) = tail.call.callee else {
-            return fail("indirect tail call");
+            return fail("invalid tail call target");
         };
         let callee = self.program.function(target);
         let mut occurrences: HashMap<LocalId, usize> = HashMap::new();

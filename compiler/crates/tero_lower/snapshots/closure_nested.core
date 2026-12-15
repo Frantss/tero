@@ -25,7 +25,7 @@ fn f0 main() -> ExitCode
     yield l5!
   }
 fn f1 main.closure0(l0: Int) -> Int
-  kind FunctionValue; suspends false; tail_group -
+  kind FunctionValue; suspends false; tail_group 0
   instance main#0.closure0 <> []
   evidence []; captures []; fails []
   local l0 n: Int scalar
@@ -33,29 +33,27 @@ fn f1 main.closure0(l0: Int) -> Int
     yield l0!
   }
 fn f2 apply(l0: (Int) => Int, l1: Int) -> Int
-  kind Declared; suspends false; tail_group -
+  kind Declared; suspends false; tail_group 0
   instance apply <> [direct]
   evidence []; captures []; fails []
   local l0 change: (Int) => Int borrowed
   local l1 value: Int scalar
   body source {
-    yield call closure l0!(l1!) -> Int
+    tailcall call closure l0!(l1!) -> Int modes []
   }
 fn f3 main.closure1(l0: Int) -> Int
-  kind FunctionValue; suspends false; tail_group -
+  kind FunctionValue; suspends false; tail_group 0
   instance main#0.closure1 <> []
   evidence []; captures [l1]; fails []
   local l0 n: Int scalar
   local l1 base: Int scalar
   local l2 inner: (Int) => Int owned
-  local l3 _call: Int scalar
   body source {
     let l2 = closure f4 captures [l1!, l0!] evidence []
-    let l3 = call closure l2!(2i) -> Int
-    yield l3!
+    tailcall call closure l2!(2i) -> Int modes []
   }
 fn f4 main.closure1.closure0(l0: Int) -> Int
-  kind FunctionValue; suspends false; tail_group -
+  kind FunctionValue; suspends false; tail_group 0
   instance main#0.closure1#3.closure0 <> []
   evidence []; captures [l1, l2]; fails []
   local l0 m: Int scalar

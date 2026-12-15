@@ -455,6 +455,13 @@ fn derive_ownership(
             decl.ownership = Ownership::Borrowed;
         }
     }
+    if function.kind == FunctionKind::FunctionValue && function.tail_group.is_some() {
+        for id in params.iter().chain(captures.iter()) {
+            if locals[id.0 as usize].ownership != Ownership::Scalar {
+                prov[id.0 as usize] = Prov::Unknown;
+            }
+        }
+    }
     for (param, node) in params.iter().zip(dependencies) {
         if let Some(node) = node {
             prov[param.0 as usize] = Prov::Depends(*node);
@@ -842,14 +849,20 @@ pub fn assign_tail_groups(functions: &mut [Function]) {
         }
         root
     }
+    let mut indirect = HashMap::new();
     let mut in_edge = vec![false; count];
     for index in 0..count {
         let mut targets = Vec::new();
-        each_tail_call(&mut functions[index].body, &mut |tail, _| {
-            if let Callee::Function(target) = &tail.call.callee {
-                targets.push(target.0 as usize);
-            }
-        });
+        each_tail_call(
+            &mut functions[index].body,
+            &mut |tail, _| match tail.call.callee {
+                Callee::Function(target) => targets.push(target.0 as usize),
+                Callee::Closure(_) => {
+                    targets.push(*indirect.entry(tail.call.result).or_insert(index))
+                }
+                _ => {}
+            },
+        );
         for target in targets {
             in_edge[index] = true;
             in_edge[target] = true;
@@ -858,6 +871,16 @@ pub fn assign_tail_groups(functions: &mut [Function]) {
             if a != b {
                 parent[a.max(b)] = a.min(b);
             }
+        }
+    }
+    for (index, function) in functions.iter().enumerate() {
+        if function.kind == FunctionKind::FunctionValue
+            && let Some(&caller) = indirect.get(&function.result)
+        {
+            in_edge[index] = true;
+            let a = find(&mut parent, caller);
+            let b = find(&mut parent, index);
+            parent[a.max(b)] = a.min(b);
         }
     }
     let mut numbers: HashMap<usize, u32> = HashMap::new();
@@ -1121,6 +1144,10 @@ fn tail_arguments(
     let mut found = Vec::new();
     let locals = &function.locals;
     each_tail_call(&mut function.body, &mut |tail, statements| {
+        if matches!(tail.call.callee, Callee::Closure(_)) {
+            tail.arg_modes.clear();
+            return;
+        }
         let elements = Elements {
             prov: &prov,
             locals,
@@ -1328,6 +1355,9 @@ fn insert_copies(
         let mut plan = calls.iter();
         let Function { locals, body, .. } = function;
         each_tail_call(body, &mut |tail, statements| {
+            if matches!(tail.call.callee, Callee::Closure(_)) {
+                return;
+            }
             let span = tail.call.span;
             let mut copy = |ty: TypeId, argument: Operand, locals: &mut Vec<LocalDecl>| {
                 let function = *copy_ids.entry(ty).or_insert_with(|| {

@@ -118,6 +118,80 @@ fn main() -> ExitCode {
 }
 
 #[test]
+fn indirect_tail_after_a_wait_forwards_borrowed_data_and_success() {
+    let bytes = emit(
+        r#"
+type Stop = | Empty;
+fn append(items: Array<String>, label: String) -> Array<String> {
+  return Array.append(items, label);
+}
+needs Console
+fails Stop
+fn dispatch(n: Int, next: (Array<String>) => Array<String>) -> Array<String> {
+  let _ = Console.read_line();
+  return match n {
+    0i => fail Stop.Empty,
+    _ => next(["item {n}"]),
+  };
+}
+needs Console
+fn run(n: Int) -> String {
+  let label = "saved {n}";
+  return match catch dispatch(n, (values) => append(values, label)) {
+    Result.Ok { value } => String.join(value, ", "),
+    Result.Err { error: Stop.Empty } => "empty",
+  };
+}
+fn main() -> ExitCode {
+  with native_console();
+  Console.print(run(3i));
+  Console.print(run(0i));
+  return ExitCode.Success;
+}
+"#,
+    );
+    assert_eq!(
+        Node::new().run(&bytes),
+        "item 3, saved 3|empty",
+        "[functions.tail.function_values]"
+    );
+}
+
+#[test]
+fn indirect_tail_position_under_with_keeps_the_cleanup() {
+    let bytes = emit(
+        r#"
+effect Count { number() -> Int; }
+needs Console
+handler counter() -> Count {
+  number() { return 7i; }
+  cleanup { Console.print("closed"); }
+}
+needs Console
+fn guarded(action: (Int) => Int) -> Int {
+  with counter();
+  return action(Count.number());
+}
+fn main() -> ExitCode {
+  with native_console();
+  let answer = guarded((value) => {
+    let _ = Console.read_line();
+    Console.print("inside {value}");
+    return value + 1i;
+  },);
+  Console.print("after {answer}");
+  return ExitCode.Success;
+}
+"#,
+    );
+    assert_eq!(
+        Node::new().run(&bytes),
+        "inside 7|closed|after 8",
+        "[functions.tail.handlers] [functions.tail.function_values]"
+    );
+}
+
+#[test]
 fn indirect_callbacks_keep_captures_and_evidence() {
     let bytes = emit(
         r#"

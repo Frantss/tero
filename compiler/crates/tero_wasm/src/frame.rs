@@ -682,6 +682,56 @@ impl FunctionEmitter<'_, '_> {
         }
     }
 
+    pub(super) fn tail_closure(
+        &mut self,
+        call: &Call,
+        closure: &Operand,
+        mark: u32,
+        continuation: Option<(u32, u32)>,
+    ) -> Result<(), EmitError> {
+        let ty = self.operand_type(closure)?;
+        let tero_core::TypeKind::Function { params, .. } = &self.emitter.program.type_def(ty).kind
+        else {
+            return Err(EmitError::Internal("invalid closure type".into()));
+        };
+        self.operand(closure)?;
+        let block = self.keep_values(Repr::Pointer)[0];
+        let mut roots = vec![(ty, block)];
+        let mut inputs = vec![block];
+        let mut signature = vec![ValType::I32];
+        for (arg, &ty) in call.args.iter().zip(params) {
+            let repr = self.operand(arg)?;
+            let words = self.keep_values(repr);
+            if self.emitter.holds_addresses(ty) {
+                roots.push((ty, words[0]));
+            }
+            inputs.extend(words);
+            signature.extend_from_slice(repr.wasm());
+        }
+        self.compact(mark, &[], &roots, false)?;
+        let mut slot = 1 + i32::from(self.emitter.has_suspension);
+        let results = if let Some((result, parent)) = continuation {
+            self.restore_parent(parent);
+            inputs.extend([result, parent]);
+            signature.extend([ValType::I32; 2]);
+            slot += 1;
+            vec![ValType::I32]
+        } else {
+            self.emitter.inner_results(self.function)
+        };
+        signature.push(ValType::I32);
+        let sig = self.emitter.module.signature(&signature, &results);
+        self.restore_values(&inputs);
+        self.ins()
+            .local_get(mark)
+            .local_get(block)
+            .i32_load(memory_argument(offset::CLOSURE_CODE, 2))
+            .i32_const(slot)
+            .i32_add()
+            .return_call_indirect(0, sig);
+        Ok(())
+    }
+
     fn compact(
         &mut self,
         mark: u32,

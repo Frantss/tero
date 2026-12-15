@@ -223,15 +223,29 @@ impl Validator<'_> {
             }
         }
         let mut edges = vec![Vec::new(); program.functions.len()];
+        let mut indirect = HashMap::new();
         let mut undecided = Vec::new();
         for (index, function) in program.functions.iter().enumerate() {
             let mut context = FunctionContext::new(index, function);
             self.function(&mut context)
                 .map_err(|message| format!("f{index} {}: {message}", function.name))?;
             undecided.extend(context.undecided);
+            if context.indirect_tail {
+                let caller = *indirect.entry(function.result).or_insert(index);
+                edges[index].push(caller);
+                edges[caller].push(index);
+            }
             for target in context.tail_targets {
                 edges[index].push(target);
                 edges[target].push(index);
+            }
+        }
+        for (index, function) in program.functions.iter().enumerate() {
+            if function.kind == FunctionKind::FunctionValue
+                && let Some(&caller) = indirect.get(&function.result)
+            {
+                edges[index].push(caller);
+                edges[caller].push(index);
             }
         }
         self.tail_groups(&edges)?;
@@ -695,6 +709,16 @@ impl Validator<'_> {
     }
 
     fn tail_call(&self, context: &mut FunctionContext, tail: &crate::TailCall) -> Checked {
+        if let Callee::Closure(_) = tail.call.callee {
+            if !tail.arg_modes.is_empty() || !tail.frontiers.is_empty() {
+                return fail("an indirect tail call cannot transfer ownership");
+            }
+            if tail.call.result != context.function.result {
+                return fail("an indirect tail call must return the enclosing result type");
+            }
+            context.indirect_tail = true;
+            return self.call(context, &tail.call);
+        }
         let Callee::Function(target) = &tail.call.callee else {
             return fail("a tail call targets a function");
         };
@@ -1441,6 +1465,7 @@ struct FunctionContext<'a> {
     in_scope: HashSet<LocalId>,
     ever_defined: HashSet<LocalId>,
     tail_targets: Vec<usize>,
+    indirect_tail: bool,
     regions: HashSet<RegionId>,
     installed: HashMap<RegionId, CapabilityId>,
     catches: HashMap<RegionId, HashSet<TypeId>>,
@@ -1457,6 +1482,7 @@ impl<'a> FunctionContext<'a> {
             in_scope: HashSet::new(),
             ever_defined: HashSet::new(),
             tail_targets: Vec::new(),
+            indirect_tail: false,
             regions: HashSet::new(),
             installed: HashMap::new(),
             catches: HashMap::new(),

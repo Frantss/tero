@@ -3,8 +3,8 @@ use tero_ast::{
     visit::{Visit, walk_expr},
 };
 use tero_core::{
-    BlockEnd, CapabilityId, EvidenceRef, Expr as CoreExpr, Function, FunctionKind, InstanceKey,
-    Operand, ScopeKind, TypeId, TypeKind,
+    CapabilityId, EvidenceRef, Function, FunctionKind, InstanceKey, Operand, ScopeKind, TypeId,
+    TypeKind,
 };
 use tero_resolve::{LocalId as SourceLocal, Res};
 
@@ -194,13 +194,14 @@ impl FnLower<'_, '_> {
                 }
             }
         }
+        inner.tail_failures = Some(Vec::new());
         let block = match body {
             Body::Expr(expression) => {
                 let mut builder = BlockBuilder::new(ScopeKind::Source, expression.span);
-                let value = inner.expr(expression, &mut builder)?;
-                builder.finish(BlockEnd::Yield(Box::new(CoreExpr::Operand(value))))
+                let end = inner.tail_end(expression, &mut builder)?;
+                builder.finish(end)
             }
-            Body::Block(block) => inner.lower_block(block, ScopeKind::Source, false, result)?,
+            Body::Block(block) => inner.lower_block(block, ScopeKind::Source, true, result)?,
         };
         let locals = std::mem::take(&mut inner.builder.locals);
         let function = Function {

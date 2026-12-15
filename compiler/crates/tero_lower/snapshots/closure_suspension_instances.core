@@ -41,24 +41,22 @@ fn f1 main_work() -> Int
     yield 0i
   }
 fn f2 main_work.closure0() -> Option
-  kind FunctionValue; suspends true; tail_group -
+  kind FunctionValue; suspends true; tail_group 0
   instance main_work#1.closure0 <> []
   evidence [c0]; captures []; fails []
-  local l0 _call: Option borrowed
   body source {
-    let l0 = call operation c0.0 via param 0() -> Option suspends defects [host.console.no_fail]
-    yield l0!
+    yield call operation c0.0 via param 0() -> Option suspends defects [host.console.no_fail]
   }
 fn f3 run(l0: () => Option) -> Option
-  kind Declared; suspends true; tail_group -
+  kind Declared; suspends true; tail_group 0
   instance run <> [wait]
   evidence []; captures []; fails []
   local l0 act: () => Option borrowed
   body source {
-    yield call closure l0!() -> Option suspends
+    tailcall call closure l0!() -> Option suspends modes []
   }
 fn f4 main_work.closure1() -> Option
-  kind FunctionValue; suspends false; tail_group -
+  kind FunctionValue; suspends false; tail_group 0
   instance main_work#1.closure1 <> []
   evidence []; captures []; fails []
   local l0 _variant: Option owned
@@ -67,10 +65,10 @@ fn f4 main_work.closure1() -> Option
     yield l0!
   }
 fn f5 run(l0: () => Option) -> Option
-  kind Declared; suspends false; tail_group -
+  kind Declared; suspends false; tail_group 0
   instance run <> [direct]
   evidence []; captures []; fails []
   local l0 act: () => Option borrowed
   body source {
-    yield call closure l0!() -> Option
+    tailcall call closure l0!() -> Option modes []
   }

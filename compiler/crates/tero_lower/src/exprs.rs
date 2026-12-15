@@ -740,7 +740,12 @@ impl FnLower<'_, '_> {
 
     fn as_tail(&mut self, built: CoreExpr) -> Option<BlockEnd> {
         match built {
-            CoreExpr::Call(mut call) if matches!(call.callee, tero_core::Callee::Function(_)) => {
+            CoreExpr::Call(mut call)
+                if matches!(
+                    call.callee,
+                    tero_core::Callee::Function(_) | tero_core::Callee::Closure(_)
+                ) =>
+            {
                 let failures = self.tail_failures.as_ref()?;
                 if call
                     .on_failure

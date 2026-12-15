@@ -20,7 +20,7 @@ fn f0 main() -> ExitCode
     yield l2!
   }
 fn f1 main.closure0(l0: Int) -> Int
-  kind FunctionValue; suspends false; tail_group -
+  kind FunctionValue; suspends false; tail_group 0
   instance main#0.closure0 <> []
   evidence []; captures []; fails []
   local l0 n: Int scalar
@@ -30,11 +30,11 @@ fn f1 main.closure0(l0: Int) -> Int
     yield l1!
   }
 fn f2 apply(l0: (Int) => Int, l1: Int) -> Int
-  kind Declared; suspends false; tail_group -
+  kind Declared; suspends false; tail_group 0
   instance apply <> [direct]
   evidence []; captures []; fails []
   local l0 change: (Int) => Int borrowed
   local l1 value: Int scalar
   body source {
-    yield call closure l0!(l1!) -> Int
+    tailcall call closure l0!(l1!) -> Int modes []
   }
