@@ -174,6 +174,25 @@ fn int_overflow_in_a_pure_prelude_call_is_a_compile_error() {
 }
 
 #[test]
+fn int_sum_checks_each_addition_left_to_right() {
+    let source = "let total = Int.sum([9_223_372_036_854_775_807i, 1i, -1i]);\n";
+    let outcome = check_source(source);
+    assert_eq!(outcome.rules(), [COMPILE_TIME], "{}", outcome.render());
+    assert!(outcome.render().contains("[prelude.int.defects]"));
+    assert_eq!(
+        outcome.diagnostics[0].span.start as usize,
+        source.find("Int.sum").unwrap()
+    );
+    assert_eq!(
+        only(
+            "let total = Int.sum([9_223_372_036_854_775_807i, -1i, 1i]);\n",
+            "total"
+        ),
+        Value::Int(i64::MAX)
+    );
+}
+
+#[test]
 fn int_remainder_has_the_sign_of_the_dividend() {
     let source = "let a = Int.remainder(7i, 2i);\nlet b = Int.abs(7i);\n";
     assert_eq!(only(source, "a"), Value::Int(1));

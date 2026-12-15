@@ -138,7 +138,9 @@ See [expressions.arithmetic.no_remainder].
 
 [prelude.int.division] **Provisional.** `Int.remainder` has the sign of `value`: `Int.remainder(-7i, 2i)` is `-1i`. `Int.modulo` has the sign of `divisor`: `Int.modulo(-7i, 2i)` is `1i`. `Int.floor_divide` rounds toward negative infinity: `Int.floor_divide(-7i, 2i)` is `-4i`. A result outside the range of `Int`, such as `Int.floor_divide(Int.min_value(), -1i)`, is a defect ([memory.defect.overflow]).
 
-[prelude.int.defects] **Provisional.** These calls are defects: `Int.abs` of `Int.min_value()`; `Int.power` with a negative exponent, or with a result outside the range of `Int`; `Int.sum` and `Int.product` when the result is outside the range of `Int`; `Int.shift_left` and `Int.shift_right` with a `count` outside 0 to 63.
+[prelude.int.defects] **Provisional.** These calls are defects: `Int.abs` of `Int.min_value()`; `Int.power` with a negative exponent, or with a result outside the range of `Int`; `Int.shift_left` and `Int.shift_right` with a `count` outside 0 to 63.
+
+`Int.sum` starts at `0i` and adds each item from left to right. `Int.product` starts at `1i` and multiplies by each item from left to right. An implementation must check the result of each addition or multiplication. The first result outside the range of `Int` is a defect, even if later items would bring the result back into range. This includes a later `0i` in a product.
 
 [prelude.int.bits] **Provisional.** The bit functions treat an `Int` as 64-bit two's complement. `Int.shift_left` drops the bits moved past bit 63, and it isn't a defect. `Int.shift_right` keeps the sign: `Int.shift_right(-8i, 1i)` is `-4i`.
 

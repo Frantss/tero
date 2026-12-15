@@ -1190,11 +1190,24 @@ fn the_sum_of_an_array_of_ints_or_decimals_is_checked() {
             ("say(total([5i, -7i]))", "-2"),
             ("say(total(no_ints()))", "0"),
             ("say(total([max(), min()]))", "-1"),
-            ("say(total([max(), -1i, 1i]))", "9223372036854775807"),
             ("say_decimal(decimal_total([1.5d, 2.25d, 0.10d]))", "3.85"),
             ("say_decimal(decimal_total([-1.50d]))", "-1.50"),
             ("say_decimal(decimal_total(no_decimals()))", "0.0"),
         ],
+    );
+}
+
+#[test]
+fn int_sum_checks_each_addition_left_to_right() {
+    assert_defect_at(
+        SUM_FUNCTIONS,
+        "  let r = say(total([max(), 1i, -1i]));\n  Console.print(r);\n",
+        "prelude.int.defects",
+        "Int.sum(items)",
+    );
+    assert_prints(
+        SUM_FUNCTIONS,
+        &[("say(total([max(), -1i, 1i]))", "9223372036854775807")],
     );
 }
 

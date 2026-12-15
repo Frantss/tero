@@ -512,7 +512,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [prelude.number.clamp] | Provisional | defect | clamp must not be given a low greater than high |
 | [prelude.int.radix] | Provisional | defect | Int.to_string_radix and Int.parse_radix must get a radix from 2 to 36 |
 | [prelude.int.division] | Provisional | defect | Int.floor_divide must not give a result outside the range of Int |
-| [prelude.int.defects] | Provisional | defect | Int.abs of the smallest Int, a negative or overflowing Int.power, an overflowing sum or product, and a shift count outside 0 to 63 are defects |
+| [prelude.int.defects] | Provisional | defect | Int.abs of the smallest Int, a negative or overflowing Int.power, the first overflow in a left-to-right Int.sum or Int.product, and a shift count outside 0 to 63 are defects |
 | [prelude.int.gcd] | Provisional | defect | Int.gcd must not give 2^63 |
 | [prelude.float.to_fixed] | Provisional | defect | Float.to_fixed must not get a negative number of decimals |
 | [prelude.decimal.round] | Provisional | defect | Decimal.round and Decimal.round_half_up must get places from 0 to 28 |

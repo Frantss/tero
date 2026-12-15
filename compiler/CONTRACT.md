@@ -1886,6 +1886,8 @@ Only these checks are deferred from a generic definition to its uses:
 
 Evaluates each constant to a `Value` with the intrinsics' compile-time implementations (T8 provides Decimal and time arithmetic in `tero_base::decimal` and `text`). A failure during evaluation, or a cycle, is [bindings.constant.compile_time].
 
+`Int.sum` checks each addition from left to right, as at run time. The first overflow gives [bindings.constant.compile_time] at the call and cites [prelude.int.defects]. The same rule applies to each multiplication in `Int.product` (Common, M4).
+
 ### 5.7 Specialisation and reachability
 
 `whole_program` computes `reachable` from `main` (and from every test in a test build). When an instance needs an instance whose type arguments strictly contain its own (`grow<T>` calling `grow<Array<T>>`), the compiler reports `Diagnostic::unsupported` with [modules.program.specialise] at the call (question 4).

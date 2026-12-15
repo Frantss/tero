@@ -1121,7 +1121,7 @@ target = "tero_check/machine_typing"
 tags = ["correctness"]
 [[kind]]
 target = "tero_check/constants"
-cases = "^explicit_defect_"
+cases = "^(explicit_defect_|int_sum_)"
 tags = ["conformance", "regression"]
 [[kind]]
 target = "tero_check/constants"
@@ -1450,6 +1450,10 @@ tags = ["correctness"]
 [[kind]]
 target = "tero_web/numbers"
 tags = ["correctness"]
+[[kind]]
+target = "tero_web/numbers"
+cases = "^int_sum_"
+tags = ["conformance", "regression"]
 [[kind]]
 target = "tero_web/closures"
 tags = ["correctness"]
