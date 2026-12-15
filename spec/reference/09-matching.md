@@ -247,7 +247,7 @@ fn bucket(code: String) -> String {
 
 ## 9.5 Variant and record patterns
 
-Status: Open.
+Status: Draft.
 
 See [types.variant.qualified].
 
@@ -261,7 +261,7 @@ See [types.variant.qualified].
 
 [matching.record.shorthand] **Approved.** A field written alone, `{ sent_on }`, binds the field's value to a name equal to the field name. `field: Pattern` matches the field's value against the pattern, which may be a name: `{ email: queued }`.
 
-[matching.record.field_order] **Open.** It is not decided whether the fields in a pattern must follow the order of the type declaration.
+[matching.record.field_order] **Provisional.** The fields of a record or variant pattern may be listed in any order, as the fields of a record value may be. The name of a field, not its place in the pattern, decides which field a pattern matches, so the order changes neither what matches nor what a name binds. The other rules hold as before: a pattern without `...` lists every field ([matching.record.all_fields]), a name is bound once ([names.shadow.none]), and the values of a record value are still evaluated in the order they are written ([expressions.order.operands]). Record values have no order rule either, so this adds no restriction to them.
 
 [matching.brand.pattern] **Provisional.** A brand is matched as it is built ([types.brand.build]): `InvoiceId { value }` binds the wrapped value and `InvoiceId { value: p }` matches it with the pattern `p`.
 
@@ -271,6 +271,22 @@ fn Stage.sent_on(stage: Stage) -> Option<Date> {
   return match stage {
     Stage.Final { sent_on } => Option.Some { value: sent_on },
     Stage.NotDue | Stage.Gentle | Stage.Firm => Option.None,
+  };
+}
+```
+
+```tero
+// Valid
+fn Invoice.label(invoice: Invoice) -> String {
+  return match invoice {
+    Invoice { due_date, amount, id } => "{id} owes {amount} on {due_date}",
+  };
+}
+
+fn Invoice.rebuilt(invoice: Invoice) -> Invoice {
+  return match invoice {
+    Invoice { due_date, id, amount: 0.0d } => Invoice { due_date, amount: 0.0d, id },
+    Invoice { due_date, id, amount } => Invoice { amount, due_date, id },
   };
 }
 ```

@@ -2770,7 +2770,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [matching.range.types] | A | Provisional: a range has Int or Decimal bounds, and both bounds have one type (parser). A Float or String bound is a compile error. A Decimal range is `Test::DecimalRange`; an open end is the smallest or largest Decimal. A range pattern after `any` takes either type, as the grammar says; test generation is not built. |
 | [matching.range.empty] | A | Provisional: a range whose lower bound is above its upper bound is a compile error. |
 | [matching.variant.braces] | A | Provisional: a variant with fields matched without braces is a compile error. |
-| [matching.record.field_order] | N | No diagnostic. |
+| [matching.record.field_order] | A | Provisional: the fields of a record or variant pattern may be listed in any order, as in a record value; fields are matched by name through their declared index, so the order changes no plan. No diagnostic. |
 | [matching.brand.pattern] | A | Provisional: `Brand { value }` and `Brand { value: p }` match the wrapped value. |
 | [matching.array.rest_position] | A | Provisional: an array pattern has at most one `...`, anywhere among its items, with an optional name; a second `...` is a compile error (parser). `ArrayRest.position` counts the items before it. |
 | [matching.template.alone] | A | Provisional: a template of one placeholder is a compile error. |

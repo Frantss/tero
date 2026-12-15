@@ -1,0 +1,51 @@
+from "@tero/host" import { Console, native_console };
+
+type Line = { label: String, count: Int, price: Decimal };
+
+type Move =
+  | Shift { start: Int, stop: Int }
+  | Stay;
+
+needs Console
+fn label_of(text: String) -> String {
+  Console.print(text);
+  return text;
+}
+
+needs Console
+fn count_of(text: String, value: Int) -> Int {
+  Console.print(text);
+  return value;
+}
+
+needs Console
+fn price_of(text: String, value: Decimal) -> Decimal {
+  Console.print(text);
+  return value;
+}
+
+fn describe(line: Line) -> String {
+  return match line {
+    Line { price: 0.0d, label, count: _ } => "{label} is free",
+    Line { price, count: 1i, label } => "one {label} at {price}",
+    Line { count, price, label } => "{count} {label} at {price}",
+  };
+}
+
+fn distance(move: Move) -> Int {
+  return match move {
+    Move.Shift { stop, start } => stop - start,
+    Move.Stay => 0i,
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let pens = Line { price: price_of("price", 2.50d), count: count_of("count", 3i), label: label_of("label") };
+  Console.print(describe(pens));
+  Console.print(describe(Line { count: 5i, price: 0.0d, label: "gift" }));
+  Console.print(describe(Line { count: 1i, label: "pen", price: 1.25d }));
+  let moved = distance(Move.Shift { stop: 9i, start: 4i });
+  Console.print("{moved}");
+  return ExitCode.Success;
+}

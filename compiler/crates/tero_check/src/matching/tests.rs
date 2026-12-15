@@ -500,6 +500,80 @@ fn two_values(arms: &str) -> String {
     format!("fn pick(x: Int, y: Int) -> Int {{\n  return match x, y {{ {arms} }};\n}}\n")
 }
 
+const LINE: &str = "type Line = { label: String, count: Int, price: Decimal };\ntype Move = | Shift { start: Int, stop: Int } | Stay;\n";
+
+fn with_line(body: &str) -> String {
+    format!("{LINE}{body}")
+}
+
+#[test]
+fn the_fields_of_a_record_or_variant_pattern_may_come_in_any_order() {
+    accepts(&with_line(
+        "fn pick(line: Line, move: Move) -> Int {
+  let size = match line {
+    Line { price, count, label } => count + Array.length([label]) + Array.length([price]),
+  };
+  let step = match move {
+    Move.Shift { stop, start } => stop - start,
+    Move.Stay => 0i,
+  };
+  return size + step;
+}
+",
+    ));
+}
+
+#[test]
+fn a_reordered_pattern_changes_no_omission_or_duplicate_rule() {
+    let omitted = diagnostics(&with_line(
+        "fn pick(line: Line) -> Int {\n  return match line { Line { price: _, label: _ } => 1i };\n}\n",
+    ));
+    assert_eq!(
+        omitted.iter().map(|d| d.code).collect::<Vec<_>>(),
+        [Code::Rule(matching::record::ALL_FIELDS)],
+        "{omitted:#?}"
+    );
+    accepts(&with_line(
+        "fn pick(line: Line) -> Int {\n  return match line { Line { price: _, label: _, ... } => 1i };\n}\n",
+    ));
+    let twice = diagnostics(&with_line(
+        "fn pick(line: Line) -> Int {\n  return match line { Line { count, label: _, count, price: _ } => count };\n}\n",
+    ));
+    assert_eq!(
+        twice.iter().map(|d| d.code).collect::<Vec<_>>(),
+        [Code::Rule(tero_rules::names::shadow::NONE)],
+        "{twice:#?}"
+    );
+}
+
+#[test]
+fn a_reordered_pattern_covers_and_overlaps_like_one_in_declaration_order() {
+    let arms = |first: &str, second: &str| {
+        with_line(&format!(
+            "fn pick(line: Line) -> Int {{\n  return match line {{ {first} => 1i, {second} => 2i }};\n}}\n"
+        ))
+    };
+    accepts(&arms(
+        "Line { count: ..=0i, label: _, price: _ }",
+        "Line { price: _, count: 1i.., label: _ }",
+    ));
+    rejects(
+        &arms(
+            "Line { label: _, count: _, price: _ }",
+            "Line { price: _, label: _, count: _ }",
+        ),
+        arm::UNREACHABLE,
+    );
+    let hole = rejects(
+        &arms(
+            "Line { count: ..=0i, price: _, label: _ }",
+            "Line { price: _, count: 2i.., label: _ }",
+        ),
+        coverage::COMPLETE,
+    );
+    assert!(hole.message.contains("count: 1i"), "{}", hole.message);
+}
+
 #[test]
 fn an_or_pattern_stays_inside_one_column_and_no_form_joins_rows() {
     accepts(&two_values("0i | 1i, 0i..=8i => 1i, _, _ => 0i"));
