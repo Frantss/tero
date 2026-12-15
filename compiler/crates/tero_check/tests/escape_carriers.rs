@@ -2,7 +2,7 @@ mod app;
 
 use app::*;
 
-const ESCAPE: &str = "[capabilities.lambda.escape] unsupported";
+const PARAMETER: &str = "[capabilities.lambda.escape_check]";
 const DECLARATIONS: &str = "type Oops =\n  | Broken;\n\ntype Job = {\n  run: () => Unit,\n};\n\ntype Counter = {\n  n: Int,\n};\n\nfn keep<T>(value: T) -> T {\n  return value;\n}\n\nfn wrap<T>(value: T) -> Option<T> {\n  return Option.Some { value };\n}\n\nfn pure_task() -> () => Unit {\n  return () => ();\n}\n\nfails Oops\nfn risky() -> () => Unit {\n  return match true {\n    true => () => (),\n    false => fail Oops.Broken,\n  };\n}\n\nfails Oops\nfn risky_count() -> Int {\n  return match true {\n    true => 1i,\n    false => fail Oops.Broken,\n  };\n}\n\neffect Greeter {\n  greet(name: String) -> Unit;\n}\n\nhandler quiet_greeter() -> Greeter {\n  greet(name) {\n    let _ = name;\n  }\n}\n\n";
 
 fn printing(setup: &str, carrier: &str) -> String {
@@ -33,8 +33,8 @@ fn leaks_each(
     printing_carrier: &str,
     parameter_carrier: &str,
 ) {
-    rejected(&printing(printing_setup, printing_carrier), &[ESCAPE]);
-    rejected(&parameter(parameter_setup, parameter_carrier), &[ESCAPE]);
+    rejected(&printing(printing_setup, printing_carrier), &[STORED]);
+    rejected(&parameter(parameter_setup, parameter_carrier), &[PARAMETER]);
 }
 
 const STORED: &str = "[capabilities.lambda.escape]";
@@ -52,7 +52,7 @@ fn a_match_carries_a_function_value() {
         &format!("match true {{ true => match false {{ _ => {PRINT} }}, false => pure_task() }}"),
         "match true { true => match false { _ => f }, false => pure_task() }",
     );
-    rejected(&parameter("", "match f { g => g }"), &[ESCAPE]);
+    rejected(&parameter("", "match f { g => g }"), &[PARAMETER]);
 }
 
 #[test]
@@ -74,7 +74,7 @@ fn a_block_value_carries_a_function_value() {
 fn a_function_value_that_calls_one_carries_it() {
     rejected(
         &printing(&format!("let say = {PRINT};"), "() => say()"),
-        &[ESCAPE],
+        &[STORED],
     );
 }
 
@@ -85,11 +85,11 @@ fn a_catch_block_carries_a_function_value() {
             "",
             &format!("catch {{ let _ = try risky_count(); return {PRINT}; }}"),
         ),
-        &[ESCAPE],
+        &[STORED],
     );
     rejected(
         &parameter("", "catch { let _ = try risky_count(); return f; }"),
-        &[ESCAPE],
+        &[PARAMETER],
     );
 }
 
@@ -114,7 +114,7 @@ fn a_with_block_carries_a_function_value_out_of_its_region() {
         "with quiet_greeter() { return () => Greeter.greet(\"x\"); }",
     ));
     assert!(
-        carried.iter().any(|finding| finding == ESCAPE
+        carried.iter().any(|finding| finding == STORED
             || finding == "[capabilities.with.region] unsupported"),
         "{carried:?}"
     );
@@ -123,7 +123,7 @@ fn a_with_block_carries_a_function_value_out_of_its_region() {
             "",
             "with quiet_greeter() { Greeter.greet(\"x\"); return f; }",
         ),
-        &[ESCAPE],
+        &[PARAMETER],
     );
 }
 

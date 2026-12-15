@@ -589,25 +589,24 @@ impl<'a> Walker<'_, 'a> {
             ExprKind::Name(name) => self.stored_name(name, expr.span),
             ExprKind::Function { .. } => self.escaping_function(expr),
             ExprKind::Call(_) | ExprKind::Pipe { .. } | ExprKind::Try { .. } => {
-                self.escaping_value(expr)
+                self.check_stored_reach(expr.span, self.reach(expr))
             }
             _ => {}
         }
     }
 
-    fn escaping_value(&mut self, expr: &Expr) {
-        let reach = self.reach(expr);
+    fn check_stored_reach(&mut self, span: Span, reach: Reach) {
         if !reach.capabilities.is_empty() {
             self.diagnostics.push(Diagnostic::rule(
                 tero_rules::capabilities::lambda::ESCAPE,
-                expr.span,
-                "a function value that uses capabilities, handed back by this call, is stored or returned",
+                span,
+                "a stored or returned function value must use no capabilities",
             ));
         } else if reach.parameter || reach.captures_parameter {
             self.diagnostics.push(Diagnostic::rule(
                 tero_rules::capabilities::lambda::ESCAPE_CHECK,
-                expr.span,
-                "a function parameter, handed back by this call, is stored or returned",
+                span,
+                "a function parameter cannot be stored or returned",
             ));
         }
     }
@@ -723,7 +722,8 @@ impl<'a> Walker<'_, 'a> {
         };
         if let Some(output) = self.ctx.function_result(*parameter) {
             if self.function_type_argument(output, &info.type_args)
-                && self.stores_output(def, signature.result, output)
+                && matches!(self.ctx.typed.types.get(signature.result), Ty::Named { .. })
+                && self.comes_back(output, signature.result)
             {
                 let reach = source(self);
                 if reach.parameter {
@@ -737,17 +737,11 @@ impl<'a> Walker<'_, 'a> {
             }
             return;
         }
-        if matches!(self.ctx.typed.types.get(signature.result), Ty::Param { .. })
-            || !self.comes_back(*parameter, signature.result)
-            || !source(self).may_use_capabilities()
+        if !matches!(self.ctx.typed.types.get(signature.result), Ty::Param { .. })
+            && self.comes_back(*parameter, signature.result)
         {
-            return;
+            self.check_stored_reach(span, source(self));
         }
-        self.diagnostics.push(Diagnostic::unsupported(
-            tero_rules::capabilities::lambda::ESCAPE,
-            span,
-            "a function value that uses capabilities, or that was passed in, given where a type parameter takes its type",
-        ));
     }
 }
 
@@ -771,25 +765,6 @@ impl Walker<'_, '_> {
         arguments
             .get(*index as usize)
             .is_some_and(|ty| self.ctx.is_function_type(*ty))
-    }
-
-    fn stores_output(&self, callee: DefId, result: TyId, output: TyId) -> bool {
-        let Some(builtins) = self.ctx.typed.builtins else {
-            return false;
-        };
-        let Ty::Named { def, args } = self.ctx.typed.types.get(result) else {
-            return false;
-        };
-        [
-            builtins.array,
-            builtins.map,
-            builtins.set,
-            builtins.option,
-            builtins.result,
-        ]
-        .contains(def)
-            && self.ctx.def(callee).module == self.ctx.def(*def).module
-            && args.contains(&output)
     }
 
     fn comes_back(&self, parameter: TyId, result: TyId) -> bool {

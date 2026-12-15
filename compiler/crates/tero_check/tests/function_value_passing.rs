@@ -4,7 +4,6 @@ use app::*;
 
 const STORED: &str = "[capabilities.lambda.escape]";
 const STORED_PARAMETER: &str = "[capabilities.lambda.escape_check]";
-const NESTED: &str = "[capabilities.lambda.escape] unsupported";
 const DECLARATIONS: &str = "type Job = {\n  run: () => Unit,\n};\n\nfn same<T>(value: T) -> T {\n  return value;\n}\n\nfn wrap<T>(value: T) -> Option<T> {\n  return Option.Some { value };\n}\n\nfn call_twice(act: () => Unit) -> Unit {\n  act();\n  act();\n}\n\n";
 const PRINT: &str = "() => Console.print(\"hi\")";
 
@@ -108,15 +107,15 @@ fn what_comes_back_from_a_generic_identity_is_still_not_stored_or_returned() {
         &program(&format!(
             "let say = same({PRINT});\n  let _ = Array.append([], say);"
         )),
-        &[NESTED],
+        &[STORED],
     );
     rejected(
         &program(&format!(
             "let _ = Array.append([], same({PRINT}) |> same(%) |> same(%));"
         )),
-        &[NESTED],
+        &[STORED],
     );
-    rejected(&program(&format!("let _ = wrap({PRINT});")), &[NESTED]);
+    rejected(&program(&format!("let _ = wrap({PRINT});")), &[STORED]);
     rejected(
         &console_program(
             &format!(
@@ -140,7 +139,7 @@ fn what_a_function_value_hands_back_is_not_stored_either() {
         &program(&format!(
             "let f = () => {PRINT};\n  let g = f();\n  let _ = Array.append([], g);"
         )),
-        &[NESTED],
+        &[STORED],
     );
 }
 
@@ -350,5 +349,90 @@ fn map_stores_variant_payloads_like_direct_construction() {
     );
     accepted(&program(
         "let _ = Option.map(Option.Some { value: 1i }, (n) => () => n);\n  let _ = Result.map(Result.Ok<Int, Int> { value: 1i }, (n) => Console.print(\"{n}\"));",
+    ));
+}
+
+const CONTAINERS: &str = r#"type Parcel<T> = {
+  value: T,
+};
+
+type Choice<T> =
+  | Selected { value: T }
+  | Empty;
+
+fn pack<T>(value: T) -> Parcel<T> {
+  return Parcel { value };
+}
+
+fn choose<T>(value: T) -> Choice<T> {
+  return Choice.Selected { value };
+}
+
+fn build<T>(make: () => T) -> Parcel<Choice<T>> {
+  return pack(choose(make()));
+}
+"#;
+
+#[test]
+fn callback_results_stored_in_user_containers_obey_the_direct_storage_rules() {
+    let declarations = format!("{DECLARATIONS}{CONTAINERS}");
+    for call in [
+        "build(make)",
+        "make |> same(%) |> build(%)",
+        "pack(make())",
+        "make() |> same(%) |> choose(%)",
+        "Array.append([], make())",
+    ] {
+        rejected(
+            &console_program(
+                &declarations,
+                &format!("let say = {PRINT};\n  let make = () => () => say();\n  let _ = {call};"),
+            ),
+            &[STORED],
+        );
+        rejected(
+            &pure_program(
+                &format!(
+                    "{declarations}\nfn check_job(make: () => () => Unit) -> Unit {{\n  let _ = {call};\n}}\n"
+                ),
+                "",
+            ),
+            &[STORED_PARAMETER],
+        );
+    }
+    for call in [
+        "pack(act)",
+        "act |> same(%) |> choose(%)",
+        "build(() => act)",
+    ] {
+        rejected(
+            &pure_program(
+                &format!(
+                    "{declarations}\nfn check_job(act: () => Unit) -> Unit {{\n  let _ = {call};\n}}\n"
+                ),
+                "",
+            ),
+            &[STORED_PARAMETER],
+        );
+    }
+    lowers(&console_program(
+        &declarations,
+        "let _ = build(() => { Console.print(\"built\"); return () => (); });\n  let _ = choose(() => 1i);",
+    ));
+}
+
+#[test]
+fn callback_results_enter_the_task_array_but_the_task_itself_stays_local() {
+    let program = |body: &str| {
+        pure_program(
+            &format!(
+                "from \"@tero/host\" import {{ Console }};\n\nneeds Console, Tasks\nfn jobs() -> Unit {{\n  let _ = Tasks.all([1i], 1i, {body});\n}}\n"
+            ),
+            "",
+        )
+    };
+    rejected(&program("(n) => () => Console.print(\"{n}\")"), &[STORED]);
+    accepted(&program(
+        "(n) => { Console.print(\"{n}\"); return () => n; }",
     ));
 }

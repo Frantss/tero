@@ -100,7 +100,7 @@ fn accepted(source: &str) {
 }
 
 const REGION: &str = "[capabilities.with.region] unsupported";
-const ESCAPE: &str = "[capabilities.lambda.escape] unsupported";
+const PARAMETER: &str = "[capabilities.lambda.escape_check]";
 const STORED: &str = "[capabilities.lambda.escape]";
 
 #[test]
@@ -137,7 +137,7 @@ fn a_function_value_may_use_a_handler_inside_its_region_or_leave_a_region_it_doe
 fn a_capability_using_function_value_cannot_reach_a_returned_collection_through_a_call() {
     rejected(
         "needs Console\nfn make() -> Array<() => Unit> {\n  return Array.append([], () => Console.print(\"x\"));\n}\n\nfn main() -> ExitCode {\n  with native_console();\n  let jobs = make();\n  let _ = Array.length(jobs);\n  return ExitCode.Success;\n}\n",
-        &[ESCAPE],
+        &[STORED],
     );
 }
 
@@ -148,17 +148,17 @@ fn a_capability_using_function_value_cannot_pass_through_a_type_parameter() {
         &format!(
             "needs Console\nfn make() -> Option<() => Unit> {{\n  return wrap(() => Console.print(\"x\"));\n}}\n{main}"
         ),
-        &[ESCAPE],
+        &[STORED],
     );
     rejected(
         &format!(
             "needs Console\nfn make() -> Option<() => Unit> {{\n  return (() => Console.print(\"x\")) |> wrap(%) |> keep(%);\n}}\n{main}"
         ),
-        &[ESCAPE],
+        &[STORED],
     );
     rejected(
         "fn make(task: () => Unit) -> Option<() => Unit> {\n  return wrap(task);\n}\n\nfn main() -> ExitCode {\n  with native_console();\n  let later = make(() => Console.print(\"x\"));\n  let _ = Option.is_some(later);\n  return ExitCode.Success;\n}\n",
-        &[ESCAPE],
+        &[PARAMETER],
     );
 }
 
