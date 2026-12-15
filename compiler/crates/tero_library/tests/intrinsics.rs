@@ -52,7 +52,7 @@ fn template_matching_is_an_intrinsic_without_a_declaration() {
 
 #[test]
 fn an_intrinsic_function_never_takes_a_function_value() {
-    let with_callbacks: Vec<String> = [StdModule::Prelude, StdModule::Host]
+    let with_callbacks: Vec<String> = [StdModule::Prelude, StdModule::Host, StdModule::Test]
         .into_iter()
         .flat_map(|module| {
             module_declarations(module)

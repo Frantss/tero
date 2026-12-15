@@ -171,4 +171,9 @@ pub static FILES: &[LibraryFile] = &[
         path: "@tero/host/tasks.tero",
         text: include_str!("tero/host/tasks.tero"),
     },
+    LibraryFile {
+        module: StdModule::Test,
+        path: "@tero/test/expect.tero",
+        text: include_str!("tero/test/expect.tero"),
+    },
 ];

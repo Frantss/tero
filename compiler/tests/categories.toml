@@ -672,6 +672,14 @@ target = "tero_library/strict"
 categories = ["library.prelude"]
 
 [[unit]]
+target = "tero_library/expect"
+categories = ["library.prelude", "conformance.harness"]
+
+[[unit]]
+target = "tero_check/expect"
+categories = ["library.prelude", "failures"]
+
+[[unit]]
 target = "tero_library/callbacks"
 categories = ["library.prelude", "collections-strings.arrays.core"]
 
@@ -1424,6 +1432,12 @@ tags = ["conformance"]
 target = "tero_library/strict"
 tags = ["correctness"]
 [[kind]]
+target = "tero_library/expect"
+tags = ["conformance", "correctness"]
+[[kind]]
+target = "tero_check/expect"
+tags = ["correctness", "diagnostics"]
+[[kind]]
 target = "tero_library/callbacks"
 tags = ["correctness", "performance"]
 [[kind]]
@@ -1885,6 +1899,9 @@ glob = "compiler/crates/tero_library/src/tero/host/net.tero"
 categories = ["library"]
 [[path]]
 glob = "compiler/crates/tero_library/src/tero/host/fs.tero"
+categories = ["library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/test/expect.tero"
 categories = ["library"]
 [[path]]
 glob = "compiler/crates/tero_library/src/tero/build/build.tero"

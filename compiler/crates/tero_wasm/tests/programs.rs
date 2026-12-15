@@ -612,6 +612,45 @@ fn what_the_emitter_cannot_lower_is_reported_with_its_span() {
 }
 
 #[test]
+fn the_expect_checks_are_reported_as_not_lowered_yet_with_their_span() {
+    use tero_library::IntrinsicFunction as Check;
+    for check in [
+        Check::ExpectEqual,
+        Check::ExpectNotEqual,
+        Check::ExpectAtMost,
+        Check::ExpectAtLeast,
+        Check::ExpectContains,
+        Check::ExpectOk,
+        Check::ExpectErr,
+        Check::ExpectFails,
+        Check::ExpectSomeValue,
+        Check::ExpectNone,
+    ] {
+        let checking = Expr::Call(Call {
+            callee: tero_core::Callee::Intrinsic(check),
+            args: vec![string("a"), string("a")],
+            evidence: vec![],
+            result: INT,
+            on_failure: vec![],
+            suspends: false,
+            defects: vec![],
+            span: main_span(),
+        });
+        let main = console_main(&[("checked", INT)], vec![let_(1, checking)], exit_success());
+        let error =
+            tero_wasm::emit(&program(vec![main], 0), &sources()).expect_err("not lowered yet");
+        assert_eq!(
+            error,
+            EmitError::NotImplemented {
+                feature: "this library function",
+                span: Some(main_span()),
+            },
+            "{check:?}"
+        );
+    }
+}
+
+#[test]
 fn a_program_with_no_entry_function_is_an_internal_error_not_a_panic() {
     let error = tero_wasm::emit(&program(Vec::new(), 0), &sources()).expect_err("no entry");
     assert!(matches!(error, EmitError::Internal(_)), "{error:?}");

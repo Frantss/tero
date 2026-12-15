@@ -58,7 +58,7 @@ fn library_paths_are_unique_and_inside_their_module() {
 
 #[test]
 fn no_function_is_declared_twice() {
-    for module in [StdModule::Prelude, StdModule::Host] {
+    for module in [StdModule::Prelude, StdModule::Host, StdModule::Test] {
         let names: Vec<String> = library_functions(module)
             .into_iter()
             .map(|(name, _)| name)

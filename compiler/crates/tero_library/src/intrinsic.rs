@@ -188,6 +188,16 @@ pub enum IntrinsicFunction {
     BytesGet,
     BytesSlice,
     BytesConcat,
+    ExpectEqual,
+    ExpectNotEqual,
+    ExpectAtMost,
+    ExpectAtLeast,
+    ExpectContains,
+    ExpectOk,
+    ExpectErr,
+    ExpectFails,
+    ExpectSomeValue,
+    ExpectNone,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -237,7 +247,7 @@ use HostCapability as Host;
 use Intrinsic::{Function, NativeHandler, Type};
 use IntrinsicFunction as Fun;
 use IntrinsicType as Ty;
-use StdModule::{Host as HostModule, Prelude};
+use StdModule::{Host as HostModule, Prelude, Test};
 
 const INT_DEFECTS: &[RuleId] = &[tero_rules::prelude::int::DEFECTS];
 const DECIMAL_ROUND: &[RuleId] = &[tero_rules::prelude::decimal::ROUND];
@@ -637,6 +647,16 @@ pub static INTRINSICS: &[IntrinsicEntry] = &[
     entry(HostModule, "Bytes.get", Function(Fun::BytesGet)),
     entry(HostModule, "Bytes.slice", Function(Fun::BytesSlice)),
     entry(HostModule, "Bytes.concat", Function(Fun::BytesConcat)),
+    entry(Test, "Expect.equal", Function(Fun::ExpectEqual)),
+    entry(Test, "Expect.not_equal", Function(Fun::ExpectNotEqual)),
+    entry(Test, "Expect.at_most", Function(Fun::ExpectAtMost)),
+    entry(Test, "Expect.at_least", Function(Fun::ExpectAtLeast)),
+    entry(Test, "Expect.contains", Function(Fun::ExpectContains)),
+    entry(Test, "Expect.ok", Function(Fun::ExpectOk)),
+    entry(Test, "Expect.err", Function(Fun::ExpectErr)),
+    entry(Test, "Expect.fails", Function(Fun::ExpectFails)),
+    entry(Test, "Expect.some_value", Function(Fun::ExpectSomeValue)),
+    entry(Test, "Expect.none", Function(Fun::ExpectNone)),
     entry(HostModule, "native_console", NativeHandler(Host::Console)),
     entry(HostModule, "native_random", NativeHandler(Host::Random)),
     entry(HostModule, "native_http", NativeHandler(Host::Http)),

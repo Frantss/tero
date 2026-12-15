@@ -1,6 +1,6 @@
 use tero_ast::{NodeIdGen, Program};
 use tero_base::{BuildMode, Diagnostic, Diagnostics, FileKind, Origin, SourceMap, VirtualProject};
-use tero_library::StdModule;
+use tero_library::{Intrinsic, IntrinsicFunction, StdModule};
 use tero_project::{ModuleId, ModuleInfo, ModuleKind, ProjectGraph, ResolvedImport};
 use tero_resolve::{DefKind, Res, Resolved, resolve};
 use tero_rules::{expressions, functions, names, prelude, types};
@@ -639,4 +639,83 @@ fn an_import_used_only_in_a_sibling_file_is_unused_in_its_own_file_in_source() {
         rules.contains(&"modules.import.unused".to_string()),
         "{rules:?}"
     );
+}
+
+const EXPECT_IMPORT: &str = "from \"@tero/test\" import { Expect, ExpectFailure };\n\n";
+
+const EXPECT_CHECKS: [(&str, IntrinsicFunction); 10] = [
+    ("equal", IntrinsicFunction::ExpectEqual),
+    ("not_equal", IntrinsicFunction::ExpectNotEqual),
+    ("at_most", IntrinsicFunction::ExpectAtMost),
+    ("at_least", IntrinsicFunction::ExpectAtLeast),
+    ("contains", IntrinsicFunction::ExpectContains),
+    ("ok", IntrinsicFunction::ExpectOk),
+    ("err", IntrinsicFunction::ExpectErr),
+    ("fails", IntrinsicFunction::ExpectFails),
+    ("some_value", IntrinsicFunction::ExpectSomeValue),
+    ("none", IntrinsicFunction::ExpectNone),
+];
+
+fn expect_user(body: &str) -> Compiled {
+    app(&format!("{EXPECT_IMPORT}{body}"))
+}
+
+#[test]
+fn the_test_module_exports_expect_and_its_failure_type_in_source() {
+    expect_user("fails ExpectFailure\nfn one() -> Unit {\n  try Expect.equal(1i, 1i);\n}").clean();
+}
+
+#[test]
+fn every_check_of_the_test_module_is_a_catalogued_intrinsic_of_the_expect_namespace_in_source() {
+    let compiled =
+        expect_user("fails ExpectFailure\nfn one() -> Unit {\n  try Expect.equal(1i, 1i);\n}");
+    compiled.clean();
+    let namespaced: Vec<(&str, Option<Intrinsic>)> = compiled
+        .resolved
+        .defs
+        .iter()
+        .filter(|def| {
+            def.namespace
+                .is_some_and(|namespace| compiled.resolved.def(namespace).name == "Expect")
+        })
+        .map(|def| (def.name.as_str(), def.intrinsic))
+        .collect();
+    assert_eq!(namespaced.len(), EXPECT_CHECKS.len(), "{namespaced:?}");
+    for (name, function) in EXPECT_CHECKS {
+        assert!(
+            namespaced.contains(&(name, Some(Intrinsic::Function(function)))),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn expect_needs_an_import_in_source() {
+    let compiled = app("fails ExpectFailure\nfn one() -> Unit {\n  try Expect.equal(1i, 1i);\n}");
+    assert_eq!(
+        compiled.rules(),
+        vec!["prelude.no_import", "modules.import.type_namespace"],
+        "{}",
+        compiled.rendered()
+    );
+}
+
+#[test]
+fn a_program_cannot_declare_a_function_in_the_expect_namespace_in_source() {
+    let compiled = expect_user(
+        "fn Expect.extra() -> Unit {\n  let _ = ExpectFailure.Mismatch { path: \"\", expected: \"\", actual: \"\" };\n}",
+    );
+    assert_eq!(compiled.only(), functions::namespace::OWNER_MODULE.as_str());
+}
+
+#[test]
+fn a_program_cannot_declare_its_own_expect_next_to_the_import_in_source() {
+    let compiled = expect_user("type Expect = {};\n");
+    assert_eq!(compiled.rules()[0], names::space::PASCAL_TOP.as_str());
+}
+
+#[test]
+fn the_test_module_declares_no_other_name_in_source() {
+    let compiled = app("from \"@tero/test\" import { Expects };\n");
+    assert_eq!(compiled.only(), "modules.visible.declarations");
 }

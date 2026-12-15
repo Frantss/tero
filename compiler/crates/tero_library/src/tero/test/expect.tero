@@ -1,0 +1,34 @@
+type ExpectFailure =
+  | Mismatch { path: String, expected: String, actual: String };
+
+opaque type Expect = {};
+
+fails ExpectFailure
+fn Expect.equal<T>(actual: T, expected: T) -> Unit;
+
+fails ExpectFailure
+fn Expect.not_equal<T>(actual: T, expected: T) -> Unit;
+
+fails ExpectFailure
+fn Expect.at_most<T>(actual: T, limit: T) -> Unit;
+
+fails ExpectFailure
+fn Expect.at_least<T>(actual: T, limit: T) -> Unit;
+
+fails ExpectFailure
+fn Expect.contains<T>(items: Array<T>, item: T) -> Unit;
+
+fails ExpectFailure
+fn Expect.ok<T, E>(result: Result<T, E>) -> T;
+
+fails ExpectFailure
+fn Expect.err<T, E>(result: Result<T, E>) -> E;
+
+fails ExpectFailure
+fn Expect.fails<T, E>(result: Result<T, E>, expected: E) -> Unit;
+
+fails ExpectFailure
+fn Expect.some_value<T>(option: Option<T>) -> T;
+
+fails ExpectFailure
+fn Expect.none<T>(option: Option<T>) -> Unit;
