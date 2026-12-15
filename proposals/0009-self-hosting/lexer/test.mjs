@@ -1,36 +1,19 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync } from "node:fs";
+import { buildOracle } from "./oracle.mjs";
 import { basename, join, resolve } from "node:path";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { lex } from "./run.mjs";
 
 const here = import.meta.dirname;
 const compiler = resolve(process.env.COMPILER ?? `${here}/../../../../tero-compiler/compiler`);
-const temp = mkdtempSync(join(tmpdir(), "tero-lex-"));
-after(() => rmSync(temp, { recursive: true, force: true }));
 const read = path => readFileSync(path, "utf8");
-const pathFor = crate => JSON.stringify(join(compiler, "crates", crate));
-writeFileSync(join(temp, "Cargo.toml"), `
-[package]
-name = "oracle"
-version = "0.0.0"
-edition = "2024"
-[[bin]]
-name = "oracle"
-path = "oracle.rs"
-[dependencies]
-tero_base = { path = ${pathFor("tero_base")} }
-tero_lexer = { path = ${pathFor("tero_lexer")} }
-`);
-writeFileSync(join(temp, "oracle.rs"), read(join(here, "oracle.rs")));
-execFileSync("cargo", ["build", "--offline", "--quiet", "--manifest-path", join(temp, "Cargo.toml"),
-  "--target-dir", temp], { cwd: compiler });
+const oracle = buildOracle(compiler, join(here, "oracle.rs"), ["tero_base", "tero_lexer"]);
 
 const diagnostic = row => /^(rule|undecided) /.test(row);
 async function compare(text, mode = "source") {
-  const expected = execFileSync(join(temp, "debug/oracle"), [mode], { input: text, encoding: "utf8" })
+  const expected = execFileSync(oracle, [mode], { input: text, encoding: "utf8" })
     .trimEnd().split("\n");
   const actual = await lex(text, mode);
   const tokens = actual.filter(row => !diagnostic(row));
