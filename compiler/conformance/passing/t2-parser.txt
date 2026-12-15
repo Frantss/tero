@@ -6,7 +6,7 @@
 04-modules-and-projects#5
 04-modules-and-projects#6
 04-modules-and-projects#9
-05-names-and-scopes#17
+05-names-and-scopes#18
 05-names-and-scopes#8
 06-types#11
 06-types#17
@@ -44,4 +44,4 @@
 17-prelude-and-library#21
 17-prelude-and-library#6
 18-testing#3
-05-names-and-scopes#19
+05-names-and-scopes#20

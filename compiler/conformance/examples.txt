@@ -18,9 +18,9 @@
 04-modules-and-projects#21 60406d8c exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject
 05-names-and-scopes#4 49d4cb99 wrap option_invoice
 05-names-and-scopes#5 a5894b70 wrap option_invoice
-05-names-and-scopes#11 20bf4803 reference-error reads the field customer, which no declaration of Invoice gives [expressions.field.record]
-05-names-and-scopes#16 9fe24f5f wrap matched_invoices
-05-names-and-scopes#17 7abd5efc wrap matched_keyword
+05-names-and-scopes#12 20bf4803 reference-error reads the field customer, which no declaration of Invoice gives [expressions.field.record]
+05-names-and-scopes#17 9fe24f5f wrap matched_invoices
+05-names-and-scopes#18 7abd5efc wrap matched_keyword
 06-types#5 0d691f6b place app/example.tero
 06-types#21 3fc62879 place app/example.tero
 07-expressions#4 0220d24c wrap due_flag

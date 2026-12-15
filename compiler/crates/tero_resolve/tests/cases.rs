@@ -90,6 +90,7 @@ fn capabilities_machines_variants_suites_and_namespaces_are_pascal_case() {
             .iter()
             .all(|rule| *rule == names::case::PASCAL
                 || *rule == tero_rules::prelude::NO_IMPORT
+                || *rule == tero_rules::names::scope::UNKNOWN
                 || *rule == tero_rules::functions::namespace::OWNER_MODULE),
         "{:#?}",
         outcome.diagnostics

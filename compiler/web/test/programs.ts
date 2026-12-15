@@ -178,7 +178,7 @@ fn main() -> ExitCode {
 `,
   },
   {
-    phase: "names", rule: "prelude.no_import", kind: "rule", line: 5, column: 17,
+    phase: "names", rule: "names.scope.unknown", kind: "rule", line: 5, column: 17,
     main: `${HEAD}
 fn main() -> ExitCode {
   with native_console();

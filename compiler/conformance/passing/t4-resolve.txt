@@ -1,7 +1,7 @@
 05-names-and-scopes#10
-05-names-and-scopes#12
 05-names-and-scopes#13
-05-names-and-scopes#15
+05-names-and-scopes#14
+05-names-and-scopes#16
 05-names-and-scopes#2
 05-names-and-scopes#3
 05-names-and-scopes#7

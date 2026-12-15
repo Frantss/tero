@@ -3,7 +3,7 @@ mod support;
 use support::World;
 use tero_ast::{ExprKind, NodeId};
 use tero_resolve::{DefKind, LocalKind, Res};
-use tero_rules::{prelude, types};
+use tero_rules::types;
 
 #[test]
 fn parameters_and_lets_are_binders_with_their_kinds() {
@@ -90,7 +90,7 @@ fn an_interpolation_root_that_is_not_in_scope_is_rejected() {
             k.block(vec![k.ret(k.interpolated("invoice"))]),
         )]
     });
-    assert_eq!(outcome.only_rule(), prelude::NO_IMPORT);
+    assert_eq!(outcome.only_rule(), tero_rules::names::scope::UNKNOWN);
 }
 
 #[test]
@@ -217,7 +217,7 @@ fn a_type_parameter_is_not_a_type_outside_its_declaration() {
             ),
         ]
     });
-    assert_eq!(outcome.only_rule(), prelude::NO_IMPORT);
+    assert_eq!(outcome.only_rule(), tero_rules::names::scope::UNKNOWN);
 }
 
 #[test]

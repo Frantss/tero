@@ -417,7 +417,7 @@ fn a_name_from_another_module_must_be_imported() {
 fn a_name_declared_nowhere_is_not_in_scope() {
     let outcome = World::new()
         .app(|k| vec![k.function("first", &[], "Int", k.block(vec![k.ret(k.var("nowhere"))]))]);
-    assert_eq!(outcome.only_rule(), prelude::NO_IMPORT);
+    assert_eq!(outcome.only_rule(), tero_rules::names::scope::UNKNOWN);
 }
 
 #[test]

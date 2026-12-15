@@ -83,6 +83,7 @@ names.case.type_parameter T4 M1
 names.space.pascal_top T4 M1
 names.space.snake_top T4 M1
 names.space.member_unique T4 M1
+names.scope.unknown T4 M1
 names.scope.import_file T4 M1
 names.scope.let T4 M1
 names.scope.block T4 M1

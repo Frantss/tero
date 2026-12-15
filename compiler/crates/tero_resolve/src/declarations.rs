@@ -21,7 +21,7 @@ impl Resolver<'_> {
                     let rule = if self.declared_elsewhere(module, &namespace.text) {
                         functions::namespace::OWNER_MODULE
                     } else {
-                        prelude::NO_IMPORT
+                        tero_rules::names::scope::UNKNOWN
                     };
                     self.report(
                         rule,

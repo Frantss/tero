@@ -398,7 +398,7 @@ fn an_invalid_pattern_reports_no_unused_names() {
             ))]),
         )]
     });
-    assert_eq!(outcome.only_rule(), tero_rules::prelude::NO_IMPORT);
+    assert_eq!(outcome.only_rule(), tero_rules::names::scope::UNKNOWN);
 }
 
 #[test]

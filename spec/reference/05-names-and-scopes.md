@@ -145,6 +145,8 @@ Status: Draft.
 
 [names.scope.module_order] **Draft.** A top-level declaration is in scope in the whole module, before and after the place where it is declared. Forced by [modules.module.order] in chapter 4.
 
+[names.scope.unknown] **Provisional.** A name that resolves to nothing is a compile error at the name: no declaration of the module, no name that the file imports, no local name and no prelude name gives it. A name that exists in another module, and isn't imported, is [prelude.no_import] instead.
+
 See [prelude.no_import].
 
 [names.scope.import_file] **Provisional.** An import brings its names into scope in its own file only. Another file of the same module must import the names it uses.
@@ -192,6 +194,13 @@ fn total(invoice: Invoice) -> Decimal {
     return invoice.amount + tax;
   };
   return with_tax + tax;
+}
+```
+
+```tero
+// Invalid: [names.scope.unknown]
+fn total(count: Int) -> Int {
+  return count + extra;
 }
 ```
 

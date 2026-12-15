@@ -403,7 +403,7 @@ impl<'r, 'a> Walker<'r, 'a> {
             return;
         }
         self.report(
-            prelude::NO_IMPORT,
+            names::scope::UNKNOWN,
             name.span,
             format!("`{text}` is not declared in this module, not imported and not in the prelude"),
         );

@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 259 Provisional, 125 Draft and 78 Open. None is On hold.
+Every rule ID, in the order of the chapters: 992 rules, 529 Approved, 260 Provisional, 125 Draft and 78 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -267,6 +267,7 @@ Every rule ID, in the order of the chapters: 991 rules, 529 Approved, 259 Provis
 | [names.space.member_unique] | Draft | 5.2 Namespaces |
 | [names.scope.module] | Approved | 5.4 Scopes |
 | [names.scope.module_order] | Draft | 5.4 Scopes |
+| [names.scope.unknown] | Provisional | 5.4 Scopes |
 | [names.scope.import_file] | Provisional | 5.4 Scopes |
 | [names.scope.parameter] | Draft | 5.4 Scopes |
 | [names.scope.let] | Provisional | 5.4 Scopes |

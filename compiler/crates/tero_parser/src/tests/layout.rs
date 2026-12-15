@@ -129,3 +129,8 @@ fn type_arguments_take_no_trailing_comma() {
         "lexical.comma.one_line",
     );
 }
+
+#[test]
+fn a_form_no_rule_names_is_a_syntax_error_under_notation_grammar() {
+    rejects("fn f ( ) -> Unit { return 1i + ; }", "notation.grammar");
+}

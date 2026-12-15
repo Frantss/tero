@@ -107,6 +107,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [names.space.pascal_top] | Draft | compile error | Within a module, together with its imports and the prelude, a PascalCase top-level name must refer to only one type, capability or machine. |
 | [names.space.snake_top] | Draft | compile error | Within a module, together with its imports, a snake_case top-level name must refer to only one free function or handler. |
 | [names.space.member_unique] | Draft | compile error | Field names in a record, variant names in a sum type, operation names in a capability and function names in a type namespace must each be distinct. |
+| [names.scope.unknown] | Provisional | compile error | A name that resolves to nothing is an error at the name |
 | [names.scope.import_file] | Provisional | compile error | A file must import the names it uses from other modules; another file's import doesn't count |
 | [names.scope.let] | Provisional | compile error | A let name must not be used in its own value or before its statement |
 | [names.scope.block] | Draft | compile error | A name bound inside a block can't be used after the block ends |
