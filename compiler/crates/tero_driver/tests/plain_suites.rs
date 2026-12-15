@@ -349,17 +349,20 @@ fn an_integration_test_may_check_a_suite() {
 }
 
 #[test]
-fn a_case_that_starts_a_machine_makes_the_check_and_the_test_suspend() {
+fn a_case_that_starts_a_machine_makes_every_check_above_it_and_the_test_suspend() {
     let machine = "type Event =\n  | Tick;\n\nmachine Counter() -> Machine<Unit, Event, Never> {\n  start state Idle {\n    on Event.Tick => stay;\n  }\n}\n\n";
     let source = format!(
-        "{EXPECT}{machine}{SAME}suite Runs {{\n  \"starts\" {{\n    with Counter.run();\n    let address = Counter.start();\n    let _ = catch Counter.snapshot(address);\n    try Expect.equal(1i, 1i);\n  }}\n}}\n\ntest \"runs\" {{\n  check Runs;\n}}\n\ntest \"plain\" {{\n  check Same(1i);\n}}\n"
+        "{EXPECT}{machine}test \"runs\" {{\n  check Outer;\n}}\n\ntest \"plain\" {{\n  check Same(1i);\n}}\n\ntest \"nested plain\" {{\n  check Wraps;\n}}\n\nsuite Outer {{\n  \"nests\" {{\n    check Runs;\n  }}\n}}\n\nsuite Wraps {{\n  \"nests\" {{\n    check Same(2i);\n  }}\n}}\n\nsuite Runs {{\n  \"starts\" {{\n    with Counter.run();\n    let address = Counter.start();\n    let _ = catch Counter.snapshot(address);\n    try Expect.equal(1i, 1i);\n  }}\n}}\n\n{SAME}"
     );
     let compilation = lowered(&source, PLAIN);
     let program = core(&compilation);
     assert_eq!(tero_core::validate(program), Ok(()));
     let suspends = |name: &str| function_named(program, name).suspends;
     assert!(suspends("suite Runs case \"starts\""));
+    assert!(suspends("suite Outer case \"nests\""));
     assert!(suspends("test \"runs\""));
+    assert!(!suspends("suite Wraps case \"nests\""));
     assert!(!suspends("suite Same case \"is itself\""));
     assert!(!suspends("test \"plain\""));
+    assert!(!suspends("test \"nested plain\""));
 }
