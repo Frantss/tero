@@ -875,6 +875,9 @@ impl Validator<'_> {
         for evidence in &call.evidence {
             self.evidence(context, evidence)?;
         }
+        if !call.type_args.is_empty() && !matches!(call.callee, Callee::Intrinsic(_)) {
+            return fail("Call.type_args belongs to intrinsic calls");
+        }
         match &call.callee {
             Callee::Function(id) => {
                 self.function_in_range(*id, "call")?;
@@ -927,9 +930,6 @@ impl Validator<'_> {
                 }
                 if !call.defects.is_empty() {
                     return fail("Call.defects belongs to intrinsic and host calls");
-                }
-                if !call.type_args.is_empty() {
-                    return fail("Call.type_args belongs to intrinsic calls");
                 }
             }
             Callee::Intrinsic(intrinsic) => {

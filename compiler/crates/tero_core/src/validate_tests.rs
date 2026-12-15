@@ -677,6 +677,24 @@ fn type_arguments_of_a_call_belong_to_intrinsics_and_name_known_types() {
     refused(&program, "Call.type_args belongs to intrinsic calls");
 }
 
+#[test]
+fn an_operation_call_carries_no_type_arguments() {
+    let build = |type_args: Vec<TypeId>| {
+        let mut c = print_call(EvidenceRef::Param(0));
+        c.type_args = type_args;
+        let mut program = with_console(program_with(vec![]));
+        program.functions[0].evidence = vec![CapabilityId(0)];
+        program.functions[0].locals = vec![scalar("u", UNIT)];
+        program.functions[0].body = block(vec![let_(0, Expr::Call(c))], success());
+        program
+    };
+    validate(&build(vec![])).unwrap();
+    refused(
+        &build(vec![INT]),
+        "Call.type_args belongs to intrinsic calls",
+    );
+}
+
 fn tero_core_universal() -> Vec<RuleId> {
     UNIVERSAL_DEFECTS.to_vec()
 }
