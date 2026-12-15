@@ -643,6 +643,18 @@ pub(super) fn analyse(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Results {
                 let mut collector = Collector::new(ctx, diagnostics);
                 collector.test_body(&test.body);
                 let collected = std::mem::take(&mut collector.collected);
+                let test_name = format!("test \"{}\"", test.name);
+                compare(
+                    ctx,
+                    Subject {
+                        name: &test_name,
+                        missing_rule: tero_rules::capabilities::needs::COMPLETE,
+                        with_rule: tero_rules::capabilities::with::HANDLER_NEEDS,
+                        declared: Vec::new(),
+                    },
+                    &collected,
+                    diagnostics,
+                );
                 report_unused(ctx, &collected, diagnostics);
                 results.add(def, collected);
             }

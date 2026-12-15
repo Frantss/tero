@@ -7,6 +7,7 @@ const MODULE: &str = "from \"@tero/build\" import { Module };\nfrom \"project\" 
 const MAIN: &str = "fn main() -> ExitCode {\n  return ExitCode.Success;\n}\n";
 const EXPECT: &str = "from \"@tero/test\" import { Expect };\n\n";
 const EXPECT_FAILURE: &str = "from \"@tero/test\" import { Expect, ExpectFailure };\n\n";
+const JOURNAL: &str = "effect Journal {\n  write(text: String) -> Unit;\n}\n\nhandler memory_journal() -> Journal {\n  write(text) {\n    let _ = text;\n  }\n}\n\nneeds Journal\nfn log(text: String) -> Unit {\n  Journal.write(text);\n}\n\n";
 const FILE: &str = "app/plain_test.tero";
 const TWO_TESTS: &str = "test \"equal numbers\" {\n  try Expect.equal(1i, 1i);\n}\n\ntest \"different numbers\" {\n  try Expect.equal(1i, 2i);\n}\n";
 
@@ -242,4 +243,115 @@ fn the_unsupported_construct_is_where_the_diagnostic_points() {
     let file = compilation.sources.get(diagnostic.span.file);
     assert_eq!(file.path, FILE);
     assert_eq!(file.line_col(diagnostic.span.start), (4, 3));
+}
+
+fn rejected(test_file: &str, mode: BuildMode) -> Vec<(String, u32, u32)> {
+    let compilation = lowered(test_file, mode);
+    assert!(compilation.core.is_none(), "{test_file}");
+    assert!(compilation.completed < Phase::Checked, "{test_file}");
+    let rendered: Vec<String> = compilation
+        .diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.render(&compilation.sources))
+        .collect();
+    assert!(
+        compilation
+            .diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.rule_id().is_some()),
+        "{rendered:?}"
+    );
+    compilation
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            let file = compilation.sources.get(diagnostic.span.file);
+            let (line, column) = file.line_col(diagnostic.span.start);
+            (
+                diagnostic.rule_id().expect("a rule").to_string(),
+                line,
+                column,
+            )
+        })
+        .collect()
+}
+
+const COMPLETE: &str = "[capabilities.needs.complete]";
+
+#[test]
+fn a_capability_that_nothing_provides_is_rejected_before_lowering_in_a_plain_test() {
+    let source = format!(
+        "{EXPECT}{JOURNAL}test \"direct\" {{\n  Journal.write(\"x\");\n  try Expect.equal(1i, 1i);\n}}\n"
+    );
+    assert_eq!(
+        rejected(&source, PLAIN),
+        [(COMPLETE.to_string(), 19, 3)],
+        "{source}"
+    );
+}
+
+#[test]
+fn a_helper_that_needs_an_unprovided_capability_is_rejected_in_a_plain_test() {
+    let source = format!(
+        "{EXPECT}{JOURNAL}test \"indirect\" {{\n  log(\"x\");\n  try Expect.equal(1i, 1i);\n}}\n"
+    );
+    assert_eq!(
+        rejected(&source, PLAIN),
+        [(COMPLETE.to_string(), 19, 3)],
+        "{source}"
+    );
+}
+
+const LOGGING_CACHE: &str = "effect Cache {\n  get(key: String) -> Int;\n}\n\nneeds Journal\nhandler logging_cache() -> Cache {\n  get(key) {\n    Journal.write(key);\n    return 0i;\n  }\n}\n\n";
+
+#[test]
+fn a_handler_that_needs_an_unprovided_capability_is_rejected_where_it_is_put_in_place() {
+    let source = format!(
+        "{EXPECT}{JOURNAL}{LOGGING_CACHE}test \"wrapped\" {{\n  with logging_cache();\n  try Expect.equal(Cache.get(\"k\"), 0i);\n}}\n"
+    );
+    assert_eq!(
+        rejected(&source, PLAIN),
+        [("[capabilities.with.handler_needs]".to_string(), 31, 3)],
+        "{source}"
+    );
+    let provided = format!(
+        "{EXPECT}{JOURNAL}{LOGGING_CACHE}test \"wrapped\" {{\n  with memory_journal();\n  with logging_cache();\n  try Expect.equal(Cache.get(\"k\"), 0i);\n}}\n"
+    );
+    let compilation = lowered(&provided, PLAIN);
+    assert_eq!(tero_core::validate(core(&compilation)), Ok(()));
+}
+
+#[test]
+fn an_integration_test_must_provide_the_capabilities_it_uses() {
+    let source = format!(
+        "{EXPECT}{JOURNAL}integration test \"real\" {{\n  Journal.write(\"x\");\n  try Expect.equal(1i, 1i);\n}}\n"
+    );
+    assert_eq!(
+        rejected(&source, WITH_INTEGRATION),
+        [(COMPLETE.to_string(), 19, 3)],
+        "{source}"
+    );
+}
+
+#[test]
+fn a_handler_put_in_place_inside_the_test_provides_the_capability_for_direct_and_indirect_uses() {
+    let source = format!(
+        "{EXPECT}{JOURNAL}test \"provided\" {{\n  with memory_journal();\n  Journal.write(\"x\");\n  log(\"y\");\n  try Expect.equal(1i, 1i);\n}}\n\ntest \"scoped\" {{\n  with memory_journal() {{\n    log(\"z\");\n  }};\n  try Expect.equal(2i, 2i);\n}}\n"
+    );
+    let compilation = lowered(&source, PLAIN);
+    let program = core(&compilation);
+    assert_eq!(tero_core::validate(program), Ok(()));
+    assert_eq!(program.tests.len(), 2);
+}
+
+#[test]
+fn a_use_after_the_region_of_a_local_handler_is_rejected() {
+    let source = format!(
+        "{EXPECT}{JOURNAL}test \"after\" {{\n  with memory_journal() {{\n    log(\"z\");\n  }};\n  Journal.write(\"x\");\n  try Expect.equal(2i, 2i);\n}}\n"
+    );
+    assert_eq!(
+        rejected(&source, PLAIN),
+        [(COMPLETE.to_string(), 22, 3)],
+        "{source}"
+    );
 }
