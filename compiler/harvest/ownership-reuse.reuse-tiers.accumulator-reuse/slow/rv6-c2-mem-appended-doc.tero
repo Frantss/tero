@@ -9,7 +9,7 @@ needs Console
 fn loop(n: Int, acc: Array<Node>, d: Doc) -> Int {
   return match n {
     0i => Array.length(acc) + d.count,
-    _ => loop(n - 1i, match Int.remainder(n, 10i) { 0i => Array.append(acc, Node { id: n, tags: ["t"] }), _ => acc }, Doc { ...d, count: d.count + 1i }),
+    _ => loop(n - 1i, match Int.remainder(n, 10i) { 0i => Array.append(acc, Node { id: n, tags: ["t"] }), _ => acc }, Doc { count: d.count + 1i, ...d }),
   };
 }
 fn main() -> ExitCode {
