@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 471 rules that a program can break, so that each one gets a diagnostic: 434 compile errors and 37 defects at run time. By status, 256 are Approved, 138 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 472 rules that a program can break, so that each one gets a diagnostic: 435 compile errors and 37 defects at run time. By status, 257 are Approved, 138 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -546,6 +546,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [host.test.check_placement] | Provisional | compile error | A check statement may stand only directly in a test body or a suite case body |
 | [host.test.suite_parameters] | Provisional | compile error | Every suite parameter must be used; one that isn't needed must be written _ |
 | [host.test.expect_ordered] | Provisional | compile error | Expect.at_most and Expect.at_least take only types with built-in ordering |
+| [host.test.generation] | Approved | compile error | A type after `any` must be a data type that can be generated: not an opaque type and not a type that holds function values |
 
 ## Chapter 19. Standard modules
 

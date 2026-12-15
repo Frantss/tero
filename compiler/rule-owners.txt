@@ -457,6 +457,7 @@ host.test.no_match T14 later
 host.test.check_placement T14 later
 host.test.suite_parameters T14 later
 host.test.expect_ordered T14 later
+host.test.generation T14 later
 host.console.no_fail T9 M1
 host.fs.lines T9 later
 host.fs.write_handles T9 later

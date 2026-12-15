@@ -931,7 +931,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "host.test.machines", status: Status::Approved, kind: Kind::Uncatalogued, section: "18.6 Machines" },
     RuleInfo { id: "host.test.settle", status: Status::Approved, kind: Kind::Uncatalogued, section: "18.6 Machines" },
     RuleInfo { id: "host.test.property", status: Status::Approved, kind: Kind::Uncatalogued, section: "18.7 Property tests" },
-    RuleInfo { id: "host.test.generation", status: Status::Approved, kind: Kind::Uncatalogued, section: "18.7 Property tests" },
+    RuleInfo { id: "host.test.generation", status: Status::Approved, kind: Kind::CompileError, section: "18.7 Property tests" },
     RuleInfo { id: "host.test.property_runs", status: Status::Approved, kind: Kind::Uncatalogued, section: "18.7 Property tests" },
     RuleInfo { id: "host.test.run", status: Status::Approved, kind: Kind::Uncatalogued, section: "18.8 Running tests and reports" },
     RuleInfo { id: "host.test.run_options", status: Status::Approved, kind: Kind::Uncatalogued, section: "18.8 Running tests and reports" },
