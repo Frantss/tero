@@ -780,7 +780,14 @@ impl Walker<'_, '_> {
         let Ty::Named { def, args } = self.ctx.typed.types.get(result) else {
             return false;
         };
-        [builtins.array, builtins.map, builtins.set].contains(def)
+        [
+            builtins.array,
+            builtins.map,
+            builtins.set,
+            builtins.option,
+            builtins.result,
+        ]
+        .contains(def)
             && self.ctx.def(callee).module == self.ctx.def(*def).module
             && args.contains(&output)
     }

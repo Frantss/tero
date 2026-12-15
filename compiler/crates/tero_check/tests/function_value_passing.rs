@@ -319,3 +319,36 @@ fn callback_results_can_be_callbacks_themselves() {
         "let show = run(() => (text) => Console.print(text));\n  let _ = Array.map([\"hi\"], show);",
     ));
 }
+
+#[test]
+fn map_stores_variant_payloads_like_direct_construction() {
+    for value in [
+        format!("Option.Some {{ value: {PRINT} }}"),
+        format!("Option.map(Option.Some {{ value: 1i }}, (_) => {PRINT})"),
+        format!("Result.Ok<() => Unit, Int> {{ value: {PRINT} }}"),
+        format!("Result.map(Result.Ok<Int, Int> {{ value: 1i }}, (_) => {PRINT})"),
+        format!("Result.Err<Int, () => Unit> {{ error: {PRINT} }}"),
+        format!(
+            "Result.Err<Int, Int> {{ error: 1i }} |> Result.map_error(%, (_) => {PRINT}) |> Result.is_err(%)"
+        ),
+    ] {
+        rejected(&program(&format!("let _ = {value};")), &[STORED]);
+    }
+    rejected(
+        &console_program(
+            RUN,
+            &format!("let _ = Option.map(Option.Some {{ value: 1i }}, (_) => run(() => {PRINT}));"),
+        ),
+        &[STORED],
+    );
+    rejected(
+        &pure_program(
+            "fn job(make: (Int) => () => Unit) -> Option<() => Unit> {\n  return Option.map(Option.Some { value: 1i }, make);\n}\n",
+            "",
+        ),
+        &[STORED_PARAMETER],
+    );
+    accepted(&program(
+        "let _ = Option.map(Option.Some { value: 1i }, (n) => () => n);\n  let _ = Result.map(Result.Ok<Int, Int> { value: 1i }, (n) => Console.print(\"{n}\"));",
+    ));
+}
