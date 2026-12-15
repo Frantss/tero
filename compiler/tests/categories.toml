@@ -1736,6 +1736,9 @@ categories = ["types.expressions", "effects-handlers.capabilities"]
 glob = "compiler/crates/tero_check/src/tests.rs"
 categories = ["types.expressions"]
 [[path]]
+glob = "compiler/crates/tero_check/src/tests/**"
+categories = ["types.expressions"]
+[[path]]
 glob = "compiler/crates/tero_check/src/lib.rs"
 categories = ["types.declarations", "types.expressions", "matching", "effects-handlers.capabilities", "failures", "constants"]
 [[path]]

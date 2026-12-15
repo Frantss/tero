@@ -84,7 +84,7 @@ pub fn walk_item(visitor: &mut impl Visit, item: &Item) {
     }
 }
 
-fn walk_test_body(visitor: &mut impl Visit, body: &TestBody) {
+pub fn walk_test_body(visitor: &mut impl Visit, body: &TestBody) {
     for statement in &body.statements {
         match statement {
             TestStmt::Stmt(stmt) => walk_stmt(visitor, stmt),
