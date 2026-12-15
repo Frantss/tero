@@ -1,0 +1,133 @@
+fn choices_of(field: Field) -> Array<String> {
+  return match field.kind {
+    Kind.Named { choices, ... } => choices,
+    Kind.Flag { ... } | Kind.Positional | Kind.Forward => [],
+  };
+}
+
+fn cardinality(field: Field) -> String {
+  return match mode_of(field) {
+    Mode.Default { ... } => "default",
+    Mode.Optional => "optional",
+    Mode.Required => "required",
+    Mode.Repeated => "repeated",
+  };
+}
+
+fn usage_label(field: Field) -> String {
+  let alias = match alias_of(field) {
+    "" => "",
+    short => "{short}, ",
+  };
+  return match field.kind {
+    Kind.Positional => "<{field.name}>",
+    Kind.Forward => "-- <{field.name}...>",
+    Kind.Flag { ... } => "{alias}{field.name}",
+    Kind.Named { choices, mode, ... } => {
+      let values = match choices {
+        [] => "value",
+        _ => String.join(choices, "|"),
+      };
+      let suffix = match mode {
+        Mode.Default { text } => " (default: {text})",
+        Mode.Required => " (required)",
+        Mode.Repeated => " (repeatable)",
+        Mode.Optional => "",
+      };
+      return "{alias}{field.name} <{values}>{suffix}";
+    },
+  };
+}
+
+fn help<T>(command: Command<T>, path: String) -> String {
+  let rows = match command.body {
+    Body.Group { children } => Array.map(children, (child) => "  {child.name}  {child.summary}"),
+    Body.Leaf { fields, ... } => Array.map(fields, (field) => {
+      let label = usage_label(field);
+      return "  {label}  {field.summary}";
+    }),
+  };
+  let content = String.join(rows, "\n");
+  return "{path}  {command.summary}\n\n{content}\n\n  -h, --help  Show help\n  --describe  Describe this command\n  --complete PREFIX  Suggest tokens\n  --version  Print version";
+}
+
+fn quote(text: String) -> String {
+  let escaped = Array.map(String.code_points(text), (point) => match point {
+    "\"" => "\\\"",
+    "\\" => "\\\\",
+    "\n" => "\\n",
+    "\t" => "\\t",
+    _ when point < " " => "?",
+    _ => point,
+  });
+  let inner = String.join(escaped, "");
+  return "\"{inner}\"";
+}
+
+fn strings(items: Array<String>) -> String {
+  let body = String.join(Array.map(items, (item) => quote(item)), ",");
+  return "[{body}]";
+}
+
+fn field_row(field: Field) -> String {
+  let kind = match field.kind {
+    Kind.Flag { ... } => "flag",
+    Kind.Named { ... } => "option",
+    Kind.Positional => "positional",
+    Kind.Forward => "forward",
+  };
+  let names = match alias_of(field) {
+    "" => strings([field.name]),
+    alias => strings([field.name, alias]),
+  };
+  let mode = cardinality(field);
+  let initial = match mode_of(field) {
+    Mode.Default { text } => quote(text),
+    Mode.Repeated => "[]",
+    Mode.Optional | Mode.Required when kind == "flag" => "false",
+    Mode.Optional | Mode.Required => "null",
+  };
+  let labels = strings(choices_of(field));
+  let summary = quote(field.summary);
+  return "[\"{kind}\",{names},\"{mode}\",{initial},{labels},{summary}]";
+}
+
+fn command_row<T>(command: Command<T>, path: String) -> String {
+  let parts = strings(String.split(path, " "));
+  let summary = quote(command.summary);
+  return match command.body {
+    Body.Group { children } => {
+      let items = Array.map(children, (child) => command_row(child, "{path} {child.name}"));
+      let subcommands = String.join(items, ",");
+      return "[\"group\",{parts},{summary},[{subcommands}]]";
+    },
+    Body.Leaf { fields, ... } => {
+      let items = String.join(Array.map(fields, (field) => field_row(field)), ",");
+      return "[\"command\",{parts},{summary},[{items}]]";
+    },
+  };
+}
+
+fn describe<T>(command: Command<T>, path: String) -> String {
+  let tree = command_row(command, path);
+  return "[\"cli\",1,{tree}]";
+}
+
+fn candidates<T>(command: Command<T>, prefix: String) -> Array<String> {
+  let tokens = match command.body {
+    Body.Group { children } => Array.map(children, (child) => child.name),
+    Body.Leaf { fields, ... } => Array.flat_map(fields, (field) => match field.kind {
+      Kind.Positional => [],
+      Kind.Forward => ["--"],
+      Kind.Flag { ... } | Kind.Named { ... } => {
+        let labels = Array.map(choices_of(field), (label) => "{field.name}={label}");
+        let alias = alias_of(field);
+        return match alias {
+          "" => [field.name, ...labels],
+          _ => [alias, field.name, ...labels],
+        };
+      },
+    }),
+  };
+  return Array.filter(tokens, (token) => String.starts_with(token, prefix));
+}

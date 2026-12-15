@@ -1,0 +1,110 @@
+type Command<T> = {
+  name: String,
+  summary: String,
+  body: Body<T>,
+};
+
+type Body<T> =
+  | Group { children: Array<Command<T>> }
+  | Leaf { fields: Array<Field>, build: (Values) => Option<T> };
+
+type Field = {
+  name: String,
+  summary: String,
+  kind: Kind,
+};
+
+type Kind =
+  | Flag { alias: String }
+  | Named { alias: String, mode: Mode, choices: Array<String> }
+  | Positional
+  | Forward;
+
+type Mode = | Required | Optional | Default { text: String } | Repeated;
+
+type Values = { items: Map<String, Array<String>> };
+
+type Outcome<T> =
+  | Invoke { action: T }
+  | Help { path: String, command: Command<T> }
+  | Describe { path: String, command: Command<T> }
+  | Suggestions { items: Array<String> }
+  | Version;
+
+type Problem =
+  | Definition { path: String, code: String, name: String }
+  | Usage { path: String, code: String, name: String, index: Option<Int> };
+
+fn group<T>(name: String, summary: String, children: Array<Command<T>>) -> Command<T> {
+  return Command { name, summary, body: Body.Group { children } };
+}
+
+fn flag(name: String, alias: String, summary: String) -> Field {
+  return Field { name, summary, kind: Kind.Flag { alias } };
+}
+
+fn named(name: String, alias: String, summary: String, mode: Mode) -> Field {
+  return Field { name, summary, kind: Kind.Named { alias, mode, choices: [] } };
+}
+
+fn positional(name: String, summary: String) -> Field {
+  return Field { name, summary, kind: Kind.Positional };
+}
+
+fn forward(name: String, summary: String) -> Field {
+  return Field { name, summary, kind: Kind.Forward };
+}
+
+fn fields_of<T>(command: Command<T>) -> Array<Field> {
+  return match command.body {
+    Body.Group { ... } => [],
+    Body.Leaf { fields, build: _ } => fields,
+  };
+}
+
+fn alias_of(field: Field) -> String {
+  return match field.kind {
+    Kind.Named { alias, ... } | Kind.Flag { alias } => alias,
+    Kind.Positional | Kind.Forward => "",
+  };
+}
+
+fn mode_of(field: Field) -> Mode {
+  return match field.kind {
+    Kind.Named { mode, ... } => mode,
+    Kind.Flag { ... } => Mode.Optional,
+    Kind.Positional | Kind.Forward => Mode.Required,
+  };
+}
+
+fn many(values: Values, field: Field) -> Array<String> {
+  return Option.value_or(Map.get(values.items, field.name), []);
+}
+
+fn one(values: Values, field: Field) -> Option<String> {
+  return Array.first(many(values, field));
+}
+
+fn enabled(values: Values, field: Field) -> Bool {
+  return Map.has(values.items, field.name);
+}
+
+type Label<T> = { text: String, value: T };
+type Selection<T> = { field: Field, labels: Array<Label<T>> };
+
+fn choice<T>(name: String, alias: String, summary: String, initial: Label<T>, others: Array<Label<T>>) -> Selection<T> {
+  let labels = [initial, ...others];
+  let choices = Array.map(labels, (item) => item.text);
+  let kind = Kind.Named { alias, choices, mode: Mode.Default { text: initial.text } };
+  return Selection { field: Field { name, summary, kind }, labels };
+}
+
+fn selected<T>(values: Values, selection: Selection<T>) -> Option<T> {
+  return match one(values, selection.field) {
+    Option.None => Option.None,
+    Option.Some { value } => {
+      let item = Array.find(selection.labels, (label) => label.text == value);
+      return Option.map(item, (label) => label.value);
+    },
+  };
+}

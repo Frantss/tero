@@ -1,0 +1,38 @@
+from "@tero/host" import { Console, native_console };
+from "terminal" import { run };
+from "cli" import { Body, Command, Mode, named, one, positional };
+
+type Repeat = { text: String, count: Int, suffix: Option<String> };
+
+fn repeat_command() -> Command<Repeat> {
+  let text = positional("text", "Text to repeat");
+  let times = named("--times", "-n", "Repetitions (1 to 10)", Mode.Required);
+  let suffix = named("--suffix", "", "Append once", Mode.Optional);
+  return Command {
+    name: "repeat",
+    summary: "Repeat a string",
+    body: Body.Leaf {
+      fields: [text, times, suffix],
+      build: (values) => {
+        let count = Option.and_then(one(values, times), (raw) => Int.parse(raw));
+        return match one(values, text), count {
+          Option.Some { value }, Option.Some { value: n } when n >= 1i and n <= 10i =>
+            Option.Some { value: Repeat { text: value, count: n, suffix: one(values, suffix) } },
+          Option.None, Option.None | Option.Some { ... } => Option.None,
+          Option.Some { ... }, Option.None | Option.Some { ... } => Option.None,
+        };
+      },
+    },
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with supplied(arguments());
+  return run(repeat_command(), "1", (action) => {
+    let text = String.repeat(action.text, action.count);
+    let suffix = Option.value_or(action.suffix, "");
+    Console.print("{text}{suffix}");
+    return ExitCode.Success;
+  });
+}

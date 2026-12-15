@@ -1,0 +1,3 @@
+fn arguments() -> Array<String> {
+  return ["check", "-v"];
+}

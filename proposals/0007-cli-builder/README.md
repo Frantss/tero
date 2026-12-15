@@ -2,7 +2,7 @@
 
 **Status: Draft** · 15 December 2026
 
-[Proposal index](../README.md) · [Design and delivery](architecture.md) · [Compiler experiment](experiment.md)
+[Proposal index](../README.md) · [Design and delivery](architecture.md) · [First experiment](experiment.md) · [Runnable builder spike](spike/README.md)
 
 ## Decision requested
 
@@ -90,3 +90,4 @@ This is the target, not output from the spike. The experiment stores defaults in
 ## Decision history
 
 - **15 December 2026 · Draft opened.** Use a configuration manager as the first consumer. Test typed parsing in ordinary Tero before choosing the public builder API.
+- **15 December 2026 · [Builder spike](spike/README.md).** Test a typed command tree, shared terminal adapter and two consumers. The Wasm experiment uses a supplied argument handler and a provisional array format for machine descriptions.

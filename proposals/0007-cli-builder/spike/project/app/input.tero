@@ -1,0 +1,6 @@
+from "@tero/host" import { Args };
+
+handler supplied(items: Array<String>) -> Args {
+  all() { return items; }
+  program() { return "config"; }
+}

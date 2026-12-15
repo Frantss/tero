@@ -1,0 +1,175 @@
+type Cursor = {
+  path: String,
+  offset: Int,
+  values: Values,
+  positionals: Array<Field>,
+  literal: Bool,
+};
+
+fn at(path: String, offset: Int, code: String, name: String) -> Problem {
+  return Problem.Usage { path, code, name, index: Option.Some { value: offset } };
+}
+
+fails Problem
+fn parse<T>(root: Command<T>, args: Array<String>) -> Outcome<T> {
+  return match validate(root, root.name) {
+    Option.Some { value } => fail value,
+    Option.None => try route(root, root.name, 0i, args),
+  };
+}
+
+fails Problem
+fn route<T>(command: Command<T>, path: String, offset: Int, args: Array<String>) -> Outcome<T> {
+  return match command.body {
+    Body.Group { children } => match args {
+      [] => Outcome.Help { path, command },
+      [token, ...rest] => match token {
+        "--help" | "-h" => Outcome.Help { path, command },
+        "--describe" => Outcome.Describe { path, command },
+        "--version" => Outcome.Version,
+        "--complete" => Outcome.Suggestions { items: candidates(command, Option.value_or(Array.first(rest), "")) },
+        _ => match Array.find(children, (child) => child.name == token) {
+          Option.None => fail at(path, offset, "unknown_command", ""),
+          Option.Some { value } => {
+            return try route(value, "{path} {value.name}", offset + 1i, rest);
+          },
+        },
+      },
+    },
+    Body.Leaf { fields, build: _ } => {
+      let cursor = Cursor {
+        path, offset, literal: false,
+        positionals: Array.filter(fields, (field) => is_positional(field)),
+        values: Values { items: Map.empty<String, Array<String>>() },
+      };
+      return try scan(command, cursor, args);
+    },
+  };
+}
+
+fn store(cursor: Cursor, field: Field, raw: Array<String>, width: Int) -> Cursor {
+  let items = Map.insert(cursor.values.items, field.name, Array.concat(many(cursor.values, field), raw));
+  return Cursor { ...cursor, values: Values { items }, offset: cursor.offset + width };
+}
+
+fn required(field: Field) -> Bool {
+  return match mode_of(field) {
+    Mode.Required => true,
+    Mode.Default { ... } | Mode.Optional | Mode.Repeated => false,
+  };
+}
+
+fn fill_default(values: Values, field: Field) -> Values {
+  return match mode_of(field) {
+    Mode.Default { text } when not enabled(values, field) =>
+      Values { items: Map.insert(values.items, field.name, [text]) },
+    Mode.Default { ... } | Mode.Optional | Mode.Repeated | Mode.Required => values,
+  };
+}
+
+fails Problem
+fn finish<T>(command: Command<T>, cursor: Cursor) -> Outcome<T> {
+  return match command.body {
+    Body.Group { ... } => fail Problem.Usage { path: cursor.path, code: "expected_leaf", name: "", index: Option.None },
+    Body.Leaf { fields, build } => {
+      let missing = Array.find(fields, (field) => required(field) and not enabled(cursor.values, field));
+      return match missing {
+        Option.Some { value } => fail Problem.Usage { path: cursor.path, code: "required", name: value.name, index: Option.None },
+        Option.None => match build(Array.reduce(fields, cursor.values, (acc, field) => fill_default(acc, field))) {
+          Option.Some { value } => Outcome.Invoke { action: value },
+          Option.None => fail Problem.Usage { path: cursor.path, code: "invalid_input", name: "", index: Option.None },
+        },
+      };
+    },
+  };
+}
+
+fn option_token(token: String) -> Bool {
+  return String.starts_with(token, "-") and token != "-";
+}
+
+fails Problem
+fn scan<T>(command: Command<T>, cursor: Cursor, args: Array<String>) -> Outcome<T> {
+  let path = cursor.path;
+  return match args {
+    [] => {
+      return try finish(command, cursor);
+    },
+    ["--", ...rest] when not cursor.literal => match Array.find(fields_of(command), (field) => is_forward(field)) {
+      Option.Some { value } when not Array.is_empty(rest) => {
+        return try finish(command, store(cursor, value, rest, 1i));
+      },
+      Option.Some { value } => fail at(path, cursor.offset, "required", value.name),
+      Option.None => {
+        let next = Cursor { ...cursor, literal: true, offset: cursor.offset + 1i };
+        return try scan(command, next, rest);
+      },
+    },
+    [token, ...rest] when not cursor.literal and option_token(token) => {
+      return match token {
+        "--help" | "-h" => Outcome.Help { command, path },
+        "--describe" => Outcome.Describe { command, path },
+        "--version" => Outcome.Version,
+        "--complete" => Outcome.Suggestions { items: candidates(command, Option.value_or(Array.first(rest), "")) },
+        _ => {
+          let step = try take_option(fields_of(command), cursor, token, rest);
+          return try scan(command, step.cursor, step.rest);
+        },
+      };
+    },
+    [token, ...rest] => match cursor.positionals {
+      [] => fail at(path, cursor.offset, "extra_positional", ""),
+      [first, ...tail] => {
+        let next = store(cursor, first, [token], 1i);
+        return try scan(command, Cursor { ...next, positionals: tail }, rest);
+      },
+    },
+  };
+}
+
+type Step = { cursor: Cursor, rest: Array<String> };
+
+fails Problem
+fn take_option(fields: Array<Field>, cursor: Cursor, token: String, rest: Array<String>) -> Step {
+  let parts = String.split(token, "=");
+  let key = Option.value_or(Array.first(parts), "");
+  let attached = Array.length(parts) > 1i;
+  let found = Array.find(fields, (field) => field.name == key or alias_of(field) == key);
+  return match found {
+    Option.None => fail at(cursor.path, cursor.offset, "unknown_option", ""),
+    Option.Some { value: field } => {
+      let duplicate = enabled(cursor.values, field);
+      return match field.kind {
+        Kind.Positional | Kind.Forward => fail at(cursor.path, cursor.offset, "unknown_option", ""),
+        Kind.Flag { ... } when attached => fail at(cursor.path, cursor.offset, "unexpected_value", field.name),
+        Kind.Flag { ... } when duplicate => fail at(cursor.path, cursor.offset, "duplicate", field.name),
+        Kind.Flag { ... } => Step { cursor: store(cursor, field, ["true"], 1i), rest },
+        Kind.Named { mode, choices, alias: _ } => {
+          let single = match mode {
+            Mode.Repeated => false,
+            Mode.Required | Mode.Optional | Mode.Default { ... } => true,
+          };
+          return match rest {
+            _ when duplicate and single => fail at(cursor.path, cursor.offset, "duplicate", field.name),
+            _ when attached => {
+              let raw = String.join(Array.drop(parts, 1i), "=");
+              return try take_value(cursor, field, choices, raw, 1i, rest);
+            },
+            [raw, ...tail] when not option_token(raw) => {
+              return try take_value(cursor, field, choices, raw, 2i, tail);
+            },
+            _ => fail at(cursor.path, cursor.offset, "missing_value", field.name),
+          };
+        },
+      };
+    },
+  };
+}
+
+fails Problem
+fn take_value(cursor: Cursor, field: Field, choices: Array<String>, raw: String, width: Int, rest: Array<String>) -> Step {
+  return match Array.is_empty(choices) or Array.contains(choices, raw) {
+    false => fail at(cursor.path, cursor.offset + width - 1i, "invalid_choice", field.name),
+    true => Step { cursor: store(cursor, field, [raw], width), rest },
+  };
+}

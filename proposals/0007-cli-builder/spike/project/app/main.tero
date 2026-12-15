@@ -1,0 +1,85 @@
+from "@tero/host" import { Console, native_console };
+from "terminal" import { run };
+from "cli" import {
+  Body, Command, Label, Mode,
+  choice, enabled, flag, forward, group, many, named, one,
+  positional, selected,
+};
+
+type Format = | Table | Json;
+
+type Action =
+  | Check { format: Format, verbose: Bool, files: Array<String> }
+  | Run { argv: Array<String> }
+  | Show { key: String };
+
+fn check_command() -> Command<Action> {
+  let format = choice("--format", "-f", "Output format",
+    Label { text: "table", value: Format.Table },
+    [Label { text: "json", value: Format.Json }],
+  );
+  let verbose = flag("--verbose", "-v", "Include source locations");
+  let files = named("--file", "-p", "Read a values file", Mode.Repeated);
+  return Command {
+    name: "check",
+    summary: "Validate configuration",
+    body: Body.Leaf {
+      fields: [format.field, verbose, files],
+      build: (values) => Option.map(selected(values, format), (value) => Action.Check {
+        format: value, verbose: enabled(values, verbose), files: many(values, files),
+      }),
+    },
+  };
+}
+
+fn run_command() -> Command<Action> {
+  let args = forward("argv", "Child command and its arguments");
+  return Command {
+    name: "run",
+    summary: "Preview the argument vector",
+    body: Body.Leaf {
+      fields: [args],
+      build: (values) => Option.Some { value: Action.Run { argv: many(values, args) } },
+    },
+  };
+}
+
+fn show_command() -> Command<Action> {
+  let key = positional("key", "Configuration key");
+  return Command {
+    name: "show",
+    summary: "Look up a key",
+    body: Body.Leaf {
+      fields: [key],
+      build: (values) => Option.map(one(values, key), (value) => Action.Show { key: value }),
+    },
+  };
+}
+
+fn config() -> Command<Action> {
+  let schema = group("schema", "Inspect the schema", [show_command()]);
+  return group("config", "Manage configuration", [check_command(), run_command(), schema]);
+}
+
+needs Console
+fn execute(action: Action) -> ExitCode {
+  match action {
+    Action.Check { format, verbose, files } => {
+      let label = match format {
+        Format.Table => "table",
+        Format.Json => "json",
+      };
+      Console.print("check {label} {verbose}");
+      Array.each(files, (file) => Console.print("file:{file}"));
+    },
+    Action.Run { argv } => Array.each(argv, (arg) => Console.print("arg:{arg}")),
+    Action.Show { key } => Console.print("show {key}"),
+  };
+  return ExitCode.Success;
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with supplied(arguments());
+  return run(config(), "0.1", (action) => execute(action));
+}

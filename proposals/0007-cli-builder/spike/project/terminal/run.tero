@@ -1,0 +1,42 @@
+from "@tero/host" import { Args, Console };
+from "cli" import { Command, Outcome, Problem, describe, help, parse };
+
+needs Args, Console
+fn run<T>(root: Command<T>, version: String, execute: (T) => ExitCode) -> ExitCode {
+  let argv = Args.all();
+  return match catch parse(root, argv) {
+    Result.Ok { value: Outcome.Invoke { action } } => execute(action),
+    Result.Ok { value: Outcome.Help { path, command } } => {
+      Console.print(help(command, path));
+      return ExitCode.Success;
+    },
+    Result.Ok { value: Outcome.Describe { path, command } } => {
+      Console.print(describe(command, path));
+      return ExitCode.Success;
+    },
+    Result.Ok { value: Outcome.Suggestions { items } } => {
+      Array.each(items, (item) => Console.print(item));
+      return ExitCode.Success;
+    },
+    Result.Ok { value: Outcome.Version } => {
+      Console.print(version);
+      return ExitCode.Success;
+    },
+    Result.Err { error: Problem.Definition { path, code, name } } => {
+      Console.print_error("{path}: {code} {name}");
+      return ExitCode.Failure { code: 1i };
+    },
+    Result.Err { error: Problem.Usage { path, code, name, index } } => {
+      let suffix = match index {
+        Option.Some { value } => " at {value}",
+        Option.None => "",
+      };
+      let subject = match name {
+        "" => "",
+        _ => " {name}",
+      };
+      Console.print_error("{path}: {code}{subject}{suffix}");
+      return ExitCode.Failure { code: 2i };
+    },
+  };
+}

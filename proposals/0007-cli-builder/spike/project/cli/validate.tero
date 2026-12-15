@@ -1,0 +1,92 @@
+fn problem(path: String, code: String, name: String) -> Problem {
+  return Problem.Definition { path, code, name };
+}
+
+fn reserved(token: String) -> Bool {
+  return Array.contains(["--help", "-h", "--describe", "--version", "--complete", "--"], token);
+}
+
+fn word(text: String) -> Bool {
+  return text != "" and not String.starts_with(text, "-") and
+    Array.all(String.code_points(text), (point) =>
+      String.contains("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-", point));
+}
+
+fn repeated(items: Array<String>) -> Option<String> {
+  return match items {
+    [] => Option.None,
+    [first, ...rest] when Array.contains(rest, first) => Option.Some { value: first },
+    [_, ...rest] => repeated(rest),
+  };
+}
+
+fn bad_field(field: Field) -> Bool {
+  let alias = alias_of(field);
+  let valid_alias = alias == "" or (String.length(alias) == 2i and String.starts_with(alias, "-") and
+    word(String.slice(alias, 1i, 2i)) and not reserved(alias));
+  let valid_long = String.starts_with(field.name, "--") and not reserved(field.name) and
+    word(String.slice(field.name, 2i, String.length(field.name)));
+  return match field.kind {
+    Kind.Positional | Kind.Forward => not word(field.name),
+    Kind.Flag { ... } => not valid_long or not valid_alias,
+    Kind.Named { choices, mode, ... } => {
+      let bad_default = match mode {
+        Mode.Default { text } => not Array.is_empty(choices) and not Array.contains(choices, text),
+        Mode.Required | Mode.Optional | Mode.Repeated => false,
+      };
+      return not valid_long or not valid_alias or bad_default or Option.is_some(repeated(choices));
+    },
+  };
+}
+
+fn is_forward(field: Field) -> Bool {
+  return match field.kind {
+    Kind.Forward => true,
+    Kind.Flag { ... } | Kind.Named { ... } | Kind.Positional => false,
+  };
+}
+
+fn is_positional(field: Field) -> Bool {
+  return match field.kind {
+    Kind.Positional => true,
+    Kind.Flag { ... } | Kind.Named { ... } | Kind.Forward => false,
+  };
+}
+
+fn check_fields(path: String, fields: Array<Field>) -> Option<Problem> {
+  let names = Array.flat_map(fields, (field) => match alias_of(field) {
+    "" => [field.name],
+    alias => [field.name, alias],
+  });
+  let tails = Array.filter(fields, (field) => is_forward(field));
+  return match Array.find(fields, (field) => bad_field(field)), repeated(names) {
+    Option.Some { value }, Option.None | Option.Some { ... } => Option.Some { value: problem(path, "invalid_field", value.name) },
+    Option.None, Option.Some { value } => Option.Some { value: problem(path, "duplicate_field", value) },
+    Option.None, Option.None when Array.length(tails) > 1i =>
+      Option.Some { value: problem(path, "duplicate_forward", "") },
+    Option.None, Option.None => Option.None,
+  };
+}
+
+fn validate<T>(command: Command<T>, path: String) -> Option<Problem> {
+  return match command.body {
+    Body.Leaf { ... } | Body.Group { ... } when not word(command.name) => Option.Some { value: problem(path, "invalid_name", command.name) },
+    Body.Leaf { fields, build: _ } => check_fields(path, fields),
+    Body.Group { children } when Array.is_empty(children) =>
+      Option.Some { value: problem(path, "empty_group", "") },
+    Body.Group { children } => match repeated(Array.map(children, (child) => child.name)) {
+      Option.Some { value } => Option.Some { value: problem(path, "duplicate_command", value) },
+      Option.None => check_children(path, children),
+    },
+  };
+}
+
+fn check_children<T>(path: String, children: Array<Command<T>>) -> Option<Problem> {
+  return match children {
+    [] => Option.None,
+    [first, ...rest] => match validate(first, "{path} {first.name}") {
+      Option.None => check_children(path, rest),
+      Option.Some { value } => Option.Some { value },
+    },
+  };
+}

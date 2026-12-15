@@ -1,0 +1,7 @@
+from "@tero/build" import { Project };
+
+type Layer = | App | Library;
+
+fn project() -> Project<Layer> {
+  return Project { name: "cli_spike", layers: [Layer.App, Layer.Library], packages: [] };
+}
