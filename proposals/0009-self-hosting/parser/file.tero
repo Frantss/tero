@@ -121,6 +121,7 @@ fn signature(ts: Array<Token>, i: Int) -> Int {
   };
   let end = match token(ts, name) {
     "module" | "project" => name + 1i,
+    _ when name != i and peek(ts, name).kind == Kind.Keyword => name + 1i,
     _ => {
       return try name_end(ts, name, Kind.SnakeName, "functions.declaration.form");
     },

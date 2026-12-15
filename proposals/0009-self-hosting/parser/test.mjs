@@ -98,3 +98,6 @@ machine Flow() -> Machine<Unit, Event, Never> {
   final state Done;
 }
 `));
+
+test("[notation.grammar] conformance fixture", () =>
+  compare(readFileSync(join(compiler, "conformance/fixtures.tero"), "utf8")));
