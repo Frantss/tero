@@ -1,0 +1,166 @@
+use tero_base::{BuildMode, Code, Pass, VirtualProject};
+use tero_driver::{Compilation, Phase, Stop, compile};
+
+const PROJECT: &str = "from \"@tero/build\" import { Project };\n\ntype Layer =\n  | App;\n\nfn project() -> Project<Layer> {\n  return Project { name: \"forms\", layers: [Layer.App], packages: [] };\n}\n";
+const MODULE: &str = "from \"@tero/build\" import { Module };\nfrom \"project\" import { Layer };\n\nfn module() -> Module<Layer> {\n  return Module { layer: Layer.App, uses: [\"@tero/test\"], exports: [] };\n}\n";
+const MAIN: &str = "fn main() -> ExitCode {\n  return ExitCode.Success;\n}\n";
+const EXPECT: &str = "from \"@tero/test\" import { Expect };\n\n";
+const EXPECT_FAILURE: &str = "from \"@tero/test\" import { Expect, ExpectFailure };\n\n";
+const FILE: &str = "app/forms_test.tero";
+
+fn compile_tests(test_file: &str, mode: BuildMode) -> Compilation {
+    let project = VirtualProject::new()
+        .with_file("project.tero", PROJECT)
+        .with_file("app/mod.tero", MODULE)
+        .with_file("app/main.tero", MAIN)
+        .with_file(FILE, test_file);
+    compile(&project, mode, Stop::AfterCheck)
+}
+
+fn diagnosed(test_file: &str) -> Vec<String> {
+    let compilation = compile_tests(test_file, BuildMode::Tests { integration: true });
+    assert!(
+        compilation.completed < Phase::Checked,
+        "the tests pass still reports that test execution is not implemented"
+    );
+    assert_eq!(
+        compilation
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.code == Code::NotImplemented(Pass::Tests))
+            .count(),
+        1,
+        "{test_file}"
+    );
+    compilation
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| !matches!(diagnostic.code, Code::NotImplemented(_)))
+        .map(|diagnostic| {
+            let rendered = diagnostic.render(&compilation.sources);
+            rendered[..=rendered.find(']').expect("a rule in brackets")].to_string()
+        })
+        .collect()
+}
+
+fn assert_clean(test_file: &str) {
+    assert_eq!(diagnosed(test_file), Vec::<String>::new(), "{test_file}");
+}
+
+fn assert_diagnosed(test_file: &str, expected: &[&str]) {
+    assert_eq!(diagnosed(test_file), expected, "{test_file}");
+}
+
+#[test]
+fn a_test_with_no_statement_is_diagnosed_at_its_name() {
+    assert_diagnosed(
+        "test \"empty\" {\n}\n",
+        &["app/forms_test.tero:1:6: [host.test.check_required]"],
+    );
+    assert_diagnosed(
+        "integration test \"empty\" {\n}\n",
+        &["app/forms_test.tero:1:18: [host.test.check_required]"],
+    );
+}
+
+#[test]
+fn a_test_whose_calls_cannot_fail_with_expect_failure_is_diagnosed() {
+    assert_diagnosed(
+        "fn double(value: Int) -> Int {\n  return value * 2i;\n}\n\ntest \"no check\" {\n  let _ = double(2i);\n}\n",
+        &["app/forms_test.tero:5:6: [host.test.check_required]"],
+    );
+}
+
+#[test]
+fn a_standard_check_in_a_plain_or_integration_test_satisfies_the_rule() {
+    assert_clean(&format!(
+        "{EXPECT}test \"plain\" {{\n  try Expect.equal(1i, 1i);\n}}\n\nintegration test \"real\" {{\n  try Expect.equal(1i, 1i);\n}}\n"
+    ));
+}
+
+#[test]
+fn a_helper_that_can_fail_with_expect_failure_is_a_check_whatever_its_name() {
+    assert_clean(&format!(
+        "{EXPECT_FAILURE}fails ExpectFailure\nfn same(left: Int, right: Int) -> Unit {{\n  try Expect.equal(left, right);\n}}\n\ntest \"helper\" {{\n  try same(1i, 1i);\n}}\n"
+    ));
+}
+
+#[test]
+fn a_helper_named_like_a_check_that_cannot_fail_with_expect_failure_is_not_a_check() {
+    assert_diagnosed(
+        "fn expect_equal(left: Int, right: Int) -> Bool {\n  return left == right;\n}\n\ntest \"misleading name\" {\n  let _ = expect_equal(1i, 1i);\n}\n",
+        &["app/forms_test.tero:5:6: [host.test.check_required]"],
+    );
+}
+
+#[test]
+fn a_helper_that_fails_with_another_type_is_not_a_check() {
+    assert_diagnosed(
+        "type Broken =\n  | Broken;\n\nfails Broken\nfn explode() -> Unit {\n  fail Broken.Broken;\n}\n\ntest \"other failure\" {\n  try explode();\n}\n",
+        &["app/forms_test.tero:9:6: [host.test.check_required]"],
+    );
+}
+
+#[test]
+fn building_a_function_value_that_holds_a_check_does_not_run_it() {
+    assert_diagnosed(
+        &format!("{EXPECT}test \"lambda\" {{\n  let _ = () => catch Expect.equal(1i, 1i);\n}}\n"),
+        &["app/forms_test.tero:3:6: [host.test.check_required]"],
+    );
+}
+
+#[test]
+fn a_suite_check_statement_counts_as_a_check() {
+    assert_clean(&format!(
+        "{EXPECT}suite Stages(days: Int) {{\n  \"works\" {{\n    try Expect.equal(days, days);\n  }}\n}}\n\ntest \"stages\" {{\n  check Stages(1i);\n}}\n"
+    ));
+}
+
+#[test]
+fn a_match_in_a_test_body_is_diagnosed_where_it_is() {
+    assert_diagnosed(
+        &format!(
+            "{EXPECT}test \"branches\" {{\n  try Expect.equal(1i, 1i);\n  let _ = match true {{\n    true => 1i,\n    false => 2i,\n  }};\n}}\n"
+        ),
+        &["app/forms_test.tero:5:11: [host.test.no_match]"],
+    );
+}
+
+#[test]
+fn a_match_nested_in_an_integration_test_expression_is_diagnosed() {
+    assert_diagnosed(
+        &format!(
+            "{EXPECT}integration test \"branches\" {{\n  try Expect.equal(1i, 1i);\n  let _ = 1i + (match true {{\n    true => 1i,\n    false => 2i,\n  }});\n}}\n"
+        ),
+        &["app/forms_test.tero:5:17: [host.test.no_match]"],
+    );
+}
+
+#[test]
+fn a_match_in_a_suite_case_is_diagnosed() {
+    assert_diagnosed(
+        &format!(
+            "{EXPECT}suite Stages {{\n  \"branches\" {{\n    try Expect.equal(1i, 1i);\n    let _ = match true {{\n      true => 1i,\n      false => 2i,\n    }};\n  }}\n}}\n"
+        ),
+        &["app/forms_test.tero:6:13: [host.test.no_match]"],
+    );
+}
+
+#[test]
+fn a_match_in_a_helper_function_is_allowed() {
+    assert_clean(&format!(
+        "{EXPECT}fn classify(flag: Bool) -> Int {{\n  return match flag {{\n    true => 1i,\n    false => 2i,\n  }};\n}}\n\ntest \"uses a helper\" {{\n  try Expect.equal(classify(true), 1i);\n}}\n"
+    ));
+}
+
+#[test]
+fn both_rules_and_an_unrelated_error_in_the_same_file_are_all_reported() {
+    assert_diagnosed(
+        "fn broken() -> Int {\n  return \"text\";\n}\n\ntest \"branches\" {\n  let _ = match true {\n    true => 1i,\n    false => 2i,\n  };\n}\n",
+        &[
+            "app/forms_test.tero:2:10: [types.literal.type]",
+            "app/forms_test.tero:6:11: [host.test.no_match]",
+            "app/forms_test.tero:5:6: [host.test.check_required]",
+        ],
+    );
+}

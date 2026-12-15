@@ -708,6 +708,10 @@ target = "tero_driver/expect_ordered"
 categories = ["failures"]
 
 [[unit]]
+target = "tero_driver/test_forms"
+categories = ["types.expressions"]
+
+[[unit]]
 target = "tero_driver/programs"
 categories = ["programs"]
 
@@ -1466,6 +1470,10 @@ target = "tero_driver/phases"
 tags = ["correctness"]
 [[kind]]
 target = "tero_driver/expect_ordered"
+tags = ["correctness", "diagnostics"]
+
+[[kind]]
+target = "tero_driver/test_forms"
 tags = ["correctness", "diagnostics"]
 [[kind]]
 target = "tero_driver/programs"

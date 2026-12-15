@@ -78,7 +78,7 @@ fn test_bodies_are_typed_in_a_test_build() {
         )
         .with_file(
             "app/a_test.tero",
-            "test \"doubles\" {\n  let result = double(2i);\n  let bad = result + \"x\";\n}\n",
+            "from \"@tero/test\" import { Expect };\n\ntest \"doubles\" {\n  let result = double(2i);\n  try Expect.equal(result, 4i);\n  let bad = result + \"x\";\n}\n",
         );
     let outcome = support::run(&project, BuildMode::Tests { integration: true });
     assert_eq!(

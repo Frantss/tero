@@ -1,12 +1,17 @@
 use tero_ast::visit::{Visit, walk_test_body};
-use tero_ast::{Expr, ExprKind, Item};
+use tero_ast::{Expr, ExprKind, Item, Stmt, TestDecl, TestStmt};
 use tero_base::{Diagnostic, Diagnostics, Pass};
-use tero_types::TypedProgram;
+use tero_library::StdModule;
+use tero_project::ModuleKind;
+use tero_resolve::{DefId, DefKind};
+use tero_types::{Ty, TypedProgram};
 
+use crate::capabilities::{Child, Ctx, children, clause_arguments};
 use crate::{CheckInput, Construct};
 
 pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &mut Diagnostics) {
-    let _ = typed;
+    let ctx = Ctx::new(input, typed);
+    let expect_failure = expect_failure(input);
     for file in input
         .program
         .files
@@ -15,6 +20,9 @@ pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &
     {
         for item in &file.items {
             check_no_match(item, diagnostics);
+            if let Item::Test(test) = item {
+                check_required(&ctx, expect_failure, test, diagnostics);
+            }
         }
     }
     if input.user_program_has(|construct| {
@@ -24,6 +32,139 @@ pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &
         )
     }) {
         input.not_implemented(Pass::Tests, diagnostics);
+    }
+}
+
+fn expect_failure(input: &CheckInput) -> Option<DefId> {
+    input
+        .resolved
+        .defs
+        .iter()
+        .find(|def| {
+            def.kind == DefKind::Type
+                && def.name == "ExpectFailure"
+                && input.graph.module(def.module).kind == ModuleKind::Standard(StdModule::Test)
+        })
+        .map(|def| def.id)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Found {
+    Check,
+    Unknown,
+    Nothing,
+}
+
+impl Found {
+    fn or(self, other: impl FnOnce() -> Found) -> Found {
+        match self {
+            Found::Check => Found::Check,
+            Found::Unknown => match other() {
+                Found::Check => Found::Check,
+                _ => Found::Unknown,
+            },
+            Found::Nothing => other(),
+        }
+    }
+}
+
+struct Checks<'c, 'a> {
+    ctx: &'c Ctx<'a>,
+    expect_failure: Option<DefId>,
+}
+
+impl Checks<'_, '_> {
+    fn test_body(&self, test: &TestDecl) -> Found {
+        test.body
+            .statements
+            .iter()
+            .fold(Found::Nothing, |found, statement| {
+                found.or(|| match statement {
+                    TestStmt::Check(_) => Found::Check,
+                    TestStmt::Stmt(stmt) => self.stmt(stmt),
+                })
+            })
+    }
+
+    fn stmt(&self, stmt: &Stmt) -> Found {
+        match stmt {
+            Stmt::Let(binding) => self.body(&binding.value),
+            Stmt::With(clause) => self.all(clause_arguments(clause)),
+            Stmt::Return { value, .. } | Stmt::Fail { value, .. } | Stmt::Expr(value) => {
+                self.expr(value)
+            }
+        }
+    }
+
+    fn body(&self, body: &tero_ast::Body) -> Found {
+        match body {
+            tero_ast::Body::Expr(expr) => self.expr(expr),
+            tero_ast::Body::Block(block) => self.block(block),
+        }
+    }
+
+    fn block(&self, block: &tero_ast::Block) -> Found {
+        block
+            .statements
+            .iter()
+            .fold(Found::Nothing, |found, stmt| found.or(|| self.stmt(stmt)))
+    }
+
+    fn all<'e>(&self, exprs: impl Iterator<Item = &'e Expr>) -> Found {
+        exprs.fold(Found::Nothing, |found, expr| found.or(|| self.expr(expr)))
+    }
+
+    fn expr(&self, expr: &Expr) -> Found {
+        if matches!(expr.kind, ExprKind::Function { .. }) {
+            return Found::Nothing;
+        }
+        let own = match (&expr.kind, self.ctx.call(expr.id)) {
+            (ExprKind::Call(_), Some(info)) => {
+                let fails_with_expect_failure = info.fails.iter().any(|failure| {
+                    matches!(
+                        self.ctx.typed.types.get(*failure),
+                        Ty::Named { def, .. } if Some(*def) == self.expect_failure
+                    )
+                });
+                if fails_with_expect_failure {
+                    Found::Check
+                } else {
+                    Found::Nothing
+                }
+            }
+            (ExprKind::Call(_), None) => Found::Unknown,
+            _ => Found::Nothing,
+        };
+        own.or(|| {
+            children(expr)
+                .into_iter()
+                .fold(Found::Nothing, |found, child| {
+                    found.or(|| match child {
+                        Child::Expr(inner) => self.expr(inner),
+                        Child::Body(body, _) => self.body(body),
+                        Child::Block(block, _) => self.block(block),
+                    })
+                })
+        })
+    }
+}
+
+fn check_required(
+    ctx: &Ctx,
+    expect_failure: Option<DefId>,
+    test: &TestDecl,
+    diagnostics: &mut Diagnostics,
+) {
+    let checks = Checks {
+        ctx,
+        expect_failure,
+    };
+    if checks.test_body(test) == Found::Nothing {
+        diagnostics.push(Diagnostic::rule(
+            tero_rules::host::test::CHECK_REQUIRED,
+            test.name_span,
+            format!("the test \"{}\" contains no check", test.name),
+        ));
     }
 }
 
