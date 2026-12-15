@@ -9,6 +9,7 @@ Use a proposal for a change that spans several Reference chapters, compiler subs
 | 0001 | [Runtime observability](0001-runtime-observability/README.md) | Proposed |
 | 0002 | [Project-aware extensions](0002-checked-literals/README.md) | Proposed |
 | 0003 | [Typed SQL from project queries](0003-typed-sql/README.md) | Draft |
+| 0004 | [Declarative components and typed events](0004-declarative-components/README.md) | Draft |
 
 ## Writing a proposal
 
