@@ -30,6 +30,7 @@ struct Changes<'a> {
     scalars: &'a [bool],
     function: &'a Function,
     of: Vec<Change>,
+    handlers: Vec<(RegionId, bool)>,
 }
 
 pub(super) fn check(program: &Program, function: &Function, scalars: &[bool]) -> Checked {
@@ -38,6 +39,7 @@ pub(super) fn check(program: &Program, function: &Function, scalars: &[bool]) ->
         scalars,
         function,
         of: vec![Change::Untouched; function.locals.len()],
+        handlers: Vec::new(),
     };
     changes.block(&function.body)?;
     Ok(())
@@ -61,6 +63,18 @@ impl Changes<'_> {
             Change::Separate
         } else {
             Change::Unknown
+        }
+    }
+
+    fn handler_intact(&self, evidence: &EvidenceRef) -> bool {
+        match evidence {
+            EvidenceRef::Param(_) => true,
+            EvidenceRef::Installed(region) => self
+                .handlers
+                .iter()
+                .rev()
+                .find(|(installed, _)| installed == region)
+                .is_some_and(|(_, intact)| *intact),
         }
     }
 
@@ -180,7 +194,12 @@ impl Changes<'_> {
                 then, otherwise, ..
             } => return self.arms([then, otherwise].into_iter()),
             Expr::Block(block) => return self.block(block),
-            Expr::With(with) => return self.block(&with.body),
+            Expr::With(with) => {
+                let intact = self.all_keep(with.args.iter())
+                    && with.evidence.iter().all(|e| self.handler_intact(e));
+                self.handlers.push((with.region, intact));
+                return self.block(&with.body);
+            }
             Expr::Undecided { operation, .. } => return self.expr(operation),
             Expr::Catch(catch) => {
                 self.block(&catch.body)?;
@@ -261,6 +280,10 @@ impl Changes<'_> {
                     .any(|e| matches!(e, EvidenceRef::Installed(_)))
                 {
                     Change::Unknown
+                } else if let Callee::Operation { handler, .. } = &call.callee
+                    && !self.handler_intact(handler)
+                {
+                    Change::Unknown
                 } else if let Callee::Closure(value) = &call.callee {
                     if self.of(value).keeps_old_parts() {
                         self.stores(call.args.iter())
@@ -273,5 +296,122 @@ impl Changes<'_> {
             }
         };
         Ok(Some(change))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{block, call, function, int, last, let_, local, read, yield_};
+    use crate::{CapabilityId, Element, HandlerId, Program, RegionId, With};
+
+    const INT: TypeId = TypeId(1);
+    const INTS: TypeId = TypeId(5);
+    const PAIR: TypeId = TypeId(6);
+    const PAIRS: TypeId = TypeId(9);
+
+    fn handled(setup: Operand) -> Program {
+        let span = tero_base::Span::start_of(tero_base::FileId(0));
+        let with = With {
+            region: RegionId(0),
+            handler: HandlerId(0),
+            args: vec![setup],
+            evidence: vec![],
+            setup_failure: vec![],
+            suspends: false,
+            body: block(
+                vec![],
+                yield_(Expr::Call(call(
+                    Callee::Operation {
+                        capability: CapabilityId(0),
+                        operation: 0,
+                        handler: EvidenceRef::Installed(RegionId(0)),
+                    },
+                    vec![],
+                    PAIRS,
+                ))),
+            ),
+            result: PAIRS,
+            span,
+        };
+        let mut f = function(
+            "loop",
+            FunctionKind::Declared,
+            vec![("acc", PAIRS), ("n", INT)],
+            INT,
+            vec![
+                local("empty", INTS, Ownership::Owned),
+                local("item", PAIR, Ownership::Owned),
+                local("next", PAIRS, Ownership::Owned),
+                local("other", PAIRS, Ownership::Owned),
+                local("read", PAIRS, Ownership::Owned),
+                local("step", INT, Ownership::Scalar),
+            ],
+            block(
+                vec![
+                    let_(
+                        2,
+                        Expr::Array {
+                            ty: INTS,
+                            items: vec![],
+                        },
+                    ),
+                    let_(
+                        3,
+                        Expr::Record {
+                            ty: PAIR,
+                            fields: vec![read(1), last(2)],
+                        },
+                    ),
+                    let_(
+                        4,
+                        Expr::Grow {
+                            op: GrowOp::Append,
+                            ty: PAIRS,
+                            base: last(0),
+                            args: vec![last(3)],
+                            consumes: true,
+                        },
+                    ),
+                    let_(
+                        5,
+                        Expr::Array {
+                            ty: PAIRS,
+                            items: Vec::<Element>::new(),
+                        },
+                    ),
+                    let_(6, Expr::With(with)),
+                    let_(
+                        7,
+                        Expr::Prim {
+                            op: crate::PrimOp::IntSubtract,
+                            args: vec![last(1), int(1)],
+                            defect: None,
+                        },
+                    ),
+                ],
+                BlockEnd::TailCall(Box::new(TailCall {
+                    call: call(Callee::Function(FunctionId(1)), vec![last(6), last(7)], INT),
+                    arg_modes: vec![ArgMode::Fresh, ArgMode::Scalar],
+                    frontiers: vec![Frontier::Clean, Frontier::Whole],
+                })),
+            ),
+        );
+        f.locals[0].ownership = Ownership::Owned;
+        f.tail_group = Some(0);
+        crate::tests::program_with(vec![f])
+    }
+
+    fn checked(program: &Program) -> Checked {
+        let scalars: Vec<bool> = (0..program.types.len())
+            .map(|i| super::super::scalar(program, TypeId(i as u32)))
+            .collect();
+        check(program, &program.functions[1], &scalars)
+    }
+
+    #[test]
+    fn a_value_read_back_from_a_handler_set_up_with_an_extended_array_is_not_clean() {
+        assert!(checked(&handled(read(4))).is_err());
+        assert!(checked(&handled(read(5))).is_ok());
     }
 }

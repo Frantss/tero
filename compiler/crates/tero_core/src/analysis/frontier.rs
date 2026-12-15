@@ -1,5 +1,5 @@
 use super::*;
-use crate::EvidenceRef;
+use crate::{EvidenceRef, RegionId};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
@@ -40,6 +40,7 @@ pub(super) fn assign_frontiers(
         locals,
         state: vec![State::Old; locals.len()],
         copies,
+        regions: HashMap::new(),
     };
     walk.block(body);
 }
@@ -50,6 +51,7 @@ struct Walk<'a> {
     locals: &'a [LocalDecl],
     state: Vec<State>,
     copies: &'a HashSet<FunctionId>,
+    regions: HashMap<RegionId, State>,
 }
 
 impl Walk<'_> {
@@ -68,6 +70,16 @@ impl Walk<'_> {
             State::Clean
         } else {
             State::Dirty
+        }
+    }
+
+    fn evidence(&self, evidence: &EvidenceRef) -> bool {
+        match evidence {
+            EvidenceRef::Param(_) => true,
+            EvidenceRef::Installed(region) => self
+                .regions
+                .get(region)
+                .is_some_and(|state| state.settled()),
         }
     }
 
@@ -237,6 +249,7 @@ impl Walk<'_> {
                     .any(|e| matches!(e, EvidenceRef::Installed(_)));
                 let closure = match &call.callee {
                     Callee::Closure(value) => self.operand(value).settled(),
+                    Callee::Operation { handler, .. } => self.evidence(handler),
                     _ => true,
                 };
                 if installed || !closure {
@@ -262,12 +275,142 @@ impl Walk<'_> {
                 return join(first, self.block(otherwise));
             }
             Expr::Block(block) => return self.block(block),
-            Expr::With(with) => return self.block(&mut with.body),
+            Expr::With(with) => {
+                let mut setup = self.holding(with.args.iter());
+                if !with.evidence.iter().all(|e| self.evidence(e)) {
+                    setup = State::Dirty;
+                }
+                self.regions.insert(with.region, setup);
+                return self.block(&mut with.body);
+            }
             Expr::Catch(catch) => {
                 self.block(&mut catch.body);
                 State::Dirty
             }
             Expr::Undecided { operation, .. } => return self.expr(operation),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{block, call, function, int, last, let_, local, read, yield_};
+    use crate::{CapabilityId, Element, HandlerId, Program, RegionId, With};
+
+    const INT: TypeId = TypeId(1);
+    const INTS: TypeId = TypeId(5);
+    const PAIR: TypeId = TypeId(6);
+    const PAIRS: TypeId = TypeId(9);
+
+    fn handled(setup: Operand) -> Program {
+        let span = tero_base::Span::start_of(tero_base::FileId(0));
+        let with = With {
+            region: RegionId(0),
+            handler: HandlerId(0),
+            args: vec![setup],
+            evidence: vec![],
+            setup_failure: vec![],
+            suspends: false,
+            body: block(
+                vec![],
+                yield_(Expr::Call(call(
+                    Callee::Operation {
+                        capability: CapabilityId(0),
+                        operation: 0,
+                        handler: EvidenceRef::Installed(RegionId(0)),
+                    },
+                    vec![],
+                    PAIRS,
+                ))),
+            ),
+            result: PAIRS,
+            span,
+        };
+        let mut f = function(
+            "loop",
+            FunctionKind::Declared,
+            vec![("acc", PAIRS), ("n", INT)],
+            INT,
+            vec![
+                local("empty", INTS, Ownership::Owned),
+                local("item", PAIR, Ownership::Owned),
+                local("next", PAIRS, Ownership::Owned),
+                local("other", PAIRS, Ownership::Owned),
+                local("read", PAIRS, Ownership::Owned),
+                local("step", INT, Ownership::Scalar),
+            ],
+            block(
+                vec![
+                    let_(
+                        2,
+                        Expr::Array {
+                            ty: INTS,
+                            items: vec![],
+                        },
+                    ),
+                    let_(
+                        3,
+                        Expr::Record {
+                            ty: PAIR,
+                            fields: vec![read(1), last(2)],
+                        },
+                    ),
+                    let_(
+                        4,
+                        Expr::Grow {
+                            op: GrowOp::Append,
+                            ty: PAIRS,
+                            base: last(0),
+                            args: vec![last(3)],
+                            consumes: true,
+                        },
+                    ),
+                    let_(
+                        5,
+                        Expr::Array {
+                            ty: PAIRS,
+                            items: Vec::<Element>::new(),
+                        },
+                    ),
+                    let_(6, Expr::With(with)),
+                    let_(
+                        7,
+                        Expr::Prim {
+                            op: crate::PrimOp::IntSubtract,
+                            args: vec![last(1), int(1)],
+                            defect: None,
+                        },
+                    ),
+                ],
+                BlockEnd::TailCall(Box::new(TailCall {
+                    call: call(Callee::Function(FunctionId(1)), vec![last(6), last(7)], INT),
+                    arg_modes: vec![ArgMode::Fresh, ArgMode::Scalar],
+                    frontiers: vec![Frontier::Clean, Frontier::Whole],
+                })),
+            ),
+        );
+        f.locals[0].ownership = Ownership::Owned;
+        f.tail_group = Some(0);
+        crate::tests::program_with(vec![f])
+    }
+
+    fn derived(program: &mut Program) -> Vec<Frontier> {
+        let types = program.types.clone();
+        let props = Properties::new(&types);
+        assign_frontiers(&mut program.functions[1], &types, &props, &HashSet::new());
+        let BlockEnd::TailCall(tail) = &program.functions[1].body.end else {
+            unreachable!()
+        };
+        tail.frontiers.clone()
+    }
+
+    #[test]
+    fn a_handler_set_up_with_an_extended_array_makes_what_it_returns_whole() {
+        assert!(derived(&mut handled(read(4))).is_empty());
+        assert_eq!(
+            derived(&mut handled(read(5))),
+            vec![Frontier::Clean, Frontier::Whole]
+        );
     }
 }
