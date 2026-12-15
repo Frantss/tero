@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console();  let answer = Option.value_or(Option.map(Array.get([3i, 1i, 2i, 1i], -2i), (n) => "{n}"), "none"); Console.print("{answer}"); return ExitCode.Success; }

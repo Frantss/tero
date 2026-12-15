@@ -1,0 +1,6 @@
+fn main() -> ExitCode {
+  let xs = Array.map([1i, 2i, 3i], (x) => x + 1i);
+  let ys = Array.filter(xs, (x) => x >= 2i);
+  let zs = Array.sort(ys, (a, b) => Int.compare(a, b));
+  return ExitCode.Failure { code: Array.length(zs) };
+}

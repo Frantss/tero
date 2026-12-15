@@ -1,0 +1,25 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode {
+  with native_console();
+let t1 = "héllo wörld 🎉 ñ";
+  let l = String.length(t1);
+  let sl = String.slice(t1, 12i, 14i);
+  let cps = String.code_points("a🎉é");
+  let n = Array.length(cps);
+  let j = String.join(cps, "|");
+  let up = String.to_upper("straße ǆ");
+  let lo = String.to_lower("ÀÉÎ");
+  let sp = String.join(String.split("a→b→c", "→"), ",");
+  let rep = String.replace("ééé", "é", "e");
+  let tr = String.trim("  x ");
+  let cmp = String.compare("é", "z");
+  let c = match cmp { Ordering.Less => "less", Ordering.Equal => "eq", Ordering.Greater => "greater" };
+  let lt = "é" < "z";
+  let lt2 = "￿" < "🎉";
+  let e1 = String.split("", ",");
+  let e1n = Array.length(e1);
+  let rv = String.join(Array.reverse(String.code_points("a🎉b")), "");
+  Console.print("{l} [{sl}] {n} {j} {up} {lo} {sp} {rep} [{tr}] {c} {lt} {lt2} {e1n} {rv}");
+  return ExitCode.Success;
+}

@@ -1,0 +1,7 @@
+from "@tero/host" import { Console, native_console };
+fn main() -> ExitCode {
+  with native_console();
+  let _ = Array.zip_with([1i, 2i, 3i], [4i, 5i], (a, b) => { Console.print("{a}"); return b; });
+  Console.print("end");
+  return ExitCode.Success;
+}

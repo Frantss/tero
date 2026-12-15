@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console(); let size = Map.size(#{-0.0f: 1i, -0.00f: 1i}); Console.print("{size}"); return ExitCode.Success; }

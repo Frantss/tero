@@ -1,0 +1,2 @@
+let computed = String.trim("　abc　");
+fn main() -> ExitCode { let _ = computed; return ExitCode.Success; }

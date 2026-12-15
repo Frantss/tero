@@ -1,0 +1,6 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console(); let _ = Array.any([1i, 2i], (n) => {
+  Console.print("{n}");
+  return true;
+}); return ExitCode.Success; }

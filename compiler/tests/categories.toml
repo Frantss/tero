@@ -73,8 +73,14 @@ about = "Float arithmetic, comparison, text"
 about = "Decimal arithmetic, scale, rounding"
 [category."numbers-text.text"]
 about = "text of numbers and of values, interpolation"
-[category."collections-strings.arrays"]
+[category."collections-strings.arrays.core"]
 about = "arrays and their storage"
+[category."collections-strings.arrays.predicate-search"]
+about = "harvested reviewer programs: predicate search"
+[category."collections-strings.arrays.slicing-construction"]
+about = "harvested reviewer programs: slicing construction"
+[category."collections-strings.arrays.callback-transforms"]
+about = "harvested reviewer programs: callback transforms"
 [category."collections-strings.maps-sets"]
 about = "maps and sets"
 [category."collections-strings.strings"]
@@ -461,7 +467,7 @@ categories = ["collections-strings.strings"]
 [[unit]]
 target = "tero_rt/lib"
 cases = "^storage::"
-categories = ["ownership-reuse.reuse-tiers", "collections-strings.arrays"]
+categories = ["ownership-reuse.reuse-tiers", "collections-strings.arrays.core"]
 
 [[unit]]
 target = "tero_rt/lib"
@@ -508,11 +514,11 @@ categories = ["numbers-text.int"]
 
 [[unit]]
 target = "tero_wasm/values"
-categories = ["collections-strings.arrays"]
+categories = ["collections-strings.arrays.core"]
 
 [[unit]]
 target = "tero_wasm/typefns"
-categories = ["collections-strings.arrays", "types.declarations"]
+categories = ["collections-strings.arrays.core", "types.declarations"]
 
 [[unit]]
 target = "tero_wasm/storage"
@@ -615,7 +621,7 @@ categories = ["library"]
 
 [[unit]]
 target = "tero_library/callbacks"
-categories = ["library", "collections-strings.arrays"]
+categories = ["library", "collections-strings.arrays.core"]
 
 [[unit]]
 target = "tero_library/reuse"
@@ -699,7 +705,7 @@ categories = ["ownership-reuse.frames.addresses"]
 
 [[unit]]
 target = "tero_web/matrix"
-categories = ["web-host.emitter", "collections-strings.arrays"]
+categories = ["web-host.emitter", "collections-strings.arrays.core"]
 
 [[unit]]
 target = "tero_web/values"
@@ -709,7 +715,7 @@ categories = ["matching"]
 [[unit]]
 target = "tero_web/values"
 cases = "^(?!a_match|integer_ranges|option_and_result|a_self_tail_call)"
-categories = ["collections-strings.arrays"]
+categories = ["collections-strings.arrays.core"]
 
 [[unit]]
 target = "tero_web/storage"
@@ -724,7 +730,7 @@ categories = ["collections-strings.strings"]
 [[unit]]
 target = "tero_web/storage"
 cases = "^(?!.*(map|set|keys|string|text|template))"
-categories = ["collections-strings.arrays", "ownership-reuse.reuse-tiers"]
+categories = ["collections-strings.arrays.core", "ownership-reuse.reuse-tiers"]
 
 [[unit]]
 target = "tero_web/numbers"

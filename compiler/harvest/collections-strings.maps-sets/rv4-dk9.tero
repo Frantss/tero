@@ -1,0 +1,2 @@
+let computed = Set.to_array(Set.union(#[2i, 3i], #[1i, 2i]));
+fn main() -> ExitCode { let _ = computed; return ExitCode.Success; }

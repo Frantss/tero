@@ -1,0 +1,2 @@
+let computed = Map.values(Map.from_array([Entry { key: 1i, value: 1i }, Entry { key: 1i, value: 2i }]));
+fn main() -> ExitCode { let _ = computed; return ExitCode.Success; }

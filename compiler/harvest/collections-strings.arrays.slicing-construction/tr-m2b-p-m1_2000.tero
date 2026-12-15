@@ -1,0 +1,13 @@
+from "@tero/host" import { Console, native_console };
+
+fn go(n: Int, acc: Array<String>) -> Array<String> {
+  return match n { 0i => acc, _ => go(n - 1i, Array.append(acc, "s{n}")) };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let a = go(2_000i, []);
+  let l = Array.length(a);
+  let j = String.length(String.join(a, ""));
+  Console.print("{l} {j}");
+  return ExitCode.Success;
+}

@@ -1,0 +1,8 @@
+from "@tero/host" import { Console, native_console };
+fn main() -> ExitCode {
+  with native_console();
+  let s = Array.sort([3i, 1i, 2i], (a, b) => Int.compare(a, b));
+  Array.each(s, (x) => Console.print("{x}"));
+  Console.print("end");
+  return ExitCode.Success;
+}

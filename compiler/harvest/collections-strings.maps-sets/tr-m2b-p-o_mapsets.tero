@@ -1,0 +1,18 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode {
+  with native_console();
+let m = Map.from_array([Entry { key: "b", value: 1i }, Entry { key: "a", value: 2i }, Entry { key: "b", value: 3i }]);
+  let ks = String.join(Array.map(Map.entries(m), (e) => "{e.key}={e.value}"), ",");
+  let m2 = Map.remove(m, "b");
+  let m3 = Map.insert(m2, "b", 9i);
+  let ks3 = String.join(Map.keys(m3), ",");
+  let s1 = Set.from_array([3i, 1i, 3i, 2i, 1i]);
+  let st = String.join(Array.map(Set.to_array(s1), (x) => Int.to_string(x)), ",");
+  let s2 = Set.insert(s1, 1i);
+  let st2 = String.join(Array.map(Set.to_array(s2), (x) => Int.to_string(x)), ",");
+  let mg = Map.merge(#{ "x": 1i, "y": 2i }, #{ "y": 5i, "z": 6i });
+  let mgs = String.join(Array.map(Map.entries(mg), (e) => "{e.key}={e.value}"), ",");
+  Console.print("{ks} {ks3} {st} {st2} {mgs}");
+  return ExitCode.Success;
+}

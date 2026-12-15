@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console();  let answer = String.join(Array.map(Map.values(Map.from_array([Entry { key: 1i, value: 3i }, Entry { key: 2i, value: 4i }, Entry { key: 1i, value: 5i }])), (item) => "{item}"), ","); Console.print("{answer}"); return ExitCode.Success; }
