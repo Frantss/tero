@@ -221,8 +221,27 @@ impl Validator<'_> {
             }
             for case in &suite.cases {
                 self.function_in_range(case.function, "suite case")?;
-                if program.function(case.function).kind != FunctionKind::SuiteCase {
+                let function = program.function(case.function);
+                if function.kind != FunctionKind::SuiteCase {
                     return fail("a suite case function is not of kind SuiteCase");
+                }
+                if function.params.len() != suite.params.len() {
+                    return fail(format!(
+                        "suite {}: the case {:?} takes {} parameters, the suite {}",
+                        suite.name,
+                        case.name,
+                        function.params.len(),
+                        suite.params.len()
+                    ));
+                }
+                for (param, expected) in function.params.iter().zip(&suite.params) {
+                    let actual = function.locals.get(param.0 as usize).map(|local| local.ty);
+                    if !actual.is_some_and(|actual| self.compatible(actual, *expected)) {
+                        return fail(format!(
+                            "suite {}: the case {:?} takes a parameter of another type than the suite",
+                            suite.name, case.name
+                        ));
+                    }
                 }
             }
         }
@@ -1565,11 +1584,25 @@ impl Validator<'_> {
             Expr::With(with) => self.with(context, with),
             Expr::Catch(catch) => self.catch(context, catch),
             Expr::Check { suite, args, .. } => {
-                if suite.0 as usize >= self.program.suites.len() {
+                let Some(definition) = self.program.suites.get(suite.0 as usize) else {
                     return fail("check: suite is out of range");
+                };
+                if !matches!(
+                    context.function.kind,
+                    FunctionKind::Test | FunctionKind::SuiteCase
+                ) {
+                    return fail("check: only a test or a suite case checks a suite");
                 }
-                for argument in args {
-                    self.operand_type(context, argument)?;
+                if args.len() != definition.params.len() {
+                    return fail(format!(
+                        "check: suite {} takes {} arguments, the check gives {}",
+                        definition.name,
+                        definition.params.len(),
+                        args.len()
+                    ));
+                }
+                for (argument, param) in args.iter().zip(&definition.params) {
+                    self.operand_is(context, argument, *param, "check argument")?;
                 }
                 Ok(None)
             }

@@ -1183,3 +1183,102 @@ fn a_constructor_owns_what_it_takes_at_an_owned_last_use() {
     validate(&transferred(read(0), Ownership::Borrowed)).unwrap();
     refused(&transferred(read(0), Ownership::Owned), "ownership of l1");
 }
+
+fn unit_end() -> BlockEnd {
+    yield_(Expr::Operand(Operand::Literal(Literal::Unit)))
+}
+
+fn program_with_suite(case_params: Vec<(&str, TypeId)>, args: Vec<Operand>) -> Program {
+    let case = function(
+        "case",
+        FunctionKind::SuiteCase,
+        case_params,
+        UNIT,
+        vec![],
+        block(vec![], unit_end()),
+    );
+    let check = function(
+        "test",
+        FunctionKind::Test,
+        vec![],
+        UNIT,
+        vec![],
+        block(
+            vec![Stmt::Do {
+                value: Expr::Check {
+                    suite: SuiteId(0),
+                    args,
+                    span: span(),
+                },
+                span: span(),
+            }],
+            unit_end(),
+        ),
+    );
+    let mut program = program_with(vec![case, check]);
+    program.tests.push(TestEntry {
+        name: "t".into(),
+        integration: false,
+        function: FunctionId(2),
+        span: span(),
+    });
+    program.suites.push(SuiteDef {
+        name: "Same".into(),
+        params: vec![INT],
+        cases: vec![SuiteCase {
+            name: "c".into(),
+            function: FunctionId(1),
+        }],
+    });
+    program
+}
+
+#[test]
+fn a_check_gives_its_suite_one_argument_of_each_parameter_type() {
+    validate(&program_with_suite(vec![("n", INT)], vec![int(1)])).unwrap();
+    refused(
+        &program_with_suite(vec![("n", INT)], vec![]),
+        "takes 1 arguments, the check gives 0",
+    );
+    refused(
+        &program_with_suite(vec![("n", INT)], vec![int(1), int(2)]),
+        "takes 1 arguments, the check gives 2",
+    );
+    refused(
+        &program_with_suite(
+            vec![("n", INT)],
+            vec![Operand::Literal(Literal::Bool(true))],
+        ),
+        "check argument",
+    );
+}
+
+#[test]
+fn a_suite_case_takes_the_parameters_of_its_suite() {
+    refused(
+        &program_with_suite(vec![], vec![int(1)]),
+        "takes 0 parameters, the suite 1",
+    );
+    refused(
+        &program_with_suite(vec![("n", INT), ("m", INT)], vec![int(1)]),
+        "takes 2 parameters, the suite 1",
+    );
+    refused(
+        &program_with_suite(vec![("n", BOOL)], vec![int(1)]),
+        "another type than the suite",
+    );
+}
+
+#[test]
+fn only_a_test_or_a_suite_case_checks_a_suite() {
+    let mut program = program_with_suite(vec![("n", INT)], vec![int(1)]);
+    program.functions[2].kind = FunctionKind::Declared;
+    program.tests.clear();
+    refused(&program, "only a test or a suite case checks a suite");
+    program.functions[2].kind = FunctionKind::SuiteCase;
+    program.suites[0].cases.push(SuiteCase {
+        name: "other".into(),
+        function: FunctionId(2),
+    });
+    refused(&program, "takes 0 parameters, the suite 1");
+}
