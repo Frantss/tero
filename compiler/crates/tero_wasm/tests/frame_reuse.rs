@@ -11,6 +11,7 @@ type Doc = { names: Array<String>, count: Int, pad: Int };
 type G<T> = | Nil | Cons { head: T, tail: G<T> };
 type R = | End | Link { next: R, value: Int };
 type T = | Leaf | Node { left: T, value: Int, right: T };
+fn apply(change: (Int) => Int, n: Int) -> Int { return change(n); }
 fn descending(n: Int, built: Array<Int>) -> Array<Int> {
   return match n { 0i => built, _ => descending(n - 1i, Array.append(built, n)) };
 }
@@ -118,6 +119,8 @@ const BENCHMARKS: &[Benchmark] = &[
 
 fn count(benchmark: &Benchmark, n: u64) -> u64 {
     let literal = match n {
+        500 => "500i",
+        1_000 => "1_000i",
         10_000 => "10_000i",
         100_000 => "100_000i",
         _ => unreachable!(),
@@ -173,6 +176,24 @@ fn main() -> ExitCode {{
         benchmark.name
     );
     parts.next().unwrap().parse().unwrap()
+}
+
+#[test]
+fn ordinary_closure_borrows_its_list_across_a_named_tail_call() {
+    let case = Benchmark {
+        name: "captured list",
+        setup: "let list = names(n, G.Nil); let size = () => name_count(list, 0i);",
+        work: "size()",
+        check: "apply((x) => x, answer) + size()",
+        expected: |n| 2 * n,
+    };
+    let small = count(&case, 500);
+    let large = count(&case, 1_000);
+    eprintln!("captured list: {small} {large}");
+    assert!(
+        large <= 3 * small.max(1) && large <= 40 * 1_000,
+        "[functions.tail.function_values] {small} {large} copy steps at 500 and 1,000 nodes"
+    );
 }
 
 #[test]

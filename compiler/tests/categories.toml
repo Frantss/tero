@@ -606,6 +606,11 @@ categories = ["ownership-reuse.frames.generated"]
 
 [[unit]]
 target = "tero_wasm/frame_reuse"
+cases = "^ordinary_closure_borrows_"
+categories = ["web-host.runtime"]
+
+[[unit]]
+target = "tero_wasm/frame_reuse"
 categories = ["ownership-reuse.reuse-tiers.core"]
 
 [[unit]]
@@ -1329,6 +1334,10 @@ tags = ["robustness", "correctness"]
 [[kind]]
 target = "tero_wasm/frame_pinned"
 tags = ["performance"]
+[[kind]]
+target = "tero_wasm/frame_reuse"
+cases = "^ordinary_closure_borrows_"
+tags = ["performance", "regression", "soundness"]
 [[kind]]
 target = "tero_wasm/frame_reuse"
 tags = ["performance"]

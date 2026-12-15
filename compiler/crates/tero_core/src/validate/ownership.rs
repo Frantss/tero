@@ -62,6 +62,7 @@ pub(super) fn check(
     scalars: &[bool],
     flat: &[bool],
     effects: &[bool],
+    indirect_entry: bool,
 ) -> Checked {
     let mut proof = Proof {
         program,
@@ -84,8 +85,7 @@ pub(super) fn check(
                 Storage::Private(ArgMode::OwnedPassThrough)
             }
             Ownership::Borrowed
-                if function.kind == FunctionKind::FunctionValue
-                    && function.tail_group.is_some() =>
+                if function.kind == FunctionKind::FunctionValue && indirect_entry =>
             {
                 Storage::Uncertain
             }

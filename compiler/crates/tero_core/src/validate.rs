@@ -224,13 +224,20 @@ impl Validator<'_> {
         }
         let mut edges = vec![Vec::new(); program.functions.len()];
         let mut indirect = HashMap::new();
+        let mut indirect_entries = HashSet::new();
         let mut undecided = Vec::new();
         for (index, function) in program.functions.iter().enumerate() {
             let mut context = FunctionContext::new(index, function);
             self.function(&mut context)
                 .map_err(|message| format!("f{index} {}: {message}", function.name))?;
             undecided.extend(context.undecided);
-            if context.indirect_tail {
+            if !context.indirect_arities.is_empty() {
+                indirect_entries.extend(
+                    context
+                        .indirect_arities
+                        .into_iter()
+                        .map(|arity| (function.result, arity)),
+                );
                 let caller = *indirect.entry(function.result).or_insert(index);
                 edges[index].push(caller);
                 edges[caller].push(index);
@@ -267,8 +274,17 @@ impl Validator<'_> {
         for (index, function) in program.functions.iter().enumerate() {
             regions::check(function, &carriers)
                 .map_err(|message| format!("f{index} {}: {message}", function.name))?;
-            ownership::check(program, function, &self.scalars, &flat, &effects)
-                .map_err(|message| format!("f{index} {}: {message}", function.name))?;
+            let indirect_entry =
+                indirect_entries.contains(&(function.result, function.params.len()));
+            ownership::check(
+                program,
+                function,
+                &self.scalars,
+                &flat,
+                &effects,
+                indirect_entry,
+            )
+            .map_err(|message| format!("f{index} {}: {message}", function.name))?;
             frontier::check(program, function, &self.scalars)
                 .map_err(|message| format!("f{index} {}: {message}", function.name))?;
         }
@@ -716,7 +732,7 @@ impl Validator<'_> {
             if tail.call.result != context.function.result {
                 return fail("an indirect tail call must return the enclosing result type");
             }
-            context.indirect_tail = true;
+            context.indirect_arities.push(tail.call.args.len());
             return self.call(context, &tail.call);
         }
         let Callee::Function(target) = &tail.call.callee else {
@@ -1465,7 +1481,7 @@ struct FunctionContext<'a> {
     in_scope: HashSet<LocalId>,
     ever_defined: HashSet<LocalId>,
     tail_targets: Vec<usize>,
-    indirect_tail: bool,
+    indirect_arities: Vec<usize>,
     regions: HashSet<RegionId>,
     installed: HashMap<RegionId, CapabilityId>,
     catches: HashMap<RegionId, HashSet<TypeId>>,
@@ -1482,7 +1498,7 @@ impl<'a> FunctionContext<'a> {
             in_scope: HashSet::new(),
             ever_defined: HashSet::new(),
             tail_targets: Vec::new(),
-            indirect_tail: false,
+            indirect_arities: Vec::new(),
             regions: HashSet::new(),
             installed: HashMap::new(),
             catches: HashMap::new(),

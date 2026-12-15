@@ -428,6 +428,7 @@ fn derive_ownership(
     copies: &HashSet<FunctionId>,
     dependencies: &[Option<usize>],
     demand: &mut Demand,
+    indirect_entry: bool,
 ) -> Vec<Prov> {
     let Function {
         params,
@@ -455,7 +456,7 @@ fn derive_ownership(
             decl.ownership = Ownership::Borrowed;
         }
     }
-    if function.kind == FunctionKind::FunctionValue && function.tail_group.is_some() {
+    if function.kind == FunctionKind::FunctionValue && indirect_entry {
         for id in params.iter().chain(captures.iter()) {
             if locals[id.0 as usize].ownership != Ownership::Scalar {
                 prov[id.0 as usize] = Prov::Unknown;
@@ -834,6 +835,20 @@ fn each_tail_call_expr(expr: &mut Expr, visit: &mut dyn FnMut(&mut TailCall, &mu
 }
 
 pub fn assign_tail_groups(functions: &mut [Function]) {
+    group_calls(functions);
+}
+
+#[derive(Default)]
+struct IndirectEntries(HashSet<(TypeId, usize)>);
+
+impl IndirectEntries {
+    fn accepts(&self, function: &Function) -> bool {
+        self.0.contains(&(function.result, function.params.len()))
+    }
+}
+
+fn group_calls(functions: &mut [Function]) -> IndirectEntries {
+    let mut entries = IndirectEntries::default();
     let count = functions.len();
     let mut parent: Vec<usize> = (0..count).collect();
     fn find(parent: &mut [usize], node: usize) -> usize {
@@ -858,6 +873,7 @@ pub fn assign_tail_groups(functions: &mut [Function]) {
             &mut |tail, _| match tail.call.callee {
                 Callee::Function(target) => targets.push(target.0 as usize),
                 Callee::Closure(_) => {
+                    entries.0.insert((tail.call.result, tail.call.args.len()));
                     targets.push(*indirect.entry(tail.call.result).or_insert(index))
                 }
                 _ => {}
@@ -894,6 +910,7 @@ pub fn assign_tail_groups(functions: &mut [Function]) {
         let number = *numbers.entry(root).or_insert(next);
         functions[index].tail_group = Some(number);
     }
+    entries
 }
 
 pub fn for_each_call(block: &mut Block, visit: &mut dyn FnMut(&mut crate::Call)) {
@@ -1136,9 +1153,17 @@ fn tail_arguments(
     scalars: &[bool],
     types: &Properties,
     copies: &HashSet<FunctionId>,
+    indirect_entry: bool,
 ) -> Vec<TailArguments> {
     work!(ANALYSIS, function.locals.len() + 1);
-    let prov = derive_ownership(function, types, copies, &[], &mut Demand::default());
+    let prov = derive_ownership(
+        function,
+        types,
+        copies,
+        &[],
+        &mut Demand::default(),
+        indirect_entry,
+    );
     derive_consumes(function);
     let origins_of = origins(function);
     let mut found = Vec::new();
@@ -1263,11 +1288,18 @@ fn settle_ownership(
         for function in functions.iter_mut() {
             mark_uses(function, props, &copies);
         }
-        assign_tail_groups(functions);
-        parameters::assign(functions, props, &copies);
+        let entries = group_calls(functions);
+        parameters::assign(functions, props, &copies, &entries);
         let mut needs_copy = Vec::with_capacity(functions.len());
         for index in 0..functions.len() {
-            let found = tail_arguments(&mut functions[index], scalars, props, &copies);
+            let indirect_entry = entries.accepts(&functions[index]);
+            let found = tail_arguments(
+                &mut functions[index],
+                scalars,
+                props,
+                &copies,
+                indirect_entry,
+            );
             let mut per_call = Vec::new();
             for call in found {
                 let target = &functions[call.target.0 as usize];
@@ -1433,7 +1465,13 @@ pub fn rederive(function: &mut Function, types: &[TypeDef], constants: &[Constan
     let types = &Properties::new(types);
     mark_uses(function, types, &HashSet::new());
     let scalars = constant_scalars(types, constants);
-    let found = tail_arguments(function, &scalars, types, &HashSet::new());
+    let found = tail_arguments(
+        function,
+        &scalars,
+        types,
+        &HashSet::new(),
+        function.tail_group.is_some(),
+    );
     let mut problems = Vec::new();
     for call in found {
         if !call.capture_copies.is_empty() || call.modes.iter().any(|mode| mode.is_none()) {

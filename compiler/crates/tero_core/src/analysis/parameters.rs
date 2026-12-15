@@ -35,7 +35,12 @@ impl Demand {
     }
 }
 
-pub(super) fn assign(functions: &mut [Function], types: &Properties, copies: &HashSet<FunctionId>) {
+pub(super) fn assign(
+    functions: &mut [Function],
+    types: &Properties,
+    copies: &HashSet<FunctionId>,
+    entries: &IndirectEntries,
+) {
     let mut demand = Demand::default();
     let mut nodes = Vec::with_capacity(functions.len());
     for function in functions.iter_mut() {
@@ -56,7 +61,14 @@ pub(super) fn assign(functions: &mut [Function], types: &Properties, copies: &Ha
         if function.tail_group.is_none() {
             continue;
         }
-        let origins = derive_ownership(function, types, copies, params, &mut demand);
+        let origins = derive_ownership(
+            function,
+            types,
+            copies,
+            params,
+            &mut demand,
+            entries.accepts(function),
+        );
         each_tail_call(&mut function.body, &mut |tail, _| {
             let Callee::Function(target) = tail.call.callee else {
                 return;
