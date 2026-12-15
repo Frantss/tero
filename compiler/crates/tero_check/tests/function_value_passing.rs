@@ -162,3 +162,31 @@ fn a_function_parameter_that_comes_back_through_an_identity_is_not_stored() {
         &[STORED_PARAMETER],
     );
 }
+
+#[test]
+fn map_stores_function_results_from_parameter_callbacks() {
+    for call in [
+        "Array.map([1i], make)",
+        "make |> same(%) |> Array.map([1i], %)",
+        "Array.map([1i], (n) => make(n))",
+        "Array.map([1i], match true { true => make, false => (_) => () => () })",
+    ] {
+        rejected(
+            &pure_program(
+                &format!(
+                    "{DECLARATIONS}fn jobs(make: (Int) => () => Unit) -> Array<() => Unit> {{\n  return {call};\n}}\n"
+                ),
+                "",
+            ),
+            &[STORED_PARAMETER],
+        );
+    }
+}
+
+#[test]
+fn map_runs_parameter_callbacks_without_storing_them() {
+    accepted(&pure_program(
+        "fn numbers(change: (Int) => Int) -> Array<Int> {\n  return Array.map([1i], change);\n}\n\nfn jobs(tick: () => Unit) -> Array<() => Unit> {\n  return Array.map([1i], (_) => { tick(); return () => (); });\n}\n",
+        "",
+    ));
+}

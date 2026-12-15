@@ -76,6 +76,7 @@ impl Flow {
 struct Reach {
     capabilities: BTreeSet<CapRef>,
     parameter: bool,
+    captures_parameter: bool,
     callbacks: BTreeSet<NodeId>,
 }
 
@@ -84,10 +85,11 @@ impl Reach {
         self.callbacks.extend(other.callbacks);
         self.capabilities.extend(other.capabilities);
         self.parameter |= other.parameter;
+        self.captures_parameter |= other.captures_parameter;
     }
 
     fn may_use_capabilities(&self) -> bool {
-        !self.capabilities.is_empty() || self.parameter
+        !self.capabilities.is_empty() || self.parameter || self.captures_parameter
     }
 }
 
@@ -449,14 +451,7 @@ impl<'a> Walker<'_, 'a> {
         let Some(signature) = self.ctx.signature(def) else {
             return Reach::default();
         };
-        let Ty::Param { index, .. } = self.ctx.typed.types.get(signature.result) else {
-            return Reach::default();
-        };
-        let function_valued = info
-            .type_args
-            .get(*index as usize)
-            .is_some_and(|ty| self.ctx.is_function_type(*ty));
-        if !function_valued {
+        if !self.function_type_argument(signature.result, &info.type_args) {
             return Reach::default();
         }
         let mut reach = Reach::default();
@@ -506,7 +501,7 @@ impl<'a> Walker<'_, 'a> {
         for capture in self.captures(function) {
             let captured = self.local_reach(capture.local);
             reach.capabilities.extend(captured.capabilities);
-            reach.parameter |= captured.parameter;
+            reach.captures_parameter |= captured.parameter || captured.captures_parameter;
         }
         if self.callbacks.contains_key(&function.id) {
             reach.callbacks.insert(function.id);
@@ -600,7 +595,7 @@ impl<'a> Walker<'_, 'a> {
                 expr.span,
                 "a function value that uses capabilities, handed back by this call, is stored or returned",
             ));
-        } else if reach.parameter {
+        } else if reach.parameter || reach.captures_parameter {
             self.diagnostics.push(Diagnostic::rule(
                 tero_rules::capabilities::lambda::ESCAPE_CHECK,
                 expr.span,
@@ -717,7 +712,16 @@ impl<'a> Walker<'_, 'a> {
             return;
         };
         if let Some(output) = self.ctx.function_result(*parameter) {
-            if !reach.callbacks.is_empty() && self.stores_output(def, signature.result, output) {
+            if self.function_type_argument(output, &info.type_args)
+                && self.stores_output(def, signature.result, output)
+            {
+                if reach.parameter {
+                    self.diagnostics.push(Diagnostic::rule(
+                        tero_rules::capabilities::lambda::ESCAPE_CHECK,
+                        span,
+                        "this call stores a function value returned by a function parameter",
+                    ));
+                }
                 self.stored_results(&reach.callbacks);
             }
             return;
@@ -747,6 +751,15 @@ impl Walker<'_, '_> {
                 self.escaping_position(result);
             }
         }
+    }
+
+    fn function_type_argument(&self, ty: TyId, arguments: &[TyId]) -> bool {
+        let Ty::Param { index, .. } = self.ctx.typed.types.get(ty) else {
+            return false;
+        };
+        arguments
+            .get(*index as usize)
+            .is_some_and(|ty| self.ctx.is_function_type(*ty))
     }
 
     fn stores_output(&self, callee: DefId, result: TyId, output: TyId) -> bool {
