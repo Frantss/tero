@@ -18,7 +18,7 @@ fn label(kind: Kind) -> String {
 
 fn render(entry: Located) -> String {
   return match entry.event {
-    Event.Token { kind, space, line, last } => {
+    Event.Token { kind, space, line, last, ... } => {
       let name = label(kind);
       return "{name} {entry.start} {entry.end} {space} {line} {last}";
     },
@@ -34,18 +34,7 @@ fn render(entry: Located) -> String {
 
 fn main() -> ExitCode {
   with native_console();
-  let args = arguments();
-  let mode = match Option.value_or(Array.get(args, 0i), "") {
-    "build" => Mode.Build,
-    "test" => Mode.Test,
-    _ => Mode.Source,
-  };
-  let input = Input {
-    mode, close: Option.value_or(Array.get(args, 1i), ""),
-    carriage: Option.value_or(Array.get(args, 2i), ""),
-    points: String.code_points(Option.value_or(Array.get(args, 3i), "")),
-  };
-  let events = lex(input);
+  let events = lex(read_input());
   Array.each(events, (entry) => Console.print(render(entry)));
   return ExitCode.Success;
 }

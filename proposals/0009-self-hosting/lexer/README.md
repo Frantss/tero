@@ -2,7 +2,7 @@
 
 [Self-hosting proposal](../README.md) · [Scanner](scan.tero) · [Comparison suite](test.mjs)
 
-The scanner can read its own five Tero files. On 15 December 2026, all 129 comparisons passed against `tero_lexer` at `26b3f88`. This establishes agreement on token boundaries and diagnostic sites for this corpus. A parser would still need decoded literal values.
+The scanner can read its own six Tero files. On 15 December 2026, all 130 comparisons passed against `tero_lexer` at `26b3f88`. This establishes agreement on token boundaries and diagnostic sites for this corpus. A parser would still need decoded literal values.
 
 ## Run it
 
@@ -27,7 +27,7 @@ Punct 17 18 false 0 0
 Eof 18 18 false 0 0
 ```
 
-Each token gives its category, start byte, exclusive end byte, preceding whitespace flag and zero-based first and last lines. Read the spelling from that byte range in the original UTF-8 input. The optional mode is `source` (default), `build` or `test`. It controls which words are reserved.
+The internal token also retains its spelling for the parser, with fixture markers for `}` and carriage return. Each printed token gives its category, start byte, exclusive end byte, preceding whitespace flag and zero-based first and last lines. Read the spelling from that byte range in the original UTF-8 input. The optional mode is `source` (default), `build` or `test`. It controls which words are reserved.
 
 Diagnostics are data. For `1024i`, the scanner prints `rule lexical.number.grouping 0 4` and resumes after the suffix. `undecided` identifies an Open rule, for example `[lexical.space.tab]`. The runner exits successfully when it completes the scan, including scans that report errors.
 
@@ -36,7 +36,7 @@ Diagnostics are data. For `1024i`, the scanner prints `rule lexical.number.group
 | Input | Cases |
 |---|---:|
 | All marked examples in [chapter 3](../../../spec/reference/03-lexical-structure.md) | 29 |
-| Lexer source | 5 |
+| Lexer source | 6 |
 | [CLI](../../0007-cli-builder/spike/README.md) and [configuration](../../0008-configuration-manager/spike/README.md) sources | 20 |
 | Compiler programs | 54 |
 | Compiler conformance fixture | 1 |

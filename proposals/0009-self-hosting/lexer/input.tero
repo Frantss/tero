@@ -1,0 +1,13 @@
+fn read_input() -> Input {
+  let args = arguments();
+  let mode = match Option.value_or(Array.get(args, 0i), "") {
+    "build" => Mode.Build,
+    "test" => Mode.Test,
+    _ => Mode.Source,
+  };
+  return Input {
+    mode, close: Option.value_or(Array.get(args, 1i), ""),
+    carriage: Option.value_or(Array.get(args, 2i), ""),
+    points: String.code_points(Option.value_or(Array.get(args, 3i), "")),
+  };
+}

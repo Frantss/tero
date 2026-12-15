@@ -4,7 +4,7 @@ type Kind =
   | SnakeName | PascalName | Underscore | Keyword | Punct
   | Integer | Floating | Fixed | Quoted | Temporal | Eof;
 type Event =
-  | Token { kind: Kind, space: Bool, line: Int, last: Int }
+  | Token { kind: Kind, text: String, space: Bool, line: Int, last: Int }
   | Problem { rule: String, open: Bool };
 type Located = { event: Event, start: Int, end: Int };
 type Step =
@@ -122,7 +122,8 @@ fn walk(input: Input, pos: Position, space: Bool, events: Array<Located>) -> Arr
     },
     Step.Emit { kind, stop } => {
       let next = advance(input, pos, stop);
-      let event = Event.Token { kind, space, line: pos.line, last: next.line };
+      let text = part(input, pos.index, stop);
+      let event = Event.Token { kind, text, space, line: pos.line, last: next.line };
       let output = Array.append(events, Located { event, start: pos.byte, end: next.byte });
       return match kind == Kind.Eof {
         true => output,
