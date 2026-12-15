@@ -1,17 +1,24 @@
 fails Syntax
 fn block(ts: Array<Token>, i: Int) -> Node {
   let start = try expect(ts, i, "\{", "bindings.block.uses");
-  return try statements(ts, i, start, []);
+  return try statements(ts, i, start, [], false);
 }
 
 fails Syntax
-fn statements(ts: Array<Token>, start: Int, i: Int, items: Array<Node>) -> Node {
+fn statements(ts: Array<Token>, start: Int, i: Int, items: Array<Node>, testing: Bool) -> Node {
   return match token(ts, i) {
     "<close>" => node("Block", start, i + 1i, items),
     "" => fail Syntax.Invalid { rule: "bindings.block.uses", index: i },
     _ => {
-      let item = try statement(ts, i);
-      return try statements(ts, start, item.stop, Array.append(items, item));
+      let item = match token(ts, i) == "check" and testing {
+        true => {
+          return try check_stmt(ts, i);
+        },
+        false => {
+          return try statement(ts, i);
+        },
+      };
+      return try statements(ts, start, item.stop, Array.append(items, item), testing);
     },
   };
 }

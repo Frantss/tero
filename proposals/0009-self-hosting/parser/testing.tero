@@ -1,0 +1,74 @@
+fails Syntax
+fn test_decl(ts: Array<Token>, i: Int, head: Int) -> Node {
+  return match token(ts, head) {
+    "suite" => {
+      let end = try name_end(ts, head + 1i, Kind.PascalName, "host.test.suite");
+      let open = match token(ts, end) {
+        "(" => {
+          return try parameters(ts, end + 1i, ")", "param");
+        },
+        _ => end,
+      };
+      let start = try expect(ts, open, "\{", "host.test.suite");
+      return try cases(ts, i, start, []);
+    },
+    _ => {
+      let name = match token(ts, head) {
+        "integration" => {
+          return try expect(ts, head + 1i, "test", "host.test.form");
+        },
+        _ => head + 1i,
+      };
+      let body = try test_case(ts, name);
+      return node("Test", i, body.stop, [body]);
+    },
+  };
+}
+
+fails Syntax
+fn cases(ts: Array<Token>, i: Int, next: Int, items: Array<Node>) -> Node {
+  return match token(ts, next) {
+    "<close>" => node("Suite", i, next + 1i, items),
+    _ => {
+      let body = try test_case(ts, next);
+      return try cases(ts, i, body.stop, Array.append(items, body));
+    },
+  };
+}
+
+fails Syntax
+fn test_case(ts: Array<Token>, i: Int) -> Node {
+  let open = try name_end(ts, i, Kind.Quoted, "host.test.form");
+  let start = try expect(ts, open, "\{", "host.test.form");
+  return try statements(ts, open, start, [], true);
+}
+
+fails Syntax
+fn check_stmt(ts: Array<Token>, i: Int) -> Node {
+  let end = try name_end(ts, i + 1i, Kind.PascalName, "host.test.check_suite");
+  let args = match token(ts, end) {
+    "(" => {
+      return try sequence(ts, i, end + 1i, "Check", ")", []);
+    },
+    _ => node("Check", i, end, []),
+  };
+  let stop = try terminator(ts, args.stop);
+  return node("Check", i, stop, args.children);
+}
+
+fails Syntax
+fn generated(ts: Array<Token>, i: Int) -> Node {
+  return match token(ts, i) {
+    _ when peek(ts, i).kind == Kind.PascalName => {
+      let end = try type_ref(ts, i);
+      return node("GeneratedType", i, end, []);
+    },
+    _ => {
+      let range = try single_pattern(ts, i);
+      return match range.tag == "Range" {
+        true => range,
+        false => fail Syntax.Invalid { rule: "host.test.property", index: i },
+      };
+    },
+  };
+}

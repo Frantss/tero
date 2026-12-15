@@ -14,7 +14,7 @@ const diagnostic = row => /^(rule|undecided) /.test(row);
 
 async function compare(input, issue, mode = "source") {
   const expected = execFileSync(oracle, [mode], { input, encoding: "utf8" }).trimEnd().split("\n").filter(Boolean);
-  const actual = await parse(input, mode === "source" ? mode : "build");
+  const actual = await parse(input, ["project", "module"].includes(mode) ? "build" : mode);
   if (issue) {
     assert.deepEqual(actual.filter(diagnostic), expected.filter(diagnostic));
     assert.ok(actual.some(row => row.startsWith(`rule ${issue} `)));
@@ -101,3 +101,10 @@ machine Flow() -> Machine<Unit, Event, Never> {
 
 test("[notation.grammar] conformance fixture", () =>
   compare(readFileSync(join(compiler, "conformance/fixtures.tero"), "utf8")));
+test("[host.test.property] suites, tests and generated arguments", () => compare(`
+suite Values(x: Int) {
+  "positive" { Expect.equal(x > 0i, true); }
+}
+test "range" { check Values(any 1i..=9i); }
+integration test "array" { check Items(any Array<Decimal>, 1i); }
+`, undefined, "test"));

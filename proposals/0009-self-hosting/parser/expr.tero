@@ -170,6 +170,9 @@ fn sequence(ts: Array<Token>, start: Int, i: Int, tag: String, close: String, ch
 fails Syntax
 fn element(ts: Array<Token>, i: Int, tag: String) -> Node {
   return match tag {
+    "Check" when token(ts, i) == "any" => {
+      return try generated(ts, i + 1i);
+    },
     "Record" | "Variant" | "Array" when token(ts, i) == "..." => {
       let value = try expression(ts, i + 1i);
       return node("Spread", i, value.stop, [value]);

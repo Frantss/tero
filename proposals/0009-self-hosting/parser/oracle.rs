@@ -21,7 +21,8 @@ impl Visit for Tree {
             Item::Machine(m) => emit("Machine", m.span),
             Item::Effect(e) => emit("Effect", e.span),
             Item::Type(t) => emit("Type", t.span),
-            _ => panic!("unhandled declaration {item:?}"),
+            Item::Test(t) => emit("Test", t.span),
+            Item::Suite(s) => emit("Suite", s.span),
         }
     }
 
@@ -86,6 +87,7 @@ fn main() {
     io::stdin().read_to_string(&mut text).unwrap();
     let mut map = SourceMap::default();
     let kind = match std::env::args().nth(1).as_deref() {
+        Some("test") => FileKind::Test,
         Some("project") => FileKind::Project,
         Some("module") => FileKind::Module,
         _ => FileKind::Source,

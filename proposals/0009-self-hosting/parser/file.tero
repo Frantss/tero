@@ -157,6 +157,9 @@ fn declaration(ts: Array<Token>, i: Int) -> Node {
     "type" | "opaque" => {
       return try type_decl(ts, i);
     },
+    "test" | "integration" | "suite" when peek(ts, head).kind == Kind.Keyword => {
+      return try test_decl(ts, i, head);
+    },
     "machine" => {
       return try machine_decl(ts, i, head);
     },
