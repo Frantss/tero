@@ -308,6 +308,86 @@ pub fn normalize(value: Decimal) -> Decimal {
     }
 }
 
+pub const MAX: Decimal = Decimal {
+    negative: false,
+    coefficient: LIMIT - 1,
+    scale: 0,
+};
+
+pub const MIN: Decimal = Decimal {
+    negative: true,
+    coefficient: LIMIT - 1,
+    scale: 0,
+};
+
+fn digit_count(value: u128) -> i32 {
+    value.ilog10() as i32 + 1
+}
+
+fn finest_scale(leading_exponent: i32) -> u32 {
+    (i32::from(MAX_SCALE).min(MAX_DIGITS as i32 - 1 - leading_exponent)) as u32
+}
+
+fn at_scale(value: Decimal, scale: u32) -> u128 {
+    value.coefficient * 10u128.pow(scale - u32::from(value.scale))
+}
+
+fn step_up(magnitude: Decimal) -> Option<Decimal> {
+    if magnitude.coefficient == 0 {
+        return Some(Decimal {
+            negative: false,
+            coefficient: 1,
+            scale: MAX_SCALE,
+        });
+    }
+    let value = normalize(magnitude);
+    let leading = digit_count(value.coefficient) - 1 - i32::from(value.scale);
+    let scale = finest_scale(leading);
+    let coefficient = at_scale(value, scale) + 1;
+    if coefficient < LIMIT {
+        return Some(Decimal {
+            negative: false,
+            coefficient,
+            scale: scale as u8,
+        });
+    }
+    (scale > 0).then(|| Decimal {
+        negative: false,
+        coefficient: LIMIT / 10,
+        scale: (scale - 1) as u8,
+    })
+}
+
+fn step_down(magnitude: Decimal) -> Decimal {
+    let value = normalize(magnitude);
+    let leading = digit_count(value.coefficient) - 1 - i32::from(value.scale);
+    let power_of_ten = 10u128.pow(value.coefficient.ilog10()) == value.coefficient;
+    let scale = finest_scale(leading - i32::from(power_of_ten));
+    Decimal {
+        negative: false,
+        coefficient: at_scale(value, scale) - 1,
+        scale: scale as u8,
+    }
+}
+
+pub fn next_up(value: Decimal) -> Option<Decimal> {
+    if is_negative(value) {
+        let below = step_down(negate(value));
+        return Some(negate(below));
+    }
+    step_up(value)
+}
+
+pub fn next_down(value: Decimal) -> Option<Decimal> {
+    if is_negative(value) {
+        return step_up(negate(value)).map(negate);
+    }
+    if value.coefficient == 0 {
+        return step_up(value).map(negate);
+    }
+    Some(step_down(value))
+}
+
 pub fn parse(text: &[u8]) -> Option<Decimal> {
     let (negative, rest) = match text.split_first() {
         Some((b'-', rest)) => (true, rest),

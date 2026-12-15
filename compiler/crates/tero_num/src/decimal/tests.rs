@@ -726,3 +726,135 @@ fn integer_conversions_cover_the_ends_of_the_range() {
         Some(i64::MIN)
     );
 }
+
+fn same_value(left: Decimal, right: &str) -> bool {
+    equals(left, parsed(right))
+}
+
+#[test]
+fn the_neighbours_of_zero_are_one_unit_in_the_last_place_on_each_side() {
+    let up = next_up(parsed("0.0")).unwrap();
+    let down = next_down(parsed("-0.00")).unwrap();
+    assert_eq!(text(up).as_str(), "0.0000000000000000000000000001");
+    assert_eq!(text(down).as_str(), "-0.0000000000000000000000000001");
+}
+
+#[test]
+fn the_gap_around_a_value_depends_on_how_many_digits_it_has() {
+    let cases = [
+        (
+            "1.0",
+            "1.000000000000000000000000001",
+            "0.9999999999999999999999999999",
+        ),
+        (
+            "0.5",
+            "0.5000000000000000000000000001",
+            "0.4999999999999999999999999999",
+        ),
+        (
+            "10",
+            "10.00000000000000000000000001",
+            "9.999999999999999999999999999",
+        ),
+        (
+            "0.1",
+            "0.1000000000000000000000000001",
+            "0.0999999999999999999999999999",
+        ),
+        (
+            "0.0000000000000000000000000001",
+            "0.0000000000000000000000000002",
+            "0.0",
+        ),
+        (
+            "123456789.5",
+            "123456789.5000000000000000001",
+            "123456789.4999999999999999999",
+        ),
+    ];
+    for (start, above, below) in cases {
+        let value = parsed(start);
+        assert!(
+            same_value(next_up(value).unwrap(), above),
+            "up from {start}"
+        );
+        assert!(
+            same_value(next_down(value).unwrap(), below),
+            "down from {start}"
+        );
+    }
+}
+
+#[test]
+fn the_neighbours_of_a_negative_value_mirror_the_positive_ones() {
+    assert!(same_value(
+        next_up(parsed("-1.0")).unwrap(),
+        "-0.9999999999999999999999999999"
+    ));
+    assert!(same_value(
+        next_down(parsed("-1.0")).unwrap(),
+        "-1.000000000000000000000000001"
+    ));
+    assert!(same_value(
+        next_up(parsed("-0.0000000000000000000000000001")).unwrap(),
+        "0.0"
+    ));
+}
+
+#[test]
+fn the_limits_have_no_neighbour_outside() {
+    assert_eq!(next_up(MAX), None);
+    assert_eq!(next_down(MIN), None);
+    assert!(same_value(
+        next_down(MAX).unwrap(),
+        "9999999999999999999999999998"
+    ));
+    assert!(same_value(
+        next_up(MIN).unwrap(),
+        "-9999999999999999999999999998"
+    ));
+    assert!(same_value(
+        next_up(parsed("9999999999999999999999999998")).unwrap(),
+        "9999999999999999999999999999"
+    ));
+}
+
+#[test]
+fn each_neighbour_is_valid_strictly_beyond_and_undone_by_the_other_direction() {
+    let coefficients = [
+        1u128,
+        5,
+        9,
+        10,
+        99,
+        100,
+        12_345,
+        999_999_999,
+        10u128.pow(14),
+        10u128.pow(27),
+        LIMIT - 1,
+        LIMIT / 3,
+    ];
+    for coefficient in coefficients {
+        for scale in 0..=MAX_SCALE {
+            for negative in [false, true] {
+                let value = Decimal {
+                    negative,
+                    coefficient,
+                    scale,
+                };
+                if let Some(up) = next_up(value) {
+                    assert!(is_valid(up), "{value:?} up {up:?}");
+                    assert_eq!(compare(up, value), Ordering::Greater, "{value:?} up");
+                    assert!(equals(next_down(up).unwrap(), value), "{value:?} up down");
+                }
+                if let Some(down) = next_down(value) {
+                    assert!(is_valid(down), "{value:?} down {down:?}");
+                    assert_eq!(compare(down, value), Ordering::Less, "{value:?} down");
+                    assert!(equals(next_up(down).unwrap(), value), "{value:?} down up");
+                }
+            }
+        }
+    }
+}
