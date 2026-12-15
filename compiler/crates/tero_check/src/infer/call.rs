@@ -359,7 +359,15 @@ impl Checker<'_> {
         otherwise: Option<&Expr>,
         expected: Option<&T>,
     ) -> T {
+        let unmarked = self.body.unmarked_failures;
         let (ty, fails) = self.marked_call(call, expected);
+        if fails.is_empty() && !self.is_error(&ty) && self.body.unmarked_failures == unmarked {
+            self.report(
+                tero_rules::failures::r#try::EXTRA,
+                expr.span,
+                "no failure to pass on here: remove `try`",
+            );
+        }
         match otherwise {
             None => {
                 for fail in fails {

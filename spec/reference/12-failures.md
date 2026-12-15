@@ -585,3 +585,19 @@ fn confirm_later(outbox: Address<Outbox>, email: Email) -> Unit {
   try Outbox.send(outbox, OutboxEvent.Queue { email });
 }
 ```
+
+The following calls to `String.length` can't fail. Neither mark is allowed ([failures.try.extra], [failures.catch.nothing]).
+
+```tero
+// Invalid: [failures.try.extra]
+fn name_length(name: String) -> Int {
+  return try String.length(name);
+}
+```
+
+```tero
+// Invalid: [failures.catch.nothing]
+fn name_length(name: String) -> Result<Int, DbFailure> {
+  return catch String.length(name);
+}
+```

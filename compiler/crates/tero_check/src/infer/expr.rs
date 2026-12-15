@@ -76,7 +76,13 @@ impl Checker<'_> {
                 op, left, right, ..
             } => self.binary(expr, *op, left, right),
             ExprKind::Pipe { head, steps } => self.pipe(head, steps),
-            ExprKind::Call(call) => self.call_typed(expr, call, expected).0,
+            ExprKind::Call(call) => {
+                let (value, fails) = self.call_typed(expr, call, expected);
+                if !fails.is_empty() {
+                    self.body.unmarked_failures += 1;
+                }
+                value
+            }
             ExprKind::Field { base, field } => self.field_read(base, field),
             ExprKind::Record {
                 type_name,

@@ -142,6 +142,16 @@ fn a_function_value_in_a_stored_form_is_rejected_where_it_is_written() {
 
 #[test]
 fn a_function_value_that_uses_no_capabilities_can_be_carried_every_way() {
+    let partial = r#"type Other = | Missing;
+
+fails Oops, Other
+fn riskier(found: Bool) -> () => Unit {
+  return match found {
+    true => try risky(),
+    false => fail Other.Missing,
+  };
+}
+"#;
     let carriers = [
         "match true { true => pure_task(), false => () => () }",
         "match true { _ => { let h = () => (); return h; } }",
@@ -150,14 +160,14 @@ fn a_function_value_that_uses_no_capabilities_can_be_carried_every_way() {
         "pure_task()",
         "catch risky()",
         "catch<Oops> risky()",
-        "try catch<Oops> risky()",
+        "catch { return try catch<Oops> riskier(true); }",
         "Job { run: pure_task() }.run",
         "Option.Some { value: pure_task() }",
     ];
     for carrier in carriers {
         accepted(&console_program(
             &format!(
-                "{DECLARATIONS}needs Console\nfn leak() -> Unit {{\n  Console.print(\"x\");\n  let _ = Array.append([], {carrier});\n}}\n"
+                "{DECLARATIONS}{partial}needs Console\nfn leak() -> Unit {{\n  Console.print(\"x\");\n  let _ = Array.append([], {carrier});\n}}\n"
             ),
             "leak();",
         ));

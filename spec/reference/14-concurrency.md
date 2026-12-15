@@ -445,7 +445,7 @@ fn taxed_price(request: QuoteRequest) -> Result<Decimal, SupplierFailure> {
 needs Clock, Suppliers, Tasks
 fails TimedOut
 fn taxed_price(request: QuoteRequest) -> Result<Decimal, SupplierFailure> {
-  return try Duration.seconds(2i)
+  return Duration.seconds(2i)
     |> Tasks.within(%, () => catch price_of(request))
     |> with_tax(%);
 }

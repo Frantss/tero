@@ -87,10 +87,51 @@ fn a_failing_call_records_its_failures_and_a_catch_gives_a_result() {
 }
 
 #[test]
-fn a_catch_on_a_call_that_cannot_fail_is_a_compile_error() {
+fn unnecessary_marks_point_to_the_mark_in_source() {
+    for (mark, rule) in [
+        ("try", "[failures.try.extra]"),
+        ("catch", "[failures.catch.nothing]"),
+    ] {
+        let source = format!(
+            "fn safe() -> Int {{ return 1i; }}\nfn run() -> Unit {{\n  let _ = {mark} safe();\n}}"
+        );
+        let outcome = support::check_source(&source);
+        assert_eq!(outcome.rules(), [rule], "{}", outcome.render());
+        assert!(
+            outcome
+                .render()
+                .starts_with(&format!("app/example.tero:3:11: {rule}:")),
+            "{}",
+            outcome.render()
+        );
+    }
+}
+
+#[test]
+fn unnecessary_marks_use_the_failures_left_at_the_call_site() {
     rejects(
-        "fn safe() -> Int {\n  return 1i;\n}\n\nfn run() -> Int {\n  let outcome = catch safe();\n  return 1i;\n}\n",
+        "type Fault = | Missing;\nfails Fault\nfn read() -> Int { fail Fault.Missing; }\nfails Fault\nfn run() -> Int { return try Int.abs(try read()); }",
+        &["failures.try.extra"],
+    );
+    rejects(
+        "type Fault = | Missing;\nfn run() -> Int { return try Int.abs(1i) else (_) => Fault.Missing; }",
+        &["failures.try.extra"],
+    );
+    rejects(
+        "type Fault = | Missing;\nfails Fault\nfn read() -> Int { fail Fault.Missing; }\nfn run() -> Unit { let _ = try catch<Fault> read(); }",
+        &["failures.try.extra"],
+    );
+    rejects(
+        "fn run(f: () => Int) -> Int { return try f(); }",
+        &["failures.try.extra"],
+    );
+    rejects(
+        "fn run() -> Unit { let _ = catch { return 1i; }; }",
         &["failures.catch.nothing"],
+    );
+    rejects(
+        "fn run() -> Int { return 1i |> try Int.abs(%) |> Int.abs(%); }",
+        &["failures.try.extra"],
     );
 }
 

@@ -360,9 +360,17 @@ machine Loader() -> Machine<Unit, LampEvent, Never> {
     );
     let ok = source.replace("ARMS", "Result.Ok { ... } => Done,");
     accepted(&ok);
-    rejected(
+    let missing = compile_app(
         &ok.replace("work catch", "work"),
-        &["[machines.work.catch]"],
+        tero_driver::Stop::AfterCheck,
+    );
+    assert_eq!(missing.findings, ["[machines.work.catch]"]);
+    assert!(
+        missing
+            .rendered
+            .contains("app/main.tero:24:10: [machines.work.catch]:"),
+        "{}",
+        missing.rendered
     );
     for arms in [
         "Result.Err { error: _ } => Done,",
@@ -380,11 +388,25 @@ machine Loader() -> Machine<Unit, LampEvent, Never> {
 
 #[test]
 fn nonfailing_work_does_not_change_an_ordinary_catch() {
-    rejected(
-        &pure_program(
-            "effect Fetch { load() -> Bool; }\nneeds Fetch\nfn read() -> Unit {\n  let _ = catch Fetch.load();\n}\n",
+    for (mark, rule) in [
+        ("catch", "[failures.catch.nothing]"),
+        ("try", "[failures.try.extra]"),
+    ] {
+        let source = pure_program(
+            &format!(
+                "effect Fetch {{ load() -> Bool; }}\nneeds Fetch\nfn read() -> Unit {{\n  let _ = {mark} Fetch.load();\n}}\n"
+            ),
             "",
-        ),
-        &["[failures.catch.nothing]"],
-    );
+        );
+        let outcome = compile_app(&source, tero_driver::Stop::AfterLower);
+        assert_eq!(outcome.findings, [rule], "{}", outcome.rendered);
+        assert!(
+            outcome
+                .rendered
+                .starts_with(&format!("app/main.tero:4:11: {rule}:")),
+            "{}",
+            outcome.rendered
+        );
+        assert!(!outcome.lowered);
+    }
 }

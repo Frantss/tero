@@ -272,6 +272,11 @@ categories = ["types.expressions"]
 
 [[unit]]
 target = "tero_check/functions"
+cases = "^unnecessary_marks_"
+categories = ["types.expressions", "failures"]
+
+[[unit]]
+target = "tero_check/functions"
 categories = ["types.expressions"]
 
 [[unit]]
@@ -1076,6 +1081,11 @@ target = "tero_check/bindings"
 tags = ["correctness"]
 [[kind]]
 target = "tero_check/functions"
+cases = "^unnecessary_marks_"
+tags = ["regression", "diagnostics"]
+
+[[kind]]
+target = "tero_check/functions"
 tags = ["correctness"]
 [[kind]]
 target = "tero_check/function_inference"
@@ -1611,6 +1621,9 @@ categories = ["names-modules.project"]
 [[path]]
 glob = "compiler/crates/tero_types/**"
 categories = ["types.declarations"]
+[[path]]
+glob = "compiler/rule-owners.txt"
+categories = ["conformance.harness"]
 [[path]]
 glob = "compiler/crates/tero_rules/**"
 categories = ["conformance.harness", "names-modules.project"]

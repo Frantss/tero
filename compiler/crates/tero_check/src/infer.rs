@@ -86,6 +86,7 @@ pub(crate) struct BodyState {
     pub(crate) function_result_ctx: Option<mismatch::Ctx>,
     pub(crate) machine: Option<machine::MachineScope>,
     pub(crate) unknown_calls: u32,
+    pub(crate) unmarked_failures: u32,
     pub(crate) reported_vars: HashSet<u32>,
     pub(crate) reported_spans: Vec<(u8, Span)>,
 }
