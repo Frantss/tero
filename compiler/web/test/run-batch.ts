@@ -57,4 +57,5 @@ for (const job of jobs) {
   writeFileSync(job.module + ".stdout", stdout);
   writeFileSync(job.module + ".end", describe(end) + "\n");
   writeFileSync(job.module + ".stats", Math.round(performance.now() - started) + " " + pages + "\n");
+  console.log(job.id);
 }

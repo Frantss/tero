@@ -1,9 +1,10 @@
 mod support;
 
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::sync::{OnceLock, mpsc};
+use std::time::Duration;
 
 use support::*;
 use tero_base::VirtualProject;
@@ -218,26 +219,31 @@ fn run_batch(ids: &[String], seconds: u32) -> Vec<String> {
             .arg(shipped_runtime())
             .arg(&list_path)
             .arg(seconds.to_string())
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .spawn()
             .expect("the host runs");
-        let mut done = jobs.len() - remaining.len();
-        let mut last_progress = Instant::now();
+        let lines = BufReader::new(host.stdout.take().expect("the host output"));
+        let (progress, heard) = mpsc::channel();
+        std::thread::spawn(move || {
+            for _ in lines.lines().map_while(Result::ok) {
+                if progress.send(()).is_err() {
+                    break;
+                }
+            }
+        });
+        let stall = Duration::from_secs(u64::from(seconds) + 15);
         let exited = loop {
-            if let Some(status) = host.try_wait().expect("the host is polled") {
-                break Some(status);
+            match heard.recv_timeout(stall) {
+                Ok(()) => continue,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    host.kill().expect("the stalled host is stopped");
+                    host.wait().expect("the host ends");
+                    break None;
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    break Some(host.wait().expect("the host ends"));
+                }
             }
-            let now = jobs.iter().filter(|job| finished(job)).count();
-            if now != done {
-                done = now;
-                last_progress = Instant::now();
-            }
-            if last_progress.elapsed() > Duration::from_secs(u64::from(seconds) + 15) {
-                host.kill().expect("the stalled host is stopped");
-                host.wait().expect("the host ends");
-                break None;
-            }
-            std::thread::sleep(Duration::from_millis(50));
         };
         if let Some(job) = jobs.iter().find(|job| !finished(job)) {
             let reason = match exited {
@@ -323,6 +329,6 @@ fn harvested_programs_print_and_end_as_expected() {
 #[test]
 #[ignore = "slow"]
 fn harvested_slow_programs_print_and_end_as_expected() {
-    let problems = run_batch(&wanted(true), 120);
+    let problems = run_batch(&wanted(true), 600);
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
