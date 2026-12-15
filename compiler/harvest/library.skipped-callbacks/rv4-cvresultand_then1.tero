@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console(); let _ = Result.and_then(Result.Err<Int, Int> { error: 6i }, (n) => { Console.print("{n}"); return Result.Ok<Int, Int> { value: n }; }); return ExitCode.Success; }

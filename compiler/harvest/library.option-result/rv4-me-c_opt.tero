@@ -1,0 +1,14 @@
+from "@tero/host" import { Console, native_console };
+fn some(x: Int) -> Option<Int> { return Option.Some { value: x }; }
+fn none() -> Option<Int> { return Option.None; }
+fn ok(x: Int) -> Result<Int, Int> { return Result.Ok { value: x }; }
+fn err(x: Int) -> Result<Int, Int> { return Result.Err { error: x }; }
+fn main() -> ExitCode {
+  with native_console();
+  let _ = Option.map(some(1i), (x) => { Console.print("{x}"); return x; });
+  let _ = Option.map(none(), (x) => { Console.print("{x}"); return x; });
+  let _ = Option.and_then(some(2i), (x) => { Console.print("{x}"); return none(); });
+  let _ = Option.and_then(none(), (x) => { Console.print("{x}"); return some(x); });
+  Console.print("end");
+  return ExitCode.Success;
+}

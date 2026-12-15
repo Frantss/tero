@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console(); let _ = Array.drop_while(Array.empty<Int>(), (n) => { Console.print("{n}"); return n != 3i; }); return ExitCode.Success; }

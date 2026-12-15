@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console(); let _ = Map.filter(#{ "z": 3i, "a": 2i, "e": 1i }, (k, v) => { Console.print("{k}:{v}"); return true; }); return ExitCode.Success; }

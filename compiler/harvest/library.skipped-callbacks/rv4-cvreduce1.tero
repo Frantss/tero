@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console(); let _ = Array.reduce(Array.empty<Int>(), 0i, (a, n) => { Console.print("{a} {n}"); return a + n; }); return ExitCode.Success; }

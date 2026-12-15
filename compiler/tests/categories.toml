@@ -131,8 +131,14 @@ about = "the browser test (needs a Chromium in TERO_BROWSER)"
 about = "the conformance harness and the rule table"
 [category."conformance.chapters"]
 about = "the examples of the Reference, chapter by chapter"
-[category."library"]
+[category."library.prelude"]
 about = "the prelude and standard modules"
+[category."library.option-result"]
+about = "harvested reviewer programs: option result"
+[category."library.array-pipelines"]
+about = "harvested reviewer programs: array pipelines"
+[category."library.skipped-callbacks"]
+about = "harvested reviewer programs: skipped callbacks"
 [category."programs"]
 about = "the sample programs in compiler/programs"
 
@@ -326,7 +332,7 @@ categories = ["machines"]
 
 [[unit]]
 target = "tero_check/library"
-categories = ["library"]
+categories = ["library.prelude"]
 
 [[unit]]
 target = "tero_check/examples"
@@ -619,35 +625,35 @@ categories = ["ownership-reuse.frames.mutations"]
 
 [[unit]]
 target = "tero_library/files"
-categories = ["library"]
+categories = ["library.prelude"]
 
 [[unit]]
 target = "tero_library/internal"
-categories = ["library"]
+categories = ["library.prelude"]
 
 [[unit]]
 target = "tero_library/intrinsics"
-categories = ["library"]
+categories = ["library.prelude"]
 
 [[unit]]
 target = "tero_library/reference"
-categories = ["library", "conformance.harness"]
+categories = ["library.prelude", "conformance.harness"]
 
 [[unit]]
 target = "tero_library/strict"
-categories = ["library"]
+categories = ["library.prelude"]
 
 [[unit]]
 target = "tero_library/callbacks"
-categories = ["library", "collections-strings.arrays.core"]
+categories = ["library.prelude", "collections-strings.arrays.core"]
 
 [[unit]]
 target = "tero_library/reuse"
-categories = ["library", "ownership-reuse.reuse-tiers"]
+categories = ["library.prelude", "ownership-reuse.reuse-tiers"]
 
 [[unit]]
 target = "tero_library/fields"
-categories = ["time.fields", "library"]
+categories = ["time.fields", "library.prelude"]
 
 [[unit]]
 target = "tero_driver/walking_skeleton"
@@ -882,7 +888,7 @@ tags = ["conformance"]
 
 [[chapter]]
 file = "17-prelude-and-library"
-categories = ["conformance.chapters", "library"]
+categories = ["conformance.chapters", "library.prelude"]
 tags = ["conformance"]
 
 [[chapter]]
@@ -892,7 +898,7 @@ tags = ["conformance"]
 
 [[chapter]]
 file = "19-standard-modules"
-categories = ["conformance.chapters", "library"]
+categories = ["conformance.chapters", "library.prelude"]
 tags = ["conformance"]
 
 

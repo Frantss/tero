@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console();  let answer = String.join(Array.map(Array.map_indexed([3i, 1i, 2i, 1i], (n, i) => n - i), (item) => "{item}"), ","); Console.print("{answer}"); return ExitCode.Success; }
