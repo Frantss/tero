@@ -363,14 +363,32 @@ fn check(seed: u64) {
     );
 }
 
-fn cases(start: u64, n: u64) {
-    if let Ok(seed) = std::env::var("TERO_OWNERSHIP_SEED") {
-        check(seed.parse().unwrap());
-    } else {
-        for i in start..start + n {
-            check(i);
-        }
+pub fn selected_seeds(start: u64, n: u64, selection: Option<&str>) -> Vec<u64> {
+    match selection {
+        None => (start..start + n).collect(),
+        Some(list) => list
+            .split(',')
+            .filter_map(|seed| seed.trim().parse::<u64>().ok())
+            .filter(|seed| (start..start + n).contains(seed))
+            .collect(),
     }
+}
+
+pub fn environment_seeds(start: u64, n: u64) -> Vec<u64> {
+    selected_seeds(start, n, std::env::var("TERO_SEEDS").ok().as_deref())
+}
+
+fn cases(start: u64, n: u64) {
+    for seed in environment_seeds(start, n) {
+        check(seed);
+    }
+}
+
+#[test]
+fn a_seed_selection_keeps_the_listed_seeds_inside_the_range_of_the_test() {
+    assert_eq!(selected_seeds(10, 3, None), [10, 11, 12]);
+    assert_eq!(selected_seeds(10, 3, Some("3, 11,12,13,x")), [11, 12]);
+    assert!(selected_seeds(10, 3, Some("")).is_empty());
 }
 
 #[test]

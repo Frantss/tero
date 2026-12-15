@@ -17,7 +17,7 @@ mod eval {
     #[test]
     fn suspension_at_random_depths_matches_the_evaluator() {
         let mut node = Node::stepping(0);
-        for seed in 0..256 {
+        for seed in generate::environment_seeds(0, 256) {
             let mut rng = generate::Seed(seed);
             let body = match seed % 4 {
                 0 => rng.loops(),

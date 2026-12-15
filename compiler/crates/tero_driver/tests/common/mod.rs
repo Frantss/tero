@@ -17,6 +17,14 @@ pub fn program_names() -> Vec<String> {
         .map(|path| path.file_name().unwrap().to_string_lossy().to_string())
         .collect();
     names.sort();
+    selected_programs(names, std::env::var("TERO_PROGRAMS").ok().as_deref())
+}
+
+pub fn selected_programs(mut names: Vec<String>, selection: Option<&str>) -> Vec<String> {
+    if let Some(list) = selection {
+        let wanted: Vec<&str> = list.split(',').map(str::trim).collect();
+        names.retain(|name| wanted.contains(&name.as_str()));
+    }
     names
 }
 

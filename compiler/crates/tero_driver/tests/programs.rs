@@ -4,6 +4,20 @@ use tero_base::{BuildMode, Code, Roots};
 use tero_driver::{Stop, compile};
 
 #[test]
+fn a_program_selection_keeps_only_the_named_programs() {
+    let all = vec![
+        "hello".to_string(),
+        "refunds".to_string(),
+        "stages".to_string(),
+    ];
+    assert_eq!(common::selected_programs(all.clone(), None), all);
+    assert_eq!(
+        common::selected_programs(all.clone(), Some("stages, hello,nothing")),
+        ["hello", "stages"]
+    );
+}
+
+#[test]
 fn every_program_breaks_no_rule() {
     let mut problems = Vec::new();
     for name in common::program_names() {

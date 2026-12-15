@@ -13,7 +13,22 @@ fn program_names() -> Vec<String> {
         .map(|path| path.file_name().unwrap().to_string_lossy().to_string())
         .collect();
     names.sort();
+    selected_programs(names, std::env::var("TERO_PROGRAMS").ok().as_deref())
+}
+
+fn selected_programs(mut names: Vec<String>, selection: Option<&str>) -> Vec<String> {
+    if let Some(list) = selection {
+        let wanted: Vec<&str> = list.split(',').map(str::trim).collect();
+        names.retain(|name| wanted.contains(&name.as_str()));
+    }
     names
+}
+
+#[test]
+fn a_program_selection_keeps_only_the_named_programs() {
+    let all = vec!["hello".to_string(), "stages".to_string()];
+    assert_eq!(selected_programs(all.clone(), None), all);
+    assert_eq!(selected_programs(all, Some("stages,nothing")), ["stages"]);
 }
 
 fn read(name: &str, file: &str) -> Option<String> {
