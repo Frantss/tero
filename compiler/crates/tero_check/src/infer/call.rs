@@ -1,4 +1,5 @@
 use tero_ast::{Call, Expr, ExprKind, HandlerCall, Item, TypeExpr, WithClause};
+use tero_base::Span;
 use tero_resolve::{DefId, DefKind, LocalId, Res};
 use tero_types::{CallTarget, CapRef, CatchError, TyId, UnionError, WithInfo, WithSource};
 
@@ -170,16 +171,7 @@ impl Checker<'_> {
                 self.end_explicit(settle);
                 return;
             }
-            let message = format!(
-                "the call gives {} argument(s) but {} are needed",
-                args.len(),
-                params.len()
-            );
-            self.report(
-                tero_rules::expressions::call::POSITIONAL,
-                expr.span,
-                message,
-            );
+            self.report_arity(expr.span, args.len(), params.len());
             self.args_untyped(args);
             self.end_explicit(settle);
             return;
@@ -199,6 +191,14 @@ impl Checker<'_> {
             }
         }
         self.end_explicit(settle);
+    }
+
+    pub(crate) fn report_arity(&mut self, span: Span, given: usize, needed: usize) {
+        self.report(
+            tero_rules::expressions::call::POSITIONAL,
+            span,
+            format!("the call gives {given} argument(s) but {needed} are needed"),
+        );
     }
 
     fn type_arguments(

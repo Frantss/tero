@@ -1,5 +1,5 @@
-use tero_ast::{Binder, Item, TestStmt};
-use tero_resolve::{DefId, DefKind};
+use tero_ast::{Binder, CheckArg, CheckStmt, Item, TestStmt};
+use tero_resolve::{DefId, DefKind, Res};
 
 use super::mismatch::Ctx;
 use super::{BodyState, Checker, T, local_binder, res_of};
@@ -86,8 +86,42 @@ impl Checker<'_> {
 
     fn test_body(&mut self, body: &tero_ast::TestBody) {
         for stmt in &body.statements {
-            if let TestStmt::Stmt(stmt) = stmt {
-                self.test_statement(stmt);
+            match stmt {
+                TestStmt::Stmt(stmt) => self.test_statement(stmt),
+                TestStmt::Check(check) => self.check_statement(check),
+            }
+        }
+    }
+
+    fn check_statement(&mut self, check: &CheckStmt) {
+        let sig = match res_of(self.input, check.suite.id) {
+            Some(Res::Def(def)) if self.resolved.defs[def.0 as usize].kind == DefKind::Suite => {
+                self.sig(def)
+            }
+            _ => None,
+        };
+        let Some(sig) = sig else {
+            self.check_arguments_untyped(check);
+            return;
+        };
+        if check.args.len() != sig.params.len() {
+            self.report_arity(check.span, check.args.len(), sig.params.len());
+            self.check_arguments_untyped(check);
+            return;
+        }
+        for (argument, param) in check.args.iter().zip(&sig.params) {
+            if let CheckArg::Value(value) = argument {
+                let param = self.t_from_ty(*param, None);
+                let ty = self.expr(value, Some(&param));
+                self.expect(value.span, &ty, &param, Ctx::Default, Some(value));
+            }
+        }
+    }
+
+    fn check_arguments_untyped(&mut self, check: &CheckStmt) {
+        for argument in &check.args {
+            if let CheckArg::Value(value) = argument {
+                self.expr(value, Some(&T::Error));
             }
         }
     }

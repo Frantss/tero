@@ -283,3 +283,102 @@ fn a_suite_without_cases_with_a_parameter_is_diagnosed_only_as_unused() {
         ["app/forms_test.tero:1:14: [names.unused.parameter]"],
     );
 }
+
+const STAGE_FOR: &str = "suite StageFor(days: Int, label: String) {\n  \"same\" {\n    try Expect.equal(days, days);\n    try Expect.equal(label, label);\n  }\n}\n\n";
+const ALWAYS: &str = "suite Always {\n  \"same\" {\n    try Expect.equal(1i, 1i);\n  }\n}\n\n";
+
+fn checked_in_test(statements: &str) -> String {
+    format!("{EXPECT}{STAGE_FOR}{ALWAYS}test \"uses suites\" {{\n{statements}}}\n")
+}
+
+#[test]
+fn a_check_of_a_suite_with_matching_arguments_is_clean() {
+    assert_clean(&checked_in_test(
+        "  check StageFor(1i, \"one\");\n  check StageFor(2i + 3i, \"ab\");\n  check Always;\n",
+    ));
+}
+
+#[test]
+fn a_check_argument_may_use_a_local_of_the_test() {
+    assert_clean(&checked_in_test(
+        "  let days = 4i;\n  check StageFor(days + 1i, \"day\");\n",
+    ));
+}
+
+#[test]
+fn a_check_with_too_few_arguments_is_diagnosed_at_the_check() {
+    assert_diagnosed(
+        &checked_in_test("  check StageFor(1i);\n  check StageFor;\n"),
+        &[
+            "app/forms_test.tero:17:3: [expressions.call.positional]",
+            "app/forms_test.tero:18:3: [expressions.call.positional]",
+        ],
+    );
+}
+
+#[test]
+fn a_check_with_too_many_arguments_is_diagnosed_at_the_check() {
+    assert_diagnosed(
+        &checked_in_test("  check StageFor(1i, \"one\", 2i);\n  check Always(1i);\n"),
+        &[
+            "app/forms_test.tero:17:3: [expressions.call.positional]",
+            "app/forms_test.tero:18:3: [expressions.call.positional]",
+        ],
+    );
+}
+
+#[test]
+fn a_check_argument_of_the_wrong_type_is_diagnosed_at_the_argument() {
+    assert_diagnosed(
+        &checked_in_test("  check StageFor(\"one\", \"one\");\n  check StageFor(1i, 2i);\n"),
+        &[
+            "app/forms_test.tero:17:18: [types.literal.type]",
+            "app/forms_test.tero:18:22: [types.literal.type]",
+        ],
+    );
+}
+
+#[test]
+fn a_type_error_inside_a_check_argument_is_diagnosed() {
+    assert_diagnosed(
+        &checked_in_test("  check StageFor(1i + \"one\", \"one\");\n"),
+        &["app/forms_test.tero:17:23: [expressions.arithmetic.same_type]"],
+    );
+}
+
+#[test]
+fn a_check_inside_a_suite_case_is_checked_against_the_suite_parameters() {
+    assert_clean(&format!(
+        "{EXPECT}{STAGE_FOR}suite Outer(days: Int, label: String) {{\n  \"nests\" {{\n    check StageFor(days, label);\n    check StageFor(days + 1i, \"nested\");\n  }}\n}}\n"
+    ));
+}
+
+#[test]
+fn a_check_inside_a_suite_case_reports_wrong_arguments() {
+    assert_diagnosed(
+        &format!(
+            "{EXPECT}{STAGE_FOR}suite Outer(days: Int, label: String) {{\n  \"swapped\" {{\n    check StageFor(label, days);\n  }}\n  \"short\" {{\n    check StageFor(days);\n  }}\n}}\n"
+        ),
+        &[
+            "app/forms_test.tero:12:20: [types.subtype.none]",
+            "app/forms_test.tero:12:27: [types.subtype.none]",
+            "app/forms_test.tero:15:5: [expressions.call.positional]",
+        ],
+    );
+}
+
+#[test]
+fn a_generated_argument_is_not_typed_but_the_plain_arguments_beside_it_are() {
+    assert_clean(&checked_in_test(
+        "  check StageFor(any 1i..=5i, \"one\");\n  check StageFor(1i, \"x\");\n",
+    ));
+    assert_diagnosed(
+        &checked_in_test(
+            "  check StageFor(any 1i..=5i, 2i);\n  check StageFor(any String, \"x\", 1i);\n",
+        ),
+        &[
+            "app/forms_test.tero:17:31: [types.literal.type]",
+            "app/forms_test.tero:18:3: [expressions.call.positional]",
+        ],
+    );
+}

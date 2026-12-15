@@ -684,6 +684,10 @@ target = "tero_check/expect_ordered"
 categories = ["library.prelude", "failures"]
 
 [[unit]]
+target = "tero_check/suite_checks"
+categories = ["types.expressions"]
+
+[[unit]]
 target = "tero_library/callbacks"
 categories = ["library.prelude", "collections-strings.arrays.core"]
 
@@ -1452,6 +1456,10 @@ tags = ["correctness", "diagnostics"]
 
 [[kind]]
 target = "tero_check/expect_ordered"
+tags = ["correctness", "diagnostics"]
+
+[[kind]]
+target = "tero_check/suite_checks"
 tags = ["correctness", "diagnostics"]
 [[kind]]
 target = "tero_library/callbacks"
