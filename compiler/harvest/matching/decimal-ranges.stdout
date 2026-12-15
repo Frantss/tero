@@ -1,0 +1,30 @@
+-0.01: credit
+-0.001: between
+-1000: credit
+0: small
+99.99: small
+99.995: between
+100: medium
+999.999: medium
+999.9995: between
+1000: large
+5000.50: large
+sign -1e-28: negative
+sign -0.0: zero
+sign 0.00: zero
+sign 1e-28: positive
+sign -5.5: negative
+sign 5.5: positive
+near 0.9999999999999999999999999999: below
+near 0.99: below
+near 1.0: one
+near 1.00: one
+near 1.000000000000000000000000001: above
+near 5: above
+overlap 5.0: low
+overlap 8: low
+overlap 10.00: low
+overlap 10.01: mid
+overlap 20: mid
+overlap 20.01: outside
+overlap -0.1: outside

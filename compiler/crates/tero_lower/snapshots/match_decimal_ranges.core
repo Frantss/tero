@@ -1,0 +1,76 @@
+types
+  t0 sum ExitCode = Success | Failure { code: Int }
+  t1 Int
+  t2 Decimal
+  t3 Bool
+capabilities
+handlers
+entry f0
+fn f0 main() -> ExitCode
+  kind Entry; suspends false; tail_group -
+  instance main <> []
+  evidence []; captures []; fails []
+  local l0 level: Int scalar
+  local l1 _variant: ExitCode owned
+  body source {
+    let l0 = call f1(Decimal { negative: false, coefficient: 200, scale: 1 }) -> Int
+    let l1 = variant ExitCode#1 (l0!)
+    yield l1!
+  }
+fn f1 band(l0: Decimal) -> Int
+  kind Declared; suspends false; tail_group -
+  instance band <> []
+  evidence []; captures []; fails []
+  local l0 amount: Decimal scalar
+  local l1 _matches: Bool scalar
+  local l2 _matches: Bool scalar
+  local l3 _matches: Bool scalar
+  local l4 _matches: Bool scalar
+  local l5 _within: Bool scalar
+  local l6 _matches: Bool scalar
+  body source {
+    yield block synthetic {
+      let l1 = eq<Decimal> l0, Decimal { negative: false, coefficient: 0, scale: 1 }
+      yield if l1! -> Int {
+        then source {
+          yield 0i
+        }
+        else synthetic {
+          let l2 = le<Decimal> l0, Decimal { negative: true, coefficient: 1, scale: 2 }
+          yield if l2! -> Int {
+            then source {
+              yield 1i
+            }
+            else synthetic {
+              let l3 = ge<Decimal> l0, Decimal { negative: false, coefficient: 1, scale: 2 }
+              let l5 = if l3! -> Bool {
+                then synthetic {
+                  let l4 = le<Decimal> l0, Decimal { negative: false, coefficient: 999, scale: 2 }
+                  yield l4!
+                }
+                else synthetic {
+                  yield false
+                }
+              }
+              yield if l5! -> Int {
+                then source {
+                  yield 2i
+                }
+                else synthetic {
+                  let l6 = ge<Decimal> l0!, Decimal { negative: false, coefficient: 100, scale: 1 }
+                  yield if l6! -> Int {
+                    then source {
+                      yield 3i
+                    }
+                    else source {
+                      yield 4i
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }

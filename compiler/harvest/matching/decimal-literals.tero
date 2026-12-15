@@ -1,0 +1,24 @@
+from "@tero/host" import { Console, native_console };
+
+fn label(amount: Decimal) -> String {
+  return match amount {
+    0.0d => "zero",
+    1.50d => "one and a half",
+    -2.5d => "minus two and a half",
+    0.1d | 0.2d => "a tenth or two",
+    _ => "other",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  Console.print(label(0.000d));
+  Console.print(label(-0.0d));
+  Console.print(label(1.5d));
+  Console.print(label(1.500d));
+  Console.print(label(-2.50d));
+  Console.print(label(2.5d));
+  Console.print(label(0.20d));
+  Console.print(label(0.15d));
+  return ExitCode.Success;
+}

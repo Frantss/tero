@@ -1,0 +1,75 @@
+from "@tero/host" import { Console, native_console };
+
+fn bracket(amount: Decimal) -> String {
+  return match amount {
+    ..=-0.01d => "credit",
+    0.00d..=99.99d => "small",
+    100.0d..=999.999d => "medium",
+    1_000.0d.. => "large",
+    _ => "between",
+  };
+}
+
+fn sign(amount: Decimal) -> String {
+  return match amount {
+    ..=-0.0000000000000000000000000001d => "negative",
+    0.0d => "zero",
+    0.0000000000000000000000000001d.. => "positive",
+  };
+}
+
+fn near_one(amount: Decimal) -> String {
+  return match amount {
+    ..=0.9999999999999999999999999999d => "below",
+    1.0d => "one",
+    1.000000000000000000000000001d.. => "above",
+  };
+}
+
+fn overlap(amount: Decimal) -> String {
+  return match amount {
+    0.0d..=10.0d => "low",
+    5.0d..=20.0d => "mid",
+    _ => "outside",
+  };
+}
+
+needs Console
+fn show(name: String, text: String) -> Unit {
+  Console.print("{name}: {text}");
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  show("-0.01", bracket(-0.01d));
+  show("-0.001", bracket(-0.001d));
+  show("-1000", bracket(-1_000.0d));
+  show("0", bracket(0.0d));
+  show("99.99", bracket(99.990d));
+  show("99.995", bracket(99.995d));
+  show("100", bracket(100.00d));
+  show("999.999", bracket(999.999d));
+  show("999.9995", bracket(999.9995d));
+  show("1000", bracket(1_000.0d));
+  show("5000.50", bracket(5_000.50d));
+  show("sign -1e-28", sign(-0.0000000000000000000000000001d));
+  show("sign -0.0", sign(-0.0d));
+  show("sign 0.00", sign(0.00d));
+  show("sign 1e-28", sign(0.0000000000000000000000000001d));
+  show("sign -5.5", sign(-5.5d));
+  show("sign 5.5", sign(5.5d));
+  show("near 0.9999999999999999999999999999", near_one(0.9999999999999999999999999999d));
+  show("near 0.99", near_one(0.99d));
+  show("near 1.0", near_one(1.0d));
+  show("near 1.00", near_one(1.00d));
+  show("near 1.000000000000000000000000001", near_one(1.000000000000000000000000001d));
+  show("near 5", near_one(5.0d));
+  show("overlap 5.0", overlap(5.0d));
+  show("overlap 8", overlap(8.0d));
+  show("overlap 10.00", overlap(10.00d));
+  show("overlap 10.01", overlap(10.01d));
+  show("overlap 20", overlap(20.0d));
+  show("overlap 20.01", overlap(20.01d));
+  show("overlap -0.1", overlap(-0.1d));
+  return ExitCode.Success;
+}

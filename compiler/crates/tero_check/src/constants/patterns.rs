@@ -1,5 +1,7 @@
+use std::cmp::Ordering;
+
 use tero_ast::{FieldPatterns, Literal, Pattern, PatternKind, RangeBound, TextPart};
-use tero_base::Value;
+use tero_base::{Value, decimal};
 use tero_resolve::{DefKind, Res};
 use tero_types::FieldInfo;
 
@@ -23,24 +25,7 @@ impl<'a> Machine<'a> {
                 value: literal,
                 negative,
             } => Ok(literal_matches(literal, *negative, value)?),
-            PatternKind::Range { low, high } => Ok(match value {
-                Value::Int(number) => {
-                    let number = i128::from(*number);
-                    let within =
-                        |bound: &Option<RangeBound>, keep: fn(i128, i128) -> bool| match bound {
-                            Some(RangeBound::Int(bound)) => keep(number, *bound),
-                            Some(RangeBound::Decimal(_)) => false,
-                            None => true,
-                        };
-                    within(low, |number, low| number >= low)
-                        && within(high, |number, high| number <= high)
-                }
-                _ => {
-                    return Err(Failure::unsupported(
-                        "a Decimal range pattern in a constant",
-                    ));
-                }
-            }),
+            PatternKind::Range { low, high } => Ok(range_matches(low, high, value)),
             PatternKind::Variant {
                 variant, fields, ..
             } => {
@@ -169,11 +154,92 @@ fn literal_matches(literal: &Literal, negative: bool, value: &Value) -> Outcome<
             &wanted == found
         }
         (Literal::Time(wanted), Value::Time(found)) => wanted == found,
-        (Literal::Float(_) | Literal::Decimal(_), _) => {
-            return Err(Failure::unsupported(
-                "a Float or Decimal literal as a pattern",
-            ));
+        (Literal::Decimal(literal), Value::Decimal(number)) => {
+            let wanted = if negative {
+                decimal::negate(*literal)
+            } else {
+                *literal
+            };
+            decimal::equals(wanted, *number)
+        }
+        (Literal::Float(_), _) => {
+            return Err(Failure::unsupported("a Float literal as a pattern"));
         }
         _ => false,
     })
+}
+
+fn range_matches(low: &Option<RangeBound>, high: &Option<RangeBound>, value: &Value) -> bool {
+    let order = |bound: &RangeBound| match (bound, value) {
+        (RangeBound::Int(bound), Value::Int(number)) => Some(i128::from(*number).cmp(bound)),
+        (RangeBound::Decimal(bound), Value::Decimal(number)) => {
+            Some(decimal::compare(*number, *bound))
+        }
+        _ => None,
+    };
+    let holds = |bound: &Option<RangeBound>, keep: fn(Ordering) -> bool| {
+        bound
+            .as_ref()
+            .is_none_or(|bound| order(bound).is_some_and(keep))
+    };
+    holds(low, Ordering::is_ge) && holds(high, Ordering::is_le)
+}
+
+#[cfg(test)]
+mod tests {
+    use tero_base::Decimal;
+
+    use super::*;
+
+    fn number(negative: bool, coefficient: u128, scale: u8) -> Decimal {
+        Decimal {
+            negative,
+            coefficient,
+            scale,
+        }
+    }
+
+    #[test]
+    fn a_decimal_literal_matches_a_decimal_of_equal_value_at_any_scale() {
+        let literal = Literal::Decimal(number(false, 25, 1));
+        let matches = |negative, value| literal_matches(&literal, negative, &value).ok().unwrap();
+        assert!(matches(false, Value::Decimal(number(false, 250, 2))));
+        assert!(!matches(false, Value::Decimal(number(true, 25, 1))));
+        assert!(matches(true, Value::Decimal(number(true, 250, 2))));
+        assert!(!matches(false, Value::Int(2)));
+        let zero = Literal::Decimal(number(false, 0, 1));
+        assert!(
+            literal_matches(&zero, true, &Value::Decimal(number(false, 0, 3)))
+                .ok()
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn a_decimal_range_includes_its_bounds_by_value() {
+        let bound = |negative, coefficient, scale| {
+            Some(RangeBound::Decimal(number(negative, coefficient, scale)))
+        };
+        let (low, high) = (bound(true, 15, 1), bound(false, 200, 2));
+        let inside = |value: Decimal| range_matches(&low, &high, &Value::Decimal(value));
+        assert!(inside(number(true, 150, 2)));
+        assert!(inside(number(false, 0, 0)));
+        assert!(inside(number(false, 2, 0)));
+        assert!(!inside(number(true, 1501, 3)));
+        assert!(!inside(number(false, 2001, 3)));
+        assert!(range_matches(
+            &None,
+            &high,
+            &Value::Decimal(number(true, 99, 0))
+        ));
+        assert!(range_matches(
+            &low,
+            &None,
+            &Value::Decimal(number(false, 99, 0))
+        ));
+        assert!(!range_matches(&low, &high, &Value::Int(0)));
+        let ints = (Some(RangeBound::Int(1)), Some(RangeBound::Int(3)));
+        assert!(range_matches(&ints.0, &ints.1, &Value::Int(3)));
+        assert!(!range_matches(&ints.0, &ints.1, &Value::Int(4)));
+    }
 }

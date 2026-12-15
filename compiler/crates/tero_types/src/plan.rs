@@ -1,4 +1,4 @@
-use tero_base::Value;
+use tero_base::{Decimal, Value};
 use tero_resolve::LocalId;
 
 use crate::TyId;
@@ -69,6 +69,7 @@ pub enum Constructor {
 pub enum Test {
     Equal(Value),
     IntRange { low: i64, high: i64 },
+    DecimalRange { low: Decimal, high: Decimal },
     Template(u32),
 }
 

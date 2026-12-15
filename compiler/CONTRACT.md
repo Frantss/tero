@@ -1505,6 +1505,7 @@ pub enum Constructor {
 pub enum Test {
     Equal(Value),
     IntRange { low: i64, high: i64 },
+    DecimalRange { low: Decimal, high: Decimal },
     Template(u32),
 }
 
@@ -1846,7 +1847,7 @@ A pass writes only its own fields and never removes another pass's entries.
 
 ### 5.3 matching
 
-- Exact usefulness over the values of the types ([matching.coverage.by_values]). Constructors: `true`/`false`; `Unit` (one value); the variants of a sum; one constructor for a record or brand; union members; Int as i64 intervals ([matching.coverage.int], [matching.coverage.int_bounds]); array lengths "exactly n" and "n or more" ([matching.coverage.arrays]).
+- Exact usefulness over the values of the types ([matching.coverage.by_values]). Constructors: `true`/`false`; `Unit` (one value); the variants of a sum; one constructor for a record or brand; union members; Int as i64 intervals ([matching.coverage.int], [matching.coverage.int_bounds]); Decimal as intervals over the representable values, whose gap is one unit in the last place at the magnitude of the bound ([matching.coverage.decimal]); array lengths "exactly n" and "n or more" ([matching.coverage.arrays]).
 - Strings: a literal is one string and a template is the language `t0 * t1 * … tn` (`*` any text, [matching.template.empty]). A row is useful when its language isn't covered by the union of earlier rows; inclusion of such languages is decidable and must be computed, so `"inv_7"` after `"inv_{number}"` is [matching.arm.unreachable]. Time literals and `String` without a catch-all are infinite domains compared by equality.
 - Uninhabited cases are no cases: `Never`, `Result.Err` of `Result<T, Never>` ([machines.work.cant_fail]), and non-final states for a `done` snapshot ([matching.coverage.final_states]). Recursive types are expanded only as deep as the patterns go.
 - Guarded rows never cover ([matching.guard.no_coverage]). Extra rules: [matching.coverage.no_wildcard_variants], [matching.coverage.sole_name], [matching.coverage.position], [matching.coverage.ignored_fields], [matching.or.same_names], [matching.record.all_fields], [matching.let.definition].
@@ -2688,7 +2689,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 
 ## 8. Open and Draft rules
 
-**Draft rules: the compiler follows all 125.** They are:
+**Draft rules: the compiler follows all 126.** They are:
 
 - **lexical** (9): `lexical.space.indentation`, `lexical.name.single_letter`, `lexical.name.wildcard`, `lexical.number.no_space`, `lexical.string.escape_closed`, `lexical.string.brace`, `lexical.time.fraction`, `lexical.time.forms_only`, `lexical.time.at_digit`
 - **modules** (21): `modules.module.order`, `modules.module.unique`, `modules.module.gap`, `modules.import.member`, `modules.path.plain`, `modules.path.project_reserved`, `modules.path.tero_reserved`, `modules.path.folder_case`, `modules.path.unknown`, `modules.path.package_root`, `modules.visible.chain`, `modules.visible.ancestor`, `modules.visible.package`, `modules.visible.declarations`, `modules.build.imports`, `modules.build.apart`, `modules.project.layer_variants`, `modules.project.package_unique`, `modules.uses.covers`, `modules.uses.own`, `modules.layer.packages`
@@ -2696,7 +2697,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 - **types** (13): `types.subtype.none`, `types.infer.unresolved`, `types.literal.int.fraction`, `types.record.complete`, `types.record.field.duplicate`, `types.record.spread.type`, `types.sum.variant.notype`, `types.variant.build`, `types.opaque.spread`, `types.opaque.pattern`, `types.generic.args.complete`, `types.collection.items`, `types.equality.time`
 - **expressions** (11): `expressions.arithmetic.result_type`, `expressions.arithmetic.negate_overflow`, `expressions.arithmetic.brand_limits`, `expressions.arithmetic.brand_inner`, `expressions.comparison.result`, `expressions.comparison.same_type`, `expressions.comparison.variants`, `expressions.comparison.function_fields`, `expressions.logic.bool`, `expressions.pipe.placeholder_outside`, `expressions.interpolation.other_types`
 - **bindings** (2): `bindings.block.fail.type`, `bindings.block.type`
-- **matching** (9): `matching.arm.type`, `matching.arm.order`, `matching.record.all_fields`, `matching.or.same_names`, `matching.guard.bool`, `matching.coverage.by_values`, `matching.coverage.int_bounds`, `matching.coverage.arrays`, `matching.let.definition`
+- **matching** (10): `matching.arm.type`, `matching.arm.order`, `matching.record.all_fields`, `matching.or.same_names`, `matching.guard.bool`, `matching.coverage.by_values`, `matching.coverage.int_bounds`, `matching.coverage.decimal`, `matching.coverage.arrays`, `matching.let.definition`
 - **functions** (2): `functions.body.return_type`, `functions.tail.position`
 - **capabilities** (9): `capabilities.effect.signature`, `capabilities.handler.complete`, `capabilities.handler.operation_arity`, `capabilities.handler.operation_body`, `capabilities.cleanup.unit`, `capabilities.with.statement_cleanup`, `capabilities.with.setup`, `capabilities.with.handler_needs`, `capabilities.lambda.receiver`
 - **failures** (1): `failures.catch.error_type`
@@ -2758,8 +2759,8 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [expressions.function.inference_fails] | A | Provisional: a function value's parameter types are fixed at the end of its own expression, from its context and its body; a later use gives nothing, and a parameter still open is a compile error with this rule. |
 | [bindings.block.empty] | A | Provisional: `{}` is a compile error (parser). |
 | [matching.match.scrutinee_literal] | A | Provisional: an unparenthesised record or variant value with fields as the matched value is a compile error (parser). |
-| [matching.literal.float] | A | Provisional: a Float literal pattern is a compile error; a Decimal literal pattern is decided but reported as unsupported until the matcher compares Decimals by value. |
-| [matching.range.types] | A | Provisional: a range has Int or Decimal bounds, and both bounds have one type (parser). A Float or String bound is a compile error. A Decimal range is decided but reported as unsupported until the matcher covers Decimals by value. A range pattern after `any` takes either type, as the grammar says; test generation is not built. |
+| [matching.literal.float] | A | Provisional: a Float literal pattern is a compile error; a Decimal literal pattern matches by numeric value, so `1.0d` and `1.00d` are one pattern. It is `Test::DecimalRange` with equal bounds. |
+| [matching.range.types] | A | Provisional: a range has Int or Decimal bounds, and both bounds have one type (parser). A Float or String bound is a compile error. A Decimal range is `Test::DecimalRange`; an open end is the smallest or largest Decimal. A range pattern after `any` takes either type, as the grammar says; test generation is not built. |
 | [matching.range.empty] | A | Provisional: a range whose lower bound is above its upper bound is a compile error. |
 | [matching.variant.braces] | A | Provisional: a variant with fields matched without braces is a compile error. |
 | [matching.record.field_order] | N | No diagnostic. |
@@ -2882,7 +2883,7 @@ Places where the Reference leaves the compiler guessing, with the choice made. L
 7. **Examples are fragments.** A Valid example is valid in the harness project (7.1).
 8. **`fn main() -> Int`.** `MainDecl` can't parse it, but the chapter expects [host.entry.main]; the parser treats `main` as a `FunctionDecl`.
 9. **Most negative Int.** `-9_223_372_036_854_775_808i` in an expression is unary minus on an out-of-range literal, so [lexical.number.range] rejects it; in a pattern it is valid ([lexical.number.negative]). `Int.min_value()` is Common tier.
-10. *Closed:* [matching.range.types] is decided (Provisional): `RangeBound` admits Int and Decimal, and a Float or String bound is a compile error. `"-" NumberLiteral` still parses a Float so the checker can name [matching.literal.float].
+10. *Closed:* [matching.range.types] and [matching.literal.float] are decided (Provisional): `RangeBound` admits Int and Decimal, and a Float or String bound is a compile error. `"-" NumberLiteral` still parses a Float so the checker can name [matching.literal.float].
 11. **Tasks limit.** [tasks.limit.type] is Open; the declaration gives `limit: Int`; followed.
 12. *Closed:* [lexical.string.unicode_escape] is decided (Provisional): `\u{hex}` in both string forms.
 13. **Annex C rows cut short** by an unescaped `|`: [types.sum.variant.empty], [matching.several.or_rows].

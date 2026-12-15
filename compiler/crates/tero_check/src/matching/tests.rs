@@ -156,6 +156,209 @@ fn only_int_and_decimal_have_range_patterns() {
     );
 }
 
+const LEAST_STEP: &str = "0.0000000000000000000000000001d";
+
+#[test]
+fn a_decimal_literal_matches_by_value_so_a_second_scale_of_it_is_unreachable() {
+    accepts(&case("Decimal", "-1.5d => 0i, 2.50d => 1i, _ => 2i"));
+    rejects(
+        &case("Decimal", "1.0d => 0i, 1.00d => 1i, _ => 2i"),
+        arm::UNREACHABLE,
+    );
+    rejects(
+        &case("Decimal", "0.0d => 0i, -0.00d => 1i, _ => 2i"),
+        arm::UNREACHABLE,
+    );
+    rejects(
+        &case("Decimal", "1.0d | 2.0d => 0i, 2.00d => 1i, _ => 2i"),
+        arm::UNREACHABLE,
+    );
+    rejects(&case("Decimal", "1.0d => 0i"), coverage::COMPLETE);
+}
+
+#[test]
+fn a_decimal_pattern_needs_a_decimal_matched_value() {
+    for ty in ["Float", "Int", "String"] {
+        let found = diagnostics(&case(ty, "1.0d => 0i, _ => 1i"));
+        assert!(!found.is_empty(), "{ty}");
+        let found = diagnostics(&case(ty, "1.0d..=2.0d => 0i, _ => 1i"));
+        assert!(!found.is_empty(), "{ty} range");
+    }
+    for pattern in [
+        "1i => 0i, _ => 1i",
+        "1i..=2i => 0i, _ => 1i",
+        "\"1\" => 0i, _ => 1i",
+    ] {
+        assert!(
+            !diagnostics(&case("Decimal", pattern)).is_empty(),
+            "{pattern}"
+        );
+    }
+}
+
+#[test]
+fn a_decimal_range_is_empty_by_value_not_by_scale() {
+    rejects(
+        &case("Decimal", "2.0d..=1.50d => 0i, _ => 1i"),
+        matching::range::EMPTY,
+    );
+    rejects(
+        &case("Decimal", "-1.0d..=-1.5d => 0i, _ => 1i"),
+        matching::range::EMPTY,
+    );
+    accepts(&case("Decimal", "1.0d..=1.00d => 0i, _ => 1i"));
+    accepts(&case("Decimal", "-0.0d..=0.00d => 0i, _ => 1i"));
+}
+
+#[test]
+fn decimal_ranges_cover_only_when_no_decimal_lies_between_them() {
+    accepts(&case(
+        "Decimal",
+        "..=0.9999999999999999999999999999d => 0i, 1.0d.. => 1i",
+    ));
+    let gap = rejects(
+        &case("Decimal", "..=0.9d => 0i, 1.0d.. => 1i"),
+        coverage::COMPLETE,
+    );
+    assert!(gap.message.contains("`0.91d`"), "{}", gap.message);
+    accepts(&case(
+        "Decimal",
+        "..=1.0d => 0i, 1.000000000000000000000000001d.. => 1i",
+    ));
+    let gap = rejects(
+        &case(
+            "Decimal",
+            "..=1.0d => 0i, 1.000000000000000000000000002d.. => 1i",
+        ),
+        coverage::COMPLETE,
+    );
+    assert!(
+        gap.message.contains("`1.000000000000000000000000001d`"),
+        "{}",
+        gap.message
+    );
+    accepts(&case(
+        "Decimal",
+        &format!("..=-{LEAST_STEP} => 0i, 0.0d => 1i, {LEAST_STEP}.. => 2i"),
+    ));
+    let gap = rejects(
+        &case(
+            "Decimal",
+            "..=0.0d => 0i, 0.0000000000000000000000000002d.. => 1i",
+        ),
+        coverage::COMPLETE,
+    );
+    assert!(
+        gap.message.contains(&format!("`{LEAST_STEP}`")),
+        "{}",
+        gap.message
+    );
+}
+
+#[test]
+fn the_gap_between_decimals_grows_with_their_magnitude() {
+    accepts(&case(
+        "Decimal",
+        "..=9_999_999_999_999_999_999_999_999.998d => 0i, 9_999_999_999_999_999_999_999_999.999d.. => 1i",
+    ));
+    let gap = rejects(
+        &case(
+            "Decimal",
+            "..=9_999_999_999_999_999_999_999_999.997d => 0i, 9_999_999_999_999_999_999_999_999.999d.. => 1i",
+        ),
+        coverage::COMPLETE,
+    );
+    assert!(
+        gap.message
+            .contains("`9_999_999_999_999_999_999_999_999.998d`"),
+        "{}",
+        gap.message
+    );
+    accepts(&case(
+        "Decimal",
+        "..=-9_999_999_999_999_999_999_999_999.999d => 0i, -9_999_999_999_999_999_999_999_999.998d.. => 1i",
+    ));
+    accepts(&case(
+        "Decimal",
+        "..=-5.0d => 0i, -4.999999999999999999999999999d..=-0.5d => 1i, -0.4999999999999999999999999999d.. => 2i",
+    ));
+    rejects(
+        &case(
+            "Decimal",
+            "..=-5.0d => 0i, -4.99999999999999999999999999d..=-0.5d => 1i, -0.4999999999999999999999999999d.. => 2i",
+        ),
+        coverage::COMPLETE,
+    );
+}
+
+#[test]
+fn decimal_ranges_overlap_in_order_and_a_later_arm_inside_an_earlier_one_is_unreachable() {
+    accepts(&case(
+        "Decimal",
+        "0.0d..=10.0d => 0i, 5.0d..=20.0d => 1i, _ => 2i",
+    ));
+    rejects(
+        &case("Decimal", "0.0d..=10.0d => 0i, 5.0d..=6.0d => 1i, _ => 2i"),
+        arm::UNREACHABLE,
+    );
+    rejects(
+        &case("Decimal", "0.0d..=10.0d => 0i, 10.00d => 1i, _ => 2i"),
+        arm::UNREACHABLE,
+    );
+    rejects(
+        &case(
+            "Decimal",
+            "..=0.0d => 0i, 0.0d.. => 1i, _ => 2i, 0.0d => 3i",
+        ),
+        arm::UNREACHABLE,
+    );
+    rejects(
+        &case("Decimal", "0.0d.. => 0i, ..=0.0d => 1i, 0.0d => 2i"),
+        arm::UNREACHABLE,
+    );
+    accepts(&case(
+        "Decimal",
+        "0.0d..=10.0d when true => 0i, ..=5.0d => 1i, 5.000000000000000000000000001d.. => 2i",
+    ));
+}
+
+#[test]
+fn a_guarded_decimal_range_covers_nothing() {
+    rejects(
+        &case(
+            "Decimal",
+            "..=0.0d when true => 0i, 0.0000000000000000000000000001d.. => 1i",
+        ),
+        matching::guard::NO_COVERAGE,
+    );
+}
+
+#[test]
+fn decimal_patterns_work_inside_other_patterns() {
+    accepts(
+        "type Money = brand Decimal;
+type Line = { price: Money, count: Int };
+fn pick(a: Decimal, b: Int, line: Line) -> Int {
+  let sized = match a, b {
+    ..=0.0d, _ => 0i,
+    0.01d..=9.99d, 0i => 1i,
+    0.01d..=9.99d, _ => 2i,
+    10.0d.., ..=0i => 3i,
+    10.0d.., 1i.. => 4i,
+    _, _ => 5i,
+  };
+  let priced = match line {
+    Line { price: Money { value: 0.0d }, ... } => 0i,
+    Line { price: Money { value: ..=0.0d }, count } => count,
+    Line { price: Money { value }, ... } when value > 1.0d => 1i,
+    Line { ... } => 2i,
+  };
+  return sized + priced;
+}
+",
+    );
+}
+
 #[test]
 fn signed_intervals_split_at_both_machine_bounds() {
     accepts(&case(
@@ -172,12 +375,6 @@ fn signed_intervals_split_at_both_machine_bounds() {
     rejects(
         &case("Int", "3i..=2i => 1i, _ => 0i"),
         matching::range::EMPTY,
-    );
-    let decimal = diagnostics(&case("Decimal", "-1.0d => 0i, _ => 1i"));
-    assert_eq!(
-        decimal.iter().map(|d| d.code).collect::<Vec<_>>(),
-        [Code::Unsupported(matching::literal::FLOAT)],
-        "a Decimal literal pattern is decided and not yet implemented"
     );
     rejects(
         &case("Float", "1.0f => 0i, _ => 1i"),

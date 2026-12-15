@@ -1,9 +1,11 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use std::cmp::Ordering;
 use tero_ast::{
     FieldPatterns, Literal, Name, Pattern, PatternKind, RangeBound, TemplatePart, TextPart,
 };
-use tero_base::{Diagnostic, Span, TimeValue, Value};
+
+use tero_base::{Decimal, Diagnostic, Span, TimeValue, Value, decimal};
 use tero_resolve::{DefId, DefKind, Res};
 use tero_rules::matching::{self, coverage};
 use tero_types::{Binding, Constructor, Place, Projection, TemplatePiece, Test, TypeDefKind};
@@ -185,29 +187,47 @@ impl<'a> Patterns<'a> {
                             "a Float literal is not a pattern: binary rounding and NaN make Float equality misleading",
                         ));
                     }
-                    Literal::Decimal(_) => {
-                        return self.reject(Diagnostic::unsupported(
-                            matching::literal::FLOAT,
-                            span,
-                            "a Decimal literal pattern",
-                        ));
+                    Literal::Decimal(number) => {
+                        let number = if *negative {
+                            decimal::negate(*number)
+                        } else {
+                            *number
+                        };
+                        Predicate::Test(Test::DecimalRange {
+                            low: number,
+                            high: number,
+                        })
                     }
                 };
                 self.condition(rows, place, ty, predicate);
             }
             PatternKind::Range { low, high } => {
+                if matches!(low.or(*high), Some(RangeBound::Decimal(_))) {
+                    let bound = |bound: &Option<RangeBound>, open: Decimal| match bound {
+                        Some(RangeBound::Decimal(number)) => *number,
+                        _ => open,
+                    };
+                    let (low, high) = (bound(low, decimal::MIN), bound(high, decimal::MAX));
+                    if decimal::compare(low, high) == Ordering::Greater {
+                        return self.reject(Diagnostic::rule(
+                            matching::range::EMPTY,
+                            span,
+                            "this range has its lower bound above its upper bound, so it matches nothing",
+                        ));
+                    }
+                    self.condition(
+                        rows,
+                        place,
+                        ty,
+                        Predicate::Test(Test::DecimalRange { low, high }),
+                    );
+                    return Some(());
+                }
                 let int = |bound: &Option<RangeBound>, open: i64| match bound {
-                    None => Some(open),
-                    Some(RangeBound::Int(n)) => Some(*n as i64),
-                    Some(RangeBound::Decimal(_)) => None,
+                    Some(RangeBound::Int(n)) => *n as i64,
+                    _ => open,
                 };
-                let (Some(low), Some(high)) = (int(low, i64::MIN), int(high, i64::MAX)) else {
-                    return self.reject(Diagnostic::unsupported(
-                        matching::range::TYPES,
-                        span,
-                        "a Decimal range pattern",
-                    ));
-                };
+                let (low, high) = (int(low, i64::MIN), int(high, i64::MAX));
                 if low > high {
                     return self.reject(Diagnostic::rule(
                         matching::range::EMPTY,

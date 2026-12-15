@@ -8,6 +8,10 @@ fn integer(n: usize) -> String {
     }
 }
 
+fn decimal(n: usize) -> String {
+    format!("{}.0d", integer(n).trim_end_matches('i'))
+}
+
 fn flat(kind: &str, n: usize) -> VirtualProject {
     let mut arms = String::new();
     let mut decl = String::new();
@@ -15,6 +19,7 @@ fn flat(kind: &str, n: usize) -> VirtualProject {
         "array" => ("x: Array<Int>", "x", "[1i]", "_"),
         "string" => ("x: String", "x", "\"0\"", "_"),
         "pair" => ("x: Int, y: Int", "x, y", "1i, 1i", "_, _"),
+        "decimal" | "decimal_range" => ("x: Decimal", "x", "0.0d", "_"),
         "payload" => {
             decl = format!(
                 "type Tag = {};\n",
@@ -40,6 +45,8 @@ fn flat(kind: &str, n: usize) -> VirtualProject {
             "guard" => format!("_ when x == {}", integer(i)),
             "int" => integer(i),
             "range" => format!("{}..={}", integer(2 * i), integer(2 * i + 1)),
+            "decimal" => decimal(i),
+            "decimal_range" => format!("{}..={}", decimal(2 * i), decimal(2 * i + 1)),
             "string" => format!("\"{i}\""),
             "payload" => format!("Tag.V{i} {{ value }}"),
             "variant" => format!("Tag.V{i}"),
@@ -71,7 +78,17 @@ fn flat_matches_check_lower_and_drop_on_a_small_stack() {
         .stack_size(256 * 1024)
         .spawn(|| {
             for kind in [
-                "int", "range", "string", "variant", "payload", "pair", "or", "array", "guard",
+                "int",
+                "range",
+                "string",
+                "variant",
+                "payload",
+                "pair",
+                "or",
+                "array",
+                "guard",
+                "decimal",
+                "decimal_range",
             ] {
                 let sizes: &[usize] = match kind {
                     "guard" | "array" => &[16, 256],
@@ -97,7 +114,15 @@ fn flat_matches_check_lower_and_drop_on_a_small_stack() {
 
 #[test]
 fn flat_work_grows_subquadratically() {
-    for kind in ["int", "range", "string", "variant", "pair"] {
+    for kind in [
+        "int",
+        "range",
+        "string",
+        "variant",
+        "pair",
+        "decimal",
+        "decimal_range",
+    ] {
         let work = |n| {
             let p = flat(kind, n);
             let source = p.files["app/main.tero"].split("fn main").next().unwrap();
@@ -110,6 +135,25 @@ fn flat_work_grows_subquadratically() {
                         match node {
                             Decision::Test {
                                 test: Test::IntRange { .. },
+                                then,
+                                otherwise,
+                                ..
+                            } => {
+                                pending.push((then, depth + 1));
+                                pending.push((otherwise, depth + 1));
+                            }
+                            Decision::Arm { .. } => {}
+                            _ => panic!("expected a binary interval tree"),
+                        }
+                    }
+                }
+                if kind == "decimal" {
+                    let mut pending = vec![(&plans[0].tree, 0)];
+                    while let Some((node, depth)) = pending.pop() {
+                        assert!(depth <= (2 * n + 2).ilog2() + 1);
+                        match node {
+                            Decision::Test {
+                                test: Test::DecimalRange { .. },
                                 then,
                                 otherwise,
                                 ..

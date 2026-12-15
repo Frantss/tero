@@ -1,3 +1,4 @@
+mod decimal;
 mod domain;
 mod matrix;
 mod pattern;

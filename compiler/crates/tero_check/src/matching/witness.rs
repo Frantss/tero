@@ -4,6 +4,7 @@ use tero_base::{CalendarDate, TimeOfDay, TimeValue};
 use tero_resolve::DefId;
 use tero_types::{Place, Projection, TypeDefKind};
 
+use super::decimal;
 use super::matrix::{Cell, Column, Sample};
 use super::{Context, Domain, project};
 
@@ -83,10 +84,29 @@ pub(super) fn render(
     cells: &[Vec<Cell>],
     choices: &[usize],
 ) -> String {
+    let readable: Vec<Option<Sample>> = (0..columns.len())
+        .map(|i| match &cells[i].get(choices[i])?.sample {
+            Sample::Decimal(start) => {
+                let end = cells[i]
+                    .get(choices[i] + 1)
+                    .and_then(|cell| match cell.sample {
+                        Sample::Decimal(next) => Some(next),
+                        _ => None,
+                    });
+                Some(Sample::Decimal(decimal::shortest_from(*start, end)))
+            }
+            _ => None,
+        })
+        .collect();
     let samples: HashMap<_, _> = columns
         .iter()
         .enumerate()
-        .filter_map(|(i, col)| Some((&col.place, &cells[i].get(choices[i])?.sample)))
+        .filter_map(|(i, col)| {
+            let sample = readable[i]
+                .as_ref()
+                .or_else(|| cells[i].get(choices[i]).map(|cell| &cell.sample))?;
+            Some((&col.place, sample))
+        })
         .collect();
     roots
         .iter()
@@ -111,6 +131,7 @@ fn show(cx: &Context, ty: &Domain, place: &Place, samples: &HashMap<&Place, &Sam
     let tag = match sample {
         Some(Sample::Bool(b)) => return b.to_string(),
         Some(Sample::Int(i)) => return int(*i),
+        Some(Sample::Decimal(d)) => return decimal::literal(*d),
         Some(Sample::String(s)) => return quote(s),
         Some(Sample::Time(_, Some(span))) => {
             return cx.input.sources.get(span.file).text[span.start as usize..span.end as usize]
@@ -173,6 +194,7 @@ fn show(cx: &Context, ty: &Domain, place: &Place, samples: &HashMap<&Place, &Sam
     }
     for (primitive, text) in [
         (cx.b.int, "0i"),
+        (cx.b.decimal, "0.0d"),
         (cx.b.bool, "false"),
         (cx.b.unit, "()"),
         (cx.b.string, "\"\""),

@@ -43,6 +43,28 @@ fn main() -> ExitCode {
 }
 
 #[test]
+fn decimal_literals_and_ranges_become_comparisons_in_one_if_each() {
+    let program = lowered(
+        r#"fn band(amount: Decimal) -> Int {
+  return match amount {
+    0.0d => 0i,
+    ..=-0.01d => 1i,
+    0.01d..=9.99d => 2i,
+    10.0d.. => 3i,
+    _ => 4i,
+  };
+}
+
+fn main() -> ExitCode {
+  let level = band(20.0d);
+  return ExitCode.Failure { code: level };
+}
+"#,
+    );
+    snapshot("match_decimal_ranges", &program);
+}
+
+#[test]
 fn a_string_match_uses_string_cases_and_a_template_binds_its_capture() {
     let program = lowered(
         r#"fn code(text: String) -> Int {

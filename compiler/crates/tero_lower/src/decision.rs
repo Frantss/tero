@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use tero_ast::{Arm, Body, Expr, MatchExpr};
-use tero_base::{Span, Value};
+use tero_base::{Decimal, Span, Value, decimal};
 use tero_core::{
     Block, BlockEnd, Case, CaseTest, Expr as CoreExpr, Literal, Operand, PrimOp, ScopeKind, Switch,
     TemplatePiece, TypeId, TypeKind,
@@ -407,6 +407,9 @@ impl FnLower<'_, '_> {
                 low: *low,
                 high: *high,
             }),
+            Test::DecimalRange { low, high } => {
+                Branch::If(self.decimal_range(on.clone(), ty, (*low, *high), cx, b))
+            }
             Test::Equal(Value::Int(n)) => single(index_case(*n)),
             Test::Equal(Value::String(text)) => single(CaseTest::String(text.clone())),
             Test::Equal(Value::Bool(value)) => single(CaseTest::Bool(*value)),
@@ -441,6 +444,60 @@ impl FnLower<'_, '_> {
             }
         };
         Ok((branch, vec![then, otherwise]))
+    }
+
+    fn decimal_range(
+        &mut self,
+        on: Operand,
+        ty: TypeId,
+        (low, high): (Decimal, Decimal),
+        cx: &MatchCx,
+        b: &mut BlockBuilder,
+    ) -> Operand {
+        let bool_type = self.l.bool_type();
+        let compare = |this: &mut Self, b: &mut BlockBuilder, op: PrimOp, bound: Decimal| {
+            let bound = this.l.literal_operand(Literal::Decimal(bound));
+            this.bind(
+                b,
+                "_matches",
+                bool_type,
+                CoreExpr::Prim {
+                    op,
+                    args: vec![on.clone(), bound],
+                    defect: None,
+                },
+                cx.span,
+            )
+        };
+        if decimal::equals(low, high) {
+            return compare(self, b, PrimOp::Equal(ty), low);
+        }
+        let bounded_below = decimal::compare(low, decimal::MIN).is_ne();
+        let bounded_above = decimal::compare(high, decimal::MAX).is_ne();
+        match (bounded_below, bounded_above) {
+            (true, true) => {
+                let above = compare(self, b, PrimOp::GreaterEqual(ty), low);
+                let mut inside = BlockBuilder::new(ScopeKind::Synthetic, cx.span);
+                let below = compare(self, &mut inside, PrimOp::LessEqual(ty), high);
+                let inside = inside.finish(BlockEnd::Yield(Box::new(CoreExpr::Operand(below))));
+                let outside = yield_value(cx.span, self.l.literal_operand(Literal::Bool(false)));
+                self.bind(
+                    b,
+                    "_within",
+                    bool_type,
+                    CoreExpr::If {
+                        condition: above,
+                        then: inside,
+                        otherwise: outside,
+                        result: bool_type,
+                    },
+                    cx.span,
+                )
+            }
+            (true, false) => compare(self, b, PrimOp::GreaterEqual(ty), low),
+            (false, true) => compare(self, b, PrimOp::LessEqual(ty), high),
+            (false, false) => self.l.literal_operand(Literal::Bool(true)),
+        }
     }
 
     fn template(

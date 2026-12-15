@@ -1,0 +1,42 @@
+from "@tero/host" import { Console, native_console };
+
+type Money = brand Decimal;
+
+type Line = { price: Money, quantity: Int };
+
+fn discount(line: Line) -> String {
+  return match line {
+    Line { price: Money { value: ..=0.0d }, ... } => "free",
+    Line { price: Money { value }, quantity: 10i.. } when value >= 50.0d => "bulk premium",
+    Line { price: Money { value: 0.01d..=9.99d }, quantity: 1i } => "single small",
+    Line { ... } => "regular",
+  };
+}
+
+fn route(amount: Decimal, urgent: Bool) -> String {
+  return match amount, urgent {
+    ..=0.0d, _ => "ignore",
+    0.01d..=99.99d, false => "batch",
+    0.01d..=99.99d, true => "fast",
+    100.0d.., _ => "review",
+    _, _ => "tiny",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  Console.print(discount(Line { price: Money { value: -1.0d }, quantity: 3i }));
+  Console.print(discount(Line { price: Money { value: 0.00d }, quantity: 30i }));
+  Console.print(discount(Line { price: Money { value: 50.0d }, quantity: 10i }));
+  Console.print(discount(Line { price: Money { value: 49.99d }, quantity: 10i }));
+  Console.print(discount(Line { price: Money { value: 5.00d }, quantity: 1i }));
+  Console.print(discount(Line { price: Money { value: 5.00d }, quantity: 2i }));
+  Console.print(route(-3.0d, true));
+  Console.print(route(0.0d, false));
+  Console.print(route(0.005d, false));
+  Console.print(route(0.01d, false));
+  Console.print(route(99.99d, true));
+  Console.print(route(99.995d, true));
+  Console.print(route(100.0d, false));
+  return ExitCode.Success;
+}

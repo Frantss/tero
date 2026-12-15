@@ -170,7 +170,7 @@ Status: Provisional.
 
 [matching.literal.match] **Approved.** A literal pattern matches a value equal to the literal.
 
-[matching.literal.float] **Provisional.** A Decimal literal is a pattern and a Float literal is not. A Float literal pattern is a compile error, because binary rounding and NaN make Float equality patterns misleading. Follows the rule against silent bugs.
+[matching.literal.float] **Provisional.** A Decimal literal is a pattern and a Float literal is not. A Float literal pattern is a compile error, because binary rounding and NaN make Float equality patterns misleading. Follows the rule against silent bugs. A Decimal literal pattern matches by numeric value, as `==` does ([types.equality.decimal]): `2.5d` matches `2.50d`, and `-0.0d` matches `0.0d`.
 
 See [lexical.number.negative].
 
@@ -178,7 +178,7 @@ See [lexical.number.negative].
 
 [matching.range.types] **Provisional.** A range pattern is for Int and Decimal values only. Both bounds are literals of one type, and that type is the type of the matched value. A range pattern with a Float bound or a String bound is a compile error. Follows [matching.literal.float] for Float: binary rounding and NaN make Float ranges misleading. A Decimal range matches by numeric value, so `1.0d..=2.00d` matches `2.0d`. The scale of a bound has no effect.
 
-[matching.range.empty] **Provisional.** `a..=b` with `a` greater than `b` is a compile error. Follows [matching.arm.unreachable]: a pattern that can't match is an error.
+[matching.range.empty] **Provisional.** `a..=b` with `a` greater than `b` is a compile error. For Decimal bounds, the numeric values are compared, so `2.0d..=1.50d` is an error and `1.0d..=1.00d` is not. Follows [matching.arm.unreachable]: a pattern that can't match is an error.
 
 ```tero
 // Valid
@@ -197,6 +197,28 @@ fn Stage.for_days(days: Int, today: Date) -> Stage {
 fn bucket(days: Int) -> String {
   return match days {
     30i..=10i => "never",
+    _ => "other",
+  };
+}
+```
+
+```tero
+// Valid
+fn Invoice.band(invoice: Invoice) -> String {
+  return match invoice.amount {
+    0.0d => "free",
+    0.01d..=99.99d => "small",
+    100.0d.. => "large",
+    _ => "other",
+  };
+}
+```
+
+```tero
+// Invalid: [matching.range.empty]
+fn Invoice.band(invoice: Invoice) -> String {
+  return match invoice.amount {
+    2.0d..=1.50d => "never",
     _ => "other",
   };
 }
@@ -488,6 +510,8 @@ Status: Draft.
 
 [matching.coverage.int_bounds] **Draft.** `..=b` covers every Int from the smallest 64-bit Int to `b`, and `a..` covers every Int from `a` to the largest. Forced by Int being 64-bit signed and by [matching.coverage.by_values].
 
+[matching.coverage.decimal] **Draft.** Decimal literal and range patterns count toward covering every case, as Int ones do, and cover the values they match by numeric value ([matching.literal.float], [matching.range.types]). The values are the Decimals of [types.decimal.precision]: at most 28 significant digits and a scale from 0 to 28. Two bounds leave a gap only when a Decimal lies strictly between them, so the gap depends on the digits that remain: `..=0.9999999999999999999999999999d` and `1.0d..` leave no gap, and `..=0.9d` and `1.0d..` leave `0.95d`. `..=b` covers every Decimal from the smallest one, minus twenty-eight nines (`-9999999999999999999999999999` with scale 0), to `b`, and `a..` covers every Decimal from `a` to the largest one, twenty-eight nines. Forced by [matching.coverage.by_values] and the limits of Decimal.
+
 [matching.coverage.arrays] **Draft.** `[]` and `[name, ...rest]` together cover every array. Forced by [matching.array.forms] and [matching.coverage.by_values].
 
 [matching.coverage.unions] **Approved.** When a Result's error type is a union of sum types (chapter 12), the match covers every variant of every sum type in the union, kind by kind. Each pattern names a variant qualified by its own type. A new variant in any of them makes every match that misses it a compile error.
@@ -544,6 +568,38 @@ fn Stage.is_final(stage: Stage) -> Bool {
   return match stage {
     Stage.Final { ... } => true,
     Stage.NotDue | Stage.Gentle => false,
+  };
+}
+```
+
+```tero
+// Valid
+fn Invoice.sign(invoice: Invoice) -> String {
+  return match invoice.amount {
+    ..=-0.0000000000000000000000000001d => "credit",
+    0.0d => "zero",
+    0.0000000000000000000000000001d.. => "debt",
+  };
+}
+```
+
+```tero
+// Invalid: [matching.coverage.complete]
+fn Invoice.sign(invoice: Invoice) -> String {
+  return match invoice.amount {
+    ..=0.9d => "under one",
+    1.0d.. => "one or more",
+  };
+}
+```
+
+```tero
+// Invalid: [matching.arm.unreachable]
+fn Invoice.band(invoice: Invoice) -> String {
+  return match invoice.amount {
+    1.0d => "one",
+    1.00d => "also one",
+    _ => "other",
   };
 }
 ```

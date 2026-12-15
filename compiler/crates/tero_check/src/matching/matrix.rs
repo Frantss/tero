@@ -2,9 +2,12 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 
-use tero_base::{Span, TimeValue, Value};
+use std::cmp::Ordering;
+
+use tero_base::{Decimal, Span, TimeValue, Value, decimal};
 use tero_types::{Binding, Constructor, Decision, Place, TemplatePiece, Test};
 
+use super::decimal::ByValue;
 use super::{Context, Domain, strings};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +37,7 @@ pub(super) enum Sample {
     Length(u32),
     Bool(bool),
     Int(i64),
+    Decimal(Decimal),
     String(String),
     Time(TimeValue, Option<Span>),
     Unit,
@@ -85,6 +89,17 @@ impl Column {
                     }
                 }
                 samples.extend(points.into_iter().map(Sample::Int));
+            }
+            Domain::Named(def, _) if *def == cx.b.decimal => {
+                let mut points = BTreeSet::from([ByValue(decimal::MIN)]);
+                for p in &self.predicates {
+                    visit();
+                    if let Some((lo, hi)) = p.decimal_interval() {
+                        points.insert(ByValue(lo));
+                        points.extend(decimal::next_up(hi).map(ByValue));
+                    }
+                }
+                samples.extend(points.into_iter().map(|point| Sample::Decimal(point.0)));
             }
             Domain::Named(def, args) if *def == cx.b.array => {
                 let mut lengths = BTreeSet::from([0]);
@@ -219,6 +234,13 @@ impl Predicate {
         }
     }
 
+    fn decimal_interval(&self) -> Option<(Decimal, Decimal)> {
+        match self {
+            Self::Test(Test::DecimalRange { low, high }) => Some((*low, *high)),
+            _ => None,
+        }
+    }
+
     fn range(&self, cells: &[Cell]) -> Range<usize> {
         let before = |f: &dyn Fn(&Sample) -> bool| {
             cells.partition_point(|cell| {
@@ -229,6 +251,15 @@ impl Predicate {
         if let Some((lo, hi)) = self.interval() {
             return before(&|s| matches!(s, Sample::Int(n) if *n < lo))
                 ..before(&|s| matches!(s, Sample::Int(n) if *n <= hi));
+        }
+        if let Some((lo, hi)) = self.decimal_interval() {
+            let compared = |s: &Sample, to: Decimal| match s {
+                Sample::Decimal(n) => Some(decimal::compare(*n, to)),
+                _ => None,
+            };
+            return before(&|s| compared(s, lo) == Some(Ordering::Less))..before(&|s| {
+                compared(s, hi).is_some_and(Ordering::is_le)
+            });
         }
         let start = match self {
             Self::Is(Constructor::Bool(value)) => usize::from(*value),
@@ -572,7 +603,10 @@ impl<'a> Search<'a> {
                 active.insert(i);
             }
         }
-        let intervals = matches!(cells[0].sample, Sample::Int(_) | Sample::Length(_));
+        let intervals = matches!(
+            cells[0].sample,
+            Sample::Int(_) | Sample::Decimal(_) | Sample::Length(_)
+        );
         events.entry(bounds.start).or_default();
         let mut events = events.into_iter().peekable();
         let mut children = Vec::new();
@@ -651,6 +685,36 @@ fn dispatch(
                 let test = Test::IntRange {
                     low: i64::MIN,
                     high: low - 1,
+                };
+                level.push((
+                    start,
+                    Decision::Test {
+                        place: place.clone(),
+                        test,
+                        then: Box::new(left),
+                        otherwise: Box::new(right),
+                    },
+                ));
+            }
+        }
+        return level.pop().unwrap().1;
+    }
+    if matches!(cells[0].sample, Sample::Decimal(_)) {
+        let mut level: Vec<_> = indices.into_iter().zip(branches).collect();
+        while level.len() > 1 {
+            let mut pairs = level.into_iter();
+            level = Vec::with_capacity(pairs.len().div_ceil(2));
+            while let Some((start, left)) = pairs.next() {
+                let Some((mid, right)) = pairs.next() else {
+                    level.push((start, left));
+                    break;
+                };
+                let Sample::Decimal(boundary) = cells[mid].sample else {
+                    unreachable!()
+                };
+                let test = Test::DecimalRange {
+                    low: decimal::MIN,
+                    high: decimal::next_down(boundary).unwrap_or(decimal::MIN),
                 };
                 level.push((
                     start,
