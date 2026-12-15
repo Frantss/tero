@@ -165,6 +165,51 @@ fn ordering_applies_to_ordered_types() {
 }
 
 #[test]
+fn ordering_applies_to_brands_of_every_ordered_type() {
+    for inner in [
+        "Int",
+        "Float",
+        "Decimal",
+        "String",
+        "Instant",
+        "ZonedDateTime",
+        "DateTime",
+        "Date",
+        "Time",
+        "YearMonth",
+        "Duration",
+    ] {
+        accepts(&format!(
+            "type Marked = brand {inner};\n\nfn earlier(first: Marked, second: Marked) -> Bool {{\n  return first < second or first <= second or first > second or first >= second;\n}}\n"
+        ));
+    }
+}
+
+#[test]
+fn ordering_rejects_brands_without_built_in_ordering() {
+    for inner in ["MonthDay", "TimeZone", "Bool", "Unit", "Array<Int>"] {
+        rejects(
+            &format!(
+                "type Marked = brand {inner};\n\nfn earlier(first: Marked, second: Marked) -> Bool {{\n  return first < second;\n}}\n"
+            ),
+            &["expressions.comparison.ordering"],
+        );
+    }
+    rejects(
+        "type Day = brand Date;\n\ntype Marked = brand Day;\n\nfn earlier(first: Marked, second: Marked) -> Bool {\n  return first < second;\n}\n",
+        &["expressions.comparison.ordering"],
+    );
+    rejects(
+        "type Day = brand Date;\n\ntype Length = brand Duration;\n\nfn earlier(first: Day, second: Length) -> Bool {\n  return first < second;\n}\n",
+        &["expressions.comparison.same_type"],
+    );
+    rejects(
+        "type Day = brand Date;\n\nfn earlier(first: Day, second: Date) -> Bool {\n  return first < second;\n}\n",
+        &["expressions.comparison.same_type"],
+    );
+}
+
+#[test]
 fn logic_operands_are_bool() {
     accepts("fn both(a: Bool, b: Bool) -> Bool {\n  return not a and b;\n}\n");
     rejects(

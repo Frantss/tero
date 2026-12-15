@@ -391,7 +391,7 @@ impl Checker<'_> {
         self.bool_t()
     }
 
-    pub(crate) fn has_builtin_ordering(&self, ty: &T) -> bool {
+    fn ordered_type(&self, ty: &T) -> bool {
         let ordered = |ty: &T| match ty {
             T::Named(def, _) => {
                 self.number_of(ty).is_some()
@@ -409,41 +409,22 @@ impl Checker<'_> {
             }
             _ => false,
         };
+        ordered(ty)
+            || self
+                .brand_inner(ty)
+                .is_some_and(|inner| ordered(&self.vars.deep(&inner)))
+    }
+
+    pub(crate) fn has_builtin_ordering(&self, ty: &T) -> bool {
         match self.vars.deep(ty) {
             T::Param(..) | T::Var(_) | T::Error => true,
-            shown => {
-                ordered(&shown)
-                    || self
-                        .brand_inner(&shown)
-                        .is_some_and(|inner| ordered(&inner))
-            }
+            shown => self.ordered_type(&shown),
         }
     }
 
     pub(crate) fn check_orderable(&mut self, span: Span, ty: &T) {
         let shown = self.vars.deep(ty);
-        let orderable = match &shown {
-            T::Var(_) | T::Error => true,
-            T::Named(def, _) => {
-                self.number_of(&shown).is_some()
-                    || [
-                        self.b.string,
-                        self.b.instant,
-                        self.b.zoned_date_time,
-                        self.b.date_time,
-                        self.b.date,
-                        self.b.time,
-                        self.b.year_month,
-                        self.b.duration,
-                    ]
-                    .contains(def)
-                    || self.brand_inner(&shown).is_some_and(|inner| {
-                        self.number_of(&inner).is_some() || self.is_def(&inner, self.b.string)
-                    })
-            }
-            _ => false,
-        };
-        if !orderable {
+        if !matches!(shown, T::Var(_) | T::Error) && !self.ordered_type(&shown) {
             let message = format!("`{}` has no built-in ordering", self.show(&shown));
             self.report(tero_rules::expressions::comparison::ORDERING, span, message);
         }
