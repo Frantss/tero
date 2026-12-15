@@ -334,7 +334,7 @@ type LightEvent =
 
 machine Light() -> Machine<Unit, LightEvent, Never> {
   initial {
-    return ();
+    let _ = 0i;
   }
 
   start state Off {
