@@ -1,0 +1,13 @@
+type P = { x: Int, y: Int };
+fn step(acc: Array<P>, i: Int) -> Int {
+  let first = match acc { [f, ...] => f, [] => P { x: 0i, y: 0i } };
+  let next = [...acc, P { x: i, y: i }];
+  let upd = P { x: i, ...first };
+  return match i >= 3i {
+    true => first.x + upd.x + Array.length(next),
+    false => step(next, i + 1i),
+  };
+}
+fn main() -> ExitCode {
+  return ExitCode.Failure { code: step([], 0i) };
+}

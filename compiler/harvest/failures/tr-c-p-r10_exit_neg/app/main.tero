@@ -1,0 +1,7 @@
+fn pick(n: Int) -> Int {
+  return n;
+}
+
+fn main() -> ExitCode {
+  return ExitCode.Failure { code: pick(-4_294_967_041i) };
+}

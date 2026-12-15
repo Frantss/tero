@@ -1,0 +1,31 @@
+type A = | First;
+type B = | Second;
+type C = | Third;
+fails A, B
+fn inner(n: Int) -> Int {
+  return match n {
+    0i => { fail A.First; },
+    1i => { fail B.Second; },
+    _ => n,
+  };
+}
+fails A, B
+fn forwarded(n: Int) -> Int {
+  return try inner(n);
+}
+fails A, B, C
+fn superset(n: Int) -> Int {
+  return match n {
+    9i => { fail C.Third; },
+    _ => try forwarded(n),
+  };
+}
+fails A, B
+fn same(n: Int) -> Int {
+  return try inner(n);
+}
+fn main() -> ExitCode {
+  let _ = catch superset(1i);
+  let _ = catch same(0i);
+  return ExitCode.Success;
+}

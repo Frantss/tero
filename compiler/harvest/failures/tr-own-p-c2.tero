@@ -1,0 +1,23 @@
+type A = | First;
+type B = | Second;
+fails A, E
+fn gen<E>(n: Int, e: E) -> Int {
+  return match n {
+    0i => { fail e; },
+    1i => { fail A.First; },
+    _ => n,
+  };
+}
+fails A
+fn use_a(n: Int) -> Int {
+  return try gen(n, A.First);
+}
+fails A, B
+fn use_b(n: Int) -> Int {
+  return try gen(n, B.Second);
+}
+fn main() -> ExitCode {
+  let _ = catch use_a(0i);
+  let _ = catch use_b(0i);
+  return ExitCode.Success;
+}
