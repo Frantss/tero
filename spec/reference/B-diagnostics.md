@@ -357,7 +357,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [capabilities.with.block_value] | Provisional | compile error | A with block used as a statement must end with ; |
 | [capabilities.with.placement] | Provisional | compile error | A with must not stand in handler setup |
 | [capabilities.with.unused] | Provisional | compile error | A handler must not be put in place when nothing in its region uses its capability, unless the capability has no operation and the handler has a `cleanup` block |
-| [capabilities.lambda.escape] | Approved | compile error | A stored or returned function value must not use capabilities. Storage includes a record, variant or collection built by a generic call |
+| [capabilities.lambda.escape] | Approved | compile error | A stored or returned function value must not use capabilities. Storage includes a record, variant, collection or returned function value that a generic call builds from an argument or a callback result |
 | [capabilities.lambda.escape_check] | Approved | compile error | A parameter of function type must not be stored, even through a generic call, or returned; only a function value written in place can be |
 | [capabilities.group.not_empty] | Provisional | compile error | A handler group must hold at least one with line |
 

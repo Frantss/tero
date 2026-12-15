@@ -604,7 +604,7 @@ See [expressions.function.effects].
 
 [capabilities.lambda.receiver] **Draft.** A function that receives a function value and calls it doesn't list the value's capabilities. Forced by: [expressions.function.effects].
 
-[capabilities.lambda.escape] **Approved.** A function value stored in a record, a variant, a collection or a machine's context or state, or returned from a function, must use no capabilities. A generic call that puts an argument or the result of a callback in such a container stores that value, even if the caller keeps the container only in a local binding.
+[capabilities.lambda.escape] **Approved.** A function value stored in a record, a variant, a collection or a machine's context or state, or returned from a function, must use no capabilities. A generic call stores an argument, or the result of a callback, when the result type in the signature of the called function holds the type parameter of that argument or callback result inside a record, a variant, a collection or a function type. The call stores it even if the caller keeps the result only in a local binding. A result type that is that type parameter itself does not store it. The signature alone decides this, whatever the body does.
 
 [capabilities.lambda.tasks] **Approved.** Function values run by `Tasks.all`, `Tasks.first` and `Tasks.within` aren't stored. They finish inside that call (chapter 14), so they use the handlers in place where they are written.
 
