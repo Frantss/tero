@@ -177,9 +177,10 @@ impl Checker<'_> {
         let ty = self.convert_type(expr);
         let generated = self.t_from_ty(ty, None);
         let dependency = self.dependency(&generated);
-        if dependency.definite || dependency.opaque {
+        let opaque = dependency.opaque || dependency.hidden.opaque;
+        if dependency.definite || dependency.hidden.definite || opaque {
             let shown = self.show(&generated);
-            let reason = if dependency.opaque {
+            let reason = if opaque {
                 "holds an opaque type"
             } else {
                 "holds a function value"

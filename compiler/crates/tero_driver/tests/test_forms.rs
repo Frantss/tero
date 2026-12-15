@@ -704,3 +704,153 @@ fn a_generated_type_is_diagnosed_even_when_the_check_has_the_wrong_arity() {
         ]
     );
 }
+
+const MACHINES: &str = "opaque type Token = { secret: Int };
+
+type Handler = { run: (Int) => Int };
+
+fn double(n: Int) -> Int {
+  return n + n;
+}
+
+fn make_token() -> Token {
+  return Token { secret: 1i };
+}
+
+type Go =
+  | Step;
+
+machine Plain() -> Machine<Unit, Go, Never> {
+  start state Idle {
+    on Go.Step => Done;
+  }
+
+  final state Done;
+}
+
+machine Handling() -> Machine<Handler, Go, Never> {
+  initial {
+    return Handler { run: (n) => double(n) };
+  }
+
+  start state Idle {
+    on Go.Step => Done;
+  }
+
+  final state Done;
+}
+
+type Vault = { token: Token };
+
+machine Secret() -> Machine<Vault, Go, Never> {
+  initial {
+    return Vault { token: make_token() };
+  }
+
+  start state Idle {
+    on Go.Step => Done;
+  }
+
+  final state Done;
+}
+
+type Memory = { past: Array<Snapshot<Remembering>>, act: Handler };
+
+machine Remembering() -> Machine<Memory, Go, Never> {
+  initial {
+    return Memory { past: [], act: Handler { run: (n) => double(n) } };
+  }
+
+  start state Idle {
+    on Go.Step => Done;
+  }
+
+  final state Done;
+}
+
+type Echo = { past: Array<Snapshot<Echoing>>, count: Int };
+
+machine Echoing() -> Machine<Echo, Go, Never> {
+  initial {
+    return Echo { past: [], count: 0i };
+  }
+
+  start state Idle {
+    on Go.Step => Done;
+  }
+
+  final state Done;
+}
+
+machine Busy() -> Machine<Unit, Go, Never> {
+  start state Idle {
+    on Go.Step => Working { act: Handler { run: (n) => double(n) } };
+  }
+
+  state Working { act: Handler } {
+    on Go.Step => Done;
+  }
+
+  final state Done;
+}
+
+type Report = { last: Snapshot<Handling>, name: String };
+
+";
+
+fn generated_machine(parameter: &str, argument: &str) -> Vec<String> {
+    diagnosed(&format!(
+        "{EXPECT}{MACHINES}suite Subject(_: {parameter}) {{\n  \"runs\" {{\n    try Expect.equal(1i, 1i);\n  }}\n}}\n\ntest \"generates\" {{\n  check Subject({argument});\n}}\n"
+    ))
+}
+
+fn assert_generation_diagnosed(type_name: &str) {
+    let found = generated_machine(type_name, &format!("any {type_name}"));
+    assert!(generation_rule(&found), "{type_name}: {found:?}");
+}
+
+#[test]
+fn a_snapshot_whose_context_holds_a_function_or_an_opaque_type_is_diagnosed() {
+    for type_name in [
+        "Snapshot<Handling>",
+        "FinalSnapshot<Handling>",
+        "Snapshot<Secret>",
+        "FinalSnapshot<Secret>",
+    ] {
+        assert_generation_diagnosed(type_name);
+    }
+}
+
+#[test]
+fn a_snapshot_nested_in_a_generated_type_is_diagnosed_through_its_context() {
+    for type_name in [
+        "Array<Snapshot<Handling>>",
+        "Array<FinalSnapshot<Secret>>",
+        "Report",
+        "Snapshot<Remembering>",
+        "FinalSnapshot<Remembering>",
+    ] {
+        assert_generation_diagnosed(type_name);
+    }
+}
+
+#[test]
+fn a_snapshot_with_a_state_field_that_holds_a_function_is_diagnosed_unless_the_state_is_final() {
+    assert_generation_diagnosed("Snapshot<Busy>");
+    let found = generated_machine("FinalSnapshot<Busy>", "any FinalSnapshot<Busy>");
+    assert_eq!(found, Vec::<String>::new());
+}
+
+#[test]
+fn a_snapshot_of_plain_data_is_generated_even_when_its_context_names_its_own_snapshots() {
+    for type_name in [
+        "Snapshot<Plain>",
+        "FinalSnapshot<Plain>",
+        "Snapshot<Echoing>",
+        "FinalSnapshot<Echoing>",
+        "Array<Snapshot<Echoing>>",
+    ] {
+        let found = generated_machine(type_name, &format!("any {type_name}"));
+        assert_eq!(found, Vec::<String>::new(), "{type_name}");
+    }
+}

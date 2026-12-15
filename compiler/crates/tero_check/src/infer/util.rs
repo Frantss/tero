@@ -14,11 +14,26 @@ pub(crate) enum Number {
     Decimal,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Held {
+    pub(crate) definite: bool,
+    pub(crate) opaque: bool,
+}
+
+impl Held {
+    fn merge(&mut self, other: Held) {
+        self.definite |= other.definite;
+        self.opaque |= other.opaque;
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Summary {
     definite: bool,
     address: bool,
     opaque: bool,
+    hidden: Held,
+    context: Held,
     params: BTreeSet<u32>,
     nonzero: BTreeSet<u32>,
 }
@@ -28,6 +43,7 @@ pub(crate) struct Dependency {
     pub(crate) definite: bool,
     pub(crate) address: bool,
     pub(crate) opaque: bool,
+    pub(crate) hidden: Held,
     pub(crate) params: Vec<(DefId, u32)>,
 }
 
@@ -297,6 +313,10 @@ impl Checker<'_> {
         match &self.vars.shallow(ty) {
             T::Fun(..) => dependency.definite = true,
             T::Named(def, _) if *def == self.b.address => dependency.address = true,
+            T::Final(machine) => {
+                let summary = self.summary_of(*machine, approximations);
+                dependency.hidden.merge(summary.context);
+            }
             T::Param(owner, index) => {
                 if !dependency.params.contains(&(*owner, *index)) {
                     dependency.params.push((*owner, *index));
@@ -313,12 +333,20 @@ impl Checker<'_> {
                     for arg in args {
                         self.walk_dependency(arg, dependency, approximations);
                     }
+                    if *def == self.b.snapshot
+                        && let Some(T::Named(machine, _)) =
+                            args.first().map(|arg| self.vars.shallow(arg))
+                    {
+                        let summary = self.summary_of(machine, approximations);
+                        dependency.hidden.merge(summary.context);
+                    }
                 }
                 Some(_) => {
                     let summary = self.summary_of(*def, approximations);
                     dependency.definite |= summary.definite;
                     dependency.address |= summary.address;
                     dependency.opaque |= summary.opaque || self.is_opaque_type(*def);
+                    dependency.hidden.merge(summary.hidden);
                     for index in summary.params {
                         if let Some(arg) = args.get(index as usize) {
                             self.walk_dependency(arg, dependency, approximations);
@@ -340,6 +368,7 @@ impl Checker<'_> {
             for field in self.declared_field_types(def) {
                 self.summarise_ty(field, def, &mut next, approximations);
             }
+            self.summarise_context(def, &mut next, approximations);
             if approximations.get(&def) == Some(&next) {
                 approximations.remove(&def);
                 return next;
@@ -353,6 +382,23 @@ impl Checker<'_> {
             .type_defs
             .get(&def)
             .is_some_and(|info| info.opaque)
+    }
+
+    fn summarise_context(
+        &self,
+        def: DefId,
+        summary: &mut Summary,
+        approximations: &mut HashMap<DefId, Summary>,
+    ) {
+        let Some(info) = self.typed.machines.get(&def) else {
+            return;
+        };
+        let mut context = Summary::default();
+        self.summarise_ty(info.context, def, &mut context, approximations);
+        summary.context = Held {
+            definite: context.definite || context.hidden.definite,
+            opaque: context.opaque || context.hidden.opaque,
+        };
     }
 
     fn declared_field_types(&self, def: DefId) -> Vec<TyId> {
@@ -398,6 +444,13 @@ impl Checker<'_> {
                 match self.typed.type_defs.get(&def).map(|info| &info.kind) {
                     None => {}
                     Some(TypeDefKind::Intrinsic) => {
+                        if def == self.b.snapshot
+                            && let Some(Ty::Named { def: machine, .. }) =
+                                args.first().map(|arg| self.typed.types.get(*arg).clone())
+                        {
+                            let inner = self.summary_of(machine, approximations);
+                            summary.hidden.merge(inner.context);
+                        }
                         for arg in args {
                             self.summarise_ty(arg, owner, summary, approximations);
                         }
@@ -407,6 +460,7 @@ impl Checker<'_> {
                         summary.definite |= inner.definite;
                         summary.address |= inner.address;
                         summary.opaque |= inner.opaque || self.is_opaque_type(def);
+                        summary.hidden.merge(inner.hidden);
                         let demanded: Vec<TyId> = inner
                             .nonzero
                             .iter()
@@ -421,7 +475,11 @@ impl Checker<'_> {
                     }
                 }
             }
-            Ty::FinalSnapshot { .. } | Ty::Error => {}
+            Ty::FinalSnapshot { machine } => {
+                let inner = self.summary_of(machine, approximations);
+                summary.hidden.merge(inner.context);
+            }
+            Ty::Error => {}
         }
     }
 
