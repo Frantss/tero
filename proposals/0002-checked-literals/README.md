@@ -2,7 +2,7 @@
 
 **Status: Proposed** · 14 December 2026
 
-[Proposal index](../README.md) · [Architecture](architecture.md) · [Delivery and review](implementation.md) · First application: typed SQL
+[Proposal index](../README.md) · [Architecture](architecture.md) · [Delivery and review](implementation.md) · [First application: typed SQL](../0003-typed-sql/README.md)
 
 ## Decision requested
 
@@ -16,7 +16,7 @@ Approve the boundary and the experiment. The first adapter, its host capabilitie
 
 A SQL package can understand a dialect. It cannot know whether this week’s version of an application requires an email address. A query’s result depends on both its projection and the schema it runs against. Changing either can invalidate a caller even when the application’s Tero files are unchanged.
 
-In the SQL experiment, changing one column from required to nullable changed the inferred field from `String` to `Option<String>`. The current Tero checker rejected a caller that still expected `String`. Dropping the primary key changed the result from an optional row to an array. Neither edit required changing the analyzer or the query.
+In the [SQL experiment](../0003-typed-sql/experiment.md), changing one column from required to nullable changed the inferred field from `String` to `Option<String>`. The current Tero checker rejected a caller that still expected `String`. Dropping the primary key changed the result from an optional row to an array. Neither edit required changing the analyzer or the query.
 
 The same distinction applies to a GraphQL operation against a changing schema. A route pattern that simply constructs a fixed `Route` value has a different problem. A library or a checked literal may be sufficient there.
 
@@ -57,4 +57,4 @@ Inline SQL, JSX component invocation, user-defined grammar, macros, arbitrary pl
 
 ## Decision history
 
-- **14 December 2026 · Proposed.** The first draft explored inline SQL and markup. The fixed grammar required a package change for each application schema change. Move the general proposal to project-derived declarations and evaluate SQL separately in 0003.
+- **14 December 2026 · Proposed.** The first draft explored inline SQL and markup. The fixed grammar required a package change for each application schema change. Move the general proposal to project-derived declarations and evaluate SQL separately in [0003](../0003-typed-sql/README.md).

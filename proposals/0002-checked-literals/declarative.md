@@ -2,7 +2,7 @@
 
 [0002 · Checked literals](README.md) · Design study, 14 December 2026
 
-**Earlier alternative:** the SQL example below is a counterexample for evolving schemas. It illustrates the limits of a fixed grammar. See 0003 for the SQL design. This page records an alternative outside 0002’s proposed scope.
+**Earlier alternative:** the SQL example below is a counterexample for evolving schemas. It illustrates the limits of a fixed grammar. See [0003](../0003-typed-sql/README.md) for the SQL design. This page records an alternative outside 0002’s proposed scope.
 
 **Recommendation for fixed-result literals:** let a package describe how to read a delimited fragment and construct one ordinary Tero value. Tero owns the surrounding syntax, resolves every hole, checks every constructor and controls the compiler’s work. The package supplies data. Its ordinary functions and handlers run only when the program calls them.
 

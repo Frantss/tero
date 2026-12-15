@@ -7,13 +7,13 @@
 | Stage | Deliverable | Exit check |
 |---|---|---|
 | 0. Establish the baseline | A normal Tero module and an external generator for the same inputs. Record edits, artifacts, diagnostics and compile time. | A reviewer can reproduce a broken caller and trace its cause without a new compiler feature. |
-| 1. Prove the mapping | Use 0003’s SQL fixtures to derive a virtual module. Compare it with the baseline. | A schema-only edit changes a Tero diagnostic. A correction passes. A query-only edit refreshes execution even without a type change. |
+| 1. Prove the mapping | Use [0003’s SQL fixtures](../0003-typed-sql/experiment.md) to derive a virtual module. Compare it with the baseline. | A schema-only edit changes a Tero diagnostic. A correction passes. A query-only edit refreshes execution even without a type change. |
 | 2. Prove project ownership | Exercise selection, dependency validation, stale inputs and complete revision replacement in an isolated harness. | Identical project inputs produce identical declarations and diagnostics offline across native and browser front ends. |
 | 3. Decide the language boundary | Review the evidence, costs and alternatives. If warranted, propose Reference rules and corresponding conformance cases in a separate commit. | Approval specifies which declarations are allowed, how inputs are selected and where errors point. Stop here if tooling suffices. |
 | 4. Integrate one adapter | Implement the approved rules, preview, navigation, watch mode and deterministic CI path. Test against a real handler. | The integrated build agrees with the baseline, including runtime behaviour. No stale results can produce a successful build. |
 | 5. Test portability | Try a different source, such as a GraphQL operation with a pinned schema. | Name exactly which pieces generalize. Require another decision before publishing a third-party extension contract. |
 
-The first SQL result proves part of stage 1. It does not establish the rest of stage 1 or a need for compiler integration.
+The [first SQL result](../0003-typed-sql/experiment.md) proves part of stage 1. It does not establish the rest of stage 1 or a need for compiler integration.
 
 ## Checks that can stop the work
 
@@ -28,4 +28,4 @@ Keep experiments outside the shipping compiler until the Reference changes. Afte
 
 ## Review questions
 
-The immediate decision is whether the project may supply checked declarations to an existing module. The choice of manifest syntax, descriptor encoding and third-party adapter distribution can wait for evidence. SQL driver selection, codecs and transaction semantics belong to 0003.
+The immediate decision is whether the project may supply checked declarations to an existing module. The choice of manifest syntax, descriptor encoding and third-party adapter distribution can wait for evidence. SQL driver selection, codecs and transaction semantics belong to [0003](../0003-typed-sql/README.md).
