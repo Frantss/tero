@@ -1,5 +1,5 @@
-use tero_ast::{FieldPattern, FieldPatterns, Literal, Name, Pattern, PatternKind};
-use tero_base::{Span, StringLiteral, StringPart};
+use tero_ast::{FieldPattern, FieldPatterns, Literal, Name, Pattern, PatternKind, RangeBound};
+use tero_base::{Decimal, Span, StringLiteral, StringPart, decimal};
 use tero_lexer::{Keyword, Punct, Token, TokenKind};
 
 use crate::parser::{PResult, Parser, Trailing, keyword_rule};
@@ -81,6 +81,13 @@ impl<'a> Parser<'a> {
             }
             TokenKind::String(literal) => {
                 self.bump();
+                if self.at_punct(Punct::DotDotEq) || self.at_punct(Punct::DotDot) {
+                    return Err(self.error(
+                        tero_rules::matching::range::TYPES,
+                        token.span,
+                        "a range pattern is for Int and Decimal values: a String is not a bound",
+                    ));
+                }
                 Ok(self.string_pattern(literal, token.span))
             }
             TokenKind::Time(value) => {
@@ -113,7 +120,7 @@ impl<'a> Parser<'a> {
             }
             TokenKind::Punct(Punct::DotDotEq) => {
                 self.bump();
-                let (high, high_span) = self.parse_int_bound()?;
+                let (high, high_span) = self.parse_range_bound()?;
                 Ok(self.make_pattern(
                     PatternKind::Range {
                         low: None,
@@ -173,7 +180,7 @@ impl<'a> Parser<'a> {
                     );
                 }
                 if range_follows {
-                    let low = signed_bound(negative, *magnitude);
+                    let low = RangeBound::Int(signed_bound(negative, *magnitude));
                     return self.finish_range(low, start.span);
                 }
                 Ok(self.literal_pattern(
@@ -184,12 +191,16 @@ impl<'a> Parser<'a> {
                     start.span.to(token.span),
                 ))
             }
+            TokenKind::Decimal(decimal) if range_follows => {
+                let low = RangeBound::Decimal(signed_decimal(negative, *decimal));
+                self.finish_range(low, start.span)
+            }
             kind => {
                 if range_follows {
                     return Err(self.error(
-                        tero_rules::matching::range::FORMS,
+                        tero_rules::matching::range::TYPES,
                         start.span.to(token.span),
-                        "the bounds of a range pattern are Int literals",
+                        "a range pattern is for Int and Decimal values: a Float is not a bound",
                     ));
                 }
                 let value = match kind {
@@ -202,7 +213,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn finish_range(&mut self, low: i128, start: Span) -> PResult<Pattern> {
+    fn finish_range(&mut self, low: RangeBound, start: Span) -> PResult<Pattern> {
         if self.eat_punct(Punct::DotDot).is_some() {
             return Ok(self.make_pattern(
                 PatternKind::Range {
@@ -213,7 +224,14 @@ impl<'a> Parser<'a> {
             ));
         }
         self.bump();
-        let (high, _) = self.parse_int_bound()?;
+        let (high, high_span) = self.parse_range_bound()?;
+        if std::mem::discriminant(&low) != std::mem::discriminant(&high) {
+            return Err(self.error(
+                tero_rules::matching::range::TYPES,
+                start.to(high_span),
+                "both bounds of a range pattern are literals of one type",
+            ));
+        }
         Ok(self.make_pattern(
             PatternKind::Range {
                 low: Some(low),
@@ -223,20 +241,12 @@ impl<'a> Parser<'a> {
         ))
     }
 
-    fn parse_int_bound(&mut self) -> PResult<(i128, Span)> {
+    fn parse_range_bound(&mut self) -> PResult<(RangeBound, Span)> {
         let start = self.peek();
         let negative = self.eat_punct(Punct::Minus).is_some();
         let token = self.peek();
-        match &token.kind {
+        let bound = match &token.kind {
             TokenKind::Int { magnitude } => {
-                self.bump();
-                if negative && token.space_before {
-                    self.soft(
-                        tero_rules::lexical::number::NEGATIVE,
-                        start.span.to(token.span),
-                        "in a pattern, `-` goes directly before the number, with no whitespace between them",
-                    );
-                }
                 if !negative && *magnitude > i64::MAX as u64 {
                     self.soft(
                         tero_rules::lexical::number::RANGE,
@@ -244,21 +254,32 @@ impl<'a> Parser<'a> {
                         "this Int literal is outside the 64-bit signed range",
                     );
                 }
-                Ok((
-                    signed_bound(negative, *magnitude),
-                    start.span.to(token.span),
-                ))
+                RangeBound::Int(signed_bound(negative, *magnitude))
             }
-            TokenKind::Float { .. } | TokenKind::Decimal(_) => Err(self.error(
-                tero_rules::matching::range::FORMS,
-                token.span,
-                "the bounds of a range pattern are Int literals",
-            )),
-            _ => Err(self.unexpected(
-                tero_rules::notation::GRAMMAR,
-                "an Int literal as the bound of a range",
-            )),
+            TokenKind::Decimal(value) => RangeBound::Decimal(signed_decimal(negative, *value)),
+            TokenKind::Float { .. } | TokenKind::String(_) => {
+                return Err(self.error(
+                    tero_rules::matching::range::TYPES,
+                    token.span,
+                    "a range pattern is for Int and Decimal values: this bound is not one",
+                ));
+            }
+            _ => {
+                return Err(self.unexpected(
+                    tero_rules::notation::GRAMMAR,
+                    "an Int or Decimal literal as the bound of a range",
+                ));
+            }
+        };
+        self.bump();
+        if negative && token.space_before {
+            self.soft(
+                tero_rules::lexical::number::NEGATIVE,
+                start.span.to(token.span),
+                "in a pattern, `-` goes directly before the number, with no whitespace between them",
+            );
         }
+        Ok((bound, start.span.to(token.span)))
     }
 
     fn parse_pascal_pattern(&mut self, token: &'a Token, text: &str) -> PResult<Pattern> {
@@ -389,6 +410,14 @@ impl<'a> Parser<'a> {
         }
         let span = self.span_from(open.span);
         Ok(self.make_pattern(PatternKind::Array { items, rest }, span))
+    }
+}
+
+fn signed_decimal(negative: bool, value: Decimal) -> Decimal {
+    if negative {
+        decimal::negate(value)
+    } else {
+        value
     }
 }
 

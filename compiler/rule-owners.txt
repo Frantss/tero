@@ -224,6 +224,7 @@ matching.arm.unreachable T6 M2
 matching.pattern.kinds T6 M2
 matching.literal.float T6 M2
 matching.range.forms T6 M2
+matching.range.types T6 M2
 matching.range.empty T6 M2
 matching.variant.no_fields T6 M2
 matching.variant.braces T6 M2

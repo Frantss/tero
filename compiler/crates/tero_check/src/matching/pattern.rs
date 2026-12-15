@@ -1,6 +1,8 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use tero_ast::{FieldPatterns, Literal, Name, Pattern, PatternKind, TemplatePart, TextPart};
+use tero_ast::{
+    FieldPatterns, Literal, Name, Pattern, PatternKind, RangeBound, TemplatePart, TextPart,
+};
 use tero_base::{Diagnostic, Span, TimeValue, Value};
 use tero_resolve::{DefId, DefKind, Res};
 use tero_rules::matching::{self, coverage};
@@ -194,8 +196,18 @@ impl<'a> Patterns<'a> {
                 self.condition(rows, place, ty, predicate);
             }
             PatternKind::Range { low, high } => {
-                let low = low.map_or(i64::MIN, |n| n as i64);
-                let high = high.map_or(i64::MAX, |n| n as i64);
+                let int = |bound: &Option<RangeBound>, open: i64| match bound {
+                    None => Some(open),
+                    Some(RangeBound::Int(n)) => Some(*n as i64),
+                    Some(RangeBound::Decimal(_)) => None,
+                };
+                let (Some(low), Some(high)) = (int(low, i64::MIN), int(high, i64::MAX)) else {
+                    return self.reject(Diagnostic::unsupported(
+                        matching::range::TYPES,
+                        span,
+                        "a Decimal range pattern",
+                    ));
+                };
                 if low > high {
                     return self.reject(Diagnostic::rule(
                         matching::range::EMPTY,

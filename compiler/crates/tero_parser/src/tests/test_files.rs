@@ -84,6 +84,25 @@ fn check_statements_take_plain_and_generated_arguments() {
 }
 
 #[test]
+fn a_generated_argument_takes_a_decimal_range() {
+    let ast = accepts_test(
+        "test \"amounts\" {\n check Band ( any 0.00d ..= 99.99d ) ;\n check Floor ( any - ~5.0d .. ) ;\n}",
+    );
+    let Item::Test(test) = &ast.items[0] else {
+        panic!("a test");
+    };
+    for statement in &test.body.statements {
+        let TestStmt::Check(check) = statement else {
+            panic!("a check");
+        };
+        assert!(matches!(
+            &check.args[0],
+            CheckArg::GeneratedRange { pattern } if matches!(pattern.kind, PatternKind::Range { .. })
+        ));
+    }
+}
+
+#[test]
 fn a_check_in_a_nested_block_breaks_the_placement_rule() {
     rejects_as(
         "test \"stage_thresholds\" { with fake_clock ( now ) { check StageFor ( 0i ) ; } ; }",

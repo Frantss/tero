@@ -166,8 +166,8 @@ Pattern       = AltPattern [ "as" snake_name ] .
 AltPattern    = SinglePattern { "|" SinglePattern } .
 SinglePattern = "_" | snake_name | Literal | "-" NumberLiteral | RangePattern | VariantPattern
               | RecordPattern | ArrayPattern | TemplatePattern | TypePattern .
-RangePattern  = IntBound "..=" IntBound | "..=" IntBound | IntBound ".." .
-IntBound      = [ "-" ] int_lit .
+RangePattern  = RangeBound "..=" RangeBound | "..=" RangeBound | RangeBound ".." .
+RangeBound    = [ "-" ] ( int_lit | decimal_lit ) .
 NumberLiteral = int_lit | float_lit | decimal_lit .
 VariantPattern = pascal_name "." pascal_name [ FieldPatterns ] .
 RecordPattern = pascal_name FieldPatterns .
@@ -178,7 +178,7 @@ TemplatePattern = string_lit .
 TypePattern   = pascal_name .
 ```
 
-From: `Pattern` 9.3, `AltPattern` 9.3, `SinglePattern` 9.3, `RangePattern` 9.3, `IntBound` 9.3, `NumberLiteral` 9.3, `VariantPattern` 9.3, `RecordPattern` 9.3, `FieldPatterns` 9.3, `FieldPattern` 9.3, `ArrayPattern` 9.3, `TemplatePattern` 9.3, `TypePattern` 9.3.
+From: `Pattern` 9.3, `AltPattern` 9.3, `SinglePattern` 9.3, `RangePattern` 9.3, `RangeBound` 9.3, `NumberLiteral` 9.3, `VariantPattern` 9.3, `RecordPattern` 9.3, `FieldPatterns` 9.3, `FieldPattern` 9.3, `ArrayPattern` 9.3, `TemplatePattern` 9.3, `TypePattern` 9.3.
 
 A `TemplatePattern` is a string literal whose interpolations bind names (9.3). A `TypePattern` names one member of a union of failure types ([matching.type.pattern]). `_` in a `let` pattern drops any value; elsewhere it can't stand for a sum type ([bindings.block.drop]).
 

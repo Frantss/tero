@@ -1,4 +1,4 @@
-use tero_ast::{Body, Literal, MatchExpr, Name, Pattern, PatternKind, TemplatePart};
+use tero_ast::{Body, Literal, MatchExpr, Name, Pattern, PatternKind, RangeBound, TemplatePart};
 use tero_resolve::{DefId, DefKind, Res};
 use tero_types::FieldRef;
 
@@ -94,8 +94,11 @@ impl Checker<'_> {
                 self.expect(pattern.span, &ty, scrutinee, Ctx::Default, None);
                 ty
             }
-            PatternKind::Range { .. } => {
-                let ty = self.int_t();
+            PatternKind::Range { low, high } => {
+                let ty = match low.or(*high) {
+                    Some(RangeBound::Decimal(_)) => self.named(self.b.decimal),
+                    _ => self.int_t(),
+                };
                 self.expect(pattern.span, &ty, scrutinee, Ctx::Default, None);
                 ty
             }

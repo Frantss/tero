@@ -1,4 +1,7 @@
-use tero_ast::{ExprKind, Item, Literal, Pattern, PatternKind, Stmt, TemplatePart, TextPart};
+use tero_ast::{
+    ExprKind, Item, Literal, Pattern, PatternKind, RangeBound, Stmt, TemplatePart, TextPart,
+};
+use tero_base::Decimal;
 
 use super::support::{accepts, rejects};
 
@@ -91,29 +94,29 @@ fn range_patterns_have_signed_bounds() {
     assert!(matches!(
         one_pattern("1i ..= 13i").kind,
         PatternKind::Range {
-            low: Some(1),
-            high: Some(13)
+            low: Some(RangeBound::Int(1)),
+            high: Some(RangeBound::Int(13))
         }
     ));
     assert!(matches!(
         one_pattern("..= 0i").kind,
         PatternKind::Range {
             low: None,
-            high: Some(0)
+            high: Some(RangeBound::Int(0))
         }
     ));
     assert!(matches!(
         one_pattern("30i ..").kind,
         PatternKind::Range {
-            low: Some(30),
+            low: Some(RangeBound::Int(30)),
             high: None
         }
     ));
     assert!(matches!(
         one_pattern("- ~5i ..= - ~1i").kind,
         PatternKind::Range {
-            low: Some(-5),
-            high: Some(-1)
+            low: Some(RangeBound::Int(-5)),
+            high: Some(RangeBound::Int(-1))
         }
     ));
 }
@@ -122,15 +125,78 @@ fn range_patterns_have_signed_bounds() {
 fn the_smallest_int_is_a_valid_negative_bound_but_not_a_positive_one() {
     assert!(matches!(
         one_pattern("- ~9_223_372_036_854_775_808i ..= 0i").kind,
-        PatternKind::Range { low: Some(low), .. } if low == -(1i128 << 63)
+        PatternKind::Range { low: Some(RangeBound::Int(low)), .. } if low == -(1i128 << 63)
     ));
     rejects_pattern("9_223_372_036_854_775_808i ..", "lexical.number.range");
 }
 
+fn decimal(negative: bool, coefficient: u128, scale: u8) -> RangeBound {
+    RangeBound::Decimal(Decimal {
+        negative,
+        coefficient,
+        scale,
+    })
+}
+
 #[test]
-fn a_range_with_float_bounds_is_a_range_form_error() {
-    rejects_pattern("1.0f ..= 2.0f", "matching.range.forms");
-    rejects_pattern("1i ..= 2.0f", "matching.range.forms");
+fn range_patterns_take_decimal_bounds_with_their_scale_and_sign() {
+    assert_eq!(
+        one_pattern("1.50d ..= 2.5d").kind,
+        PatternKind::Range {
+            low: Some(decimal(false, 150, 2)),
+            high: Some(decimal(false, 25, 1)),
+        }
+    );
+    assert_eq!(
+        one_pattern("..= - ~0.25d").kind,
+        PatternKind::Range {
+            low: None,
+            high: Some(decimal(true, 25, 2)),
+        }
+    );
+    assert_eq!(
+        one_pattern("- ~1.0d ..").kind,
+        PatternKind::Range {
+            low: Some(decimal(true, 10, 1)),
+            high: None,
+        }
+    );
+    assert_eq!(
+        one_pattern("- ~0.0d ..= 0.00d").kind,
+        PatternKind::Range {
+            low: Some(decimal(false, 0, 1)),
+            high: Some(decimal(false, 0, 2)),
+        }
+    );
+}
+
+#[test]
+fn a_decimal_bound_after_a_minus_and_a_space_breaks_the_negative_rule() {
+    rejects_pattern("- 1.0d ..", "lexical.number.negative");
+    rejects_pattern("0.0d ..= - 1.0d", "lexical.number.negative");
+}
+
+#[test]
+fn a_range_with_a_float_or_string_bound_breaks_the_range_types_rule() {
+    for pattern in [
+        "1.0f ..= 2.0f",
+        "1.0f ..",
+        "..= 2.0f",
+        "1i ..= 2.0f",
+        "1.0d ..= 2.0f",
+        "\"a\" ..= \"m\"",
+        "\"a\" ..",
+        "..= \"m\"",
+        "1i ..= \"m\"",
+    ] {
+        rejects_pattern(pattern, "matching.range.types");
+    }
+}
+
+#[test]
+fn the_bounds_of_a_range_have_one_type() {
+    rejects_pattern("1i ..= 2.0d", "matching.range.types");
+    rejects_pattern("1.0d ..= 2i", "matching.range.types");
 }
 
 #[test]

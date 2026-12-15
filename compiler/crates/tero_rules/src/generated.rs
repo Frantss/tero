@@ -385,7 +385,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "matching.literal.match", status: Status::Approved, kind: Kind::Uncatalogued, section: "9.4 Literal and range patterns" },
     RuleInfo { id: "matching.literal.float", status: Status::Provisional, kind: Kind::CompileError, section: "9.4 Literal and range patterns" },
     RuleInfo { id: "matching.range.forms", status: Status::Approved, kind: Kind::CompileError, section: "9.4 Literal and range patterns" },
-    RuleInfo { id: "matching.range.types", status: Status::Open, kind: Kind::Uncatalogued, section: "9.4 Literal and range patterns" },
+    RuleInfo { id: "matching.range.types", status: Status::Provisional, kind: Kind::CompileError, section: "9.4 Literal and range patterns" },
     RuleInfo { id: "matching.range.empty", status: Status::Provisional, kind: Kind::CompileError, section: "9.4 Literal and range patterns" },
     RuleInfo { id: "matching.variant.no_fields", status: Status::Approved, kind: Kind::CompileError, section: "9.5 Variant and record patterns" },
     RuleInfo { id: "matching.variant.braces", status: Status::Provisional, kind: Kind::CompileError, section: "9.5 Variant and record patterns" },

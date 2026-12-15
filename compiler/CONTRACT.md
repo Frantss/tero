@@ -969,6 +969,12 @@ pub struct Pattern {
     pub span: Span,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RangeBound {
+    Int(i128),
+    Decimal(Decimal),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum PatternKind {
     Wildcard,
@@ -978,8 +984,8 @@ pub enum PatternKind {
         negative: bool,
     },
     Range {
-        low: Option<i128>,
-        high: Option<i128>,
+        low: Option<RangeBound>,
+        high: Option<RangeBound>,
     },
     Variant {
         type_name: Name,
@@ -2753,7 +2759,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [bindings.block.empty] | A | Provisional: `{}` is a compile error (parser). |
 | [matching.match.scrutinee_literal] | A | Provisional: an unparenthesised record or variant value with fields as the matched value is a compile error (parser). |
 | [matching.literal.float] | A | Provisional: a Float literal pattern is a compile error; a Decimal literal pattern is decided but reported as unsupported until the matcher compares Decimals by value. |
-| [matching.range.types] | — | The grammar allows Int bounds only. |
+| [matching.range.types] | A | Provisional: a range has Int or Decimal bounds, and both bounds have one type (parser). A Float or String bound is a compile error. A Decimal range is decided but reported as unsupported until the matcher covers Decimals by value. A range pattern after `any` takes either type, as the grammar says; test generation is not built. |
 | [matching.range.empty] | A | Provisional: a range whose lower bound is above its upper bound is a compile error. |
 | [matching.variant.braces] | A | Provisional: a variant with fields matched without braces is a compile error. |
 | [matching.record.field_order] | N | No diagnostic. |
@@ -2876,7 +2882,7 @@ Places where the Reference leaves the compiler guessing, with the choice made. L
 7. **Examples are fragments.** A Valid example is valid in the harness project (7.1).
 8. **`fn main() -> Int`.** `MainDecl` can't parse it, but the chapter expects [host.entry.main]; the parser treats `main` as a `FunctionDecl`.
 9. **Most negative Int.** `-9_223_372_036_854_775_808i` in an expression is unary minus on an out-of-range literal, so [lexical.number.range] rejects it; in a pattern it is valid ([lexical.number.negative]). `Int.min_value()` is Common tier.
-10. **Annex A and Open rules.** `IntBound` makes range patterns Int-only ([matching.range.types] is Open) and `"-" NumberLiteral` admits Float and Decimal patterns ([matching.literal.float] is Open). The compiler follows the Open rules.
+10. *Closed:* [matching.range.types] is decided (Provisional): `RangeBound` admits Int and Decimal, and a Float or String bound is a compile error. `"-" NumberLiteral` still parses a Float so the checker can name [matching.literal.float].
 11. **Tasks limit.** [tasks.limit.type] is Open; the declaration gives `limit: Int`; followed.
 12. *Closed:* [lexical.string.unicode_escape] is decided (Provisional): `\u{hex}` in both string forms.
 13. **Annex C rows cut short** by an unescaped `|`: [types.sum.variant.empty], [matching.several.or_rows].

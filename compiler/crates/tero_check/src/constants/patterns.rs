@@ -1,4 +1,4 @@
-use tero_ast::{FieldPatterns, Literal, Pattern, PatternKind, TextPart};
+use tero_ast::{FieldPatterns, Literal, Pattern, PatternKind, RangeBound, TextPart};
 use tero_base::Value;
 use tero_resolve::{DefKind, Res};
 use tero_types::FieldInfo;
@@ -26,9 +26,20 @@ impl<'a> Machine<'a> {
             PatternKind::Range { low, high } => Ok(match value {
                 Value::Int(number) => {
                     let number = i128::from(*number);
-                    low.is_none_or(|low| number >= low) && high.is_none_or(|high| number <= high)
+                    let within =
+                        |bound: &Option<RangeBound>, keep: fn(i128, i128) -> bool| match bound {
+                            Some(RangeBound::Int(bound)) => keep(number, *bound),
+                            Some(RangeBound::Decimal(_)) => false,
+                            None => true,
+                        };
+                    within(low, |number, low| number >= low)
+                        && within(high, |number, high| number <= high)
                 }
-                _ => false,
+                _ => {
+                    return Err(Failure::unsupported(
+                        "a Decimal range pattern in a constant",
+                    ));
+                }
             }),
             PatternKind::Variant {
                 variant, fields, ..

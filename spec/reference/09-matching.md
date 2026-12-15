@@ -124,8 +124,8 @@ Pattern       = AltPattern [ "as" snake_name ] .
 AltPattern    = SinglePattern { "|" SinglePattern } .
 SinglePattern = "_" | snake_name | Literal | "-" NumberLiteral | RangePattern | VariantPattern
               | RecordPattern | ArrayPattern | TemplatePattern | TypePattern .
-RangePattern  = IntBound "..=" IntBound | "..=" IntBound | IntBound ".." .
-IntBound      = [ "-" ] int_lit .
+RangePattern  = RangeBound "..=" RangeBound | "..=" RangeBound | RangeBound ".." .
+RangeBound    = [ "-" ] ( int_lit | decimal_lit ) .
 NumberLiteral = int_lit | float_lit | decimal_lit .
 VariantPattern = pascal_name "." pascal_name [ FieldPatterns ] .
 RecordPattern = pascal_name FieldPatterns .
@@ -166,7 +166,7 @@ fn Stage.sent(stage: Stage, sent_on: Date) -> Bool {
 
 ## 9.4 Literal and range patterns
 
-Status: Open.
+Status: Provisional.
 
 [matching.literal.match] **Approved.** A literal pattern matches a value equal to the literal.
 
@@ -176,7 +176,7 @@ See [lexical.number.negative].
 
 [matching.range.forms] **Approved.** A range pattern is inclusive. `a..=b` matches every value from `a` to `b`, both included. `..=b` matches every value up to `b`, included. `a..` matches every value from `a`, included. There is no exclusive range.
 
-[matching.range.types] **Open.** It is not decided whether range patterns are allowed for Float, Decimal and String, or only for Int.
+[matching.range.types] **Provisional.** A range pattern is for Int and Decimal values only. Both bounds are literals of one type, and that type is the type of the matched value. A range pattern with a Float bound or a String bound is a compile error. Follows [matching.literal.float] for Float: binary rounding and NaN make Float ranges misleading. A Decimal range matches by numeric value, so `1.0d..=2.00d` matches `2.0d`. The scale of a bound has no effect.
 
 [matching.range.empty] **Provisional.** `a..=b` with `a` greater than `b` is a compile error. Follows [matching.arm.unreachable]: a pattern that can't match is an error.
 
@@ -198,6 +198,26 @@ fn bucket(days: Int) -> String {
   return match days {
     30i..=10i => "never",
     _ => "other",
+  };
+}
+```
+
+```tero
+// Invalid: [matching.range.types]
+fn bucket(rate: Float) -> String {
+  return match rate {
+    0.0f..=0.5f => "low",
+    _ => "high",
+  };
+}
+```
+
+```tero
+// Invalid: [matching.range.types]
+fn bucket(code: String) -> String {
+  return match code {
+    "a"..="m" => "first half",
+    _ => "second half",
   };
 }
 ```

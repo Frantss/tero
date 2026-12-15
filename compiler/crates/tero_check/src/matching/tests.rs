@@ -136,7 +136,23 @@ fn branching_and_arm_values_are_fixed_by_the_grammar() {
     rejects(&case("Bool", "true => 1i, false => false"), arm::TYPE);
     rejects(
         &case("Int", "1.0f.. => 0i, _ => 1i"),
-        matching::range::FORMS,
+        matching::range::TYPES,
+    );
+}
+
+#[test]
+fn only_int_and_decimal_have_range_patterns() {
+    rejects(
+        &case("Float", "0.0f..=0.5f => 0i, _ => 1i"),
+        matching::range::TYPES,
+    );
+    rejects(
+        &case("String", "\"a\"..=\"m\" => 0i, _ => 1i"),
+        matching::range::TYPES,
+    );
+    rejects(
+        &case("Int", "1i..=2.0d => 0i, _ => 1i"),
+        matching::range::TYPES,
     );
 }
 

@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 462 rules that a program can break, so that each one gets a diagnostic: 426 compile errors and 36 defects at run time. By status, 255 are Approved, 130 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 463 rules that a program can break, so that each one gets a diagnostic: 427 compile errors and 36 defects at run time. By status, 255 are Approved, 131 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -268,6 +268,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [matching.pattern.kinds] | Approved | compile error | Patterns must be one of: literals, inclusive ranges, qualified variants, records, arrays, or-patterns, `as`, string templates, names, `_` |
 | [matching.literal.float] | Provisional | compile error | A Float literal must not be used as a pattern |
 | [matching.range.forms] | Approved | compile error | Range patterns must be inclusive (`a..=b`, `..=b`, `a..`); there is no exclusive range |
+| [matching.range.types] | Provisional | compile error | A range pattern must be for Int or Decimal values; a Float or String bound is an error |
 | [matching.range.empty] | Provisional | compile error | A range pattern must not have its lower bound above its upper bound |
 | [matching.variant.no_fields] | Approved | compile error | A variant without fields must be matched by its qualified name alone, e.g. `Stage.NotDue` |
 | [matching.variant.braces] | Provisional | compile error | A variant with fields must be matched with braces |

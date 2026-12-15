@@ -17,7 +17,7 @@ This folder holds the Tero Reference: the normative rules of the Tero language. 
 
 ## Status
 
-The reference is a draft. It has 994 rules: 529 Approved, 313 Provisional, 125 Draft and 27 Open. None is On hold. 462 of them are rules a program can break (Annex B), and no Open rule blocks a first compiler (Annex C). Each chapter's status is the lowest status of its rules. Chapter 0 defines the statuses.
+The reference is a draft. It has 994 rules: 529 Approved, 314 Provisional, 125 Draft and 26 Open. None is On hold. 463 of them are rules a program can break (Annex B), and no Open rule blocks a first compiler (Annex C). Each chapter's status is the lowest status of its rules. Chapter 0 defines the statuses.
 
 ## How to read it
 

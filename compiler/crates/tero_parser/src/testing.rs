@@ -160,7 +160,9 @@ impl<'a> Parser<'a> {
         }
         let range_ahead = matches!(
             self.peek().kind,
-            TokenKind::Int { .. } | TokenKind::Punct(Punct::Minus | Punct::DotDotEq)
+            TokenKind::Int { .. }
+                | TokenKind::Decimal(_)
+                | TokenKind::Punct(Punct::Minus | Punct::DotDotEq)
         );
         if range_ahead {
             let pattern = self.parse_pattern()?;

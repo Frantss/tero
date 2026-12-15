@@ -555,6 +555,12 @@ pub enum BinaryOp {
     Or,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RangeBound {
+    Int(i128),
+    Decimal(Decimal),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pattern {
     pub id: NodeId,
@@ -571,8 +577,8 @@ pub enum PatternKind {
         negative: bool,
     },
     Range {
-        low: Option<i128>,
-        high: Option<i128>,
+        low: Option<RangeBound>,
+        high: Option<RangeBound>,
     },
     Variant {
         type_name: Name,
