@@ -110,11 +110,23 @@ fn is_string(types: &[TypeDef], ty: TypeId) -> bool {
 }
 
 pub fn recompute_last_use(function: &mut Function, types: &[TypeDef]) {
-    mark_uses(function, &Properties::new(types), &HashSet::new());
+    mark_uses(
+        function,
+        &Properties::new(types),
+        &HashSet::new(),
+        &mut IndirectEntries::default(),
+    );
 }
 
-fn mark_uses(function: &mut Function, types: &Properties, copies: &HashSet<FunctionId>) {
+fn mark_uses(
+    function: &mut Function,
+    types: &Properties,
+    copies: &HashSet<FunctionId>,
+    entries: &mut IndirectEntries,
+) {
     let mut analysis = LastUse {
+        entries,
+        other_uses: vec![false; function.locals.len()],
         region_live_out: HashMap::new(),
         continuations: Vec::new(),
         pinned: HashSet::new(),
@@ -130,6 +142,8 @@ fn mark_uses(function: &mut Function, types: &Properties, copies: &HashSet<Funct
 }
 
 struct LastUse<'a> {
+    entries: &'a mut IndirectEntries,
+    other_uses: Vec<bool>,
     region_live_out: HashMap<RegionId, usize>,
     continuations: Vec<Live>,
     pinned: HashSet<LocalId>,
@@ -140,7 +154,14 @@ struct LastUse<'a> {
 }
 
 impl LastUse<'_> {
-    fn read(&self, operand: &mut Operand, live: &mut Live) {
+    fn read(&mut self, operand: &mut Operand, live: &mut Live) {
+        if let Operand::Local { local, .. } = operand {
+            self.other_uses[local.0 as usize] = true;
+        }
+        self.mark_last_use(operand, live);
+    }
+
+    fn mark_last_use(&self, operand: &mut Operand, live: &mut Live) {
         work!(ANALYSIS, 1);
         if let Operand::Local { local, last_use } = operand {
             *last_use = live.insert(&self.continuations, *local) && !self.pinned.contains(local);
@@ -149,6 +170,10 @@ impl LastUse<'_> {
 
     fn retain(&mut self, operand: &mut Operand, live: &mut Live) {
         self.read(operand, live);
+        self.pin(operand);
+    }
+
+    fn pin(&mut self, operand: &Operand) {
         if let Operand::Local {
             local,
             last_use: false,
@@ -170,7 +195,7 @@ impl LastUse<'_> {
     fn block(&mut self, block: &mut Block, live: &mut Live) {
         work!(ANALYSIS, 1 + block.statements.len());
         match &mut block.end {
-            BlockEnd::Yield(expr) => self.expr(expr, live),
+            BlockEnd::Yield(expr) => self.expr(expr, live, None),
             BlockEnd::TailCall(tail) => {
                 *live = Live::default();
                 self.call(&mut tail.call, live, true);
@@ -193,7 +218,8 @@ impl LastUse<'_> {
                 Stmt::Do { .. } => false,
             };
             match statement {
-                Stmt::Let { value, .. } | Stmt::Do { value, .. } => self.expr(value, live),
+                Stmt::Let { local, value, .. } => self.expr(value, live, Some(*local)),
+                Stmt::Do { value, .. } => self.expr(value, live, None),
             }
         }
         self.retain_result = outer;
@@ -223,7 +249,11 @@ impl LastUse<'_> {
             }
         }
         for route in routes.iter_mut().rev() {
-            if let FailAction::Map { captures, .. } = &mut route.action {
+            if let FailAction::Map {
+                mapper, captures, ..
+            } = &mut route.action
+            {
+                self.entries.ordinary_only.insert(*mapper, false);
                 for capture in captures.iter_mut().rev() {
                     self.retain(capture, live);
                 }
@@ -258,11 +288,16 @@ impl LastUse<'_> {
             }
         }
         if let Callee::Closure(operand) = &mut call.callee {
-            self.retain(operand, live);
+            if tail {
+                self.retain(operand, live);
+            } else {
+                self.mark_last_use(operand, live);
+                self.pin(operand);
+            }
         }
     }
 
-    fn expr(&mut self, expr: &mut Expr, live: &mut Live) {
+    fn expr(&mut self, expr: &mut Expr, live: &mut Live, binding: Option<LocalId>) {
         match expr {
             Expr::Operand(operand) => self.projection(operand, live),
             Expr::Prim { args, .. } => {
@@ -339,7 +374,12 @@ impl LastUse<'_> {
                     }
                 }
             }
-            Expr::Closure { captures, .. } => {
+            Expr::Closure {
+                function, captures, ..
+            } => {
+                work!(ANALYSIS, 1);
+                let local_only = binding.is_some_and(|id| !self.other_uses[id.0 as usize]);
+                *self.entries.ordinary_only.entry(*function).or_insert(true) &= local_only;
                 for operand in captures.iter_mut().rev() {
                     self.retain(operand, live);
                 }
@@ -387,7 +427,7 @@ impl LastUse<'_> {
                     self.read(operand, live);
                 }
             }
-            Expr::Undecided { operation, .. } => self.expr(operation, live),
+            Expr::Undecided { operation, .. } => self.expr(operation, live, None),
         }
     }
 }
@@ -839,11 +879,16 @@ pub fn assign_tail_groups(functions: &mut [Function]) {
 }
 
 #[derive(Default)]
-struct IndirectEntries(HashSet<(TypeId, usize)>);
+struct IndirectEntries {
+    signatures: HashSet<(TypeId, usize)>,
+    ordinary_only: HashMap<FunctionId, bool>,
+}
 
 impl IndirectEntries {
-    fn accepts(&self, function: &Function) -> bool {
-        self.0.contains(&(function.result, function.params.len()))
+    fn accepts(&self, index: usize, function: &Function) -> bool {
+        self.signatures
+            .contains(&(function.result, function.params.len()))
+            && self.ordinary_only.get(&FunctionId(index as u32)) != Some(&true)
     }
 }
 
@@ -873,7 +918,9 @@ fn group_calls(functions: &mut [Function]) -> IndirectEntries {
             &mut |tail, _| match tail.call.callee {
                 Callee::Function(target) => targets.push(target.0 as usize),
                 Callee::Closure(_) => {
-                    entries.0.insert((tail.call.result, tail.call.args.len()));
+                    entries
+                        .signatures
+                        .insert((tail.call.result, tail.call.args.len()));
                     targets.push(*indirect.entry(tail.call.result).or_insert(index))
                 }
                 _ => {}
@@ -1272,6 +1319,57 @@ pub fn finalize_ownership(
     }
 }
 
+type CopyPlan = Vec<Vec<(CopySite, TypeId)>>;
+
+fn copy_plans(functions: &mut [Function], props: &Properties, scalars: &[bool]) -> Vec<CopyPlan> {
+    let copies: HashSet<_> = functions
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| f.instance.source == "$copy")
+        .map(|(i, _)| FunctionId(i as u32))
+        .collect();
+    let mut entries = group_calls(functions);
+    for function in functions.iter_mut() {
+        mark_uses(function, props, &copies, &mut entries);
+    }
+    parameters::assign(functions, props, &copies, &entries);
+    let mut needs_copy = Vec::with_capacity(functions.len());
+    for index in 0..functions.len() {
+        let indirect_entry = entries.accepts(index, &functions[index]);
+        let found = tail_arguments(
+            &mut functions[index],
+            scalars,
+            props,
+            &copies,
+            indirect_entry,
+        );
+        let mut per_call = Vec::new();
+        for call in found {
+            let target = &functions[call.target.0 as usize];
+            let mut sites = call.capture_copies;
+            for (position, (mode, param)) in call.modes.iter().zip(&target.params).enumerate() {
+                let ownership = target.locals[param.0 as usize].ownership;
+                if ownership == Ownership::Owned
+                    && let Some(elements) = &call.element_copies[position]
+                {
+                    sites.extend(elements.iter().copied());
+                } else if ownership != Ownership::Scalar
+                    && (mode.is_none()
+                        || (*mode == Some(ArgMode::Borrowed) && ownership == Ownership::Owned))
+                {
+                    sites.push((
+                        CopySite::Argument(position),
+                        target.locals[param.0 as usize].ty,
+                    ));
+                }
+            }
+            per_call.push(sites);
+        }
+        needs_copy.push(per_call);
+    }
+    needs_copy
+}
+
 fn settle_ownership(
     functions: &mut Vec<Function>,
     types: &[TypeDef],
@@ -1279,51 +1377,7 @@ fn settle_ownership(
     props: &Properties,
 ) {
     loop {
-        let copies: HashSet<_> = functions
-            .iter()
-            .enumerate()
-            .filter(|(_, f)| f.instance.source == "$copy")
-            .map(|(i, _)| FunctionId(i as u32))
-            .collect();
-        for function in functions.iter_mut() {
-            mark_uses(function, props, &copies);
-        }
-        let entries = group_calls(functions);
-        parameters::assign(functions, props, &copies, &entries);
-        let mut needs_copy = Vec::with_capacity(functions.len());
-        for index in 0..functions.len() {
-            let indirect_entry = entries.accepts(&functions[index]);
-            let found = tail_arguments(
-                &mut functions[index],
-                scalars,
-                props,
-                &copies,
-                indirect_entry,
-            );
-            let mut per_call = Vec::new();
-            for call in found {
-                let target = &functions[call.target.0 as usize];
-                let mut sites = call.capture_copies;
-                for (position, (mode, param)) in call.modes.iter().zip(&target.params).enumerate() {
-                    let ownership = target.locals[param.0 as usize].ownership;
-                    if ownership == Ownership::Owned
-                        && let Some(elements) = &call.element_copies[position]
-                    {
-                        sites.extend(elements.iter().copied());
-                    } else if ownership != Ownership::Scalar
-                        && (mode.is_none()
-                            || (*mode == Some(ArgMode::Borrowed) && ownership == Ownership::Owned))
-                    {
-                        sites.push((
-                            CopySite::Argument(position),
-                            target.locals[param.0 as usize].ty,
-                        ));
-                    }
-                }
-                per_call.push(sites);
-            }
-            needs_copy.push(per_call);
-        }
+        let needs_copy = copy_plans(functions, props, scalars);
         if needs_copy.iter().flatten().all(|copies| copies.is_empty()) {
             break;
         }
@@ -1370,11 +1424,7 @@ fn copy_function(ty: TypeId, types: &[TypeDef], span: tero_base::Span) -> Functi
     }
 }
 
-fn insert_copies(
-    functions: &mut Vec<Function>,
-    types: &[TypeDef],
-    plans: &[Vec<Vec<(CopySite, TypeId)>>],
-) {
+fn insert_copies(functions: &mut Vec<Function>, types: &[TypeDef], plans: &[CopyPlan]) {
     let mut copy_ids: HashMap<TypeId, FunctionId> = HashMap::new();
     for (index, function) in functions.iter().enumerate() {
         if function.instance.source == "$copy" {
@@ -1461,24 +1511,19 @@ fn insert_copies(
     functions.extend(added);
 }
 
-pub fn rederive(function: &mut Function, types: &[TypeDef], constants: &[Constant]) -> Vec<String> {
-    let types = &Properties::new(types);
-    mark_uses(function, types, &HashSet::new());
-    let scalars = constant_scalars(types, constants);
-    let found = tail_arguments(
-        function,
-        &scalars,
-        types,
-        &HashSet::new(),
-        function.tail_group.is_some(),
-    );
+pub fn rederive(program: &mut crate::Program) -> Vec<String> {
+    let props = Properties::new(&program.types);
+    let scalars = constant_scalars(&props, &program.constants);
+    let plans = copy_plans(&mut program.functions, &props, &scalars);
     let mut problems = Vec::new();
-    for call in found {
-        if !call.capture_copies.is_empty() || call.modes.iter().any(|mode| mode.is_none()) {
-            problems.push(
-                "a tail call passes a value whose ownership cannot be proven (a join of owned and borrowed, a view of a live value, or an owned local read twice)"
-                    .to_string(),
-            );
+    for (function, plan) in program.functions.iter().zip(plans) {
+        for sites in plan {
+            if !sites.is_empty() {
+                problems.push(format!(
+                    "{}: a tail call passes a value whose ownership cannot be proven",
+                    function.name
+                ));
+            }
         }
     }
     problems

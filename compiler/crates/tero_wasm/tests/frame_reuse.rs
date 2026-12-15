@@ -221,7 +221,7 @@ fn reuse_benchmarks_copy_work_linear_in_what_they_build() {
     }
 }
 
-fn measure(name: &str, n: u64, source: &str, expected: u64) {
+fn measure(name: &str, n: u64, source: &str, expected: u64) -> (u64, u64) {
     let (program, sources) = lower(source);
     let bytes =
         tero_wasm::emit_with_mutation(&program, &sources, tero_wasm::Mutation::Observe).unwrap();
@@ -237,6 +237,7 @@ fn measure(name: &str, n: u64, source: &str, expected: u64) {
     eprintln!(
         "{name} n={n} result={result} peak_bytes={peak} walk_steps={steps} memory_copy_bytes={copied}"
     );
+    (steps, copied)
 }
 
 const PROBES: &str = r#"
@@ -323,7 +324,11 @@ fn main() -> ExitCode {{
 }}
 "#
                 );
-                measure(&name, n, &source, 2 * n);
+                let (steps, copied) = measure(&name, n, &source, 2 * n);
+                assert!(
+                    steps <= 16 && copied <= 256,
+                    "[functions.tail.function_values] {name} n={n}: {steps} walk steps, {copied} bytes"
+                );
             }
         }
     }

@@ -57,7 +57,7 @@ pub(super) fn assign(
         }
         nodes.push(params);
     }
-    for (function, params) in functions.iter_mut().zip(&nodes) {
+    for (index, (function, params)) in functions.iter_mut().zip(&nodes).enumerate() {
         if function.tail_group.is_none() {
             continue;
         }
@@ -67,7 +67,7 @@ pub(super) fn assign(
             copies,
             params,
             &mut demand,
-            entries.accepts(function),
+            entries.accepts(index, function),
         );
         each_tail_call(&mut function.body, &mut |tail, _| {
             let Callee::Function(target) = tail.call.callee else {

@@ -304,3 +304,126 @@ fn main() -> ExitCode {
     );
     assert!(printed.contains(" _copy: Array<Int>"), "{printed}");
 }
+
+fn closure_entry(body: &str) -> tero_core::Program {
+    let program = lower_fixture(&fixture(&format!(
+        r#"fn count(items: Array<Int>, start: Int) -> Int {{
+  return Array.length(items) + start;
+}}
+
+fn apply(next: (Int) => Int, n: Int) -> Int {{ return next(n); }}
+
+fn run(items: Array<Int>) -> Int {{
+  let size = (start) => count(items, start);
+  {body}
+}}
+
+fn main() -> ExitCode {{
+  let answer = run([1i]);
+  return ExitCode.Failure {{ code: apply((x) => x, answer) }};
+}}"#
+    )));
+    tero_core::validate(&program).unwrap();
+    let mut rederived = program.clone();
+    assert!(tero_core::rederive(&mut rederived).is_empty());
+    assert_eq!(rederived.functions, program.functions);
+    program
+}
+
+fn captured(program: &tero_core::Program) -> usize {
+    program
+        .functions
+        .iter()
+        .position(|f| !f.captures.is_empty())
+        .unwrap()
+}
+
+#[test]
+fn ordinary_closure_inputs_are_borrowed_even_with_an_unrelated_tail_entry() {
+    let program = closure_entry("let first = size(0i); return first + size(1i);");
+    let size = &program.functions[captured(&program)];
+    let apply = program
+        .functions
+        .iter()
+        .find(|f| f.name == "apply")
+        .unwrap();
+    assert!(apply.tail_group.is_some());
+    assert_eq!(size.tail_group, apply.tail_group);
+    assert_eq!(tail_modes(size), [vec![ArgMode::Borrowed, ArgMode::Scalar]]);
+}
+
+#[test]
+fn actual_tail_targets_and_mixed_uses_cannot_claim_borrowed_captures() {
+    for body in [
+        "return size(0i);",
+        "let first = size(0i); return size(first);",
+        "let first = size(0i); return apply(size, first);",
+        "let first = size(0i); let alias = size; return alias(first);",
+    ] {
+        let mut program = closure_entry(body);
+        let index = captured(&program);
+        let size = &mut program.functions[index];
+        assert_eq!(
+            tail_modes(size),
+            [vec![ArgMode::Fresh, ArgMode::Scalar]],
+            "{body}"
+        );
+        let BlockEnd::TailCall(tail) = &mut size.body.end else {
+            panic!("{body}")
+        };
+        let Some(tero_core::Stmt::Let {
+            value: Expr::Call(copy),
+            ..
+        }) = size.body.statements.pop()
+        else {
+            panic!("{body}")
+        };
+        tail.call.args[0] = copy.args[0].clone();
+        tail.arg_modes[0] = ArgMode::Borrowed;
+        tail.frontiers.clear();
+        let error = tero_core::validate(&program).unwrap_err();
+        assert!(
+            error.contains("ownership of tail argument 0 cannot be proven"),
+            "{body}: {error}"
+        );
+    }
+}
+
+#[test]
+fn every_construction_must_stay_local_to_borrow_across_a_tail_call() {
+    let mut program = closure_entry(
+        "let other = (x) => Array.length(items) + x; let first = size(0i); return apply(other, first);",
+    );
+    let index = captured(&program);
+    let run = program
+        .functions
+        .iter_mut()
+        .find(|f| f.name == "run")
+        .unwrap();
+    let mut sites = run
+        .body
+        .statements
+        .iter_mut()
+        .filter_map(|stmt| match stmt {
+            tero_core::Stmt::Let {
+                value: Expr::Closure { function, .. },
+                ..
+            } => Some(function),
+            _ => None,
+        });
+    let size = *sites.next().unwrap();
+    assert_eq!(size.0 as usize, index);
+    *sites.next().unwrap() = size;
+    let error = tero_core::validate(&program).unwrap_err();
+    assert!(
+        error.contains("ownership of tail argument 0 cannot be proven"),
+        "{error}"
+    );
+    assert!(!tero_core::rederive(&mut program).is_empty());
+    program.finalize();
+    tero_core::validate(&program).unwrap();
+    assert_eq!(
+        tail_modes(&program.functions[index]),
+        [vec![ArgMode::Fresh, ArgMode::Scalar]]
+    );
+}

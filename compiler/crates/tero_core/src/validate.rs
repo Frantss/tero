@@ -225,11 +225,20 @@ impl Validator<'_> {
         let mut edges = vec![Vec::new(); program.functions.len()];
         let mut indirect = HashMap::new();
         let mut indirect_entries = HashSet::new();
+        let mut constructions = vec![0usize; program.functions.len()];
+        let mut local_calls_only = vec![0usize; program.functions.len()];
         let mut undecided = Vec::new();
         for (index, function) in program.functions.iter().enumerate() {
             let mut context = FunctionContext::new(index, function);
             self.function(&mut context)
                 .map_err(|message| format!("f{index} {}: {message}", function.name))?;
+            for id in context.closure_sites {
+                work!(VALIDATION, 1);
+                constructions[id.0 as usize] += 1;
+            }
+            for id in context.local_closures.into_values() {
+                local_calls_only[id.0 as usize] += 1;
+            }
             undecided.extend(context.undecided);
             for (result, arity) in context.indirect_calls {
                 indirect_entries.insert((result, arity));
@@ -269,8 +278,9 @@ impl Validator<'_> {
         for (index, function) in program.functions.iter().enumerate() {
             regions::check(function, &carriers)
                 .map_err(|message| format!("f{index} {}: {message}", function.name))?;
-            let indirect_entry =
-                indirect_entries.contains(&(function.result, function.params.len()));
+            let indirect_entry = indirect_entries
+                .contains(&(function.result, function.params.len()))
+                && (constructions[index] == 0 || local_calls_only[index] != constructions[index]);
             ownership::check(
                 program,
                 function,
@@ -517,7 +527,12 @@ impl Validator<'_> {
         Ok(())
     }
 
-    fn operand_type(&self, context: &FunctionContext, operand: &Operand) -> Checked<TypeId> {
+    fn operand_type(&self, context: &mut FunctionContext, operand: &Operand) -> Checked<TypeId> {
+        context.used_as_value(operand);
+        self.lookup_operand(context, operand)
+    }
+
+    fn lookup_operand(&self, context: &FunctionContext, operand: &Operand) -> Checked<TypeId> {
         work!(VALIDATION, 1);
         match operand {
             Operand::Local { local, .. } => {
@@ -541,7 +556,7 @@ impl Validator<'_> {
 
     fn operand_is(
         &self,
-        context: &FunctionContext,
+        context: &mut FunctionContext,
         operand: &Operand,
         expected: TypeId,
         what: &str,
@@ -588,6 +603,9 @@ impl Validator<'_> {
                         return fail(format!("let of local l{} that is not declared", local.0));
                     }
                     let value_type = self.expr(context, value, false)?;
+                    if let Expr::Closure { function, .. } = value {
+                        context.local_closures.insert(*local, *function);
+                    }
                     if !context.define(*local) {
                         return fail(format!("local l{} is defined twice", local.0));
                     }
@@ -678,6 +696,7 @@ impl Validator<'_> {
                     suspends,
                 } => {
                     self.function_in_range(*mapper, "mapper")?;
+                    context.closure_sites.push(*mapper);
                     let target = self.program.function(*mapper);
                     if target.kind != FunctionKind::FunctionValue {
                         return fail("a mapper is a function value");
@@ -720,7 +739,8 @@ impl Validator<'_> {
     }
 
     fn tail_call(&self, context: &mut FunctionContext, tail: &crate::TailCall) -> Checked {
-        if let Callee::Closure(_) = tail.call.callee {
+        if let Callee::Closure(operand) = &tail.call.callee {
+            context.used_as_value(operand);
             if !tail.arg_modes.is_empty() || !tail.frontiers.is_empty() {
                 return fail("an indirect tail call cannot transfer ownership");
             }
@@ -840,7 +860,7 @@ impl Validator<'_> {
                 self.routes(context, &call.on_failure, &failures)?;
             }
             Callee::Closure(operand) => {
-                let ty = self.operand_type(context, operand)?;
+                let ty = self.lookup_operand(context, operand)?;
                 let TypeKind::Function { params, result } = self.kind_of(ty) else {
                     return fail("a closure call's callee is not of function type");
                 };
@@ -923,12 +943,11 @@ impl Validator<'_> {
                     return fail("machine call: machine is out of range");
                 }
                 self.evidence(context, handler)?;
+                let failures: Vec<_> = call.on_failure.iter().map(|route| route.failure).collect();
+                self.routes(context, &call.on_failure, &failures)?;
             }
         }
         context.needs_suspension |= call.suspends;
-        for route in &call.on_failure {
-            if let FailAction::Map { .. } = route.action {}
-        }
         Ok(())
     }
 
@@ -1400,6 +1419,7 @@ impl Validator<'_> {
                 evidence,
             } => {
                 self.function_in_range(*function, "closure")?;
+                context.closure_sites.push(*function);
                 let target = self.program.function(*function);
                 if target.kind != FunctionKind::FunctionValue {
                     return fail("a closure makes a function value");
@@ -1482,6 +1502,8 @@ struct FunctionContext<'a> {
     ever_defined: HashSet<LocalId>,
     tail_targets: Vec<usize>,
     indirect_calls: Vec<(TypeId, usize)>,
+    closure_sites: Vec<FunctionId>,
+    local_closures: HashMap<LocalId, FunctionId>,
     regions: HashSet<RegionId>,
     installed: HashMap<RegionId, CapabilityId>,
     catches: HashMap<RegionId, HashSet<TypeId>>,
@@ -1499,12 +1521,20 @@ impl<'a> FunctionContext<'a> {
             ever_defined: HashSet::new(),
             tail_targets: Vec::new(),
             indirect_calls: Vec::new(),
+            closure_sites: Vec::new(),
+            local_closures: HashMap::new(),
             regions: HashSet::new(),
             installed: HashMap::new(),
             catches: HashMap::new(),
             failures: function.fails.iter().copied().collect(),
             needs_suspension: false,
             undecided: Vec::new(),
+        }
+    }
+
+    fn used_as_value(&mut self, operand: &Operand) {
+        if let Operand::Local { local, .. } = operand {
+            self.local_closures.remove(local);
         }
     }
 

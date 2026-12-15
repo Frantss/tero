@@ -236,3 +236,38 @@ fn ownership_work_scales_with_the_program() {
         .join()
         .unwrap();
 }
+
+#[test]
+fn ordinary_closure_entry_work_is_linear() {
+    let run = |n| {
+        let mut source = String::from(
+            "fn apply(next: (Int) => Int, n: Int) -> Int { return next(n); }\n\
+             fn count(items: Array<Int>, start: Int) -> Int { return Array.length(items) + start; }\n\
+             fn main() -> ExitCode {\n  let items = [1i];\n  let v0 = apply((x) => x, 0i);\n",
+        );
+        for i in 0..n {
+            source.push_str(&format!(
+                "  let size{i} = (start) => count(items, start);\n  let v{} = size{i}(v{i});\n",
+                i + 1
+            ));
+        }
+        source.push_str(&format!("  return ExitCode.Failure {{ code: v{n} }};\n}}"));
+        let input = fixture(&source);
+        tero_core::work::take();
+        let program = input.lower().unwrap();
+        let counts = tero_core::work::take();
+        eprintln!(
+            "ordinary closures {n}: {} functions, analysis/validation {counts:?}",
+            program.functions.len()
+        );
+        counts
+    };
+    let small = run(256);
+    let large = run(1_024);
+    for (before, after) in small.into_iter().zip(large) {
+        assert!(
+            before >= 256 && after > before && after <= 5 * before,
+            "{before} -> {after}"
+        );
+    }
+}
