@@ -209,7 +209,7 @@ type ExpectFailure =
 
 [host.test.expect_failure] **Provisional.** `"@tero/test"` declares `ExpectFailure` above. A check fails with `ExpectFailure.Mismatch`. `expected` and `actual` hold the values as Tero literal text ([host.test.report]). `path` is the path from the checked value to the smallest part that differs, such as `lines[2].amount`, or `""` when the whole value differs.
 
-[host.test.expect_api] **Provisional.** `"@tero/test"` declares the checks in the table above, in the namespace `Expect`. Every check takes the actual value first and the expected value, limit or test second.
+[host.test.expect_api] **Provisional.** `"@tero/test"` declares the checks in the table above, in the namespace `Expect`. Every check takes the actual value first and the expected value, limit or test second. `Expect` is the type `opaque type Expect = {};`, declared in `"@tero/test"`. That module owns the namespace ([functions.namespace.owner_module]), so no other module can declare a function in it. The module declares no function that gives a value of `Expect`, so a program can't build one ([types.opaque.build]). No check takes or gives a value of `Expect`.
 
 [host.test.expect_ordered] **Provisional.** `T` in `Expect.at_most` and `Expect.at_least` must be a type with built-in ordering (chapter 7). Any other type is a compile error.
 
