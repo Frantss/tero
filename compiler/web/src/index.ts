@@ -137,6 +137,7 @@ export function createCompiler(options: CompilerOptions = {}): Compiler {
 }
 
 export interface RunHandle {
+  readonly peakProgramBytes?: number;
   readonly memoryBytes?: number;
   stop(): void;
   done: Promise<RunEnd>;
@@ -152,6 +153,7 @@ export function runModule(
   }
   const worker = new Worker(new URL("./run-worker.ts", import.meta.url), { type: "module" });
   let settled = false;
+  let peakProgramBytes: number | undefined;
   let memoryBytes: number | undefined;
   let resolveDone: (end: RunEnd) => void = () => {};
   const done = new Promise<RunEnd>((resolve) => { resolveDone = resolve; });
@@ -166,6 +168,7 @@ export function runModule(
     const message = event.data;
     if (message.type === "end") {
       memoryBytes = message.memoryBytes;
+      peakProgramBytes = message.peakProgramBytes;
       finish(message.end);
     } else {
       try {
@@ -188,6 +191,7 @@ export function runModule(
   }
   return {
     get memoryBytes() { return memoryBytes; },
+    get peakProgramBytes() { return peakProgramBytes; },
     stop: () => finish({ kind: "stopped" }),
     done,
   };

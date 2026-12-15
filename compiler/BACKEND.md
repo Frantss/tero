@@ -989,7 +989,9 @@ Compile worker (`compile-worker.ts`), one per `Compiler`:
 Run worker (`run-worker.ts`), one per run:
 
 - page → worker: `{ type: "run", program, runtime: WebAssembly.Module | null, fuel }`, `{ type: "stop" }` (soft stop)
-- worker → page: `{ type: "output", stream, text }` for every write, then exactly one `{ type: "end", end: RunEnd, memoryBytes?: number }`
+- worker → page: `{ type: "output", stream, text }` for every write, then exactly one `{ type: "end", end: RunEnd, memoryBytes?: number, peakProgramBytes?: number }`
+
+`RunHandle.peakProgramBytes` adds the program's static section size to the maximum total size of simultaneously acquired pool segments, reported by `rt_peak_segment_bytes`. This includes unused space inside acquired segments. It excludes free segments, the runtime's own static data, and the engine stack.
 
 `Compiler.memoryBytes` and `RunHandle.memoryBytes` report allocated linear memory at completion, including any pages retained by the compiler from previous calls. They exclude browser and engine overhead. A hard stop or failure before allocation has no measurement.
 

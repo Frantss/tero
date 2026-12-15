@@ -39,6 +39,17 @@ describe("every program under compiler/programs through the browser path", () =>
 });
 
 describe("real Tero source through the browser path", () => {
+  test("[memory.alloc.model] program peaks differ within the same linear memory capacity", async () => {
+    const hello = runModule(await compiled(programFiles("hello")), () => {});
+    expect(await hello.done).toEqual({ kind: "exit", code: 0 });
+    const failures = runModule(await compiled(programFiles("tour_failures")), () => {});
+    expect(await failures.done).toEqual({ kind: "exit", code: 0 });
+    expect(hello.memoryBytes).toBe(failures.memoryBytes);
+    expect(hello.peakProgramBytes).toBeGreaterThan(0);
+    expect(failures.peakProgramBytes).toBeGreaterThan(hello.peakProgramBytes!);
+    expect(failures.peakProgramBytes).toBeLessThan(failures.memoryBytes!);
+  });
+
   test("[lexical.interpolation.printable] an Int then a String interpolated print", async () => {
     expect(await run(await compiled(withMain(variant)))).toEqual({
       stdout: "42 items for Ada\n", stderr: "", end: { kind: "exit", code: 0 },

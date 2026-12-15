@@ -12,6 +12,7 @@ const scope = globalThis as unknown as WorkerScope;
 const stop = new AbortController();
 let started = false;
 let memoryBytes: number | undefined;
+let peakProgramBytes: number | undefined;
 
 async function run(request: Extract<RunRequest, { type: "run" }>): Promise<RunEnd> {
   try {
@@ -20,7 +21,10 @@ async function run(request: Extract<RunRequest, { type: "run" }>): Promise<RunEn
     const runtime = request.runtime ?? await loadWasm(new URL("../dist/tero_rt.wasm", import.meta.url));
     return await runProgram({
       program, runtime, fuel: request.fuel,
-      onMemory: (bytes) => { memoryBytes = bytes; },
+      onMemory: (bytes, peak) => {
+        memoryBytes = bytes;
+        peakProgramBytes = peak;
+      },
       output: (stream, text) => scope.postMessage({ type: "output", stream, text }),
       stop: stop.signal,
       pause: () => new Promise((resolve) => setTimeout(resolve, 0)),
@@ -36,6 +40,6 @@ scope.onmessage = (event) => {
     stop.abort();
   } else if (!started) {
     started = true;
-    void run(request).then((end) => scope.postMessage({ type: "end", end, memoryBytes }));
+    void run(request).then((end) => scope.postMessage({ type: "end", end, memoryBytes, peakProgramBytes }));
   }
 };

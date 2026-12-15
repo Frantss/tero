@@ -77,7 +77,7 @@ class Wake {
 }
 
 export interface RunOptions {
-  onMemory?: (bytes: number) => void;
+  onMemory?: (bytes: number, peakProgramBytes?: number) => void;
   clock?: Clock;
   operations?: HostOperations;
   stop: AbortSignal;
@@ -229,6 +229,7 @@ export function endOf(error: unknown): RunEnd {
 
 export async function runProgram(options: RunOptions): Promise<RunEnd> {
   let memory: WebAssembly.Memory | undefined;
+  let programPeak: (() => number) | undefined;
   try {
     if (!Number.isInteger(options.fuel) || options.fuel < 1 || options.fuel > 2_147_483_647) {
       return { kind: "error", message: "fuel must be a positive signed 32-bit integer" };
@@ -273,6 +274,8 @@ export async function runProgram(options: RunOptions): Promise<RunEnd> {
       if (typeof program.exports[name] !== "function") throw new Error(`missing program export ${name}`);
     }
     const exports = program.exports as Record<string, (...args: number[]) => number>;
+    const peak = runtimeExports.rt_peak_segment_bytes;
+    if (typeof peak === "function") programPeak = () => link.static_size + (peak() >>> 0);
     if (exports[Export.Init]() !== 0) {
       return { kind: "error", message: "the program refused to start" };
     }
@@ -309,6 +312,6 @@ export async function runProgram(options: RunOptions): Promise<RunEnd> {
   } catch (error) {
     return endOf(error);
   } finally {
-    if (memory) options.onMemory?.(memory.buffer.byteLength);
+    if (memory) options.onMemory?.(memory.buffer.byteLength, programPeak?.());
   }
 }

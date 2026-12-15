@@ -40,6 +40,8 @@ pub struct Pool {
     base: Cell<u32>,
     top: Cell<u32>,
     free: Cell<u32>,
+    live_bytes: Cell<u32>,
+    peak_bytes: Cell<u32>,
 }
 
 impl Pool {
@@ -48,6 +50,8 @@ impl Pool {
             base: Cell::new(0),
             top: Cell::new(0),
             free: Cell::new(FREE_LIST_END),
+            live_bytes: Cell::new(0),
+            peak_bytes: Cell::new(0),
         }
     }
 
@@ -58,6 +62,8 @@ impl Pool {
         self.base.set(padded & !(SEGMENT_SIZE - 1));
         self.top.set(padded & !(SEGMENT_SIZE - 1));
         self.free.set(FREE_LIST_END);
+        self.live_bytes.set(0);
+        self.peak_bytes.set(0);
         true
     }
 
@@ -70,13 +76,24 @@ impl Pool {
         if bytes == 0 {
             return None;
         }
-        self.take_free(platform, bytes, false)
+        let segment = self
+            .take_free(platform, bytes, false)
             .or_else(|| self.take_free(platform, bytes, true))
-            .or_else(|| self.take_fresh(platform, bytes))
+            .or_else(|| self.take_fresh(platform, bytes))?;
+        let live = self.live_bytes.get() + bytes;
+        self.live_bytes.set(live);
+        self.peak_bytes.set(live.max(self.peak_bytes.get()));
+        Some(segment)
+    }
+
+    #[cfg(any(test, target_arch = "wasm32"))]
+    pub fn peak_bytes(&self) -> u32 {
+        self.peak_bytes.get()
     }
 
     pub fn release<P: Platform>(&self, platform: &P, segment: u32) {
         let size = segment_size(platform, segment);
+        self.live_bytes.set(self.live_bytes.get() - size);
         let mut link = FREE_LIST_END;
         let mut before = FREE_LIST_END;
         let mut after = self.free.get();
@@ -310,6 +327,8 @@ mod tests {
                     pages -= (b - a) / SEGMENT_SIZE;
                     pool.release(&platform, a);
                 }
+                assert_eq!(pool.live_bytes.get(), pages * SEGMENT_SIZE);
+                assert_eq!(pool.peak_bytes(), peak * SEGMENT_SIZE);
             }
             for (a, _) in live {
                 pool.release(&platform, a);

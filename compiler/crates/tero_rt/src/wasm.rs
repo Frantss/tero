@@ -148,6 +148,11 @@ pub extern "C" fn rt_run(fuel: i32) -> i32 {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rt_peak_segment_bytes() -> u32 {
+    runtime().pool.peak_bytes()
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn rt_exit_code() -> i32 {
     runtime().exit_code()
 }

@@ -31,4 +31,4 @@ export type RunRequest =
 
 export type RunMessage =
   | { type: "output"; stream: OutputStream; text: string }
-  | { type: "end"; end: RunEnd; memoryBytes?: number };
+  | { type: "end"; end: RunEnd; memoryBytes?: number; peakProgramBytes?: number };
