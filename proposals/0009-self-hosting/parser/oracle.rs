@@ -18,6 +18,7 @@ impl Visit for Tree {
             Item::Function(f) => emit("FunctionDecl", f.span),
             Item::Handler(h) => emit("Handler", h.span),
             Item::HandlerGroup(h) => emit("HandlerGroup", h.span),
+            Item::Machine(m) => emit("Machine", m.span),
             Item::Effect(e) => emit("Effect", e.span),
             Item::Type(t) => emit("Type", t.span),
             _ => panic!("unhandled declaration {item:?}"),

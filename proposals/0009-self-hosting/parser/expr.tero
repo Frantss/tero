@@ -89,7 +89,7 @@ fn atom(ts: Array<Token>, i: Int) -> Node {
   let next = token(ts, i + 1i);
   return match current.text {
     "match" => {
-      return try match_value(ts, i);
+      return try match_value(ts, i, false);
     },
     "(" when lambda_start(ts, i + 1i) => {
       return try lambda(ts, i);

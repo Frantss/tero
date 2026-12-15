@@ -4,7 +4,7 @@ import { runSource } from "../lexer/run.mjs";
 
 const read = name => readFileSync(new URL(`${name}.tero`, import.meta.url), "utf8");
 const main = read("main");
-const modules = Object.fromEntries(["core", "expr", "types", "file", "blocks", "patterns", "effects"].map(name => [`app/${name}.tero`, read(name)]));
+const modules = Object.fromEntries(["core", "expr", "types", "file", "blocks", "patterns", "effects", "machines"].map(name => [`app/${name}.tero`, read(name)]));
 
 export async function parse(text, mode = "source") {
   const rows = await runSource(text, mode, main, modules);

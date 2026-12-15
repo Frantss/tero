@@ -156,6 +156,9 @@ fn declaration(ts: Array<Token>, i: Int) -> Node {
     "type" | "opaque" => {
       return try type_decl(ts, i);
     },
+    "machine" => {
+      return try machine_decl(ts, i, head);
+    },
     "effect" => {
       return try effect_decl(ts, head);
     },
@@ -175,7 +178,7 @@ fn declaration(ts: Array<Token>, i: Int) -> Node {
 fn synchronize(ts: Array<Token>, i: Int, depth: Int) -> Int {
   return match token(ts, i) {
     "" => i,
-    "type" | "opaque" | "from" | "fn" | "needs" | "fails" | "effect" | "handler" => i,
+    "type" | "opaque" | "from" | "fn" | "needs" | "fails" | "effect" | "handler" | "machine" => i,
     "let" when depth == 0i => i,
     "\{" | "#\{" => synchronize(ts, i + 1i, depth + 1i),
     "<close>" when depth > 0i => synchronize(ts, i + 1i, depth - 1i),

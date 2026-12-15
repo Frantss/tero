@@ -1,8 +1,8 @@
 fails Syntax
-fn match_value(ts: Array<Token>, i: Int) -> Node {
+fn match_value(ts: Array<Token>, i: Int, transition: Bool) -> Node {
   let subjects = try row(ts, i + 1i, false, []);
   let start = try expect(ts, subjects.stop, "\{", "matching.match.expression");
-  let choices = try arms(ts, start, []);
+  let choices = try arms(ts, start, [], transition);
   return node("Match", i, choices.stop, [subjects, choices]);
 }
 
@@ -26,7 +26,17 @@ fn row(ts: Array<Token>, i: Int, patterns: Bool, items: Array<Node>) -> Node {
 }
 
 fails Syntax
-fn arms(ts: Array<Token>, i: Int, items: Array<Node>) -> Node {
+fn guard_at(ts: Array<Token>, i: Int) -> Node {
+  return match token(ts, i) {
+    "when" => {
+      return try expression(ts, i + 1i);
+    },
+    _ => node("Absent", i, i, []),
+  };
+}
+
+fails Syntax
+fn arms(ts: Array<Token>, i: Int, items: Array<Node>, transition: Bool) -> Node {
   return match token(ts, i) {
     "<close>" when not Array.is_empty(items) => {
       let end = try list_end(ts, i);
@@ -34,17 +44,19 @@ fn arms(ts: Array<Token>, i: Int, items: Array<Node>) -> Node {
     },
     _ => {
       let patterns = try row(ts, i, true, []);
-      let guard = match token(ts, patterns.stop) {
-        "when" => {
-          return try expression(ts, patterns.stop + 1i);
-        },
-        _ => node("Absent", patterns.stop, patterns.stop, []),
-      };
+      let guard = try guard_at(ts, patterns.stop);
       let start = try expect(ts, guard.stop, "=>", "matching.arm.value");
-      let value = try body_value(ts, start);
+      let value = match transition {
+        true => {
+          return try outcome(ts, start);
+        },
+        false => {
+          return try body_value(ts, start);
+        },
+      };
       let next = try separator(ts, value.stop, "<close>");
       let arm = node("Arm", i, value.stop, [patterns, guard, value]);
-      return try arms(ts, next, Array.append(items, arm));
+      return try arms(ts, next, Array.append(items, arm), transition);
     },
   };
 }

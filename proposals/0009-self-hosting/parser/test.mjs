@@ -80,3 +80,21 @@ for (const [label, directory] of [
       compare(readFileSync(join(directory, file), "utf8"), undefined, mode));
   }
 }
+
+
+test("[machines.decl.form] work, transitions, guards and nested outcomes", () => compare(`
+machine Flow() -> Machine<Unit, Event, Never> {
+  start state Idle {
+    on Event.Go => Active { n: 1i };
+  }
+  state Active { n: Int } {
+    work catch read(n) {
+      Result.Ok { ... } => match n { 0i => Done, _ => stay set { count: n } },
+      Result.Err { ... } => Done,
+    }
+    on Event.Go when n > 0i => stay;
+    after delay => Done;
+  }
+  final state Done;
+}
+`));
