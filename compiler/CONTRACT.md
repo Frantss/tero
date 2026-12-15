@@ -2774,7 +2774,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [matching.brand.pattern] | A | Provisional: `Brand { value }` and `Brand { value: p }` match the wrapped value. |
 | [matching.array.rest_position] | A | Provisional: an array pattern has at most one `...`, anywhere among its items, with an optional name; a second `...` is a compile error (parser). `ArrayRest.position` counts the items before it. |
 | [matching.template.alone] | A | Provisional: a template of one placeholder is a compile error. |
-| [matching.several.or_rows] | — | The grammar has no row-level `|`. |
+| [matching.several.or_rows] | A | Provisional: `|` joins patterns at one position and binds tighter than `,`. No form joins rows, so `0i, 0i | 1i, 1i` is three patterns and breaks [matching.several.count]. |
 | [functions.lines.order_in_line] | A | Provisional: the names of a `needs` or `fails` line come in alphabetical order, each once (parser). |
 | [functions.tail.handlers] | A | Provisional: a call is not a tail call while a `with` of its function is in effect (lowering, `with_depth`). |
 | [functions.tail.function_values] | A | Provisional: calls through function values use `TailCall` under the same conditions as named calls (6.4). |
@@ -2893,7 +2893,7 @@ Places where the Reference leaves the compiler guessing, with the choice made. L
 10. *Closed:* [matching.range.types] and [matching.literal.float] are decided (Provisional): `RangeBound` admits Int and Decimal, and a Float or String bound is a compile error. `"-" NumberLiteral` still parses a Float so the checker can name [matching.literal.float].
 11. **Tasks limit.** [tasks.limit.type] is Open; the declaration gives `limit: Int`; followed.
 12. *Closed:* [lexical.string.unicode_escape] is decided (Provisional): `\u{hex}` in both string forms.
-13. **Annex C rows cut short** by an unescaped `|`: [types.sum.variant.empty], [matching.several.or_rows].
+13. **Annex C rows cut short** by an unescaped `|`: [types.sum.variant.empty]. The row of [matching.several.or_rows] went when the rule was decided.
 14. **Missing project file.** File 0 is kept so [modules.project.file] has a span.
 15. **Contextual keywords.** The lexer can't know it is inside a `machine`; the parser reserves the words.
 16. **`// In` forms** are not defined in 2.5; the harvest reads all three.

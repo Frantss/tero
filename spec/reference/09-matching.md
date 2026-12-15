@@ -649,7 +649,7 @@ fn Stage.for_days(days: Int, today: Date) -> Stage {
 
 ## 9.11 Several values
 
-Status: Open.
+Status: Provisional.
 
 [matching.several.form] **Approved.** `match a, b { ... }` matches several values at once. Each arm lists one pattern per value, in the same order, separated by commas.
 
@@ -657,7 +657,7 @@ Status: Open.
 
 See [matching.coverage.complete].
 
-[matching.several.or_rows] **Open.** It is not decided whether `|` can join whole rows of patterns, as opposed to the pattern at one position.
+[matching.several.or_rows] **Provisional.** `|` joins patterns at one position only. In a match on several values `,` separates the patterns of a row and `|` binds tighter than `,`, so `0i | 1i, 0i` is two patterns, and `0i | 1i` is an ordinary or-pattern in the first column. No form joins whole rows: a program writes one arm for each row. A row written with `|` between its patterns has more patterns than values and breaks [matching.several.count]. Follows [matching.or.alternatives]: an or-pattern stays inside one position.
 
 ```tero
 // Valid
@@ -668,6 +668,26 @@ fn Stage.next(stage: Stage, days: Int, today: Date) -> Stage {
     Stage.Gentle, _ => Stage.Firm,
     Stage.Firm, _ => Stage.Final { sent_on: today },
     Stage.Final { sent_on }, _ => Stage.Final { sent_on },
+  };
+}
+```
+
+```tero
+// Valid
+fn rush(days: Int, hours: Int) -> Bool {
+  return match days, hours {
+    0i | 1i, 0i..=8i => true,
+    _, _ => false,
+  };
+}
+```
+
+```tero
+// Invalid: [matching.several.count]
+fn rush(days: Int, hours: Int) -> Bool {
+  return match days, hours {
+    0i, 0i | 1i, 1i => true,
+    _, _ => false,
   };
 }
 ```

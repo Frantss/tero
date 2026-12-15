@@ -328,6 +328,19 @@ fn or_patterns_join_single_patterns() {
 }
 
 #[test]
+fn a_bar_joins_the_patterns_of_one_position_and_binds_tighter_than_the_comma() {
+    let row = arm_patterns("0i | 1i , 0i ..= 8i");
+    assert_eq!(row.len(), 2);
+    assert!(matches!(&row[0].kind, PatternKind::Or(alternatives) if alternatives.len() == 2));
+    assert!(matches!(row[1].kind, PatternKind::Range { .. }));
+    let joined = arm_patterns("0i , 0i | 1i , 1i");
+    assert_eq!(joined.len(), 3);
+    assert!(matches!(joined[0].kind, PatternKind::Literal { .. }));
+    assert!(matches!(&joined[1].kind, PatternKind::Or(alternatives) if alternatives.len() == 2));
+    assert!(matches!(joined[2].kind, PatternKind::Literal { .. }));
+}
+
+#[test]
 fn as_binds_looser_than_or() {
     let PatternKind::As { pattern, .. } = one_pattern("Stage . Gentle | Stage . Firm as soft").kind
     else {

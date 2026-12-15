@@ -2,7 +2,7 @@
 
 Status: Open.
 
-This annex lists every rule whose status is Open, Draft or On hold: 24 Open and 126 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
+This annex lists every rule whose status is Open, Draft or On hold: 23 Open and 126 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
 
 The column **Blocks a first compiler** is "yes" when a first compiler can't be written without the answer, because the answer is needed for the grammar, names, types, checking of `needs` and `fails`, exhaustiveness, evaluation order, or numbers and strings, and no safe default exists. A first compiler here means one project with no packages, built to C. A Draft rule never blocks, because an implementation may follow its proposal. No rule blocks.
 
@@ -136,7 +136,6 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 | [matching.coverage.int_bounds] | Draft | `..=b` covers from the smallest 64-bit Int; `a..` covers up to the largest. | no |
 | [matching.coverage.decimal] | Draft | Decimal literals and ranges cover the Decimals they match by value; two bounds leave a gap only when a Decimal lies between them. | no |
 | [matching.coverage.arrays] | Draft | `[]` and `[name, ...rest]` together cover every array. | no |
-| [matching.several.or_rows] | Open | Can `\ | no |
 | [matching.let.definition] | Draft | A `let` pattern must match every value of the right side's type; otherwise compile error. | no |
 
 ### Chapter 10. Functions

@@ -496,6 +496,43 @@ fn brand_and_record_let() {
     );
 }
 
+fn two_values(arms: &str) -> String {
+    format!("fn pick(x: Int, y: Int) -> Int {{\n  return match x, y {{ {arms} }};\n}}\n")
+}
+
+#[test]
+fn an_or_pattern_stays_inside_one_column_and_no_form_joins_rows() {
+    accepts(&two_values("0i | 1i, 0i..=8i => 1i, _, _ => 0i"));
+    accepts(&two_values(
+        "0i, 1i | 2i => 1i, 1i.., _ => 2i, ..=-1i, _ => 3i, 0i, _ => 4i",
+    ));
+    rejects(
+        &two_values("0i, 0i | 1i, 1i => 1i, _, _ => 0i"),
+        matching::several::COUNT,
+    );
+    rejects(
+        &two_values("0i | 1i, 0i | 1i, 2i => 1i, _, _ => 0i"),
+        matching::several::COUNT,
+    );
+    rejects(
+        &two_values("0i, 0i | 1i, 1i, _ => 1i, _, _ => 0i"),
+        matching::several::COUNT,
+    );
+    let hole = rejects(
+        &two_values("0i | 1i, _ => 1i, 2i.., _ => 2i"),
+        coverage::COMPLETE,
+    );
+    assert!(
+        hole.message.contains("-9_223_372_036_854_775_808i, 0i"),
+        "{}",
+        hole.message
+    );
+    rejects(
+        &two_values("0i | 1i, _ => 1i, 1i, 5i => 2i, _, _ => 0i"),
+        arm::UNREACHABLE,
+    );
+}
+
 #[test]
 fn arrays_split_on_length_before_elements() {
     accepts(&case(

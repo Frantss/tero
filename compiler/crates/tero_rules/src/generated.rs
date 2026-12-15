@@ -429,7 +429,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "matching.coverage.final_states", status: Status::Approved, kind: Kind::Uncatalogued, section: "9.10 Covering every case" },
     RuleInfo { id: "matching.several.form", status: Status::Approved, kind: Kind::Uncatalogued, section: "9.11 Several values" },
     RuleInfo { id: "matching.several.count", status: Status::Approved, kind: Kind::CompileError, section: "9.11 Several values" },
-    RuleInfo { id: "matching.several.or_rows", status: Status::Open, kind: Kind::Uncatalogued, section: "9.11 Several values" },
+    RuleInfo { id: "matching.several.or_rows", status: Status::Provisional, kind: Kind::Uncatalogued, section: "9.11 Several values" },
     RuleInfo { id: "matching.let.definition", status: Status::Draft, kind: Kind::CompileError, section: "9.12 Patterns in let" },
     RuleInfo { id: "functions.declaration.form", status: Status::Approved, kind: Kind::CompileError, section: "10.1 Declarations" },
     RuleInfo { id: "functions.declaration.annotated", status: Status::Approved, kind: Kind::CompileError, section: "10.1 Declarations" },
