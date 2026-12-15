@@ -47,6 +47,7 @@ impl FunctionEmitter<'_, '_> {
                     .i64_and();
                 Ok(Some(Repr::Int))
             }
+            F::ExpectEqual => self.expect_equal(call),
             F::ArrayGet => self.array_get(call, site).map(Some),
             F::ArrayRange => {
                 self.operand(&args[0])?;

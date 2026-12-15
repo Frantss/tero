@@ -780,6 +780,10 @@ target = "tero_web/failures"
 categories = ["failures"]
 
 [[unit]]
+target = "tero_web/expect_equal"
+categories = ["failures"]
+
+[[unit]]
 target = "tero_web/constants"
 categories = ["constants"]
 
@@ -1528,6 +1532,9 @@ tags = ["correctness"]
 target = "tero_web/failures"
 tags = ["correctness"]
 [[kind]]
+target = "tero_web/expect_equal"
+tags = ["correctness"]
+[[kind]]
 target = "tero_web/machines"
 tags = ["correctness"]
 [[kind]]
@@ -2028,6 +2035,9 @@ categories = ["constants"]
 [[path]]
 glob = "compiler/crates/tero_wasm/src/error.rs"
 categories = ["web-host.emitter"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/expect.rs"
+categories = ["failures", "web-host.emitter"]
 [[path]]
 glob = "compiler/crates/tero_wasm/src/failures.rs"
 categories = ["failures"]

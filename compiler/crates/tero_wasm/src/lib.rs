@@ -2,6 +2,7 @@ mod arith;
 mod closures;
 mod constants;
 mod error;
+mod expect;
 mod failures;
 mod frame;
 mod function;

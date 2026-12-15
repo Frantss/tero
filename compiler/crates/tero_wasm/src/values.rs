@@ -31,7 +31,11 @@ impl FunctionEmitter<'_, '_> {
         }
     }
 
-    fn variant_layout(&self, ty: TypeId, variant: u32) -> Result<BlockLayout, EmitError> {
+    pub(crate) fn variant_layout(
+        &self,
+        ty: TypeId,
+        variant: u32,
+    ) -> Result<BlockLayout, EmitError> {
         match &self.emitter.layouts.get(ty).shape {
             Shape::Sum { variants } => variants.get(variant as usize).cloned().ok_or_else(|| {
                 EmitError::Internal(format!("variant {variant} of type {} is missing", ty.0))

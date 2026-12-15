@@ -615,7 +615,6 @@ fn what_the_emitter_cannot_lower_is_reported_with_its_span() {
 fn the_expect_checks_are_reported_as_not_lowered_yet_with_their_span() {
     use tero_library::IntrinsicFunction as Check;
     for check in [
-        Check::ExpectEqual,
         Check::ExpectNotEqual,
         Check::ExpectAtMost,
         Check::ExpectAtLeast,
@@ -648,6 +647,32 @@ fn the_expect_checks_are_reported_as_not_lowered_yet_with_their_span() {
             "{check:?}"
         );
     }
+}
+
+#[test]
+fn an_equality_check_of_a_type_without_a_lowering_is_reported_with_its_span() {
+    let checking = Expr::Call(Call {
+        callee: tero_core::Callee::Intrinsic(tero_library::IntrinsicFunction::ExpectEqual),
+        args: vec![
+            Operand::Literal(Literal::Unit),
+            Operand::Literal(Literal::Unit),
+        ],
+        evidence: vec![],
+        result: INT,
+        on_failure: vec![],
+        suspends: false,
+        defects: vec![],
+        span: main_span(),
+    });
+    let main = console_main(&[("checked", INT)], vec![let_(1, checking)], exit_success());
+    let error = tero_wasm::emit(&program(vec![main], 0), &sources()).expect_err("not lowered yet");
+    assert_eq!(
+        error,
+        EmitError::NotImplemented {
+            feature: "Expect.equal on a type other than Int, Bool and String",
+            span: Some(main_span()),
+        }
+    );
 }
 
 #[test]
