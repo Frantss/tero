@@ -28,7 +28,7 @@ invoice.amount = 150.0d;
 
 ## 15.2 Allocation and scopes
 
-Status: Open.
+Status: Provisional.
 
 [memory.alloc.none] **Approved.** A program has no form that allocates or frees memory. An implementation allocates and frees all memory.
 
@@ -40,7 +40,7 @@ Status: Open.
 
 [memory.scope.lifetime] **Approved.** A program has no lifetime annotations and no lifetime errors. An implementation must accept every program that is valid by the other rules, whatever the way values flow between scopes. It borrows where it can and copies where it must ([memory.copy.invisible]).
 
-[memory.scope.extent] **Open.** Which forms make a scope for [memory.scope.free]: blocks, function bodies, match arms, function-value bodies, `with` regions, handler setup.
+[memory.scope.extent] **Provisional.** The scopes of [memory.scope.free] are activations, tasks and machine steps. An activation is one run of a function body, a function-value body, a handler operation, a handler's setup or a handler's cleanup. A machine step is the handling of one event by a machine ([machines.on.one_at_a_time]). A value lives until the activation, the task or the machine step that holds it ends. A block, a match arm and a `with` region are not scopes for this rule: their end doesn't end the life of a value. A scope of names (5.4) is not a scope for this rule, and [memory.reuse.in_place] lets an implementation reuse the memory of a value before its scope ends.
 
 [memory.scope.captured] **Provisional.** A value captured by a function value lives as long as the function value that holds it, wherever that is: in data or in a machine. Follows [memory.scope.free]: a value lives as long as what holds it.
 
@@ -53,6 +53,8 @@ let stage = {
   return Stage.for_days(days);
 };
 ```
+
+*Note:* `days` lives until the activation that runs this code ends, not until the end of the inner block. An implementation may reuse its memory sooner, because the value is never used again ([memory.reuse.in_place]).
 
 ## 15.3 Reuse and copies
 

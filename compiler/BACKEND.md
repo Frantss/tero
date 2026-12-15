@@ -460,9 +460,9 @@ else  global.get $sp  local.tee $block  local.get $size  i32.add  global.set $sp
 
 ### 4.3 Scopes
 
-[memory.scope.extent] is Open. The backend releases memory at the end of an **activation**: the body of a function, a function value, an operation, a handler setup or a cleanup; a task; a machine step. Inner blocks, match arms and `with` regions do not release memory, whatever their `ScopeKind`.
+[memory.scope.extent] (Provisional) is the extent that the Reference states. The backend releases memory at the end of an **activation**: the body of a function, a function value, an operation, a handler setup or a cleanup; a task; a machine step. Inner blocks, match arms and `with` regions do not release memory, whatever their `ScopeKind`.
 
-Why: Tero has no loops, so an inner block runs at most once in an activation, and the activation bounds its memory. Releasing at inner blocks would move every boxed block result, which costs a copy and frees memory only for the rest of one activation. `ScopeKind::Source` blocks are where a release can be added later if the owner decides so; the backend then needs nothing new from the front end.
+Why: Tero has no loops, so an inner block runs at most once in an activation, and the activation bounds its memory. Releasing at inner blocks would move every boxed block result, which costs a copy and frees memory only for the rest of one activation. `ScopeKind::Source` blocks are where an earlier release can be added: the Reference doesn't require one ([memory.reuse.in_place]), and the backend then needs nothing new from the front end.
 
 ### 4.4 Activations, marks and releasing a value
 
@@ -1004,7 +1004,7 @@ Run worker (`run-worker.ts`), one per run:
 
 | Rule | Status | What the backend does |
 |---|---|---|
-| [memory.scope.extent] | Open | Releases at the end of an activation, a task and a machine step only (4.3). |
+| [memory.scope.extent] | Provisional | Releases at the end of an activation, a task and a machine step only (4.3). |
 | [memory.scope.captured] | Open | A stored function value's captures move with it through `copy` and `relocate` (3.4). |
 | [memory.copy.cost] | Open | Copies happen only at the places listed in 4.4 to 4.7. No limit, no report yet. |
 | [memory.machine.free] | Provisional | The final state and context stay until the machine's scope ends (section 7); decided by the owner with [machines.done.already_ended]. |
@@ -1068,7 +1068,7 @@ The owner confirmed choices 1, 2, 3, 4, 5, 7, 9, 13, 16 and 17 as written; they 
 Each has the choice this backend made until the owner decides.
 
 1. *Settled by the owner.* **Is a segment pool a heap allocator** in the sense of [memory.alloc.model]? Choice: no. It hands whole segments to stacks and regions, never memory to one value.
-2. *Settled by the owner.* **[memory.scope.extent]**: which forms free memory? Choice: activations, tasks and machine steps (4.3).
+2. *Settled by the owner.* **[memory.scope.extent]**: which forms free memory? Choice: activations, tasks and machine steps (4.3). The Reference states it as [memory.scope.extent] (Provisional).
 3. *Settled by the owner.* **[memory.scope.return]**: does "build directly in the caller's memory" allow building in the callee's part of that memory and then moving the result once? Choice: yes (4.4).
 4. *Settled by the owner.* **Does "stack space" in [functions.tail.guaranteed] include the data stack?** Choice: yes; the discipline of 4.5 keeps it flat for every argument that the front end marks correctly.
 5. *Settled by the owner.* **A tail call with a pending `else` mapper** keeps one frame per pending mapper on the task's mapper stack (4.6). Does that meet [functions.tail.guaranteed]? Choice: yes for the wasm stack; the records are data.

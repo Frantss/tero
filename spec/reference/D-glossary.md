@@ -22,7 +22,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 | Compile error | A program that breaks a rule this way isn't accepted by the implementation (2.2). |
 | Constant | A top-level `let`. An implementation works out its value while compiling (8.5). |
 | Context | The record of data that a machine keeps across all its states. Inside a machine, `context` reads it. `initial` makes it and `set` changes it (13.2). |
-| Data stack | Memory that the implementation manages for values. Growing a value moves a pointer forward, and leaving a scope frees the memory (15.2). |
+| Data stack | Memory that the implementation manages for values. Growing a value moves a pointer forward, and the end of an activation, a task or a machine step frees the memory (15.2). |
 | Defect | A bug or exhausted resources at run time, such as integer overflow or running out of stack. It isn't an effect and isn't in signatures. It stops the program, or only the current request inside the host's server handler (12.12, 15.8). |
 | done | A machine operation that waits until the machine reaches a final state and gives its final snapshot. It can't fail (13.12). |
 | Effect | Something a function does besides giving a value. Tero has two kinds: using a capability and failing. |
@@ -61,7 +61,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 | Real handler | A handler of `"@tero/host"` named `native_` and the capability's name. Only an entry point puts it in place (16.2, 19.1). |
 | Region | (1) The code that a `with` covers. Every call to the capability inside it uses that handler (11.6). (2) The memory of one machine (15.4). |
 | Rejection | A typed reason with which a machine refuses an event, written `reject value`. `wait` gets it as a failure (13.5). |
-| Scope | (1) The part of a program where a name can be used (5.4). (2) The extent of one call to `Tasks.all`, `Tasks.first` or `Tasks.within`, which returns only when all its work has ended (14.6). |
+| Scope | (1) The part of a program where a name can be used (5.4). (2) The extent of one call to `Tasks.all`, `Tasks.first` or `Tasks.within`, which returns only when all its work has ended (14.6). (3) For memory, an activation, a task or a machine step (15.2). |
 | send | A machine operation that queues an event and returns at once (13.12). |
 | Signature | A function's `needs` line, `fails` line, name, parameters and return type. It states everything the function can do. |
 | Snapshot | A copy of a machine's state and context, of type `Snapshot<M>`, given by `wait` and `snapshot`; `done` gives a `FinalSnapshot<M>` (13.13). Also the machine operation `snapshot`, which waits until every event queued before it has been handled and gives the current snapshot (13.12). |
@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 995 rules, 529 Approved, 323 Provisional, 126 Draft and 17 Open. None is On hold.
+Every rule ID, in the order of the chapters: 995 rules, 529 Approved, 324 Provisional, 126 Draft and 16 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -813,7 +813,7 @@ Every rule ID, in the order of the chapters: 995 rules, 529 Approved, 323 Provis
 | [memory.scope.free] | Approved | 15.2 Allocation and scopes |
 | [memory.scope.return] | Approved | 15.2 Allocation and scopes |
 | [memory.scope.lifetime] | Approved | 15.2 Allocation and scopes |
-| [memory.scope.extent] | Open | 15.2 Allocation and scopes |
+| [memory.scope.extent] | Provisional | 15.2 Allocation and scopes |
 | [memory.scope.captured] | Provisional | 15.2 Allocation and scopes |
 | [memory.reuse.in_place] | Approved | 15.3 Reuse and copies |
 | [memory.copy.invisible] | Approved | 15.3 Reuse and copies |

@@ -718,7 +718,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "memory.scope.free", status: Status::Approved, kind: Kind::Uncatalogued, section: "15.2 Allocation and scopes" },
     RuleInfo { id: "memory.scope.return", status: Status::Approved, kind: Kind::Uncatalogued, section: "15.2 Allocation and scopes" },
     RuleInfo { id: "memory.scope.lifetime", status: Status::Approved, kind: Kind::CompileError, section: "15.2 Allocation and scopes" },
-    RuleInfo { id: "memory.scope.extent", status: Status::Open, kind: Kind::Uncatalogued, section: "15.2 Allocation and scopes" },
+    RuleInfo { id: "memory.scope.extent", status: Status::Provisional, kind: Kind::Uncatalogued, section: "15.2 Allocation and scopes" },
     RuleInfo { id: "memory.scope.captured", status: Status::Provisional, kind: Kind::Uncatalogued, section: "15.2 Allocation and scopes" },
     RuleInfo { id: "memory.reuse.in_place", status: Status::Approved, kind: Kind::Uncatalogued, section: "15.3 Reuse and copies" },
     RuleInfo { id: "memory.copy.invisible", status: Status::Approved, kind: Kind::Uncatalogued, section: "15.3 Reuse and copies" },
