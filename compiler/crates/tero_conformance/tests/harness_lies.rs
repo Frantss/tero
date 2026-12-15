@@ -92,6 +92,29 @@ fn the_example_starts(path: &'static str) -> impl Fn(&VirtualProject) -> u32 {
 }
 
 #[test]
+fn runtime_defect_cannot_pass_by_checking_or_reporting_the_rule() {
+    let suite = suite(
+        &INVALID.replace("types.nominal", "memory.defect.overflow"),
+        &["runtime-defect f"],
+    );
+    for result in [
+        run(&suite, &clean),
+        run(
+            &suite,
+            &reports(
+                "memory.defect.overflow",
+                "app/example.tero",
+                the_example_starts("app/example.tero"),
+            ),
+        ),
+    ] {
+        assert!(
+            matches!(result, Outcome::Fail(reason) if reason.contains("expected runtime defect [memory.defect.overflow]"))
+        );
+    }
+}
+
+#[test]
 fn a_wrapper_without_a_placeholder_is_refused() {
     let mut suite = suite(VALID, &[]);
     suite.wrappers.insert(

@@ -1016,6 +1016,14 @@ tags = ["performance"]
 target = "tero_conformance/conformance"
 tags = ["conformance"]
 [[kind]]
+target = "tero_conformance/conformance"
+cases = "^runtime_defect_"
+tags = ["regression", "integration"]
+[[kind]]
+target = "tero_conformance/harness_lies"
+cases = "^runtime_defect_"
+tags = ["regression"]
+[[kind]]
 target = "tero_conformance/rule_citations"
 tags = ["conformance"]
 [[kind]]

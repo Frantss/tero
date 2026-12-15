@@ -6,6 +6,7 @@ mod metadata;
 mod place;
 mod report;
 mod run;
+mod runtime;
 mod scan;
 
 use std::path::{Path, PathBuf};

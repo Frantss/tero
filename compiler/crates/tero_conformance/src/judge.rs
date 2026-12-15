@@ -42,6 +42,11 @@ impl Suite {
         if let Err(reason) = example_was_compiled(&placed, &compilation) {
             return Outcome::Fail(reason);
         }
+        if let Expectation::Invalid(rule) = expected
+            && self.runtime_entry(&example.key).is_some()
+        {
+            return crate::runtime::check_defect(&compilation, rule);
+        }
         self.judge(&expected, &placed, &compilation)
     }
 

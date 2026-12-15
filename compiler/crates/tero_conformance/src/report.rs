@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use crate::harvest::Expectation;
+use crate::harvest::{ChapterHarvest, Example, Expectation};
 use crate::run::{CompileFn, Outcome, Suite};
 
 #[derive(Clone, Debug, Default)]
@@ -25,7 +25,18 @@ pub struct TrackReport {
 }
 
 impl Suite {
+    pub fn report(&self) -> (Vec<ChapterReport>, Vec<(String, Outcome)>) {
+        self.report_using(|chapter, example| self.run(chapter, example))
+    }
+
     pub fn report_with(&self, compiler: CompileFn) -> (Vec<ChapterReport>, Vec<(String, Outcome)>) {
+        self.report_using(|chapter, example| self.run_with(chapter, example, compiler))
+    }
+
+    fn report_using(
+        &self,
+        run: impl Fn(&ChapterHarvest, &Example) -> Outcome,
+    ) -> (Vec<ChapterReport>, Vec<(String, Outcome)>) {
         let mut reports = Vec::new();
         let mut outcomes = Vec::new();
         for chapter in &self.chapters {
@@ -41,7 +52,7 @@ impl Suite {
                     }
                     Expectation::Unmarked => report.unmarked += 1,
                 }
-                let outcome = self.run_with(chapter, example, compiler);
+                let outcome = run(chapter, example);
                 match outcome {
                     Outcome::Pass => report.passed += 1,
                     Outcome::Fail(_) => report.failed += 1,

@@ -217,14 +217,22 @@ impl Suite {
         }
     }
 
-    pub fn run(&self, chapter: &ChapterHarvest, example: &Example) -> Outcome {
-        self.run_with(chapter, example, &|project, mode| {
-            compile(project, mode, Stop::AfterCheck)
+    pub(crate) fn runtime_entry(&self, key: &str) -> Option<&str> {
+        self.metadata.iter().find_map(|entry| match &entry.action {
+            Action::RuntimeDefect(name) if entry.key == key => Some(name.as_str()),
+            _ => None,
         })
     }
 
-    pub fn report(&self) -> (Vec<crate::ChapterReport>, Vec<(String, Outcome)>) {
-        self.report_with(&|project, mode| compile(project, mode, Stop::AfterCheck))
+    pub fn run(&self, chapter: &ChapterHarvest, example: &Example) -> Outcome {
+        let stop = if self.runtime_entry(&example.key).is_some() {
+            Stop::AfterLower
+        } else {
+            Stop::AfterCheck
+        };
+        self.run_with(chapter, example, &|project, mode| {
+            compile(project, mode, stop)
+        })
     }
 
     pub fn retain_chapters(&mut self, names: &[String]) -> Result<(), String> {

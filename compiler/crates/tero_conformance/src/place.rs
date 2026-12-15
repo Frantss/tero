@@ -222,13 +222,32 @@ impl Suite {
             .iter()
             .filter(|(path, _)| !is_build_file(path))
             .any(|(_, text)| declares_main(text));
+        let runtime_entry = self.runtime_entry(&example.key);
+        if let Some(name) = runtime_entry
+            && (no_main
+                || has_main
+                || !matches!(example.expectation, Expectation::Invalid(_))
+                || !crate::declarations(&example.code)
+                    .iter()
+                    .any(|decl| decl.key == name))
+        {
+            return Err(format!(
+                "runtime-defect needs an Invalid example declaring {name} and a generated main"
+            ));
+        }
         if !no_main && !has_main {
             if files.contains_key(ENTRY_PATH) {
                 return Err(format!(
                     "harness: {ENTRY_PATH} would overwrite another file"
                 ));
             }
-            files.insert(ENTRY_PATH.to_string(), ENTRY.to_string());
+            let entry = match runtime_entry {
+                Some(name) => format!(
+                    "fn main() -> ExitCode {{\n  let _ = {name}();\n  return ExitCode.Success;\n}}\n"
+                ),
+                None => ENTRY.to_string(),
+            };
+            files.insert(ENTRY_PATH.to_string(), entry);
         }
         Ok(Placed {
             project: VirtualProject { files },

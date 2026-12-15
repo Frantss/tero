@@ -7,6 +7,7 @@ pub enum Action {
     Place(String),
     Wrap(String),
     NoMain,
+    RuntimeDefect(String),
     Import { module: String, names: Vec<String> },
     Exclude { milestone: String, reason: String },
     ReferenceError(String),
@@ -37,6 +38,8 @@ pub fn parse_metadata(text: &str) -> Result<Vec<Entry>, String> {
             "place" => return Err(fail("place needs a relative .tero path")),
             "wrap" if is_name(&rest) => Action::Wrap(rest),
             "wrap" => return Err(fail("wrap needs one wrapper name")),
+            "runtime-defect" if is_name(&rest) => Action::RuntimeDefect(rest),
+            "runtime-defect" => return Err(fail("runtime-defect needs one function name")),
             "nomain" if rest.is_empty() => Action::NoMain,
             "nomain" => return Err(fail("nomain takes no argument")),
             "import" => {
@@ -148,6 +151,7 @@ fn check_combinations(entries: &[Entry]) -> Result<(), String> {
         if count(|action| matches!(action, Action::Place(_))) > 1
             || count(|action| matches!(action, Action::Wrap(_))) > 1
             || count(|action| matches!(action, Action::NoMain)) > 1
+            || count(|action| matches!(action, Action::RuntimeDefect(_))) > 1
         {
             return Err(format!("{key}: repeated action"));
         }

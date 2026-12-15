@@ -250,6 +250,38 @@ fn base_project_breaks_no_rule() {
 }
 
 #[test]
+fn runtime_defect_requires_the_reference_overflow_on_execution() {
+    let suite = suite();
+    let (chapter, example) = suite
+        .examples()
+        .find(|(_, example)| example.key == "15-memory-and-execution#11")
+        .unwrap();
+    let Expectation::Invalid(rule) = example.expectation else {
+        panic!("expected the Reference defect marker");
+    };
+    assert_eq!(rule.as_str(), "memory.defect.overflow");
+    assert_eq!(suite.run(chapter, example), Outcome::Pass);
+
+    let mut safe = example.clone();
+    safe.segments[0].1 = safe.segments[0].1.replace("21i", "20i");
+    assert_eq!(
+        suite.run(chapter, &safe),
+        Outcome::Fail(format!("expected runtime defect {rule}, got exit 0"))
+    );
+
+    let mut other = example.clone();
+    other.expectation =
+        Expectation::Invalid(tero_rules::RuleId::find("memory.defect.memory").unwrap());
+    let Outcome::Fail(reason) = suite.run(chapter, &other) else {
+        panic!("a different defect must not pass");
+    };
+    assert!(
+        reason.contains("got defect memory.defect.overflow "),
+        "{reason}"
+    );
+}
+
+#[test]
 fn passing_examples_keep_passing() {
     let suite = suite();
     let expected = passing_keys();
