@@ -654,19 +654,19 @@ fn a_comparison_check_of_a_type_without_a_lowering_is_reported_with_its_span() {
     for (check, feature) in [
         (
             Check::ExpectEqual,
-            "Expect.equal on a type other than Int, Bool and String",
+            "Expect.equal on a type other than Int, Bool, String and the time types",
         ),
         (
             Check::ExpectNotEqual,
-            "Expect.not_equal on a type other than Int, Bool and String",
+            "Expect.not_equal on a type other than Int, Bool, String and the time types",
         ),
         (
             Check::ExpectAtMost,
-            "Expect.at_most on a type other than Int and String",
+            "Expect.at_most on a type other than Int, String and the ordered time types",
         ),
         (
             Check::ExpectAtLeast,
-            "Expect.at_least on a type other than Int and String",
+            "Expect.at_least on a type other than Int, String and the ordered time types",
         ),
     ] {
         let checking = Expr::Call(Call {

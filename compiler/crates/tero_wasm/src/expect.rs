@@ -1,5 +1,5 @@
-use tero_abi::{offset, status};
-use tero_core::{Call, TypeId, TypeKind};
+use tero_abi::{DURATION_UNORDERED, offset, status};
+use tero_core::{Call, TimeKind, TypeId, TypeKind};
 use wasm_encoder::{BlockType, ValType};
 
 use crate::EmitError;
@@ -27,19 +27,32 @@ impl Check {
 
     fn unsupported_type(self) -> &'static str {
         match self {
-            Check::Equal => "Expect.equal on a type other than Int, Bool and String",
-            Check::NotEqual => "Expect.not_equal on a type other than Int, Bool and String",
-            Check::AtMost => "Expect.at_most on a type other than Int and String",
-            Check::AtLeast => "Expect.at_least on a type other than Int and String",
+            Check::Equal => {
+                "Expect.equal on a type other than Int, Bool, String and the time types"
+            }
+            Check::NotEqual => {
+                "Expect.not_equal on a type other than Int, Bool, String and the time types"
+            }
+            Check::AtMost => {
+                "Expect.at_most on a type other than Int, String and the ordered time types"
+            }
+            Check::AtLeast => {
+                "Expect.at_least on a type other than Int, String and the ordered time types"
+            }
         }
     }
 
     fn accepts(self, kind: &TypeKind) -> bool {
         match self {
-            Check::Equal | Check::NotEqual => {
-                matches!(kind, TypeKind::Int | TypeKind::Bool | TypeKind::String)
-            }
-            Check::AtMost | Check::AtLeast => matches!(kind, TypeKind::Int | TypeKind::String),
+            Check::Equal | Check::NotEqual => matches!(
+                kind,
+                TypeKind::Int | TypeKind::Bool | TypeKind::String | TypeKind::Time(_)
+            ),
+            Check::AtMost | Check::AtLeast => match kind {
+                TypeKind::Int | TypeKind::String => true,
+                TypeKind::Time(time) => !matches!(time, TimeKind::MonthDay | TimeKind::TimeZone),
+                _ => false,
+            },
         }
     }
 }
@@ -81,6 +94,24 @@ impl FunctionEmitter<'_, '_> {
         self.restore_values(&actual_values);
         self.restore_values(&expected_values);
         self.ins().call(decide);
+        if matches!(check, Check::AtMost | Check::AtLeast)
+            && matches!(
+                self.emitter.program.type_def(ty).kind,
+                TypeKind::Time(TimeKind::Duration)
+            )
+        {
+            let order = self.new_local(ValType::I32);
+            self.ins()
+                .local_tee(order)
+                .i32_const(DURATION_UNORDERED)
+                .i32_eq()
+                .if_(BlockType::Empty);
+            self.defect(
+                tero_rules::expressions::comparison::DURATION_ORDER,
+                call.span,
+            )?;
+            self.ins().end().local_get(order);
+        }
         match check {
             Check::Equal => {}
             Check::NotEqual => {

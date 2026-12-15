@@ -339,7 +339,8 @@ fn a_brand_of_a_type_without_a_lowering_is_refused_at_its_call_like_the_type_its
         );
         let diagnostics = diagnostics(&project(&main));
         assert!(
-            diagnostics.contains("Expect.equal on a type other than Int, Bool and String"),
+            diagnostics
+                .contains("Expect.equal on a type other than Int, Bool, String and the time types"),
             "{name}: {diagnostics}"
         );
         assert!(
@@ -360,7 +361,8 @@ fn a_check_on_a_type_that_has_no_lowering_yet_is_refused_at_its_call() {
         );
         let diagnostics = diagnostics(&project(&main));
         assert!(
-            diagnostics.contains("Expect.equal on a type other than Int, Bool and String"),
+            diagnostics
+                .contains("Expect.equal on a type other than Int, Bool, String and the time types"),
             "{name}: {diagnostics}"
         );
         assert!(
@@ -848,55 +850,55 @@ fn the_other_checks_on_a_type_without_a_lowering_are_refused_at_their_call() {
             "not_equal float",
             "",
             "Expect.not_equal(1.5f, 2.5f)",
-            "Expect.not_equal on a type other than Int, Bool and String",
+            "Expect.not_equal on a type other than Int, Bool, String and the time types",
         ),
         (
             "not_equal array",
             "",
             "Expect.not_equal([1i], [2i])",
-            "Expect.not_equal on a type other than Int, Bool and String",
+            "Expect.not_equal on a type other than Int, Bool, String and the time types",
         ),
         (
             "not_equal brand of float",
             "type Ratio = brand Float;",
             "Expect.not_equal(Ratio { value: 1.5f }, Ratio { value: 2.5f })",
-            "Expect.not_equal on a type other than Int, Bool and String",
+            "Expect.not_equal on a type other than Int, Bool, String and the time types",
         ),
         (
             "at_most float",
             "",
             "Expect.at_most(1.5f, 2.5f)",
-            "Expect.at_most on a type other than Int and String",
+            "Expect.at_most on a type other than Int, String and the ordered time types",
         ),
         (
             "at_most decimal",
             "",
             "Expect.at_most(1.5d, 2.5d)",
-            "Expect.at_most on a type other than Int and String",
+            "Expect.at_most on a type other than Int, String and the ordered time types",
         ),
         (
             "at_most brand of float",
             "type Ratio = brand Float;",
             "Expect.at_most(Ratio { value: 1.5f }, Ratio { value: 2.5f })",
-            "Expect.at_most on a type other than Int and String",
+            "Expect.at_most on a type other than Int, String and the ordered time types",
         ),
         (
             "at_least float",
             "",
             "Expect.at_least(1.5f, 2.5f)",
-            "Expect.at_least on a type other than Int and String",
+            "Expect.at_least on a type other than Int, String and the ordered time types",
         ),
         (
             "at_least decimal",
             "",
             "Expect.at_least(1.5d, 2.5d)",
-            "Expect.at_least on a type other than Int and String",
+            "Expect.at_least on a type other than Int, String and the ordered time types",
         ),
         (
             "at_least brand of decimal",
             "type Price = brand Decimal;",
             "Expect.at_least(Price { value: 1.5d }, Price { value: 2.5d })",
-            "Expect.at_least on a type other than Int and String",
+            "Expect.at_least on a type other than Int, String and the ordered time types",
         ),
     ] {
         let main = format!(
@@ -906,6 +908,453 @@ fn the_other_checks_on_a_type_without_a_lowering_are_refused_at_their_call() {
         assert!(diagnostics.contains(feature), "{name}: {diagnostics}");
         assert!(
             diagnostics.contains(r#""start":{"line":5,"column":7"#),
+            "{name}: {diagnostics}"
+        );
+    }
+}
+
+#[test]
+fn the_equality_checks_on_every_time_type_write_a_literal_or_the_from_call_of_each_value() {
+    let main = with_report(
+        r#"fails TemporalFailure
+fn main() -> ExitCode {
+  with native_console();
+  let month = try YearMonth.from("2026-12");
+  let next_month = try YearMonth.from("2027-01");
+  let day = try MonthDay.from("12-14");
+  let next_day = try MonthDay.from("12-15");
+  let hour = try Duration.from("PT1H");
+  let hour_and_half = try Duration.from("PT1H30M");
+  let utc = try TimeZone.from("UTC");
+  let offset = try TimeZone.from("+01:00");
+  let moment = try ZonedDateTime.from("2026-12-14T09:00:00+01:00[+01:00]");
+  let later = try ZonedDateTime.from("2026-12-14T09:00:01+01:00[+01:00]");
+  report("date", catch Expect.equal(@2026-12-14, @2026-12-15));
+  report("time", catch Expect.equal(@09:00:00, @09:00:30.5));
+  report("date time", catch Expect.equal(@2026-12-14T09:00:00, @2026-12-14T09:00:01));
+  report("instant", catch Expect.equal(@2026-12-14T08:00:00Z, @2026-12-14T08:00:00.5Z));
+  report("year month", catch Expect.equal(month, next_month));
+  report("month day", catch Expect.equal(day, next_day));
+  report("duration", catch Expect.equal(hour, hour_and_half));
+  report("time zone", catch Expect.equal(utc, offset));
+  report("zoned", catch Expect.equal(moment, later));
+  report("date same", catch Expect.equal(@2026-12-14, @2026-12-14));
+  report("time same", catch Expect.equal(@09:00:30.5, @09:00:30.5));
+  report("date time same", catch Expect.equal(@2026-12-14T09:00:00, @2026-12-14T09:00:00));
+  report("instant same", catch Expect.equal(@2026-12-14T08:00:00Z, @2026-12-14T08:00:00Z));
+  report("year month same", catch Expect.equal(month, month));
+  report("month day same", catch Expect.equal(day, day));
+  report("duration same", catch Expect.equal(hour, hour));
+  report("time zone same", catch Expect.equal(utc, utc));
+  report("zoned same", catch Expect.equal(moment, moment));
+  report("not date", catch Expect.not_equal(@2026-12-14, @2026-12-14));
+  report("not time", catch Expect.not_equal(@09:00:30.5, @09:00:30.5));
+  report("not date time", catch Expect.not_equal(@2026-12-14T09:00:00, @2026-12-14T09:00:00));
+  report("not instant", catch Expect.not_equal(@2026-12-14T08:00:00Z, @2026-12-14T08:00:00Z));
+  report("not year month", catch Expect.not_equal(month, month));
+  report("not month day", catch Expect.not_equal(day, day));
+  report("not duration", catch Expect.not_equal(hour, hour));
+  report("not time zone", catch Expect.not_equal(utc, utc));
+  report("not zoned", catch Expect.not_equal(moment, moment));
+  report("not different", catch Expect.not_equal(month, next_month));
+  report("not different zone", catch Expect.not_equal(utc, offset));
+  return ExitCode.Success;
+}
+"#,
+    );
+    let run = run_source("expect-time-equality", &main);
+    assert_eq!(
+        run.stdout,
+        lines(&[
+            "date: path=<> expected=<@2026-12-15> actual=<@2026-12-14>",
+            "time: path=<> expected=<@09:00:30.5> actual=<@09:00:00>",
+            "date time: path=<> expected=<@2026-12-14T09:00:01> actual=<@2026-12-14T09:00:00>",
+            "instant: path=<> expected=<@2026-12-14T08:00:00.5Z> actual=<@2026-12-14T08:00:00Z>",
+            r#"year month: path=<> expected=<YearMonth.from("2027-01")> actual=<YearMonth.from("2026-12")>"#,
+            r#"month day: path=<> expected=<MonthDay.from("12-15")> actual=<MonthDay.from("12-14")>"#,
+            r#"duration: path=<> expected=<Duration.from("PT1H30M")> actual=<Duration.from("PT1H")>"#,
+            r#"time zone: path=<> expected=<TimeZone.from("+01:00")> actual=<TimeZone.from("UTC")>"#,
+            r#"zoned: path=<> expected=<ZonedDateTime.from("2026-12-14T09:00:01+01:00[+01:00]")> actual=<ZonedDateTime.from("2026-12-14T09:00:00+01:00[+01:00]")>"#,
+            "date same: pass",
+            "time same: pass",
+            "date time same: pass",
+            "instant same: pass",
+            "year month same: pass",
+            "month day same: pass",
+            "duration same: pass",
+            "time zone same: pass",
+            "zoned same: pass",
+            "not date: path=<> expected=<@2026-12-14> actual=<@2026-12-14>",
+            "not time: path=<> expected=<@09:00:30.5> actual=<@09:00:30.5>",
+            "not date time: path=<> expected=<@2026-12-14T09:00:00> actual=<@2026-12-14T09:00:00>",
+            "not instant: path=<> expected=<@2026-12-14T08:00:00Z> actual=<@2026-12-14T08:00:00Z>",
+            r#"not year month: path=<> expected=<YearMonth.from("2026-12")> actual=<YearMonth.from("2026-12")>"#,
+            r#"not month day: path=<> expected=<MonthDay.from("12-14")> actual=<MonthDay.from("12-14")>"#,
+            r#"not duration: path=<> expected=<Duration.from("PT1H")> actual=<Duration.from("PT1H")>"#,
+            r#"not time zone: path=<> expected=<TimeZone.from("UTC")> actual=<TimeZone.from("UTC")>"#,
+            r#"not zoned: path=<> expected=<ZonedDateTime.from("2026-12-14T09:00:00+01:00[+01:00]")> actual=<ZonedDateTime.from("2026-12-14T09:00:00+01:00[+01:00]")>"#,
+            "not different: pass",
+            "not different zone: pass",
+        ])
+    );
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+}
+
+#[test]
+fn time_values_at_one_place_in_the_order_are_not_equal_but_pass_both_ordering_checks() {
+    let main = with_report(
+        r#"fails TemporalFailure
+fn main() -> ExitCode {
+  with native_console();
+  let hour = Duration.hours(1i);
+  let minutes = Duration.minutes(60i);
+  let utc = try ZonedDateTime.from("2026-12-14T08:00:00+00:00[UTC]");
+  let offset = try ZonedDateTime.from("2026-12-14T09:00:00+01:00[+01:00]");
+  report("duration equal", catch Expect.equal(hour, minutes));
+  report("duration equal swapped", catch Expect.equal(minutes, hour));
+  report("duration not_equal", catch Expect.not_equal(hour, minutes));
+  report("duration at_most", catch Expect.at_most(hour, minutes));
+  report("duration at_most swapped", catch Expect.at_most(minutes, hour));
+  report("duration at_least", catch Expect.at_least(hour, minutes));
+  report("duration at_least swapped", catch Expect.at_least(minutes, hour));
+  report("zoned equal", catch Expect.equal(utc, offset));
+  report("zoned not_equal", catch Expect.not_equal(utc, offset));
+  report("zoned at_most", catch Expect.at_most(utc, offset));
+  report("zoned at_most swapped", catch Expect.at_most(offset, utc));
+  report("zoned at_least", catch Expect.at_least(utc, offset));
+  report("zoned at_least swapped", catch Expect.at_least(offset, utc));
+  return ExitCode.Success;
+}
+"#,
+    );
+    let run = run_source("expect-time-same-place", &main);
+    assert_eq!(
+        run.stdout,
+        lines(&[
+            r#"duration equal: path=<> expected=<Duration.from("PT60M")> actual=<Duration.from("PT1H")>"#,
+            r#"duration equal swapped: path=<> expected=<Duration.from("PT1H")> actual=<Duration.from("PT60M")>"#,
+            "duration not_equal: pass",
+            "duration at_most: pass",
+            "duration at_most swapped: pass",
+            "duration at_least: pass",
+            "duration at_least swapped: pass",
+            r#"zoned equal: path=<> expected=<ZonedDateTime.from("2026-12-14T09:00:00+01:00[+01:00]")> actual=<ZonedDateTime.from("2026-12-14T08:00:00+00:00[UTC]")>"#,
+            "zoned not_equal: pass",
+            "zoned at_most: pass",
+            "zoned at_most swapped: pass",
+            "zoned at_least: pass",
+            "zoned at_least swapped: pass",
+        ])
+    );
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+}
+
+#[test]
+fn the_ordering_checks_on_the_ordered_time_types_pass_on_the_right_side_of_the_limit() {
+    let main = with_report(
+        r#"fails TemporalFailure
+fn main() -> ExitCode {
+  with native_console();
+  let month = try YearMonth.from("2026-12");
+  let next_month = try YearMonth.from("2027-01");
+  let early = try ZonedDateTime.from("2026-12-14T08:00:00+00:00[UTC]");
+  let late = try ZonedDateTime.from("2026-12-14T08:00:01+00:00[UTC]");
+  let hour = Duration.hours(1i);
+  let two_hours = Duration.hours(2i);
+  let day = Duration.days(1i);
+  let hours = Duration.hours(24i);
+  report("date at_most", catch Expect.at_most(@2026-12-14, @2026-12-15));
+  report("date at_most above", catch Expect.at_most(@2026-12-15, @2026-12-14));
+  report("date at_least", catch Expect.at_least(@2026-12-15, @2026-12-14));
+  report("date at_least below", catch Expect.at_least(@2026-12-14, @2026-12-15));
+  report("time at_most above", catch Expect.at_most(@09:00:30.5, @09:00:30));
+  report("time at_least below", catch Expect.at_least(@09:00:30, @09:00:30.5));
+  report("time limit", catch Expect.at_most(@09:00:30.5, @09:00:30.5));
+  report("date time at_most above", catch Expect.at_most(@2026-12-14T09:00:01, @2026-12-14T09:00:00));
+  report("date time at_least below", catch Expect.at_least(@2026-12-14T09:00:00, @2026-12-14T09:00:01));
+  report("instant at_most above", catch Expect.at_most(@2026-12-14T08:00:00.5Z, @2026-12-14T08:00:00Z));
+  report("instant at_least below", catch Expect.at_least(@2026-12-14T08:00:00Z, @2026-12-14T08:00:00.5Z));
+  report("year month at_most above", catch Expect.at_most(next_month, month));
+  report("year month at_least below", catch Expect.at_least(month, next_month));
+  report("year month limit", catch Expect.at_most(month, month));
+  report("zoned at_most above", catch Expect.at_most(late, early));
+  report("zoned at_least below", catch Expect.at_least(early, late));
+  report("zoned at_most", catch Expect.at_most(early, late));
+  report("duration at_most above", catch Expect.at_most(two_hours, hour));
+  report("duration at_least below", catch Expect.at_least(hour, two_hours));
+  report("duration at_most", catch Expect.at_most(hour, two_hours));
+  report("day is 24 hours", catch Expect.at_most(day, hours));
+  report("day is 24 hours at_least", catch Expect.at_least(day, hours));
+  report("negative duration", catch Expect.at_least(Duration.hours(-1i), Duration.minutes(-30i)));
+  return ExitCode.Success;
+}
+"#,
+    );
+    let run = run_source("expect-time-order", &main);
+    assert_eq!(
+        run.stdout,
+        lines(&[
+            "date at_most: pass",
+            "date at_most above: path=<> expected=<@2026-12-14> actual=<@2026-12-15>",
+            "date at_least: pass",
+            "date at_least below: path=<> expected=<@2026-12-15> actual=<@2026-12-14>",
+            "time at_most above: path=<> expected=<@09:00:30> actual=<@09:00:30.5>",
+            "time at_least below: path=<> expected=<@09:00:30.5> actual=<@09:00:30>",
+            "time limit: pass",
+            "date time at_most above: path=<> expected=<@2026-12-14T09:00:00> actual=<@2026-12-14T09:00:01>",
+            "date time at_least below: path=<> expected=<@2026-12-14T09:00:01> actual=<@2026-12-14T09:00:00>",
+            "instant at_most above: path=<> expected=<@2026-12-14T08:00:00Z> actual=<@2026-12-14T08:00:00.5Z>",
+            "instant at_least below: path=<> expected=<@2026-12-14T08:00:00.5Z> actual=<@2026-12-14T08:00:00Z>",
+            r#"year month at_most above: path=<> expected=<YearMonth.from("2026-12")> actual=<YearMonth.from("2027-01")>"#,
+            r#"year month at_least below: path=<> expected=<YearMonth.from("2027-01")> actual=<YearMonth.from("2026-12")>"#,
+            "year month limit: pass",
+            r#"zoned at_most above: path=<> expected=<ZonedDateTime.from("2026-12-14T08:00:00+00:00[UTC]")> actual=<ZonedDateTime.from("2026-12-14T08:00:01+00:00[UTC]")>"#,
+            r#"zoned at_least below: path=<> expected=<ZonedDateTime.from("2026-12-14T08:00:01+00:00[UTC]")> actual=<ZonedDateTime.from("2026-12-14T08:00:00+00:00[UTC]")>"#,
+            "zoned at_most: pass",
+            r#"duration at_most above: path=<> expected=<Duration.from("PT1H")> actual=<Duration.from("PT2H")>"#,
+            r#"duration at_least below: path=<> expected=<Duration.from("PT2H")> actual=<Duration.from("PT1H")>"#,
+            "duration at_most: pass",
+            "day is 24 hours: pass",
+            "day is 24 hours at_least: pass",
+            r#"negative duration: path=<> expected=<Duration.from("-PT30M")> actual=<Duration.from("-PT1H")>"#,
+        ])
+    );
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+}
+
+#[test]
+fn the_checks_on_a_brand_of_a_time_type_write_its_constructor_however_they_reach_their_values() {
+    let main = with_report(
+        r#"type Due = brand Date;
+type Length = brand Duration;
+type Opening = brand Time;
+
+needs Console
+fn through_helper(actual: Due, limit: Due) -> Unit {
+  report("helper", catch Expect.at_most(actual, limit));
+}
+
+fn most<T>(actual: T, limit: T) -> Result<Unit, ExpectFailure> {
+  return catch Expect.at_most(actual, limit);
+}
+
+fn most_again<T>(actual: T, limit: T) -> Result<Unit, ExpectFailure> {
+  return most(actual, limit);
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  report("equal", catch Expect.equal(Due { value: @2026-12-14 }, Due { value: @2026-12-15 }));
+  report("same", catch Expect.equal(Due { value: @2026-12-14 }, Due { value: @2026-12-14 }));
+  report("not_equal", catch Expect.not_equal(Due { value: @2026-12-14 }, Due { value: @2026-12-14 }));
+  report("at_most", catch Expect.at_most(Due { value: @2026-12-15 }, Due { value: @2026-12-14 }));
+  report("at_least", catch Expect.at_least(Due { value: @2026-12-14 }, Due { value: @2026-12-15 }));
+  report("time", catch Expect.at_most(Opening { value: @09:00:30.5 }, Opening { value: @09:00:30 }));
+  report("duration equal", catch Expect.equal(Length { value: Duration.hours(1i) }, Length { value: Duration.minutes(60i) }));
+  report("duration at_most", catch Expect.at_most(Length { value: Duration.hours(1i) }, Length { value: Duration.minutes(60i) }));
+  report("duration at_least", catch Expect.at_least(Length { value: Duration.hours(1i) }, Length { value: Duration.minutes(90i) }));
+  through_helper(Due { value: @2026-12-16 }, Due { value: @2026-12-15 });
+  report("generic", most(Due { value: @2026-12-16 }, Due { value: @2026-12-15 }));
+  report("nested generic", most_again(Length { value: Duration.hours(2i) }, Length { value: Duration.hours(1i) }));
+  report("generic pass", most_again(Length { value: Duration.hours(1i) }, Length { value: Duration.hours(1i) }));
+  return ExitCode.Success;
+}
+"#,
+    );
+    let run = run_source("expect-time-brand", &main);
+    assert_eq!(
+        run.stdout,
+        lines(&[
+            "equal: path=<> expected=<Due { value: @2026-12-15 }> actual=<Due { value: @2026-12-14 }>",
+            "same: pass",
+            "not_equal: path=<> expected=<Due { value: @2026-12-14 }> actual=<Due { value: @2026-12-14 }>",
+            "at_most: path=<> expected=<Due { value: @2026-12-14 }> actual=<Due { value: @2026-12-15 }>",
+            "at_least: path=<> expected=<Due { value: @2026-12-15 }> actual=<Due { value: @2026-12-14 }>",
+            "time: path=<> expected=<Opening { value: @09:00:30 }> actual=<Opening { value: @09:00:30.5 }>",
+            r#"duration equal: path=<> expected=<Length { value: Duration.from("PT60M") }> actual=<Length { value: Duration.from("PT1H") }>"#,
+            "duration at_most: pass",
+            r#"duration at_least: path=<> expected=<Length { value: Duration.from("PT90M") }> actual=<Length { value: Duration.from("PT1H") }>"#,
+            "helper: path=<> expected=<Due { value: @2026-12-15 }> actual=<Due { value: @2026-12-16 }>",
+            "generic: path=<> expected=<Due { value: @2026-12-15 }> actual=<Due { value: @2026-12-16 }>",
+            r#"nested generic: path=<> expected=<Length { value: Duration.from("PT1H") }> actual=<Length { value: Duration.from("PT2H") }>"#,
+            "generic pass: pass",
+        ])
+    );
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+}
+
+#[test]
+fn an_ordering_check_on_durations_with_months_years_or_weeks_defects_at_the_check_unless_unit_equal()
+ {
+    let ordered = |name: &str, call: &str| {
+        let main = with_report(&format!(
+            "fn main() -> ExitCode {{\n  with native_console();\n  report(\"first\", catch Expect.equal(1i, 1i));\n  report(\"check\", catch {call});\n  report(\"after\", catch Expect.equal(1i, 1i));\n  return ExitCode.Success;\n}}\n"
+        ));
+        run_source(name, &main)
+    };
+    for (name, call) in [
+        (
+            "month at_most day",
+            "Expect.at_most(Duration.months(1i), Duration.days(30i))",
+        ),
+        (
+            "day at_most month",
+            "Expect.at_most(Duration.days(30i), Duration.months(1i))",
+        ),
+        (
+            "month at_least day",
+            "Expect.at_least(Duration.months(1i), Duration.days(30i))",
+        ),
+        (
+            "year at_most month",
+            "Expect.at_most(Duration.years(1i), Duration.months(12i))",
+        ),
+        (
+            "week at_least day",
+            "Expect.at_least(Duration.weeks(1i), Duration.days(7i))",
+        ),
+        (
+            "month at_most other months",
+            "Expect.at_most(Duration.months(1i), Duration.months(2i))",
+        ),
+    ] {
+        let run = ordered(
+            &format!("expect-duration-defect-{}", name.replace(' ', "-")),
+            call,
+        );
+        assert_eq!(run.stdout, "first: pass\n", "{name}");
+        assert_eq!(
+            run.end_text(),
+            "defect expressions.comparison.duration_order app/main.tero:22:25",
+            "{name}"
+        );
+    }
+    for (name, call) in [
+        (
+            "equal months",
+            "Expect.at_most(Duration.months(1i), Duration.months(1i))",
+        ),
+        (
+            "equal years",
+            "Expect.at_least(Duration.years(2i), Duration.years(2i))",
+        ),
+        (
+            "equal weeks",
+            "Expect.at_most(Duration.weeks(3i), Duration.weeks(3i))",
+        ),
+    ] {
+        let run = ordered(
+            &format!("expect-duration-unit-equal-{}", name.replace(' ', "-")),
+            call,
+        );
+        assert_eq!(
+            run.stdout, "first: pass\ncheck: pass\nafter: pass\n",
+            "{name}"
+        );
+        assert_eq!(run.end, exit_line(0), "{name}");
+    }
+}
+
+#[test]
+fn an_ordering_check_on_unordered_durations_defects_at_the_check_call_in_a_helper_or_after_a_resume()
+ {
+    let head = REPORT.replace(
+        "{ Console, native_console }",
+        "{ Clock, Console, native_clock, native_console }",
+    );
+    for (name, last, site) in [
+        (
+            "generic",
+            r#"report("generic", most(Length { value: Duration.months(1i) }, Length { value: Duration.days(30i) }));"#,
+            "22:16",
+        ),
+        (
+            "resumed",
+            r#"report("resumed", catch later(Length { value: Duration.days(30i) }, Length { value: Duration.months(1i) }));"#,
+            "34:7",
+        ),
+    ] {
+        let main = format!(
+            r#"{head}type Length = brand Duration;
+
+fn most<T>(actual: T, limit: T) -> Result<Unit, ExpectFailure> {{
+  return catch Expect.at_most(actual, limit);
+}}
+
+needs Clock
+fn waited(value: Length) -> Length {{
+  Clock.wait(Duration.seconds(0i));
+  return value;
+}}
+
+needs Clock
+fails ExpectFailure
+fn later(actual: Length, limit: Length) -> Unit {{
+  try Expect.at_least(waited(actual), waited(limit));
+}}
+
+fn main() -> ExitCode {{
+  with native_console();
+  with native_clock();
+  report("generic order", most(Length {{ value: Duration.hours(2i) }}, Length {{ value: Duration.hours(1i) }}));
+  report("generic equal units", most(Length {{ value: Duration.weeks(1i) }}, Length {{ value: Duration.weeks(1i) }}));
+  report("resumed order", catch later(Length {{ value: Duration.hours(1i) }}, Length {{ value: Duration.hours(2i) }}));
+  report("resumed equal units", catch later(Length {{ value: Duration.months(1i) }}, Length {{ value: Duration.months(1i) }}));
+  {last}
+  report("after", catch Expect.equal(1i, 1i));
+  return ExitCode.Success;
+}}
+"#
+        );
+        let run = run_source(&format!("expect-duration-defect-{name}"), &main);
+        assert_eq!(
+            run.stdout,
+            lines(&[
+                r#"generic order: path=<> expected=<Length { value: Duration.from("PT1H") }> actual=<Length { value: Duration.from("PT2H") }>"#,
+                "generic equal units: pass",
+                r#"resumed order: path=<> expected=<Length { value: Duration.from("PT2H") }> actual=<Length { value: Duration.from("PT1H") }>"#,
+                "resumed equal units: pass",
+            ]),
+            "{name}"
+        );
+        assert_eq!(
+            run.end_text(),
+            format!("defect expressions.comparison.duration_order app/main.tero:{site}"),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_ordering_checks_on_the_time_types_without_an_order_are_a_compile_error() {
+    for (name, call) in [
+        (
+            "month day at_most",
+            r#"Expect.at_most(try MonthDay.from("12-14"), try MonthDay.from("12-15"))"#,
+        ),
+        (
+            "month day at_least",
+            r#"Expect.at_least(try MonthDay.from("12-14"), try MonthDay.from("12-15"))"#,
+        ),
+        (
+            "time zone at_most",
+            r#"Expect.at_most(try TimeZone.from("UTC"), try TimeZone.from("UTC"))"#,
+        ),
+        (
+            "time zone at_least",
+            r#"Expect.at_least(try TimeZone.from("UTC"), try TimeZone.from("UTC"))"#,
+        ),
+    ] {
+        let main = format!(
+            "from \"@tero/test\" import {{ Expect, ExpectFailure }};\n\nfails ExpectFailure, TemporalFailure\nfn main() -> ExitCode {{\n  try {call};\n  return ExitCode.Success;\n}}\n"
+        );
+        let diagnostics = diagnostics(&project(&main));
+        assert!(
+            diagnostics.contains("host.test.expect_ordered"),
             "{name}: {diagnostics}"
         );
     }
