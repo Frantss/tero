@@ -1,0 +1,70 @@
+use std::io::{self, Read};
+use tero_ast::{
+    visit::{Visit, walk_file},
+    *,
+};
+use tero_base::{Code, Diagnostics, FileKind, Origin, SourceMap, Span};
+
+struct Tree;
+
+fn emit(tag: &str, span: Span) {
+    println!("{tag} {} {}", span.start, span.end);
+}
+
+impl Visit for Tree {
+    fn item(&mut self, item: &Item) {
+        match item {
+            Item::Constant(c) => emit("Constant", c.span),
+            _ => panic!("unhandled declaration {item:?}"),
+        }
+    }
+
+    fn expr(&mut self, expr: &Expr) {
+        let tag = match &expr.kind {
+            ExprKind::Literal(_) => "Literal",
+            ExprKind::Name(_) => "Name",
+            ExprKind::Placeholder => "Placeholder",
+            ExprKind::Paren(_) => "Paren",
+            ExprKind::Unary { .. } => "Unary",
+            ExprKind::Binary { .. } => "Binary",
+            ExprKind::Pipe { .. } => "Pipe",
+            ExprKind::Call(_) => "Call",
+            ExprKind::Field { .. } => "Field",
+            ExprKind::Record { .. } => "Record",
+            ExprKind::Variant { .. } => "Variant",
+            ExprKind::Array(_) => "Array",
+            ExprKind::Map(_) => "Map",
+            ExprKind::Set(_) => "Set",
+            ExprKind::Function { .. } => "Function",
+            ExprKind::Match(_) => "Match",
+            ExprKind::With { .. } => "With",
+            ExprKind::Fail(_) => "Fail",
+            ExprKind::Try { .. } => "Try",
+            ExprKind::Catch { .. } => "Catch",
+            ExprKind::CatchBlock(_) => "CatchBlock",
+            ExprKind::Transition(_) => "Transition",
+            ExprKind::Reject(_) => "Reject",
+        };
+        emit(tag, expr.span);
+    }
+}
+
+fn main() {
+    let mut text = String::new();
+    io::stdin().read_to_string(&mut text).unwrap();
+    let mut map = SourceMap::default();
+    let id = map.add("input.tero", &text, FileKind::Source, Origin::User);
+    let file = map.get(id);
+    let mut diagnostics = Diagnostics::new();
+    let tokens = tero_lexer::lex(file, &mut diagnostics);
+    let ast = tero_parser::parse(file, &tokens, &mut NodeIdGen::default(), &mut diagnostics);
+    walk_file(&mut Tree, &ast);
+    for issue in diagnostics.into_vec() {
+        let (category, rule) = match issue.code {
+            Code::Rule(id) => ("rule", id),
+            Code::Undecided(id) => ("undecided", id),
+            other => panic!("{other:?}"),
+        };
+        emit(&format!("{category} {}", rule.as_str()), issue.span);
+    }
+}

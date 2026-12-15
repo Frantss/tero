@@ -1,0 +1,42 @@
+fails Syntax
+fn type_args(ts: Array<Token>, i: Int) -> Int {
+  return match token(ts, i) == "<" and not peek(ts, i).space {
+    false => i,
+    true => {
+      return try type_list(ts, i + 1i, ">");
+    },
+  };
+}
+
+fails Syntax
+fn type_list(ts: Array<Token>, i: Int, close: String) -> Int {
+  let end = try type_ref(ts, i);
+  return match token(ts, end) {
+    "," | "|" => {
+      return try type_list(ts, end + 1i, close);
+    },
+    _ => {
+      return try expect(ts, end, close, "types.decl.form");
+    },
+  };
+}
+
+fails Syntax
+fn type_ref(ts: Array<Token>, i: Int) -> Int {
+  return match token(ts, i) {
+    "(" => {
+      let end = match token(ts, i + 1i) {
+        ")" => i + 2i,
+        _ => {
+          return try type_list(ts, i + 1i, ")");
+        },
+      };
+      let arrow = try expect(ts, end, "=>", "types.function.form");
+      return try type_ref(ts, arrow);
+    },
+    _ when peek(ts, i).kind == Kind.PascalName => {
+      return try type_args(ts, i + 1i);
+    },
+    _ => fail Syntax.Invalid { rule: "types.decl.form", index: i },
+  };
+}

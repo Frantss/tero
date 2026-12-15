@@ -1,0 +1,63 @@
+type Token = {
+  kind: Kind, text: String, space: Bool, line: Int, last: Int, start: Int, end: Int,
+};
+
+type Node = { tag: String, first: Int, stop: Int, children: Array<Node> };
+type Syntax = | Invalid { rule: String, index: Int };
+
+fn node(tag: String, first: Int, stop: Int, children: Array<Node>) -> Node {
+  return Node { tag, first, stop, children };
+}
+
+fn peek(ts: Array<Token>, i: Int) -> Token {
+  return match Array.get(ts, i) {
+    Option.Some { value } => value,
+    Option.None => Token {
+      kind: Kind.Eof, text: "", space: false, line: 0i, last: 0i, start: 0i, end: 0i,
+    },
+  };
+}
+
+fn token(ts: Array<Token>, i: Int) -> String {
+  return peek(ts, i).text;
+}
+
+fails Syntax
+fn expect(ts: Array<Token>, i: Int, text: String, rule: String) -> Int {
+  return match token(ts, i) == text {
+    true => i + 1i,
+    false => fail Syntax.Invalid { rule, index: i },
+  };
+}
+
+fails Syntax
+fn terminator(ts: Array<Token>, i: Int) -> Int {
+  return match token(ts, i) {
+    ";" => i + 1i,
+    _ => fail Syntax.Invalid { rule: "lexical.end.semicolon", index: i - 1i },
+  };
+}
+
+fails Syntax
+fn list_end(ts: Array<Token>, i: Int) -> Int {
+  let comma = token(ts, i - 1i) == ",";
+  let last = match comma {
+    true => i - 2i,
+    false => i - 1i,
+  };
+  return match comma, peek(ts, i).line > peek(ts, last).last {
+    true, false => fail Syntax.Invalid { rule: "lexical.comma.one_line", index: i - 1i },
+    false, true => fail Syntax.Invalid { rule: "lexical.comma.multi_line", index: last },
+    _, _ => i + 1i,
+  };
+}
+
+fails Syntax
+fn separator(ts: Array<Token>, i: Int, close: String) -> Int {
+  let text = token(ts, i);
+  return match text {
+    "," => i + 1i,
+    _ when text == close => i,
+    _ => fail Syntax.Invalid { rule: "expressions.form.value", index: i },
+  };
+}
