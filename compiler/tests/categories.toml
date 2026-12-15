@@ -1362,6 +1362,10 @@ cases = "^ordinary_closure_borrows_"
 tags = ["performance", "regression", "soundness"]
 [[kind]]
 target = "tero_wasm/frame_reuse"
+cases = "^tail_copy_"
+tags = ["performance", "correctness"]
+[[kind]]
+target = "tero_wasm/frame_reuse"
 tags = ["performance"]
 [[kind]]
 target = "tero_wasm/frame_spikes"

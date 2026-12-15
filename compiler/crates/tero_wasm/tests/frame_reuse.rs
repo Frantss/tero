@@ -1,3 +1,5 @@
+#[path = "support/copy_bytes.rs"]
+mod copy_bytes;
 #[path = "support/frame.rs"]
 mod frame;
 
@@ -117,14 +119,19 @@ const BENCHMARKS: &[Benchmark] = &[
     },
 ];
 
-fn count(benchmark: &Benchmark, n: u64) -> u64 {
-    let literal = match n {
+fn literal(n: u64) -> &'static str {
+    match n {
         500 => "500i",
         1_000 => "1_000i",
+        2_000 => "2_000i",
         10_000 => "10_000i",
         100_000 => "100_000i",
         _ => unreachable!(),
-    };
+    }
+}
+
+fn count(benchmark: &Benchmark, n: u64) -> u64 {
+    let literal = literal(n);
     let source = format!(
         r#"{PRELUDE}
 fn main() -> ExitCode {{
@@ -145,6 +152,19 @@ fn main() -> ExitCode {{
     );
     let (program, sources) = lower(&source);
     let bytes = tero_wasm::emit(&program, &sources).unwrap();
+    let line = run(&bytes, benchmark.name);
+    let mut parts = line.split_whitespace();
+    let result: u64 = parts.next().unwrap().parse().unwrap();
+    assert_eq!(
+        result,
+        (benchmark.expected)(n),
+        "[memory.value.semantics] {}",
+        benchmark.name
+    );
+    parts.next().unwrap().parse().unwrap()
+}
+
+fn run(bytes: &[u8], name: &str) -> String {
     let mut node = Command::new("node")
         .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web"))
         .args([
@@ -159,23 +179,14 @@ fn main() -> ExitCode {{
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    node.stdin.take().unwrap().write_all(&bytes).unwrap();
+    node.stdin.take().unwrap().write_all(bytes).unwrap();
     let run = node.wait_with_output().unwrap();
     assert!(
         run.status.success(),
-        "[memory.value.semantics] {}",
-        benchmark.name
+        "[memory.value.semantics] {name}: {}",
+        String::from_utf8_lossy(&run.stderr)
     );
-    let line = String::from_utf8(run.stdout).unwrap();
-    let mut parts = line.split_whitespace();
-    let result: u64 = parts.next().unwrap().parse().unwrap();
-    assert_eq!(
-        result,
-        (benchmark.expected)(n),
-        "[memory.value.semantics] {}",
-        benchmark.name
-    );
-    parts.next().unwrap().parse().unwrap()
+    String::from_utf8(run.stdout).unwrap()
 }
 
 #[test]
@@ -207,5 +218,113 @@ fn reuse_benchmarks_copy_work_linear_in_what_they_build() {
             "[memory.reuse.in_place] {}: {small} walk steps at 10^4, {large} at 10^5",
             benchmark.name
         );
+    }
+}
+
+fn measure(name: &str, n: u64, source: &str, expected: u64) {
+    let (program, sources) = lower(source);
+    let bytes =
+        tero_wasm::emit_with_mutation(&program, &sources, tero_wasm::Mutation::Observe).unwrap();
+    let line = run(&copy_bytes::instrument(&bytes), name);
+    let values: Vec<u64> = line
+        .split_whitespace()
+        .map(|s| s.parse().unwrap())
+        .collect();
+    let [result, peak, steps, copied] = values[..] else {
+        panic!("{name}: {line}")
+    };
+    assert_eq!(result, expected, "[memory.value.semantics] {name} n={n}");
+    eprintln!(
+        "{name} n={n} result={result} peak_bytes={peak} walk_steps={steps} memory_copy_bytes={copied}"
+    );
+}
+
+const PROBES: &str = r#"
+fn probe_begin() -> Int { return 0i; }
+fn probe_peak() -> Int { return 0i; }
+"#;
+
+#[test]
+fn tail_copy_growing_array() {
+    let named = r#"
+fn apply(n: Int, built: Array<Int>) -> Array<Int> { return advance(n, built); }
+fn advance(k: Int, items: Array<Int>) -> Array<Int> { return grow(k - 1i, items); }
+"#;
+    let indirect = r#"
+fn apply(next: (Int, Array<Int>) => Array<Int>, n: Int, built: Array<Int>) -> Array<Int> {
+  return next(n, built);
+}
+"#;
+    for (name, functions, step) in [
+        ("named", named, "apply(n, Array.append(built, n))"),
+        (
+            "indirect",
+            indirect,
+            "apply((k, items) => grow(k - 1i, items), n, Array.append(built, n))",
+        ),
+    ] {
+        for n in [500, 1_000, 2_000] {
+            let literal = literal(n);
+            let source = format!(
+                r#"from "@tero/host" import {{ Console, native_console }};
+{PROBES}
+{functions}
+fn grow(n: Int, built: Array<Int>) -> Array<Int> {{
+  return match n {{ 0i => built, _ => {step} }};
+}}
+fn main() -> ExitCode {{
+  with native_console();
+  Console.print("start");
+  let _ = probe_begin();
+  let answer = grow({literal}, Array.empty());
+  let peak = probe_peak();
+  Console.print("stop");
+  let result = Int.sum(answer);
+  Console.print("{{result}} {{peak}}");
+  return ExitCode.Success;
+}}
+"#
+            );
+            measure(name, n, &source, triangle(n));
+        }
+    }
+}
+
+#[test]
+fn tail_copy_ordinary_closures() {
+    for (kind, closure, call) in [
+        ("zero", "() => name_count(list, 0i)", "size()"),
+        (
+            "string",
+            "(label) => { let _ = String.length(label); return name_count(list, 0i); }",
+            "size(\"a\")",
+        ),
+        ("int", "(start) => name_count(list, start)", "size(0i)"),
+    ] {
+        for (mode, first) in [("apply", "apply((x) => x, answer)"), ("direct", "answer")] {
+            let name = format!("{kind}/{mode}");
+            for n in [500, 1_000, 2_000] {
+                let literal = literal(n);
+                let source = format!(
+                    r#"{PRELUDE}
+{PROBES}
+fn main() -> ExitCode {{
+  with native_console();
+  let list = names({literal}, G.Nil);
+  let size = {closure};
+  Console.print("start");
+  let _ = probe_begin();
+  let answer = {call};
+  let result = {first} + {call};
+  let peak = probe_peak();
+  Console.print("stop");
+  Console.print("{{result}} {{peak}}");
+  return ExitCode.Success;
+}}
+"#
+                );
+                measure(&name, n, &source, 2 * n);
+            }
+        }
     }
 }
