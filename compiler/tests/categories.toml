@@ -566,6 +566,11 @@ categories = ["effects-handlers.handlers"]
 
 [[unit]]
 target = "tero_wasm/clock"
+cases = "^stop_point_"
+categories = ["tasks-clock.tasks"]
+
+[[unit]]
+target = "tero_wasm/clock"
 categories = ["tasks-clock.clock"]
 
 [[unit]]
@@ -1232,6 +1237,10 @@ target = "tero_wasm/constants"
 tags = ["correctness"]
 [[kind]]
 target = "tero_wasm/machines"
+cases = "^stop_point_"
+tags = ["regression"]
+[[kind]]
+target = "tero_wasm/machines"
 tags = ["correctness"]
 [[kind]]
 target = "tero_wasm/numbers"
@@ -1251,6 +1260,10 @@ tags = ["correctness"]
 [[kind]]
 target = "tero_wasm/time_fields"
 tags = ["correctness"]
+[[kind]]
+target = "tero_wasm/clock"
+cases = "^stop_point_"
+tags = ["regression"]
 [[kind]]
 target = "tero_wasm/clock"
 tags = ["correctness"]

@@ -321,6 +321,9 @@ impl<P: Platform> Runtime<P> {
 
     pub fn clock_watch(&self, frame: u32, clock: u32, entry: u32) -> Result<(), Stop> {
         let p = &self.platform;
+        if crate::time::compute::total(self.duration_at(p.load(frame + LIMIT))) <= 0 {
+            return Ok(());
+        }
         self.remove_timer(frame + ALARM);
         let child = self.allocate_block(CHILD_SIZE, p.load(frame + ORIGIN) as i32)?;
         self.prepare_child(self.register(offset::REGISTERS_TASK), child, entry);

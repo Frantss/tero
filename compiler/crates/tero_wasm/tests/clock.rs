@@ -157,6 +157,12 @@ fn main() -> ExitCode {
 
 const WITHIN: &str = r#"from "@tero/host" import { Clock, Console, native_clock, native_console, native_tasks };
 
+needs Console
+fn print_then(n: Int) -> Int {
+    Console.print("effect");
+    return n;
+}
+
 needs Clock
 fn pause(nanoseconds: Int) -> Int {
     Clock.wait(Duration.nanoseconds(nanoseconds));
@@ -260,4 +266,230 @@ fn a_zero_or_negative_limit_has_passed_already() {
         );
         assert_eq!(run.1.last(), Some(&exit_line(0)), "{limit}");
     }
+}
+
+#[test]
+fn stop_point_precedes_a_nonwaiting_native_operation() {
+    let (out, events) = within(
+        "stop-native",
+        r#"let result = catch Tasks.within(Duration.milliseconds(0i), () => print_then(1i));
+    Console.print(outcome(result));"#,
+        &Host::FakeClock,
+    );
+    assert_eq!(events, [exit_line(0)], "[tasks.within.form]");
+    assert_eq!(out, "timed out after PT0S\n", "[tasks.within.stop_point]");
+}
+
+#[test]
+fn stop_point_after_pure_work_observes_a_positive_deadline() {
+    let (out, events) = within(
+        "stop-positive",
+        r#"let result = catch Tasks.within(
+        Duration.milliseconds(1i),
+        () => print_then(Array.length(Array.range(0i, 2_000_000i))),
+    );
+    Console.print(outcome(result));"#,
+        &Host::Web,
+    );
+    assert_eq!(events, [exit_line(0)], "[tasks.within.clock]");
+    assert_eq!(
+        out, "timed out after PT0.001S\n",
+        "[tasks.within.stop_point]"
+    );
+}
+
+#[test]
+fn stop_point_precedes_a_user_operation_through_a_callback() {
+    let source = r#"from "@tero/host" import { Clock, Console, native_clock, native_console, native_tasks };
+
+effect Audit {
+    record(n:Int) -> Int;
+}
+handler audit() -> Audit {
+    record(n) { return n + 1i; }
+}
+fn apply(change:(Int) => Int, n:Int) -> Int {
+    return change(n);
+}
+needs Audit
+fn record(n:Int) -> Int {
+    return apply((value) => Audit.record(value), n);
+}
+fn main() -> ExitCode {
+    with native_console();
+    with native_clock();
+    with native_tasks();
+    with audit();
+    let limit = Duration.nanoseconds(0i);
+    let result = catch Tasks.within(limit, () => record(9_223_372_036_854_775_807i));
+    let stopped = result == Result.Err { error: TimedOut.After { limit } };
+    let pure = catch Tasks.within(limit, () => apply((n) => n + 1i, 1i));
+    let returned = pure == Result.Ok { value:2i };
+    Console.print("{stopped} {returned}");
+    return ExitCode.Success;
+}"#;
+    let (out, events) = printed(&run_everywhere(
+        "stop-user",
+        &sample::fixture(source),
+        &Host::FakeClock,
+    ));
+    assert_eq!(events, [exit_line(0)], "[tasks.within.caller]");
+    assert_eq!(
+        out, "true true\n",
+        "[tasks.within.stop_point] [tasks.within.late_value]"
+    );
+}
+
+#[test]
+fn stop_point_unwinds_only_the_expired_deadline_and_joins_cleanup() {
+    let source = r#"from "@tero/host" import { Clock, Console, native_clock, native_console, native_tasks };
+
+effect Guard {}
+needs Clock, Console
+handler guard() -> Guard {
+    cleanup {
+        Clock.wait(Duration.nanoseconds(1i));
+        Console.print("closed");
+    }
+}
+needs Console
+fn forbidden() -> Int {
+    Console.print("effect");
+    return 1i;
+}
+needs Clock, Console
+fn guarded() -> Int {
+    with guard();
+    return forbidden();
+}
+needs Clock, Console, Tasks
+fn inner() -> Bool {
+    let limit = Duration.nanoseconds(0i);
+    let result = catch Tasks.within(limit, () => guarded());
+    Console.print("joined");
+    return result == Result.Err { error: TimedOut.After { limit } };
+}
+fn main() -> ExitCode {
+    with native_console();
+    with native_clock();
+    with native_tasks();
+    let result = catch Tasks.within(Duration.seconds(1i), () => inner());
+    let ok = result == Result.Ok { value:true };
+    Console.print("{ok}");
+    return ExitCode.Success;
+}"#;
+    let (out, events) = printed(&run_everywhere(
+        "stop-inner",
+        &sample::fixture(source),
+        &Host::FakeClock,
+    ));
+    assert_eq!(
+        events,
+        [r#"{"event":"wake","nanos":"1"}"#.to_string(), exit_line(0)],
+        "[tasks.cancel.cleanup]"
+    );
+    assert_eq!(
+        out, "closed\njoined\ntrue\n",
+        "[tasks.within.stop_point] [tasks.scope.own]"
+    );
+}
+
+#[test]
+fn stop_point_cancels_siblings_and_joins_before_the_outer_timeout_returns() {
+    let source = r#"from "@tero/host" import { Clock, Console, native_clock, native_console, native_tasks };
+effect Guard {}
+needs Clock, Console
+handler guard(n:Int) -> Guard {
+    cleanup {
+        Clock.wait(Duration.nanoseconds(1i));
+        Console.print("closed {n}");
+    }
+}
+needs Console
+fn effect_after(n:Int) -> Int {
+    Console.print("effect {n}");
+    return n;
+}
+needs Clock, Console
+fn run(n:Int) -> Int {
+    with guard(n);
+    Clock.wait(Duration.seconds(n));
+    return effect_after(n);
+}
+needs Clock, Console, Tasks
+fn inner() -> Bool {
+    let _ = catch Tasks.within(Duration.hours(1i), () => Tasks.all([1i, 2i, 3i], 2i, (n) => run(n)));
+    Console.print("inner returned");
+    return true;
+}
+fn main() -> ExitCode {
+    with native_console();
+    with native_clock();
+    with native_tasks();
+    let limit = Duration.nanoseconds(2i);
+    let result = catch Tasks.within(limit, () => inner());
+    let stopped = result == Result.Err { error: TimedOut.After { limit } };
+    Console.print("joined {stopped}");
+    return ExitCode.Success;
+}"#;
+    let (out, events) = printed(&run_everywhere(
+        "stop-siblings",
+        &sample::fixture(source),
+        &Host::FakeClock,
+    ));
+    assert_eq!(
+        events,
+        [
+            r#"{"event":"wake","nanos":"2"}"#.to_string(),
+            r#"{"event":"wake","nanos":"3"}"#.to_string(),
+            exit_line(0)
+        ],
+        "[tasks.cancel.cleanup]"
+    );
+    assert_eq!(
+        out, "closed 1\nclosed 2\njoined true\n",
+        "[tasks.cancel.scope] [tasks.cancel.stop] [tasks.scope.own]"
+    );
+}
+
+#[test]
+fn stop_point_for_an_expired_limit_does_not_wait_for_a_clock_worker() {
+    let source = r#"from "@tero/host" import { Clock, Console, native_console, native_tasks };
+needs Console
+handler immediate() -> Clock {
+    instant() { return @1970-01-01T00:00Z; }
+    zoned_date_time(zone) { return Instant.to_zoned_date_time(@1970-01-01T00:00Z, zone); }
+    date_time(zone) { return ZonedDateTime.to_date_time(Instant.to_zoned_date_time(@1970-01-01T00:00Z, zone)); }
+    date(zone) { return ZonedDateTime.to_date(Instant.to_zoned_date_time(@1970-01-01T00:00Z, zone)); }
+    time(zone) { return ZonedDateTime.to_time(Instant.to_zoned_date_time(@1970-01-01T00:00Z, zone)); }
+    wait(duration) { Console.print("clock {duration}"); }
+}
+needs Console
+fn write() -> Int {
+    Console.print("effect");
+    return 1i;
+}
+fn main() -> ExitCode {
+    with native_console();
+    with immediate();
+    with native_tasks();
+    let limit = Duration.nanoseconds(-1i);
+    let result = catch Tasks.within(limit, () => write());
+    let stopped = result == Result.Err { error: TimedOut.After { limit } };
+    let pure = catch Tasks.within(limit, () => 9i);
+    let returned = pure == Result.Ok { value:9i };
+    Clock.wait(Duration.seconds(1i));
+    Console.print("{stopped} {returned}");
+    return ExitCode.Success;
+}"#;
+    let (out, events) = printed(&run_everywhere(
+        "stop-installed",
+        &sample::fixture(source),
+        &Host::FakeClock,
+    ));
+    assert_eq!(events, [exit_line(0)], "[tasks.within.clock]");
+    assert_eq!(
+        out, "clock PT1S\ntrue true\n",
+        "[host.clock.not_positive] [tasks.within.late_value]"
+    );
 }

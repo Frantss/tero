@@ -5,6 +5,7 @@ use tero_core::{
     Callee, CapabilityId, FailAction, Function, FunctionId, HandlerKind, LocalId, MachineOperation,
     Operand, Program, Stmt, TypeId, TypeKind, host_operation_waits,
 };
+use tero_library::HostCapability;
 
 use crate::finish::{NodeVisit, walk_function};
 
@@ -79,6 +80,7 @@ fn origins(function: &Function, types: &[tero_core::TypeDef]) -> HashMap<LocalId
 
 struct State<'p> {
     suspends: Vec<bool>,
+    native_tasks: bool,
     signature_of_type: &'p HashMap<TypeId, String>,
     suspending_signatures: HashSet<String>,
     handler_suspends: Vec<bool>,
@@ -128,6 +130,7 @@ impl Evaluate<'_, '_> {
                     && self.operand_waits(argument)
             }),
             Callee::Closure(operand) => self.operand_waits(operand),
+            Callee::Operation { .. } | Callee::Machine { .. } if self.state.native_tasks => true,
             Callee::Operation {
                 capability,
                 operation,
@@ -206,6 +209,10 @@ pub fn apply(
     }
     let mut state = State {
         suspends: vec![false; count],
+        native_tasks: program
+            .handlers
+            .iter()
+            .any(|handler| matches!(handler.kind, HandlerKind::Host(HostCapability::Tasks))),
         signature_of_type,
         suspending_signatures: HashSet::new(),
         handler_suspends: vec![false; program.handlers.len()],

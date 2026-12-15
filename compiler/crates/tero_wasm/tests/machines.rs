@@ -893,3 +893,42 @@ machine Store() -> Machine<Data,Message,Never> {
     assert_eq!(events, [exit_line(0)], "[machines.work.ordering]");
     assert_eq!(out, "1\n", "[machines.leave.cancel]");
 }
+
+#[test]
+fn stop_point_precedes_machine_start_and_send() {
+    let source = format!(
+        r#"from "@tero/host" import {{ Clock, Console, native_clock, native_console, native_tasks }};
+{SWITCH}
+needs Switch
+fn send(s:Address<Switch>) -> Bool {{
+    let result = catch Switch.send(s, Event.Stop);
+    return result == Result.Ok {{ value:() }};
+}}
+fn main() -> ExitCode {{
+    with native_console();
+    with native_clock();
+    with native_tasks();
+    with Switch.run();
+    let limit = Duration.nanoseconds(0i);
+    let start = catch Tasks.within(limit, () => Switch.start());
+    let a = match start {{ Result.Err {{ error:TimedOut.After {{ ... }} }} => true, Result.Ok {{ ... }} => false }};
+    let s = Switch.start();
+    let result = catch Tasks.within(limit, () => send(s));
+    let b = result == Result.Err {{ error:TimedOut.After {{ limit }} }};
+    let snapshot = catch Switch.snapshot(s);
+    let c = match snapshot {{ Result.Ok {{ value }} => value.state == Switch.New, Result.Err {{ error:MachineEnded.Ended }} => false }};
+    Console.print("{{a}} {{b}} {{c}}");
+    return ExitCode.Success;
+}}"#
+    );
+    let (out, events) = printed(&run_everywhere(
+        "stop-machine",
+        &sample::fixture(&source),
+        &Host::FakeClock,
+    ));
+    assert_eq!(events, [exit_line(0)], "[tasks.within.form]");
+    assert_eq!(
+        out, "true true true\n",
+        "[tasks.within.stop_point] [machines.send]"
+    );
+}
