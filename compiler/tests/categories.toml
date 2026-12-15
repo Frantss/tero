@@ -728,6 +728,10 @@ target = "tero_driver/plain_suites"
 categories = ["programs", "failures"]
 
 [[unit]]
+target = "tero_driver/suite_evidence"
+categories = ["programs", "failures"]
+
+[[unit]]
 target = "tero_wasm/plain_tests"
 categories = ["web-host.emitter"]
 
@@ -1515,6 +1519,10 @@ tags = ["correctness", "diagnostics"]
 [[kind]]
 target = "tero_driver/plain_suites"
 tags = ["correctness", "regression"]
+
+[[kind]]
+target = "tero_driver/suite_evidence"
+tags = ["correctness", "diagnostics"]
 
 [[kind]]
 target = "tero_wasm/plain_tests"

@@ -8,6 +8,7 @@ use tero_resolve::{DefId, DefKind, Res};
 
 use crate::builder::BlockBuilder;
 use crate::function::{FnLower, Step};
+use crate::handlers::evidence_providers;
 use crate::state::{Lowered, Lowering, Subst, Work, internal, unsupported};
 
 pub fn queue_suites(l: &mut Lowering) -> Lowered<()> {
@@ -30,6 +31,7 @@ pub fn queue_suites(l: &mut Lowering) -> Lowered<()> {
         for param in &signature.params {
             params.push(l.ty(*param, &subst)?);
         }
+        let needs = l.capability_set(&signature.needs);
         let mut cases = Vec::new();
         for (index, case) in decl.cases.iter().enumerate() {
             let function = l.reserve_function(None);
@@ -47,7 +49,7 @@ pub fn queue_suites(l: &mut Lowering) -> Lowered<()> {
         l.suites.push(SuiteDef {
             name: decl.name.text.clone(),
             params,
-            needs: Vec::new(),
+            needs,
             cases,
         });
     }
@@ -81,6 +83,8 @@ pub fn lower_suite_case(l: &mut Lowering, id: FunctionId, def: DefId, index: usi
         .count();
     let bits = vec![true; callbacks];
     let mut f = FnLower::new(l, def, id, source.clone(), subst.clone(), bits.clone());
+    let needs = f.l.capability_set(&signature.needs);
+    f.providers = evidence_providers(&needs);
     let params = f.declare_params(&decl.params, &signature.params, &subst)?;
     let result = f.l.unit_type();
     let failures: Vec<_> =
@@ -107,7 +111,7 @@ pub fn lower_suite_case(l: &mut Lowering, id: FunctionId, def: DefId, index: usi
         span: case.span,
         params,
         captures: Vec::new(),
-        evidence: Vec::new(),
+        evidence: needs,
         result,
         fails,
         suspends: false,
@@ -136,11 +140,19 @@ impl FnLower<'_, '_> {
                 }
             }
         }
+        let Some(signature) = self.l.input.typed.signatures.get(&def) else {
+            return internal(format!("suite {} has no signature", check.suite.text));
+        };
+        let mut evidence = Vec::new();
+        for need in &signature.needs {
+            let capability = self.l.capability(*need);
+            evidence.push(self.provider(capability)?);
+        }
         b.run(
             CoreExpr::Check {
                 suite,
                 args,
-                evidence: Vec::new(),
+                evidence,
                 span: check.span,
             },
             check.span,

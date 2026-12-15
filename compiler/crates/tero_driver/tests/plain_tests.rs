@@ -208,6 +208,15 @@ fn a_test_build_with_no_test_lists_none() {
     assert!(core(&compilation).tests.is_empty());
 }
 
+fn lowers_to_valid_core(test_file: &str) {
+    let compilation = lowered(test_file, PLAIN);
+    assert_eq!(
+        tero_core::validate(core(&compilation)),
+        Ok(()),
+        "{test_file}"
+    );
+}
+
 fn stops_as_not_implemented(test_file: &str) {
     let compilation = lowered(test_file, WITH_INTEGRATION);
     assert!(compilation.core.is_none(), "{test_file}");
@@ -230,7 +239,6 @@ fn stops_as_not_implemented(test_file: &str) {
 
 const SAME: &str =
     "suite Same(value: Int) {\n  \"is itself\" {\n    try Expect.equal(value, value);\n  }\n}\n\n";
-const NEEDY: &str = "needs Journal\nsuite Needy {\n  \"writes\" {\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n}\n\n";
 
 fn unimplemented_at(test_file: &str) -> (u32, u32) {
     let compilation = lowered(test_file, PLAIN);
@@ -262,15 +270,6 @@ fn a_plain_suite_lowers_whether_or_not_a_test_checks_it() {
 }
 
 #[test]
-fn a_suite_with_a_needs_line_still_stops_as_not_implemented_at_its_name() {
-    assert_eq!(
-        unimplemented_at(&format!("{EXPECT}{JOURNAL}{NEEDY}")),
-        (19, 7)
-    );
-    stops_as_not_implemented(&format!("{EXPECT}{JOURNAL}{NEEDY}"));
-}
-
-#[test]
 fn a_generated_argument_still_stops_as_not_implemented_next_to_plain_tests() {
     let source = format!(
         "{EXPECT}{SAME}test \"plain\" {{\n  try Expect.equal(1i, 1i);\n}}\n\ntest \"generated\" {{\n  check Same(any Int);\n}}\n"
@@ -279,14 +278,6 @@ fn a_generated_argument_still_stops_as_not_implemented_next_to_plain_tests() {
     assert_eq!(unimplemented_at(&source), (14, 3));
     let ranged = source.replace("any Int", "any 1i..=5i");
     assert_eq!(unimplemented_at(&ranged), (14, 3));
-}
-
-#[test]
-fn a_check_of_a_suite_with_a_needs_line_stops_where_the_check_is() {
-    let source = format!(
-        "{EXPECT}{JOURNAL}test \"provided\" {{\n  with memory_journal();\n  check Needy;\n}}\n\n{NEEDY}"
-    );
-    assert_eq!(unimplemented_at(&source), (20, 3));
 }
 
 #[test]
@@ -301,7 +292,7 @@ fn rejected(test_file: &str, mode: BuildMode) -> Vec<(String, u32, u32)> {
     rejected_beside_fallbacks(test_file, mode, 0)
 }
 
-fn rejected_beside_needs(test_file: &str, mode: BuildMode) -> Vec<(String, u32, u32)> {
+fn rejected_beside_generated(test_file: &str, mode: BuildMode) -> Vec<(String, u32, u32)> {
     rejected_beside_fallbacks(test_file, mode, 1)
 }
 
@@ -481,15 +472,15 @@ fn suite_source(prelude: &str, suite: &str, test_body: &str) -> String {
 fn a_suite_whose_need_the_checking_test_does_not_provide_is_rejected_at_the_check() {
     let suite = "needs Journal\nsuite Subject {\n  \"writes\" {\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n}\n";
     assert_eq!(
-        rejected_beside_needs(&suite_source("", suite, ""), PLAIN),
+        rejected(&suite_source("", suite, ""), PLAIN),
         [(COMPLETE.to_string(), 27, 3)]
     );
 }
 
 #[test]
-fn a_suite_whose_needs_the_checking_test_provides_keeps_the_unsupported_runner_fallback() {
+fn a_suite_whose_needs_the_checking_test_provides_lowers_to_valid_core() {
     let suite = "needs Journal\nsuite Subject {\n  \"writes\" {\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n}\n";
-    stops_as_not_implemented(&suite_source("", suite, "  with memory_journal();\n"));
+    lowers_to_valid_core(&suite_source("", suite, "  with memory_journal();\n"));
 }
 
 #[test]
@@ -500,7 +491,7 @@ fn a_provider_in_the_test_covers_a_check_of_a_parameterised_suite_with_generated
     stops_as_not_implemented(&source);
     let unprovided = source.replace("  with memory_journal();\n", "");
     assert_eq!(
-        rejected_beside_needs(&unprovided, PLAIN),
+        rejected_beside_generated(&unprovided, PLAIN),
         [(COMPLETE.to_string(), 27, 3)]
     );
 }
@@ -526,13 +517,13 @@ fn a_handler_put_in_place_in_one_case_does_not_provide_the_capability_in_another
 #[test]
 fn needs_used_in_different_cases_are_aggregated_for_the_suite_and_the_check() {
     let suite = "needs Cache, Journal\nsuite Subject {\n  \"journal\" {\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n  \"cache\" {\n    try Expect.equal(Cache.get(\"k\"), 0i);\n  }\n}\n";
-    stops_as_not_implemented(&suite_source(
+    lowers_to_valid_core(&suite_source(
         CACHE,
         suite,
         "  with memory_journal();\n  with memory_cache();\n",
     ));
     assert_eq!(
-        rejected_beside_needs(
+        rejected(
             &suite_source(CACHE, suite, "  with memory_journal();\n"),
             PLAIN
         ),
@@ -544,7 +535,7 @@ fn needs_used_in_different_cases_are_aggregated_for_the_suite_and_the_check() {
 fn a_need_that_no_case_uses_is_rejected_as_unused() {
     let suite = "needs Cache, Journal\nsuite Subject {\n  \"journal\" {\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n}\n";
     assert_eq!(
-        rejected_beside_needs(
+        rejected(
             &suite_source(
                 CACHE,
                 suite,
@@ -572,11 +563,8 @@ fn a_handler_dependency_installed_in_a_case_is_a_need_of_the_suite() {
     let source = format!(
         "{EXPECT}{JOURNAL}{LOGGING_CACHE}{declared}\ntest \"checks\" {{\n  check Subject;\n}}\n"
     );
-    assert_eq!(
-        rejected_beside_needs(&source, PLAIN),
-        [(COMPLETE.to_string(), 39, 3)]
-    );
-    stops_as_not_implemented(&source.replace(
+    assert_eq!(rejected(&source, PLAIN), [(COMPLETE.to_string(), 39, 3)]);
+    lowers_to_valid_core(&source.replace(
         "  check Subject;",
         "  with memory_journal();\n  check Subject;",
     ));
@@ -588,10 +576,7 @@ fn a_suite_that_checks_another_suite_needs_what_the_inner_suite_needs() {
     let bare = format!(
         "{EXPECT}{JOURNAL}{inner}suite Subject {{\n  \"nested\" {{\n    check Inner;\n  }}\n}}\n"
     );
-    assert_eq!(
-        rejected_beside_needs(&bare, PLAIN),
-        [(COMPLETE.to_string(), 28, 5)]
-    );
+    assert_eq!(rejected(&bare, PLAIN), [(COMPLETE.to_string(), 28, 5)]);
     let listed = bare.replace("suite Subject", "needs Journal\nsuite Subject");
-    stops_as_not_implemented(&listed);
+    lowers_to_valid_core(&listed);
 }
