@@ -49,7 +49,7 @@ one line in `[[unit]]` and one in `[[kind]]` (a glob such as `tero_wasm/frame_*`
 A test that needs more than about twenty seconds in release, or a lot of memory, is `#[ignore = "slow"]` and listed
 under `[[slow]]` in the manifest, so `cargo test` and the gate skip it. `check.sh --release`, `check.sh --slow-only` and `check.sh --slow
 <category>` run those cases by name. Harvested programs that need a long time go in `harvest/<category>/slow/`.
-Cases ignored until the language owner decides a rule are listed under `[[blocked]]`; no tier runs them.
+The slow tier builds in release, whatever `TERO_PROFILE` says. Cases ignored until the language owner decides a rule are listed under `[[blocked]]`; no tier runs them.
 
 ## Benchmarks
 

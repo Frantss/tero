@@ -128,8 +128,11 @@ function isGitRef(text: string): boolean {
   return Bun.spawnSync(["git", "rev-parse", "--verify", "--quiet", text], { cwd: repoRoot }).exitCode === 0;
 }
 
-const profile = process.env.TERO_PROFILE === "release" ? "release" : "debug";
-const cargoProfile = profile === "release" ? ["--release"] : [];
+let cargoProfile: string[] = process.env.TERO_PROFILE === "release" ? ["--release"] : [];
+
+function useReleaseBuilds(): void {
+  cargoProfile = ["--release"];
+}
 
 function run(command: string[], options: { cwd?: string; env?: Record<string, string>; quiet?: boolean } = {}) {
   const started = performance.now();
@@ -667,6 +670,7 @@ function printCounts(manifest: Manifest, leaves: string[]): void {
 
 async function main(): Promise<number> {
   const options = parseArguments(process.argv.slice(2));
+  if (options.slow) useReleaseBuilds();
   const manifest = loadManifest();
   const leaves = leavesOf(manifest);
 
@@ -685,6 +689,7 @@ async function main(): Promise<number> {
     return 0;
   }
   if (options.slowOnly) {
+    useReleaseBuilds();
     const selected = plan(manifest, leaves, { slow: true, withSmoke: false });
     const slowOnly: Plan = { ...selected, items: selected.items.filter((item) => item.slow), web: [], chapters: [] };
     console.log("slow tier: " + slowOnly.items.length + " test(s)");
@@ -698,7 +703,8 @@ async function main(): Promise<number> {
     }
     const gate = Bun.spawnSync(["sh", join(compilerRoot, "scripts/gate.sh")], { stdio: ["inherit", "inherit", "inherit"] });
     if (gate.exitCode !== 0 || !options.release) return gate.exitCode ?? 1;
-    console.log("\n== Slow tier");
+    console.log("\n== Slow tier (release builds)");
+    useReleaseBuilds();
     const selected = plan(manifest, leaves, { slow: true, withSmoke: false });
     const slowOnly: Plan = { ...selected, items: selected.items.filter((item) => item.slow), web: [], chapters: [] };
     const ok = report(executeCases(slowOnly, "slow"));
