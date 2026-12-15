@@ -1177,6 +1177,10 @@ tags = ["correctness"]
 target = "tero_lower/machines"
 tags = ["correctness"]
 [[kind]]
+target = "tero_lower/machines"
+cases = "^machine_failure_routes_"
+tags = ["soundness", "regression"]
+[[kind]]
 target = "tero_lower/tasks"
 tags = ["correctness"]
 [[kind]]

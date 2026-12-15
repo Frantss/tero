@@ -306,15 +306,21 @@ fn main() -> ExitCode {
 }
 
 fn closure_entry(body: &str) -> tero_core::Program {
+    closure_program(&format!(
+        "let size = (start) => count(items, start); {body}"
+    ))
+}
+
+fn closure_program(body: &str) -> tero_core::Program {
     let program = lower_fixture(&fixture(&format!(
-        r#"fn count(items: Array<Int>, start: Int) -> Int {{
+        r#"type Saved = {{ callback: (Int) => Int }};
+fn count(items: Array<Int>, start: Int) -> Int {{
   return Array.length(items) + start;
 }}
 
 fn apply(next: (Int) => Int, n: Int) -> Int {{ return next(n); }}
 
 fn run(items: Array<Int>) -> Int {{
-  let size = (start) => count(items, start);
   {body}
 }}
 
@@ -359,34 +365,49 @@ fn actual_tail_targets_and_mixed_uses_cannot_claim_borrowed_captures() {
         "let first = size(0i); return size(first);",
         "let first = size(0i); return apply(size, first);",
         "let first = size(0i); let alias = size; return alias(first);",
+        "let keep = (x) => size(x); let first = size(0i); return apply(keep, first);",
+        "let keep = match Array.length(items) { 0i => size, _ => (x) => x }; return apply(keep, 0i);",
     ] {
-        let mut program = closure_entry(body);
-        let index = captured(&program);
-        let size = &mut program.functions[index];
-        assert_eq!(
-            tail_modes(size),
-            [vec![ArgMode::Fresh, ArgMode::Scalar]],
-            "{body}"
-        );
-        let BlockEnd::TailCall(tail) = &mut size.body.end else {
-            panic!("{body}")
-        };
-        let Some(tero_core::Stmt::Let {
-            value: Expr::Call(copy),
-            ..
-        }) = size.body.statements.pop()
-        else {
-            panic!("{body}")
-        };
-        tail.call.args[0] = copy.args[0].clone();
-        tail.arg_modes[0] = ArgMode::Borrowed;
-        tail.frontiers.clear();
-        let error = tero_core::validate(&program).unwrap_err();
-        assert!(
-            error.contains("ownership of tail argument 0 cannot be proven"),
-            "{body}: {error}"
-        );
+        rejects_borrowed_capture(closure_entry(body), body);
     }
+}
+
+#[test]
+fn closures_stored_in_records_and_arrays_cannot_claim_borrowed_captures() {
+    for body in [
+        "let saved = Saved { callback: (x) => count(items, x) }; return apply(saved.callback, 0i);",
+        "let saved = [(x) => count(items, x)]; return match saved { [keep] => apply(keep, 0i), _ => 0i };",
+    ] {
+        rejects_borrowed_capture(closure_program(body), body);
+    }
+}
+
+fn rejects_borrowed_capture(mut program: tero_core::Program, body: &str) {
+    let index = captured(&program);
+    let size = &mut program.functions[index];
+    assert_eq!(
+        tail_modes(size),
+        [vec![ArgMode::Fresh, ArgMode::Scalar]],
+        "{body}"
+    );
+    let BlockEnd::TailCall(tail) = &mut size.body.end else {
+        panic!("{body}")
+    };
+    let Some(tero_core::Stmt::Let {
+        value: Expr::Call(copy),
+        ..
+    }) = size.body.statements.pop()
+    else {
+        panic!("{body}")
+    };
+    tail.call.args[0] = copy.args[0].clone();
+    tail.arg_modes[0] = ArgMode::Borrowed;
+    tail.frontiers.clear();
+    let error = tero_core::validate(&program).unwrap_err();
+    assert!(
+        error.contains("ownership of tail argument 0 cannot be proven"),
+        "{body}: {error}"
+    );
 }
 
 #[test]
@@ -578,4 +599,35 @@ fn main() -> ExitCode {
         Ownership::Owned
     );
     assert_eq!(tail_modes(apply), [Vec::<ArgMode>::new()]);
+}
+
+#[test]
+fn a_suspending_ordinary_closure_borrows_its_capture() {
+    let program = lowered(
+        r#"from "@tero/host" import { Console, native_console };
+fn count(items: Array<Int>, start: Int) -> Int { return Array.length(items) + start; }
+fn apply(next: (Int) => Int, n: Int) -> Int { return next(n); }
+needs Console
+fn run(items: Array<Int>) -> Int {
+  let size = (start) => {
+    let _ = Console.read_line();
+    return count(items, start);
+  };
+  let first = size(0i);
+  return apply((x) => x, first);
+}
+fn main() -> ExitCode {
+  with native_console();
+  return ExitCode.Failure { code: run([1i]) };
+}"#,
+    );
+    let size = &program.functions[captured(&program)];
+    assert!(size.suspends);
+    let run = program.functions.iter().find(|f| f.name == "run").unwrap();
+    assert!(run.body.statements.iter().any(|stmt| matches!(stmt,
+        tero_core::Stmt::Let { value: Expr::Call(call), .. }
+        if matches!(call.callee, tero_core::Callee::Closure(_)) && call.suspends
+    )));
+    assert_eq!(tail_modes(size), [vec![ArgMode::Borrowed, ArgMode::Scalar]]);
+    tero_core::validate(&program).unwrap();
 }

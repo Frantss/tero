@@ -349,3 +349,50 @@ fn lowering_work_scales_with_the_states_and_the_events_of_a_machine() {
         .join()
         .unwrap();
 }
+
+#[test]
+fn machine_failure_routes_check_the_mapper_captures_and_exit() {
+    use tero_core::{Callee, Expr, FailAction, FailExit, MachineOperation, RegionId, Stmt};
+
+    let program = lowered(&SOURCE.replace(
+        "fn main()",
+        r#"type Notice = | Stopped { text: String };
+needs Lamp
+fails Notice
+fn notify(lamp: Address<Lamp>, label: String) -> Int {
+  try Lamp.send(lamp, LampEvent.Toggle) else (_) => Notice.Stopped { text: label };
+  return 1i;
+}
+fn main()"#,
+    ));
+    tero_core::validate(&program).unwrap();
+    for expected in ["captures or evidence", "not enclosing"] {
+        let mut forged = program.clone();
+        let notify = forged
+            .functions
+            .iter_mut()
+            .find(|f| f.name == "notify")
+            .unwrap();
+        let (Stmt::Let { value, .. } | Stmt::Do { value, .. }) =
+            notify.body.statements.last_mut().unwrap();
+        let Expr::Call(call) = value else { panic!() };
+        assert!(matches!(
+            call.callee,
+            Callee::Machine {
+                operation: MachineOperation::Send,
+                ..
+            }
+        ));
+        let FailAction::Map { captures, exit, .. } = &mut call.on_failure[0].action else {
+            panic!()
+        };
+        assert_eq!(captures.len(), 1);
+        if expected == "not enclosing" {
+            *exit = FailExit::Catch(RegionId(99));
+        } else {
+            captures.clear();
+        }
+        let error = tero_core::validate(&forged).unwrap_err();
+        assert!(error.contains(expected), "{error}");
+    }
+}
