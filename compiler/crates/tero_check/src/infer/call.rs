@@ -460,10 +460,10 @@ impl Checker<'_> {
                 (Vec::new(), Vec::new(), never)
             }
             Err(CatchError::NothingToCatch) => {
-                self.report_undecided(
+                self.report(
                     tero_rules::failures::catch::NOTHING,
                     expr.span,
-                    "a catch on a call that can't fail",
+                    "this call can't fail: remove `catch`",
                 );
                 return (T::Error, Vec::new());
             }
@@ -527,10 +527,10 @@ impl Checker<'_> {
             return T::Error;
         }
         if ids.is_empty() {
-            self.report_undecided(
+            self.report(
                 tero_rules::failures::catch::NOTHING,
                 expr.span,
-                "a catch block with nothing that can fail",
+                "nothing in this block can fail: remove `catch`",
             );
             return T::Error;
         }

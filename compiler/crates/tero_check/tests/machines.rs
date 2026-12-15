@@ -385,6 +385,6 @@ fn nonfailing_work_does_not_change_an_ordinary_catch() {
             "effect Fetch { load() -> Bool; }\nneeds Fetch\nfn read() -> Unit {\n  let _ = catch Fetch.load();\n}\n",
             "",
         ),
-        &["[failures.catch.nothing] undecided"],
+        &["[failures.catch.nothing]"],
     );
 }

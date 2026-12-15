@@ -2,7 +2,7 @@
 
 Status: Open.
 
-This annex lists every rule whose status is Open, Draft or On hold: 22 Open and 126 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
+This annex lists every rule whose status is Open, Draft or On hold: 20 Open and 126 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
 
 The column **Blocks a first compiler** is "yes" when a first compiler can't be written without the answer, because the answer is needed for the grammar, names, types, checking of `needs` and `fails`, exhaustiveness, evaluation order, or numbers and strings, and no safe default exists. A first compiler here means one project with no packages, built to C. A Draft rule never blocks, because an implementation may follow its proposal. No rule blocks.
 
@@ -163,9 +163,7 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 
 | Rule | Status | Question or proposal | Blocks a first compiler |
 |---|---|---|---|
-| [failures.try.extra] | Open | Is `try` on a call that can't fail a compile error? | no |
 | [failures.catch.error_type] | Draft | The Result's error type is the one caught failure type, or the union of several. | no |
-| [failures.catch.nothing] | Open | Is `catch` on a call that can't fail a compile error? | no |
 
 ### Chapter 13. Machines
 

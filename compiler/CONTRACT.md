@@ -1848,7 +1848,7 @@ A pass writes only its own fields and never removes another pass's entries.
 - Calls: instantiate the callee's signature (or explicit type arguments); check arguments that aren't function values first, left to right, then the function values ([expressions.function.inferred]). Record a `Use` for every generic callee.
 - Operators: `+ - * /` and unary `-` on `Int`, `Float`, `Decimal` or a brand of one ([expressions.arithmetic.operators], [expressions.arithmetic.brand], [expressions.arithmetic.brand_limits]); `/` takes `NonZero<T>` on the right ([expressions.arithmetic.divisor]); no `+` on `String`. Ordering on the types of [expressions.comparison.ordering]. On a type parameter, arithmetic and ordering are rejected at the definition with those rules ([types.generic.noclass]; question 5). `==` and `!=` on a type parameter add a `ParamObligation` of kind `NoFunctionInside` ([types.generic.equality]).
 - `Never` fits every expected type; nothing else converts.
-- `try` and `catch` use `CallInfo.fails`. The type of a `catch` comes from `catch_result` (frozen, implemented): `NothingToCatch` gives [failures.catch.nothing] undecided; `NotFailedWith` gives [failures.catch.unknown] undecided; `Union` errors give [failures.union.identity].
+- `try` and `catch` use `CallInfo.fails`. The type of a `catch` comes from `catch_result` (frozen, implemented): `try` requires a failure to pass on ([failures.try.extra]). `NothingToCatch` gives [failures.catch.nothing], except that machine work requires `catch` and gives `Result<T, Never>` ([machines.work.cant_fail]). `NotFailedWith` gives [failures.catch.unknown]; `Union` errors give [failures.union.identity].
 - A constant's value is checked in constant mode: only literals, constructors, constants, pure prelude calls, operators and interpolation ([bindings.constant.value]); a field read is still refused; a pure prelude call that can fail needs no mark there ([bindings.constant.compile_time]).
 - At the end of a body every variable has one type, else [types.infer.unresolved] (or [expressions.function.inference_fails] for a function value's parameters, checked where the function value ends).
 
@@ -2787,9 +2787,9 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [capabilities.with.placement] | A | Provisional: `with` is accepted in every block; in handler setup it is a compile error. |
 | [capabilities.with.unused] | N | No diagnostic. |
 | [failures.fail.unreachable] | A | Provisional: a statement after `fail` is a compile error. |
-| [failures.try.extra] | N | No diagnostic. |
+| [failures.try.extra] | A | Provisional: `try` on a call with no failures to pass on is a compile error. |
 | [failures.catch.unknown] | A | Provisional: a type in `catch<...>` that the call can't fail with is a compile error. |
-| [failures.catch.nothing] | R | `catch` on a call that can't fail is rejected, because its error type is undefined. Machine work keeps its own rule, [machines.work.cant_fail]. |
+| [failures.catch.nothing] | A | Provisional: `catch` on a call or block that can't fail is a compile error. Machine work requires `catch` ([machines.work.cant_fail]). |
 | [failures.union.fail] | A | Provisional: `fail` of a union value adds every member to the failures of the function. |
 | [failures.generic.union] | A | Provisional: a union or Never filling a failure type parameter is a compile error at the use. |
 | [failures.generic.report] | A | Provisional: reported at the use, naming the type given for `E`. |

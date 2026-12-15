@@ -316,10 +316,12 @@ failures.try.one_call T7 M2
 failures.keyword.scope T7 M2
 failures.try.one_per_statement T7 M2
 failures.try.pipe T7 M2
+failures.try.extra T7 M3
 failures.handle.only_catch T7 M2
 failures.catch.some T7 M2
 failures.catch.rest T7 M2
 failures.catch.unknown T7 M2
+failures.catch.nothing T7 M3
 failures.union.where T7 M2
 failures.union.members T7 M2
 failures.union.identity T7 M2

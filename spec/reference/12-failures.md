@@ -1,6 +1,6 @@
 # 12. Failures
 
-Status: Open.
+Status: Draft.
 
 This chapter defines failing, the forms that mark and handle failures, and how failures differ from absence and defects. Capabilities, the other kind of effect, are in chapter 11.
 
@@ -142,7 +142,7 @@ fn stop() -> Unit {
 
 ## 12.5 Marking calls with try
 
-Status: Open.
+Status: Provisional.
 
 ```
 MarkedCall = TryExpr | CatchExpr .
@@ -180,7 +180,7 @@ return Notice { customer, invoice };
 
 [failures.try.pipe] **Approved.** In a pipe, `try` and `catch` mark the step they apply to: `|> try Step(%)`.
 
-[failures.try.extra] **Open.** Is `try` on a call that can't fail a compile error?
+[failures.try.extra] **Provisional.** It's a compile error to mark a call that can't fail with `try`. This includes `try` before a `catch` that handles every failure of the call.
 
 [failures.try.precedence] **Approved.** `try` and `catch` bind to the call right after them, tighter than any operator: `try first() + second()` means `(try first()) + second()`.
 
@@ -230,7 +230,7 @@ fn stored_amount(id: InvoiceId) -> Decimal {
 
 ## 12.6 Handling with catch
 
-Status: Open.
+Status: Draft.
 
 ```
 CatchExpr   = CatchCall | CatchBlock .
@@ -266,7 +266,7 @@ let outcome = catch {
 
 [failures.catch.unknown] **Provisional.** A type in `catch<...>` that the call can't fail with is a compile error. Same reason as [failures.try.extra].
 
-[failures.catch.nothing] **Open.** Is `catch` on a call that can't fail a compile error?
+[failures.catch.nothing] **Provisional.** It's a compile error to put `catch` before a call or block that can't fail. Machine work is the exception: it must use `catch` even when the operation can't fail ([machines.work.cant_fail]).
 
 See [types.result.def].
 

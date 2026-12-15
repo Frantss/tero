@@ -290,7 +290,7 @@ Status: Approved.
 
 See [failures.elsewhere.none] and [failures.lambda.no_fail].
 
-[tasks.fail.call_unmarked] **Approved.** A call to `Tasks.all` or `Tasks.first` can't fail, so it needs no mark ([failures.try.marked]). *Note:* whether a mark on it is a compile error is [failures.try.extra].
+[tasks.fail.call_unmarked] **Approved.** A call to `Tasks.all` or `Tasks.first` can't fail, so it needs no mark ([failures.try.marked]). See [failures.try.extra] and [failures.catch.nothing].
 
 ```tero
 // Valid

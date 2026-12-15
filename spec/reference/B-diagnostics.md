@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 465 rules that a program can break, so that each one gets a diagnostic: 428 compile errors and 37 defects at run time. By status, 255 are Approved, 133 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 467 rules that a program can break, so that each one gets a diagnostic: 430 compile errors and 37 defects at run time. By status, 255 are Approved, 135 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -375,10 +375,12 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [failures.keyword.scope] | Approved | compile error | `try` can't stand before a block |
 | [failures.try.one_per_statement] | Approved | compile error | A statement can contain at most one call that can fail |
 | [failures.try.pipe] | Approved | compile error | In a pipe, `try`/`catch` must be placed on the step they apply to: `\ |
+| [failures.try.extra] | Provisional | compile error | `try` must mark a call that can fail |
 | [failures.handle.only_catch] | Approved | compile error | Code must not write handlers for failures; `catch` is the only failure handler |
 | [failures.catch.some] | Approved | compile error | `catch<A>` handles only `A`; several types must be written `catch<A \ |
 | [failures.catch.rest] | Approved | compile error | When `catch<...>` leaves failure types unhandled, the call must also be marked `try`, written `try catch<A> call(...)` with `try` first |
 | [failures.catch.unknown] | Provisional | compile error | catch must not name a type that the call can't fail with |
+| [failures.catch.nothing] | Provisional | compile error | `catch` requires a call or block that can fail, except in machine work |
 | [failures.union.where] | Approved | compile error | A union of sum types may appear only as a Result's error type or in `catch<...>`'s type list |
 | [failures.union.members] | Approved | compile error | Each member of a union must be a sum type |
 | [failures.union.identity] | Provisional | compile error | A union must not name one type more than once |

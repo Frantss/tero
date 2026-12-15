@@ -87,10 +87,10 @@ fn a_failing_call_records_its_failures_and_a_catch_gives_a_result() {
 }
 
 #[test]
-fn a_catch_on_a_call_that_cannot_fail_is_undecided() {
+fn a_catch_on_a_call_that_cannot_fail_is_a_compile_error() {
     rejects(
         "fn safe() -> Int {\n  return 1i;\n}\n\nfn run() -> Int {\n  let outcome = catch safe();\n  return 1i;\n}\n",
-        &["failures.catch.nothing undecided"],
+        &["failures.catch.nothing"],
     );
 }
 

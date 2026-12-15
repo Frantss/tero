@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 995 rules, 529 Approved, 318 Provisional, 126 Draft and 22 Open. None is On hold.
+Every rule ID, in the order of the chapters: 995 rules, 529 Approved, 320 Provisional, 126 Draft and 20 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -640,7 +640,7 @@ Every rule ID, in the order of the chapters: 995 rules, 529 Approved, 318 Provis
 | [failures.keyword.scope] | Approved | 12.5 Marking calls with try |
 | [failures.try.one_per_statement] | Approved | 12.5 Marking calls with try |
 | [failures.try.pipe] | Approved | 12.5 Marking calls with try |
-| [failures.try.extra] | Open | 12.5 Marking calls with try |
+| [failures.try.extra] | Provisional | 12.5 Marking calls with try |
 | [failures.try.precedence] | Approved | 12.5 Marking calls with try |
 | [failures.try.else] | Approved | 12.5 Marking calls with try |
 | [failures.handle.only_catch] | Approved | 12.6 Handling with catch |
@@ -651,7 +651,7 @@ Every rule ID, in the order of the chapters: 995 rules, 529 Approved, 318 Provis
 | [failures.catch.rest] | Approved | 12.6 Handling with catch |
 | [failures.catch.block] | Approved | 12.6 Handling with catch |
 | [failures.catch.unknown] | Provisional | 12.6 Handling with catch |
-| [failures.catch.nothing] | Open | 12.6 Handling with catch |
+| [failures.catch.nothing] | Provisional | 12.6 Handling with catch |
 | [failures.result.data] | Approved | 12.6 Handling with catch |
 | [failures.union.where] | Approved | 12.7 Unions |
 | [failures.union.members] | Approved | 12.7 Unions |
