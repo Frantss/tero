@@ -296,6 +296,7 @@ capabilities.handler.returns_once T7 M2
 capabilities.cleanup.no_fail T7 M2
 capabilities.cleanup.unit T7 M2
 capabilities.cleanup.only_handlers T7 M2
+capabilities.with.region T7 M2
 capabilities.with.handler_needs T7 M2
 capabilities.with.fails T7 M2
 capabilities.with.fails_form T2 M1

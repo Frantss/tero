@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 470 rules that a program can break, so that each one gets a diagnostic: 433 compile errors and 37 defects at run time. By status, 255 are Approved, 138 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 471 rules that a program can break, so that each one gets a diagnostic: 434 compile errors and 37 defects at run time. By status, 256 are Approved, 138 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -350,14 +350,15 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [capabilities.cleanup.no_fail] | Approved | compile error | A cleanup block must not fail; `try` or `fail` in it is a compile error, failing calls must be handled with `catch` |
 | [capabilities.cleanup.unit] | Draft | compile error | A cleanup block must give Unit and end without `return` |
 | [capabilities.cleanup.only_handlers] | Approved | compile error | A `cleanup` block may appear only in handlers |
+| [capabilities.with.region] | Approved | compile error | A function value must not leave the region of a handler it uses, directly or through a capture |
 | [capabilities.with.handler_needs] | Draft | compile error | Each capability a handler needs must be available at the `with` site, via an in-place handler or the enclosing `needs` line |
 | [capabilities.with.fails] | Approved | compile error | Putting a handler with failing setup in place must be marked as able to fail; failures go to the enclosing body |
 | [capabilities.with.fails_form] | Provisional | compile error | A handler whose setup can fail is put in place with with try; try with and catch on with are errors |
 | [capabilities.with.block_value] | Provisional | compile error | A with block used as a statement must end with ; |
 | [capabilities.with.placement] | Provisional | compile error | A with must not stand in handler setup |
 | [capabilities.with.unused] | Provisional | compile error | A handler must not be put in place when nothing in its region uses its capability, unless the capability has no operation and the handler has a `cleanup` block |
-| [capabilities.lambda.escape] | Approved | compile error | A function value stored in a record, a collection or a machine's context or state, or returned from a function, must not use capabilities |
-| [capabilities.lambda.escape_check] | Approved | compile error | A parameter of function type must not be stored or returned; only a function value written in place can be |
+| [capabilities.lambda.escape] | Approved | compile error | A stored or returned function value must not use capabilities. Storage includes a record, variant or collection built by a generic call |
+| [capabilities.lambda.escape_check] | Approved | compile error | A parameter of function type must not be stored, even through a generic call, or returned; only a function value written in place can be |
 | [capabilities.group.not_empty] | Provisional | compile error | A handler group must hold at least one with line |
 
 ## Chapter 12. Failures

@@ -380,7 +380,7 @@ HandlerCall   = handler_name "(" [ ArgumentList ] ")" | MachineRun .
 
 [capabilities.with.setup] **Draft.** The handler's setup runs when the `with` is reached, before any code in its region. Forced by: [capabilities.handler.setup].
 
-[capabilities.with.region] **Approved.** The code that a `with` covers is the handler's region. Every call to the capability's operations made while the region runs uses that handler, including calls made by functions that the region calls, except a call made by a function value written outside the region, which uses the handlers in place where it was written ([expressions.function.effects]).
+[capabilities.with.region] **Approved.** The code that a `with` covers is the handler's region. Every call to the capability's operations made while the region runs uses that handler, including calls made by functions that the region calls, except a call made by a function value written outside the region, which uses the handlers in place where it was written ([expressions.function.effects]). It's a compile error for a function value to leave the region of a handler it uses, directly or through a captured function value. A function value that uses an outer handler may leave the region of an inner handler for the same capability.
 
 [capabilities.with.provides] **Approved.** A body that puts a handler for a capability in place doesn't need that capability for uses inside the region ([capabilities.needs.transitive]).
 
@@ -604,11 +604,11 @@ See [expressions.function.effects].
 
 [capabilities.lambda.receiver] **Draft.** A function that receives a function value and calls it doesn't list the value's capabilities. Forced by: [expressions.function.effects].
 
-[capabilities.lambda.escape] **Approved.** A function value that is stored in a record, a collection, or a machine's context or state, or that is returned from a function, must use no capabilities.
+[capabilities.lambda.escape] **Approved.** A function value stored in a record, a variant, a collection or a machine's context or state, or returned from a function, must use no capabilities. A generic call that puts an argument or the result of a callback in such a container stores that value, even if the caller keeps the container only in a local binding.
 
 [capabilities.lambda.tasks] **Approved.** Function values run by `Tasks.all`, `Tasks.first` and `Tasks.within` aren't stored. They finish inside that call (chapter 14), so they use the handlers in place where they are written.
 
-[capabilities.lambda.escape_check] **Approved.** Only a function value written at the place where it is stored or returned can be stored or returned. A parameter of function type can be called and passed as an argument. Storing it in a record, a collection, or a machine's context or state, or returning it, is a compile error. An implementation checks this and [capabilities.lambda.escape] inside one function, with no whole-program analysis.
+[capabilities.lambda.escape_check] **Approved.** Only a function value written at the place where it is stored or returned can be stored or returned. A parameter of function type can be called and passed as an argument. It's a compile error to store it, including through a generic call ([capabilities.lambda.escape]), or to return it. A generic call that gives the argument back as the type parameter itself does not store it. The caller may call the function value inside the region of each handler it uses ([capabilities.with.region]). An implementation must check this rule and [capabilities.lambda.escape] inside one function, with no whole-program analysis.
 
 The next example uses `quote` from chapter 14.
 

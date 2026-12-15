@@ -509,7 +509,7 @@ ValueParameter = snake_name | "_" .
 
 [expressions.function.capture] **Approved.** A function value can use the values in scope where it is written. Values are immutable, so a captured value never changes.
 
-[expressions.function.effects] **Approved.** A function value can use capabilities. Its capabilities belong to where it is written. The body that holds the function value lists them in its own `needs` line, unless a handler for a capability is in place there. The function value uses the handlers in place where it is written, not where it is called. This holds for function values given to `Tasks.all`, `Tasks.first` and `Tasks.within`. A function value can't fail: it handles every call that can fail with `catch` and returns data, such as a Result ([failures.lambda.no_fail]).
+[expressions.function.effects] **Approved.** A function value can use capabilities. Its capabilities belong to where it is written. The body that holds the function value lists them in its own `needs` line, unless a handler for a capability is in place there. The function value uses the handlers in place where it is written, not where it is called. Passing the value through another call does not change those handlers ([capabilities.with.region]). This holds for function values given to `Tasks.all`, `Tasks.first` and `Tasks.within`. A function value can't fail: it handles every call that can fail with `catch` and returns data, such as a Result ([failures.lambda.no_fail]).
 
 See [failures.lambda.receiver], [capabilities.lambda.escape], [capabilities.lambda.escape_check], [names.scope.function_value] and [types.function.effects].
 
