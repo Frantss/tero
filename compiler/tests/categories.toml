@@ -780,7 +780,7 @@ target = "tero_web/failures"
 categories = ["failures"]
 
 [[unit]]
-target = "tero_web/expect_equal"
+target = "tero_web/expect_checks"
 categories = ["failures"]
 
 [[unit]]
@@ -1532,7 +1532,7 @@ tags = ["correctness"]
 target = "tero_web/failures"
 tags = ["correctness"]
 [[kind]]
-target = "tero_web/expect_equal"
+target = "tero_web/expect_checks"
 tags = ["correctness"]
 [[kind]]
 target = "tero_web/machines"

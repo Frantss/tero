@@ -4,6 +4,7 @@ use tero_library::IntrinsicFunction;
 use wasm_encoder::{BlockType, ValType};
 
 use crate::EmitError;
+use crate::expect::Check;
 use crate::function::FunctionEmitter;
 use crate::layout::Repr;
 
@@ -47,7 +48,10 @@ impl FunctionEmitter<'_, '_> {
                     .i64_and();
                 Ok(Some(Repr::Int))
             }
-            F::ExpectEqual => self.expect_equal(call),
+            F::ExpectEqual => self.expect_check(call, Check::Equal),
+            F::ExpectNotEqual => self.expect_check(call, Check::NotEqual),
+            F::ExpectAtMost => self.expect_check(call, Check::AtMost),
+            F::ExpectAtLeast => self.expect_check(call, Check::AtLeast),
             F::ArrayGet => self.array_get(call, site).map(Some),
             F::ArrayRange => {
                 self.operand(&args[0])?;

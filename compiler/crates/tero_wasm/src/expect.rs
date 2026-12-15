@@ -7,21 +7,63 @@ use crate::function::FunctionEmitter;
 use crate::layout::Repr;
 use crate::program::memory_argument;
 
-const UNSUPPORTED_TYPE: &str = "Expect.equal on a type other than Int, Bool and String";
+#[derive(Clone, Copy)]
+pub(crate) enum Check {
+    Equal,
+    NotEqual,
+    AtMost,
+    AtLeast,
+}
+
+impl Check {
+    fn name(self) -> &'static str {
+        match self {
+            Check::Equal => "Expect.equal",
+            Check::NotEqual => "Expect.not_equal",
+            Check::AtMost => "Expect.at_most",
+            Check::AtLeast => "Expect.at_least",
+        }
+    }
+
+    fn unsupported_type(self) -> &'static str {
+        match self {
+            Check::Equal => "Expect.equal on a type other than Int, Bool and String",
+            Check::NotEqual => "Expect.not_equal on a type other than Int, Bool and String",
+            Check::AtMost => "Expect.at_most on a type other than Int and String",
+            Check::AtLeast => "Expect.at_least on a type other than Int and String",
+        }
+    }
+
+    fn accepts(self, kind: &TypeKind) -> bool {
+        match self {
+            Check::Equal | Check::NotEqual => {
+                matches!(kind, TypeKind::Int | TypeKind::Bool | TypeKind::String)
+            }
+            Check::AtMost | Check::AtLeast => matches!(kind, TypeKind::Int | TypeKind::String),
+        }
+    }
+}
 
 impl FunctionEmitter<'_, '_> {
-    pub(crate) fn expect_equal(&mut self, call: &Call) -> Result<Option<Repr>, EmitError> {
+    pub(crate) fn expect_check(
+        &mut self,
+        call: &Call,
+        check: Check,
+    ) -> Result<Option<Repr>, EmitError> {
+        let name = check.name();
         let [actual, expected] = call.args.as_slice() else {
-            return Err(EmitError::Internal(
-                "Expect.equal takes two arguments".to_string(),
-            ));
+            return Err(EmitError::Internal(format!("{name} takes two arguments")));
         };
-        let ty = self.compared_type(call)?;
-        let route = call.on_failure.first().ok_or_else(|| {
-            EmitError::Internal("Expect.equal has no route for its failure".to_string())
-        })?;
+        let ty = self.compared_type(call, check)?;
+        let route = call
+            .on_failure
+            .first()
+            .ok_or_else(|| EmitError::Internal(format!("{name} has no route for its failure")))?;
         let site = self.emitter.site(call.span);
-        let equal = self.emitter.equal_function(ty, call.span);
+        let decide = match check {
+            Check::Equal | Check::NotEqual => self.emitter.equal_function(ty, call.span),
+            Check::AtMost | Check::AtLeast => self.emitter.compare_function(ty, call.span),
+        };
         let render = self.emitter.literal_text_function(ty, call.span);
         let mismatch = self.emitter.variant_named(route.failure, "Mismatch")?;
         let layout = self.variant_layout(route.failure, mismatch)?;
@@ -38,7 +80,20 @@ impl FunctionEmitter<'_, '_> {
 
         self.restore_values(&actual_values);
         self.restore_values(&expected_values);
-        self.ins().call(equal).if_(BlockType::Result(ValType::I32));
+        self.ins().call(decide);
+        match check {
+            Check::Equal => {}
+            Check::NotEqual => {
+                self.ins().i32_eqz();
+            }
+            Check::AtMost => {
+                self.ins().i32_const(1).i32_lt_s();
+            }
+            Check::AtLeast => {
+                self.ins().i32_const(-1).i32_gt_s();
+            }
+        }
+        self.ins().if_(BlockType::Result(ValType::I32));
         self.depth += 1;
         self.ins().i32_const(status::READY).else_();
         let registers = self.emitter.globals.registers;
@@ -76,22 +131,20 @@ impl FunctionEmitter<'_, '_> {
         Ok(Some(Repr::Empty))
     }
 
-    fn compared_type(&self, call: &Call) -> Result<TypeId, EmitError> {
+    fn compared_type(&self, call: &Call, check: Check) -> Result<TypeId, EmitError> {
         let [ty] = call.type_args.as_slice() else {
-            return Err(EmitError::Internal(
-                "Expect.equal has one type argument".to_string(),
-            ));
+            return Err(EmitError::Internal(format!(
+                "{} has one type argument",
+                check.name()
+            )));
         };
-        match self.emitter.program.type_def(*ty).kind {
-            TypeKind::Int | TypeKind::Bool | TypeKind::String => Ok(*ty),
-            _ => Err(self.expect_unsupported(call)),
-        }
-    }
-
-    fn expect_unsupported(&self, call: &Call) -> EmitError {
-        EmitError::NotImplemented {
-            feature: UNSUPPORTED_TYPE,
-            span: Some(call.span),
+        if check.accepts(&self.emitter.program.type_def(*ty).kind) {
+            Ok(*ty)
+        } else {
+            Err(EmitError::NotImplemented {
+                feature: check.unsupported_type(),
+                span: Some(call.span),
+            })
         }
     }
 }
