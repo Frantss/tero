@@ -68,6 +68,10 @@ fn digits_at(bytes: &[u8], at: usize, count: usize) -> Option<u32> {
     })
 }
 
+fn extended_year_at(bytes: &[u8], at: usize) -> bool {
+    matches!(bytes.get(at), Some(b'+' | b'-')) && digits_at(bytes, at + 1, 6).is_some()
+}
+
 fn literal_run_end(bytes: &[u8], from: usize) -> usize {
     let mut end = from;
     while let Some(byte) = bytes.get(end) {
@@ -123,7 +127,7 @@ impl Reader<'_> {
         let mut cursor = at + 5;
         let mut second = 0;
         let mut nanosecond = 0;
-        if bytes.get(cursor) == Some(&b':') {
+        if bytes.get(cursor) == Some(&b':') && digits_at(bytes, cursor + 1, 2).is_some() {
             let Some(value) = digits_at(bytes, cursor + 1, 2) else {
                 return Err(malformed());
             };
@@ -199,8 +203,7 @@ impl Reader<'_> {
     }
 }
 
-fn checked_date(year: u32, month: u32, day: u32) -> Result<CalendarDate, String> {
-    let year = year as i32;
+fn checked_date(year: i32, month: u32, day: u32) -> Result<CalendarDate, String> {
     let Some(length) = u8::try_from(month)
         .ok()
         .and_then(|month| days_in_month(year, month))
@@ -215,12 +218,27 @@ fn checked_date(year: u32, month: u32, day: u32) -> Result<CalendarDate, String>
             MONTH_NAMES[month as usize - 1]
         ));
     }
-    Ok(CalendarDate {
+    let date = CalendarDate {
         year,
         month: month as u8,
         day: day as u8,
-    })
+    };
+    if (year, month, day) < EARLIEST_DATE || (year, month, day) > LATEST_DATE {
+        return Err(format!(
+            "{year:+07}-{month:02}-{day:02} is outside the dates of Temporal, {:+07}-{:02}-{:02} to {:+07}-{:02}-{:02}",
+            EARLIEST_DATE.0,
+            EARLIEST_DATE.1,
+            EARLIEST_DATE.2,
+            LATEST_DATE.0,
+            LATEST_DATE.1,
+            LATEST_DATE.2
+        ));
+    }
+    Ok(date)
 }
+
+const EARLIEST_DATE: (i32, u32, u32) = (-271_821, 4, 19);
+const LATEST_DATE: (i32, u32, u32) = (275_760, 9, 13);
 
 fn checked_clock(clock: &RawClock) -> Result<TimeOfDay, String> {
     if clock.hour > 23 {
@@ -272,17 +290,29 @@ fn parse_time(text: &str, start: usize) -> Result<(TimeValue, usize), Failure> {
     let mut clock = None;
     let mut offset = None;
     let mut cursor;
-    if digits_at(bytes, body, 4).is_some() && bytes.get(body + 4) == Some(&b'-') {
+    let year_length = if extended_year_at(bytes, body) { 7 } else { 4 };
+    let year = if year_length == 7 {
+        let magnitude = digits_at(bytes, body + 1, 6).map(|digits| digits as i32);
+        magnitude.map(|digits| if bytes[body] == b'-' { -digits } else { digits })
+    } else {
+        digits_at(bytes, body, 4).map(|digits| digits as i32)
+    };
+    if year.is_some() && bytes.get(body + year_length) == Some(&b'-') {
         let (Some(year), Some(month), Some(day), Some(b'-')) = (
-            digits_at(bytes, body, 4),
-            digits_at(bytes, body + 5, 2),
-            digits_at(bytes, body + 8, 2),
-            bytes.get(body + 7).copied(),
+            year,
+            digits_at(bytes, body + year_length + 1, 2),
+            digits_at(bytes, body + year_length + 4, 2),
+            bytes.get(body + year_length + 3).copied(),
         ) else {
             return Err(reader.only_forms("isn't a time literal form: a date is `yyyy-mm-dd`"));
         };
+        if year_length == 7 && (0..=9999).contains(&year) {
+            return Err(reader.only_forms(
+                "isn't a time literal form: a year from 0000 to 9999 is written with four digits and no sign",
+            ));
+        }
         date = Some((year, month, day));
-        cursor = body + 10;
+        cursor = body + year_length + 6;
         match bytes.get(cursor) {
             Some(b'T') => {
                 let (value, after_clock) = reader.clock(cursor + 1)?;
@@ -378,7 +408,7 @@ pub(crate) fn scan_time(text: &str, start: usize) -> Scanned {
     let body = start + 1;
     let signed_year = matches!(bytes.get(body), Some(b'+' | b'-'))
         && bytes.get(body + 1).is_some_and(u8::is_ascii_digit);
-    if signed_year {
+    if signed_year && !extended_year_at(bytes, body) {
         let end = literal_run_end(bytes, body + 1);
         return Scanned {
             end,
@@ -387,20 +417,20 @@ pub(crate) fn scan_time(text: &str, start: usize) -> Scanned {
                 start,
                 end,
                 format!(
-                    "`{}` isn't a time literal form: a year has four digits and no sign",
+                    "`{}` isn't a time literal form: a year with a sign has six digits, and a year without one has four",
                     &text[start..end]
                 ),
             )),
         };
     }
-    if !bytes.get(body).is_some_and(u8::is_ascii_digit) {
+    if !signed_year && !bytes.get(body).is_some_and(u8::is_ascii_digit) {
         return Scanned {
             end: literal_run_end(bytes, body),
             outcome: Err(Rejection::broken(
                 lexical::time::AT_DIGIT,
                 start,
                 body,
-                "`@` starts a time literal, so a digit must follow it directly",
+                "`@` starts a time literal, so a digit, or a sign and a digit, must follow it directly",
             )),
         };
     }

@@ -469,3 +469,31 @@ fn main() -> ExitCode {
         0,
     );
 }
+
+const EXTENDED_YEARS: &str = r#"from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode {
+  with native_console();
+  let last = @+275760-09-13;
+  let before = @-000001-01-01;
+  let days = #{ @2026-12-14: "kept", @+010000-01-01: "far" };
+  Console.print("{last} {before}");
+  let far = match Map.get(days, @+010000-01-01) {
+    Option.Some { value } => value,
+    Option.None => "none",
+  };
+  Console.print(far);
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn a_year_outside_0000_to_9999_is_a_literal_and_prints_with_a_sign_and_six_digits() {
+    assert_runs(
+        "extended-years",
+        EXTENDED_YEARS,
+        &["+275760-09-13 -000001-01-01", "far"],
+        &[],
+        0,
+    );
+}

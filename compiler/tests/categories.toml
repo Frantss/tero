@@ -794,7 +794,7 @@ categories = ["numbers-text.text"]
 
 [[unit]]
 target = "tero_web/times"
-cases = "^(literals_of)"
+cases = "^(literals_of|a_year_outside)"
 categories = ["time.literals"]
 
 [[unit]]

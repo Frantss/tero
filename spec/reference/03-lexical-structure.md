@@ -459,7 +459,7 @@ Status: Draft.
 
 ```
 time_lit    = "@" ( date_text [ "T" clock_text [ utc_offset ] ] | clock_text ) .
-date_text   = digit digit digit digit "-" digit digit "-" digit digit .
+date_text   = ( digit digit digit digit | ( "+" | "-" ) digit digit digit digit digit digit ) "-" digit digit "-" digit digit .
 clock_text  = digit digit ":" digit digit [ ":" digit digit [ "." digit { digit } ] ] .
 utc_offset  = "Z" | ( "+" | "-" ) digit digit ":" digit digit .
 ```
@@ -479,9 +479,11 @@ utc_offset  = "Z" | ( "+" | "-" ) digit digit ":" digit digit .
 
 [lexical.time.fraction] **Draft.** The fraction of a second has 1 to 9 digits. More digits are a compile error. Forced by: the smallest unit is the nanosecond ([prelude.time.range]).
 
-[lexical.time.forms_only] **Draft.** A time literal has only the forms of `time_lit`. The other forms that Temporal reads, such as `20261214`, a year with a sign and six digits, or a space in place of `T`, are written as text given to a `from` function (chapter 17). Forced by: an implementation must find where a literal ends.
+[lexical.time.extended_year] **Provisional.** A year outside 0000 to 9999 is written with a sign and six digits, as in `@+275760-09-13` and `@-000001-01-01`, the form of [prelude.time.text]. A year of four digits has no sign.
 
-[lexical.time.at_digit] **Draft.** `@` outside a string or a comment always starts a time literal. `@` not followed directly by a digit is a compile error. Forced by: [lexical.time.form], and `@` has no other use outside strings. A package path is inside a string (chapter 4).
+[lexical.time.forms_only] **Draft.** A time literal has only the forms of `time_lit`. The other forms that Temporal reads, such as `20261214` or a space in place of `T`, are written as text given to a `from` function (chapter 17). A `:` right after a time literal is not part of it unless two digits follow it as the seconds of a clock, so `#{ @2026-12-14: 1i }` is a map entry. Forced by: an implementation must find where a literal ends.
+
+[lexical.time.at_digit] **Draft.** `@` outside a string or a comment always starts a time literal. `@` not followed directly by a digit, or by `+` or `-` and a digit, is a compile error. Forced by: [lexical.time.form], and `@` has no other use outside strings. A package path is inside a string (chapter 4).
 
 ```tero
 // Valid
@@ -489,6 +491,8 @@ let due_date = @2026-12-14;
 let opens = @09:00;
 let meeting = @2026-12-14T09:00;
 let sent_at = @2026-12-14T08:00:00Z;
+let last_day = @+275760-09-13;
+let before_year_zero = @-000001-01-01;
 ```
 
 ```tero

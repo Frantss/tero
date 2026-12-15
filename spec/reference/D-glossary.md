@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 993 rules, 529 Approved, 261 Provisional, 125 Draft and 78 Open. None is On hold.
+Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 262 Provisional, 125 Draft and 78 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -170,6 +170,7 @@ Every rule ID, in the order of the chapters: 993 rules, 529 Approved, 261 Provis
 | [lexical.time.checked] | Approved | 3.13 Time literals |
 | [lexical.time.no_zoned] | Approved | 3.13 Time literals |
 | [lexical.time.fraction] | Draft | 3.13 Time literals |
+| [lexical.time.extended_year] | Provisional | 3.13 Time literals |
 | [lexical.time.forms_only] | Draft | 3.13 Time literals |
 | [lexical.time.at_digit] | Draft | 3.13 Time literals |
 | [modules.module.folder] | Approved | 4.1 Modules and files |

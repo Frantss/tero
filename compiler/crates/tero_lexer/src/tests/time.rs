@@ -173,6 +173,8 @@ fn other_iso_forms_break_time_forms_only() {
         "@2026-12-14T0900",
         "@2026-12-14T09:00+0100",
         "@+002026-12-14T09:00",
+        "@-000000-01-01",
+        "@+27576-09-13",
         "@12",
         "@2026-12-14T09:00:30x",
     ] {
@@ -244,4 +246,41 @@ fn second_sixty_is_read_as_second_fifty_nine_as_temporal_reads_it() {
         single_kind("@2016-12-31T23:59:60Z"),
         single_kind("@2016-12-31T23:59:59Z")
     );
+}
+
+#[test]
+fn a_year_outside_0000_to_9999_has_a_sign_and_six_digits() {
+    assert_eq!(
+        single_kind("@+275760-09-13"),
+        TokenKind::Time(TimeValue::Date(date(275_760, 9, 13)))
+    );
+    assert_eq!(
+        single_kind("@-000001-01-01"),
+        TokenKind::Time(TimeValue::Date(date(-1, 1, 1)))
+    );
+    assert_eq!(
+        single_kind("@-271821-04-19"),
+        TokenKind::Time(TimeValue::Date(date(-271_821, 4, 19)))
+    );
+    assert!(matches!(
+        single_kind("@+010000-01-01T09:00"),
+        TokenKind::Time(TimeValue::DateTime(..))
+    ));
+    rejected_with("@+275760-09-14", lexical::time::CHECKED);
+    rejected_with("@-271821-04-18", lexical::time::CHECKED);
+}
+
+#[test]
+fn a_colon_right_after_a_time_literal_is_not_part_of_it() {
+    for text in [
+        "@2026-12-14:",
+        "@09:00:",
+        "@2026-12-14T09:00:",
+        "@09:00:30:",
+    ] {
+        let tokens = kinds(text);
+        assert_eq!(tokens.len(), 2, "{text}: {tokens:?}");
+        assert!(matches!(tokens[0], TokenKind::Time(_)), "{text}");
+        assert_eq!(tokens[1], TokenKind::Punct(Punct::Colon), "{text}");
+    }
 }

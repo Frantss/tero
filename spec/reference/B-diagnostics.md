@@ -42,7 +42,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [lexical.time.no_zoned] | Approved | compile error | A time literal must not have a time zone in brackets; ZonedDateTime has no literal |
 | [lexical.time.fraction] | Draft | compile error | The fraction of a second in a time literal must have 1 to 9 digits |
 | [lexical.time.forms_only] | Draft | compile error | A time literal must use only the forms of `time_lit` |
-| [lexical.time.at_digit] | Draft | compile error | `@` outside a string or a comment must be followed directly by a digit |
+| [lexical.time.at_digit] | Draft | compile error | `@` outside a string or a comment must be followed directly by a digit, or by a sign and a digit |
 
 ## Chapter 4. Modules and projects
 

@@ -42,7 +42,7 @@ multi_line_char = /* any character except "`" and "{" */ .
 interpolation = "{" field_path "}" .
 field_path    = snake_name { "." snake_name } .
 time_lit    = "@" ( date_text [ "T" clock_text [ utc_offset ] ] | clock_text ) .
-date_text   = digit digit digit digit "-" digit digit "-" digit digit .
+date_text   = ( digit digit digit digit | ( "+" | "-" ) digit digit digit digit digit digit ) "-" digit digit "-" digit digit .
 clock_text  = digit digit ":" digit digit [ ":" digit digit [ "." digit { digit } ] ] .
 utc_offset  = "Z" | ( "+" | "-" ) digit digit ":" digit digit .
 binary_op     = "+" | "-" | "*" | "/" | "==" | "!=" | "<" | "<=" | ">" | ">=" | "and" | "or" .
