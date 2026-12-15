@@ -1270,6 +1270,44 @@ fn a_suite_case_takes_the_parameters_of_its_suite() {
 }
 
 #[test]
+fn a_suite_case_parameter_local_has_a_type_in_range() {
+    let mut program = program_with_suite(vec![("n", INT)], vec![int(1)]);
+    program.functions[1].locals[0].ty = TypeId(u32::MAX);
+    refused(
+        &program,
+        "suite case parameter: type 4294967295 is out of range",
+    );
+}
+
+#[test]
+fn a_check_of_a_suspending_suite_suspends_the_test() {
+    let mut program = program_with_suite(vec![("n", INT)], vec![int(1)]);
+    program.functions[1].suspends = true;
+    refused(&program, "suspends but the function says it does not");
+    program.functions[2].suspends = true;
+    validate(&program).unwrap();
+}
+
+#[test]
+fn a_check_of_a_suspending_suite_suspends_the_suite_case() {
+    let mut program = program_with_suite(vec![("n", INT)], vec![int(1)]);
+    program.functions[1].suspends = true;
+    program.functions[2].kind = FunctionKind::SuiteCase;
+    program.tests.clear();
+    program.suites.push(SuiteDef {
+        name: "Outer".into(),
+        params: vec![],
+        cases: vec![SuiteCase {
+            name: "o".into(),
+            function: FunctionId(2),
+        }],
+    });
+    refused(&program, "suspends but the function says it does not");
+    program.functions[2].suspends = true;
+    validate(&program).unwrap();
+}
+
+#[test]
 fn only_a_test_or_a_suite_case_checks_a_suite() {
     let mut program = program_with_suite(vec![("n", INT)], vec![int(1)]);
     program.functions[2].kind = FunctionKind::Declared;

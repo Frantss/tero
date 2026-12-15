@@ -236,6 +236,9 @@ impl Validator<'_> {
                 }
                 for (param, expected) in function.params.iter().zip(&suite.params) {
                     let actual = function.locals.get(param.0 as usize).map(|local| local.ty);
+                    if let Some(actual) = actual {
+                        self.type_in_range(actual, "suite case parameter")?;
+                    }
                     if !actual.is_some_and(|actual| self.compatible(actual, *expected)) {
                         return fail(format!(
                             "suite {}: the case {:?} takes a parameter of another type than the suite",
@@ -592,7 +595,9 @@ impl Validator<'_> {
             return fail("the body yields a type other than the function result");
         }
         if context.needs_suspension && !function.suspends {
-            return fail("a call, with or mapper suspends but the function says it does not");
+            return fail(
+                "a call, with, check or mapper suspends but the function says it does not",
+            );
         }
         Ok(())
     }
@@ -1604,6 +1609,12 @@ impl Validator<'_> {
                 for (argument, param) in args.iter().zip(&definition.params) {
                     self.operand_is(context, argument, *param, "check argument")?;
                 }
+                context.needs_suspension |= definition.cases.iter().any(|case| {
+                    self.program
+                        .functions
+                        .get(case.function.0 as usize)
+                        .is_some_and(|function| function.suspends)
+                });
                 Ok(None)
             }
             Expr::Undecided {
