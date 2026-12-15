@@ -1,0 +1,34 @@
+from "@tero/host" import { Console, native_console };
+type L = | Nil | Cons { head: Int, tail: L };
+fn show(l: L, acc: String) -> String { return match l { L.Nil => acc, L.Cons { head, tail } => show(tail, "{acc}{head},") }; }
+fn build(n: Int, acc: L) -> L { return match n { 0i => acc, _ => build(n - 1i, L.Cons { head: n, tail: acc }) }; }
+fn s(l: L) -> String { return show(l, ""); }
+let r0 = [1i];
+let r1 = [r0, r0];
+let r2 = [r1, r1];
+let r3 = [r2, r2];
+let r4 = [r3, r3];
+let r5 = [r4, r4];
+let r6 = [r5, r5];
+let r7 = [r6, r6];
+let r8 = [r7, r7];
+let r9 = [r8, r8];
+let r10 = [r9, r9];
+let r11 = [r10, r10];
+let r12 = [r11, r11];
+let r13 = [r12, r12];
+let r14 = [r13, r13];
+let r15 = [r14, r14];
+let r16 = [r15, r15];
+let r17 = [r16, r16];
+let r18 = [r17, r17];
+let r19 = [r18, r18];
+let r20 = [r19, r19];
+let r21 = [r20, r20];
+let r22 = [r21, r21];
+fn main() -> ExitCode {
+  with native_console();
+  let b = Array.length(r22);
+  Console.print("{b}");
+  return ExitCode.Success;
+}

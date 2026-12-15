@@ -1,0 +1,15 @@
+from "@tero/host" import { Console, native_console };
+type L = | Nil | Cons { head: Int, tail: L };
+fn show(l: L, acc: String) -> String { return match l { L.Nil => acc, L.Cons { head, tail } => show(tail, "{acc}{head},") }; }
+fn build(n: Int, acc: L) -> L { return match n { 0i => acc, _ => build(n - 1i, L.Cons { head: n, tail: acc }) }; }
+fn s(l: L) -> String { return show(l, ""); }
+fn main() -> ExitCode {
+  with native_console();
+  let a = build(1_000_000i, L.Nil);
+  let b = build(1_000_000i, L.Nil);
+  let same = a == b;
+  let s1 = Set.insert(Set.empty<L>(), a);
+  let has = Set.contains(s1, b);
+  Console.print("{same} {has}");
+  return ExitCode.Success;
+}

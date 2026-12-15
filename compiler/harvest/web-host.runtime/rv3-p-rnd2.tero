@@ -1,0 +1,13 @@
+from "@tero/host" import { Console, native_console };
+fn step(seed: Int) -> Int { return Int.remainder(seed * 1_103_515_245i + 12_345i, 2_147_483_648i); }
+fn go(n: Int, seed: Int, m: Map<Int, String>, total: Int) -> Int {
+  return match n { 0i => total + Int.sum(Array.map(Map.values(m), (a) => String.length(a))), _ => {
+    let s1 = step(seed);
+    let size = match Int.remainder(s1, 3i) { 0i => Int.remainder(s1, 400_000i), _ => Int.remainder(s1, 7i) };
+    let junk = Array.repeat("ab", Int.remainder(step(s1), 9_000i));
+    let j = String.length(String.join(junk, "c"));
+    let key = Int.remainder(s1, 4i);
+    return go(n - 1i, step(s1), Map.insert(m, key, String.repeat("z", size)), total + j);
+  } };
+}
+fn main() -> ExitCode { with native_console(); let r = go(2_000i, 7i, Map.empty(), 0i); Console.print("{r}"); return ExitCode.Success; }

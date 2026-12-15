@@ -1,0 +1,15 @@
+from "@tero/host" import { Console, native_console };
+
+type L = | Nil | Cons { head: Int, tail: L };
+type Bad = | Deep { list: L };
+fn build(n: Int, acc: L) -> L { return match n { 0i => acc, _ => build(n - 1i, L.Cons { head: n, tail: acc }) }; }
+fn len(l: L, k: Int) -> Int { return match l { L.Nil => k, L.Cons { head: _, tail } => len(tail, k + 1i) }; }
+fn wrap(n: Int) -> L { let l = build(n, L.Nil); let junk = Array.range(0i, 10i); return match Array.length(junk) { 10i => l, _ => L.Nil }; }
+fails Bad
+fn thrower(n: Int) -> Int { let _ = Array.range(0i, 10i); let l = build(n, L.Nil); fail Bad.Deep { list: l }; }
+
+fn main() -> ExitCode {
+  with native_console();
+let a = build(1_000_000i, L.Nil); let b = build(1_000_000i, L.Nil); let e = a == b; Console.print("{e}");
+  return ExitCode.Success;
+}

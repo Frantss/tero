@@ -1,0 +1,15 @@
+from "@tero/host" import { Console, native_console };
+
+fn count(n: Int, acc: Int) -> Int {
+  return match n == 0i {
+    true => acc,
+    false => count(n - 1i, acc + 1i),
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let total = count(10_000_000i, 0i);
+  Console.print("{total}");
+  return ExitCode.Success;
+}

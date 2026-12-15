@@ -1,0 +1,13 @@
+from "@tero/host" import { Console, native_console };
+type L = | Nil | Cons { head: Int, tail: L };
+fn show(l: L, acc: String) -> String { return match l { L.Nil => acc, L.Cons { head, tail } => show(tail, "{acc}{head},") }; }
+fn build(n: Int, acc: L) -> L { return match n { 0i => acc, _ => build(n - 1i, L.Cons { head: n, tail: acc }) }; }
+fn s(l: L) -> String { return show(l, ""); }
+fn len(l: L, k: Int) -> Int { return match l { L.Nil => k, L.Cons { head: _, tail } => len(tail, k + 1i) }; }
+fn main() -> ExitCode {
+  with native_console();
+  let a = build(1_000_000i, L.Nil);
+  let k = len(a, 0i);
+  Console.print("{k}");
+  return ExitCode.Success;
+}

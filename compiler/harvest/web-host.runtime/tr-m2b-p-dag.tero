@@ -1,0 +1,68 @@
+from "@tero/host" import { Console, native_console };
+
+type Tree = | Leaf { name: String } | Branch { a: Tree, b: Tree };
+fn make(n: Int) -> Tree {
+  let t0 = Tree.Leaf { name: "leaf {n}" };
+  let t1 = Tree.Branch { a: t0, b: t0 };
+  let t2 = Tree.Branch { a: t1, b: t1 };
+  let t3 = Tree.Branch { a: t2, b: t2 };
+  let t4 = Tree.Branch { a: t3, b: t3 };
+  let t5 = Tree.Branch { a: t4, b: t4 };
+  let t6 = Tree.Branch { a: t5, b: t5 };
+  let t7 = Tree.Branch { a: t6, b: t6 };
+  let t8 = Tree.Branch { a: t7, b: t7 };
+  let t9 = Tree.Branch { a: t8, b: t8 };
+  let t10 = Tree.Branch { a: t9, b: t9 };
+  let t11 = Tree.Branch { a: t10, b: t10 };
+  let t12 = Tree.Branch { a: t11, b: t11 };
+  let t13 = Tree.Branch { a: t12, b: t12 };
+  let t14 = Tree.Branch { a: t13, b: t13 };
+  let t15 = Tree.Branch { a: t14, b: t14 };
+  let t16 = Tree.Branch { a: t15, b: t15 };
+  let t17 = Tree.Branch { a: t16, b: t16 };
+  let t18 = Tree.Branch { a: t17, b: t17 };
+  let t19 = Tree.Branch { a: t18, b: t18 };
+  let t20 = Tree.Branch { a: t19, b: t19 };
+  let t21 = Tree.Branch { a: t20, b: t20 };
+  let t22 = Tree.Branch { a: t21, b: t21 };
+  let t23 = Tree.Branch { a: t22, b: t22 };
+  let t24 = Tree.Branch { a: t23, b: t23 };
+  let t25 = Tree.Branch { a: t24, b: t24 };
+  let t26 = Tree.Branch { a: t25, b: t25 };
+  let t27 = Tree.Branch { a: t26, b: t26 };
+  let t28 = Tree.Branch { a: t27, b: t27 };
+  let t29 = Tree.Branch { a: t28, b: t28 };
+  let t30 = Tree.Branch { a: t29, b: t29 };
+  let t31 = Tree.Branch { a: t30, b: t30 };
+  let t32 = Tree.Branch { a: t31, b: t31 };
+  let t33 = Tree.Branch { a: t32, b: t32 };
+  let t34 = Tree.Branch { a: t33, b: t33 };
+  let t35 = Tree.Branch { a: t34, b: t34 };
+  let t36 = Tree.Branch { a: t35, b: t35 };
+  let t37 = Tree.Branch { a: t36, b: t36 };
+  let t38 = Tree.Branch { a: t37, b: t37 };
+  let t39 = Tree.Branch { a: t38, b: t38 };
+  let t40 = Tree.Branch { a: t39, b: t39 };
+  return t40;
+}
+fn walk(t: Tree, side: Bool, k: Int) -> String {
+  return match t {
+    Tree.Leaf { name } => { let s = "{name}/{k}"; return s; },
+    Tree.Branch { a, b } => walk(match side { true => a, false => b }, side, k + 1i),
+  };
+}
+fn spin(n: Int, t: Tree, olds: Array<Tree>) -> Array<Tree> {
+  return match n {
+    0i => Array.append(olds, t),
+    _ => spin(n - 1i, Tree.Branch { a: t, b: make(n) }, Array.append(olds, t)),
+  };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let all = spin(30i, make(0i), []);
+  let w = String.join(Array.map(all, (t) => walk(t, false, 0i)), " ");
+  let first = walk(Option.value_or(Array.last(all), make(99i)), true, 0i);
+  Console.print(w);
+  Console.print(first);
+  return ExitCode.Success;
+}

@@ -1,0 +1,21 @@
+fn even(n: Int) -> Bool {
+  return match n == 0i {
+    true => true,
+    false => odd(n - 1i),
+  };
+}
+
+fn odd(n: Int) -> Bool {
+  return match n == 0i {
+    true => false,
+    false => even(n - 1i),
+  };
+}
+
+fn main() -> ExitCode {
+  let result = even(1_000_001i);
+  return match result {
+    true => ExitCode.Failure { code: 2i },
+    false => ExitCode.Failure { code: 3i },
+  };
+}

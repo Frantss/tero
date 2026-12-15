@@ -1,0 +1,11 @@
+from "@tero/host" import { Console, native_console };
+
+fn depth(remaining: Int) -> Int {
+  return match remaining { ..=0i => 0i, _ => 1i + depth(remaining - 1i) };
+}
+fn main() -> ExitCode {
+  with native_console();
+  let reached = depth(5_000i);
+  Console.print("depth {reached}");
+  return ExitCode.Success;
+}

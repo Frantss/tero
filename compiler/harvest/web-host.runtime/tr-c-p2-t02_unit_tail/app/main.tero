@@ -1,0 +1,15 @@
+fn noop() -> Unit {
+  let _ = 0i;
+}
+
+fn spin(n: Int) -> Unit {
+  match n == 0i {
+    true => noop(),
+    false => spin(n - 1i),
+  };
+}
+
+fn main() -> ExitCode {
+  spin(10_000_000i);
+  return ExitCode.Success;
+}

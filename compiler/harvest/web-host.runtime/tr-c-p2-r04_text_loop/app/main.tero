@@ -1,0 +1,24 @@
+from "@tero/host" import { Console, native_console };
+
+fn measure(s: String) -> Int {
+  return match s {
+    "" => 0i,
+    _ => 1i,
+  };
+}
+
+fn spin(n: Int, total: Int) -> Int {
+  let text = "value {n} {n} {n}";
+  let k = measure(text);
+  return match n == 0i {
+    true => total,
+    false => spin(n - 1i, total + k),
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let r = spin(1_000_000i, 0i);
+  Console.print("done {r}");
+  return ExitCode.Success;
+}
