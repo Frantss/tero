@@ -226,4 +226,15 @@ impl Suite {
     pub fn report(&self) -> (Vec<crate::ChapterReport>, Vec<(String, Outcome)>) {
         self.report_with(&|project, mode| compile(project, mode, Stop::AfterCheck))
     }
+
+    pub fn retain_chapters(&mut self, names: &[String]) -> Result<(), String> {
+        for name in names {
+            if !self.chapters.iter().any(|chapter| chapter.chapter == *name) {
+                return Err(format!("no chapter {name}"));
+            }
+        }
+        self.chapters
+            .retain(|chapter| names.contains(&chapter.chapter));
+        Ok(())
+    }
 }

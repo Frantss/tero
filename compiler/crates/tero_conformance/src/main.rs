@@ -6,13 +6,21 @@ use tero_conformance::{
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let suite = match Suite::load(&reference_root(), &conformance_root()) {
+    let mut suite = match Suite::load(&reference_root(), &conformance_root()) {
         Ok(suite) => suite,
         Err(error) => {
             eprintln!("{error}");
             return ExitCode::FAILURE;
         }
     };
+    let chapters: Vec<String> = arguments
+        .windows(2)
+        .filter(|pair| pair[0] == "--chapter")
+        .map(|pair| pair[1].clone())
+        .collect();
+    if !chapters.is_empty() {
+        return only_chapters(&mut suite, &chapters);
+    }
     if let Some(at) = arguments.iter().position(|argument| argument == "--show") {
         return match arguments.get(at + 1) {
             Some(key) => show(&suite, key),
@@ -56,6 +64,48 @@ fn main() -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+fn only_chapters(suite: &mut Suite, chapters: &[String]) -> ExitCode {
+    if let Err(error) = suite.retain_chapters(chapters) {
+        eprintln!("{error}");
+        return ExitCode::FAILURE;
+    }
+    let (reports, outcomes) = suite.report();
+    print!("{}", render_report(&reports));
+    let recorded = recorded_passing();
+    let mut regressed = false;
+    for (key, outcome) in outcomes {
+        match outcome {
+            Outcome::Fail(reason) if recorded.contains(&key) => {
+                println!("REGRESSED {key}: {reason}");
+                regressed = true;
+            }
+            Outcome::Fail(reason) => println!("not yet passing {key}: {reason}"),
+            _ => {}
+        }
+    }
+    if regressed {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+fn recorded_passing() -> std::collections::BTreeSet<String> {
+    let mut keys = std::collections::BTreeSet::new();
+    if let Ok(entries) = std::fs::read_dir(conformance_root().join("passing")) {
+        for entry in entries.flatten() {
+            if let Ok(text) = std::fs::read_to_string(entry.path()) {
+                keys.extend(
+                    text.lines()
+                        .filter(|line| !line.is_empty())
+                        .map(str::to_string),
+                );
+            }
+        }
+    }
+    keys
 }
 
 fn show(suite: &Suite, key: &str) -> ExitCode {

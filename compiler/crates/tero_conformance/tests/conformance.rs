@@ -292,3 +292,24 @@ fn chapters_three_to_twelve_have_no_failure() {
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn a_chapter_selection_keeps_only_the_named_chapters_and_refuses_unknown_names() {
+    let mut selected = suite();
+    selected
+        .retain_chapters(&["06-types".to_string(), "09-matching".to_string()])
+        .expect("both chapters exist");
+    let names: Vec<&str> = selected
+        .chapters
+        .iter()
+        .map(|chapter| chapter.chapter.as_str())
+        .collect();
+    assert_eq!(names, ["06-types", "09-matching"]);
+    let (reports, _) = selected.report();
+    assert_eq!(reports.len(), 2);
+    assert!(
+        suite()
+            .retain_chapters(&["99-nothing".to_string()])
+            .is_err()
+    );
+}
