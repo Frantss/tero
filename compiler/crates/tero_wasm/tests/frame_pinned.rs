@@ -174,6 +174,40 @@ fn a_reset_accumulator_releases_what_it_dropped() {
     );
 }
 
+#[test]
+fn a_whole_iteration_restarts_the_pinned_region_from_what_it_kept() {
+    let mut node = Node::new();
+    let text = format!(
+        r#"{PRELUDE}
+fn run(n: Int, acc: Array<Node>, doc: Doc, label: String) -> Out {{
+  return match n {{
+    0i => Out {{ answer: Array.length(acc) + doc.count + String.length(label), most: probe_live() }},
+    25_000i => run(n - 1i, [], Doc {{ ...doc, names: ["r"] }}, label),
+    _ => match n > 25_000i {{
+      true => run(n - 1i, Array.append(acc, Node {{ id: n, tags: ["t"] }}), Doc {{ ...doc, count: doc.count + 1i }}, "s{{n}}"),
+      false => run(n - 1i, acc, Doc {{ ...doc, count: doc.count + 1i }}, "s{{n}}"),
+    }},
+  }};
+}}
+fn main() -> ExitCode {{
+  with native_console();
+  let _ = probe_begin();
+  let out = run(50_000i, [], Doc {{ names: ["x"], count: 0i }}, "");
+  let peak = probe_peak();
+  Console.print("{{out.answer}} {{peak}} {{out.most}}");
+  return ExitCode.Success;
+}}
+"#
+    );
+    let (answer, peak, pinned) = measure(&mut node, &text, false);
+    eprintln!("after a whole reset: {pinned} bytes pinned at the end, peak {peak}");
+    assert_eq!(answer, 49_999 + 2, "[memory.value.semantics]");
+    assert!(
+        pinned <= 16_384,
+        "[memory.scope.free] {pinned} bytes pinned after the reset"
+    );
+}
+
 struct Seed(u64);
 
 impl Seed {

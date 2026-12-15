@@ -636,6 +636,7 @@ impl FunctionEmitter<'_, '_> {
         }
         if deep.is_empty() {
             self.slide_roots(mark, &roots, None)?;
+            self.measure_pinned(mark)?;
         } else if incremental {
             self.incremental(tail, mark, &roots, &deep)?;
         } else {
@@ -644,6 +645,7 @@ impl FunctionEmitter<'_, '_> {
                 self.ins().local_get(clean).i32_eqz().if_(BlockType::Empty);
             }
             self.compact(mark, &roots, &deep, independent)?;
+            self.measure_pinned(mark)?;
             if pinned.is_some() {
                 self.ins().end();
             }
