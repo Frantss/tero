@@ -1,0 +1,7 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode {
+  with native_console();
+let a = 1.0d / 3.0d; let b = 2.0d / 3.0d; let c = 0.1d + 0.2d; let d = 1.5d * 1.5d; let e = Decimal.round(2.345d, 2i); let f = Decimal.round(2.355d, 2i); let g = Decimal.round(-2.5d, 0i); let h = 10.0d / 4.0d; let i = 1.10d + 2.20d; Console.print("{a} {b} {c} {d} {e} {f} {g} {h} {i}");
+  return ExitCode.Success;
+}

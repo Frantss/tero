@@ -1,0 +1,7 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode {
+  with native_console();
+let a = Int.parse("-9223372036854775808"); let b = Int.parse("9223372036854775808"); let c = Int.parse("+5"); let d = Int.parse(" 5"); let e = Int.parse("1_000"); let s = match a { Option.Some { value } => "{value}", Option.None => "none" }; let t = match b { Option.Some { value } => "{value}", Option.None => "none" }; let u = match c { Option.Some { value } => "{value}", Option.None => "none" }; let v = match d { Option.Some { value } => "{value}", Option.None => "none" }; let w = match e { Option.Some { value } => "{value}", Option.None => "none" }; Console.print("{s} {t} {u} {v} {w}");
+  return ExitCode.Success;
+}

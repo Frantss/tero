@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console();  let answer = Decimal.min(1.00d, 1.0d); Console.print("{answer}"); return ExitCode.Success; }

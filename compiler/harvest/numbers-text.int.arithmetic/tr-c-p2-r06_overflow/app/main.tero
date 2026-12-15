@@ -1,0 +1,12 @@
+from "@tero/host" import { Console, native_console };
+
+fn add(a: Int, b: Int) -> Int {
+  return a + b;
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let m = add(9_223_372_036_854_775_807i, 1i);
+  Console.print("{m}");
+  return ExitCode.Success;
+}

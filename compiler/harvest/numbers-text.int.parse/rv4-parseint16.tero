@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console();  let answer = Option.is_some(Int.parse("-2\n")); Console.print("{answer}"); return ExitCode.Success; }

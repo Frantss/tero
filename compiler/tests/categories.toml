@@ -65,12 +65,26 @@ about = "mutations, the collection library on frames, spikes"
 about = "generated programs against the Core evaluator on the emitted module"
 [category."ownership-reuse.reuse-tiers"]
 about = "in-place appends, storage reuse, snapshots"
-[category."numbers-text.int"]
+[category."numbers-text.int.core"]
 about = "Int arithmetic and defects"
-[category."numbers-text.float"]
+[category."numbers-text.int.parse"]
+about = "harvested reviewer programs: parse"
+[category."numbers-text.int.arithmetic"]
+about = "harvested reviewer programs: arithmetic"
+[category."numbers-text.float.core"]
 about = "Float arithmetic, comparison, text"
-[category."numbers-text.decimal"]
+[category."numbers-text.float.functions"]
+about = "harvested reviewer programs: functions"
+[category."numbers-text.float.nan-zero"]
+about = "harvested reviewer programs: nan zero"
+[category."numbers-text.float.parse"]
+about = "harvested reviewer programs: parse"
+[category."numbers-text.decimal.core"]
 about = "Decimal arithmetic, scale, rounding"
+[category."numbers-text.decimal.arithmetic"]
+about = "harvested reviewer programs: arithmetic"
+[category."numbers-text.decimal.parse"]
+about = "harvested reviewer programs: parse"
 [category."numbers-text.text"]
 about = "text of numbers and of values, interpolation"
 [category."collections-strings.arrays.core"]
@@ -414,7 +428,7 @@ categories = ["types.expressions"]
 [[unit]]
 target = "tero_num/lib"
 cases = "^decimal::"
-categories = ["numbers-text.decimal"]
+categories = ["numbers-text.decimal.core"]
 
 [[unit]]
 target = "tero_num/lib"
@@ -437,17 +451,17 @@ categories = ["web-host.runtime"]
 [[unit]]
 target = "tero_rt/lib"
 cases = "^decimal::"
-categories = ["numbers-text.decimal"]
+categories = ["numbers-text.decimal.core"]
 
 [[unit]]
 target = "tero_rt/lib"
 cases = "^float::"
-categories = ["numbers-text.float"]
+categories = ["numbers-text.float.core"]
 
 [[unit]]
 target = "tero_rt/lib"
 cases = "^int::"
-categories = ["numbers-text.int"]
+categories = ["numbers-text.int.core"]
 
 [[unit]]
 target = "tero_rt/lib"
@@ -510,7 +524,7 @@ categories = ["web-host.emitter"]
 
 [[unit]]
 target = "tero_wasm/numbers"
-categories = ["numbers-text.int"]
+categories = ["numbers-text.int.core"]
 
 [[unit]]
 target = "tero_wasm/values"
@@ -735,17 +749,17 @@ categories = ["collections-strings.arrays.core", "ownership-reuse.reuse-tiers"]
 [[unit]]
 target = "tero_web/numbers"
 cases = "decimal"
-categories = ["numbers-text.decimal"]
+categories = ["numbers-text.decimal.core"]
 
 [[unit]]
 target = "tero_web/numbers"
 cases = "float|nan"
-categories = ["numbers-text.float"]
+categories = ["numbers-text.float.core"]
 
 [[unit]]
 target = "tero_web/numbers"
 cases = "^(?!.*(decimal|float|nan|text))"
-categories = ["numbers-text.int"]
+categories = ["numbers-text.int.core"]
 
 [[unit]]
 target = "tero_web/numbers"

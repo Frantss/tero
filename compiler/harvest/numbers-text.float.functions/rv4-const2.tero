@@ -1,0 +1,4 @@
+from "@tero/host" import { Console, native_console };
+
+let computed = Float.to_string(1.125f);
+fn main() -> ExitCode { with native_console();  let answer = computed; Console.print("{answer}"); return ExitCode.Success; }

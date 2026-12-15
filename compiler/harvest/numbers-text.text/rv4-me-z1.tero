@@ -1,0 +1,7 @@
+from "@tero/host" import { Console, native_console };
+let zero = 0.0f;
+fn main() -> ExitCode {
+  with native_console();
+  Console.print("{zero}");
+  return ExitCode.Success;
+}

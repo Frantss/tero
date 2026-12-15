@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console();  let answer = Float.compare(Float.sqrt(Option.value_or(Float.parse("-1"), 0.0f)), 1.0f) == Ordering.Greater; Console.print("{answer}"); return ExitCode.Success; }

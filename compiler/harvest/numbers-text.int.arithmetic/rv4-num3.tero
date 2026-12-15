@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console();  let answer = Int.max(0i, 9_223_372_036_854_775_807i); Console.print("{answer}"); return ExitCode.Success; }

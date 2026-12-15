@@ -1,0 +1,7 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode {
+  with native_console();
+let a = -9_223_372_036_854_775_807i - 1i; let b = -a; Console.print("{b}");
+  return ExitCode.Success;
+}

@@ -1,0 +1,7 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode {
+  with native_console();
+let nan = 0.0f / 1.0f; let a = Float.max(nan, 1.0f); let n2 = Float.sqrt(-1.0f); let b = Float.max(n2, 1.0f); let c = Float.min(-0.0f, 0.0f); let sorted = Array.sort([3.0f, n2, -0.0f, 0.0f, -1.0f], (x, y) => Float.compare(x, y)); let t = String.join(Array.map(sorted, (x) => Float.to_string(x)), ","); let r = Float.round(2.5f); let r2 = Float.round(-2.5f); Console.print("{a} {b} {c} {t} {r} {r2}");
+  return ExitCode.Success;
+}

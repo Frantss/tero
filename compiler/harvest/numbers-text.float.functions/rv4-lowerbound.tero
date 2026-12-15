@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console(); let x = 1.125f; Console.print(Float.to_string(x)); return ExitCode.Success; }

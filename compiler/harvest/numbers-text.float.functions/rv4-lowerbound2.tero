@@ -1,0 +1,2 @@
+
+fn main() -> ExitCode { let x = 1.25f; let _ = Float.to_int(x); return ExitCode.Success; }

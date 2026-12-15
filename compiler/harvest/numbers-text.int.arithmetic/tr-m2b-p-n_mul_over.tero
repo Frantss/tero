@@ -1,0 +1,7 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode {
+  with native_console();
+let a = 4_611_686_018_427_387_904i; let b = a * 2i; Console.print("{b}");
+  return ExitCode.Success;
+}
