@@ -4,7 +4,7 @@ Three tiers, one command each. Run commands from `compiler/`.
 
 | Tier | Command | Runs | Use it |
 |---|---|---|---|
-| fast | `scripts/check.sh <category>...`, `--changed [base]`, `--tag`, `--sample` | the categories and kinds you name, or your diff touches | while you iterate |
+| fast | `scripts/check.sh <category>...`, `--changed [base]`, `--tag`, `--sample <fraction>` | the categories and kinds you name, or your diff touches | while you iterate |
 | full | `scripts/check.sh --full` (= `scripts/gate.sh`) | every test except the slow tier, the web and browser tests, the conformance floors | before every merge |
 | release | `scripts/check.sh --release` | the full tier, the slow tier, `scripts/bench.sh` | milestone gates and before merging big work |
 
@@ -33,9 +33,10 @@ one line in `[[unit]]` and one in `[[kind]]` (a glob such as `tero_wasm/frame_*`
   set and those categories.
 - `--tag a,b` keeps the tests with any of those kinds, `--exclude-tag c` drops tests with a kind. They combine with
   categories, `--changed` and `--sample`: `check.sh time --tag regression`,
-  `check.sh --changed --tag correctness,diagnostics`, `check.sh --exclude-tag soundness --sample 5%`.
+  `check.sh --changed --tag correctness,diagnostics`, `check.sh --exclude-tag soundness --sample 0.05`.
   `--tag benchmark` runs `scripts/bench.sh` for the selected categories. The smoke set ignores tags.
-- `check.sh --sample <n|p%> [--seed S] <selection>` runs a random subset of the selection: single cases, single
+- `check.sh --sample <fraction> [--seed S] <selection>` runs a random fraction of the selection, from above 0 to 1
+  (`--sample 0.2`; `--sample 1` is every test, in the order the seed gives): single cases, single
   generated seeds (`TERO_SEEDS`), single sample and harvested programs (`TERO_PROGRAMS`, `TERO_HARVEST`). Every
   leaf in the selection gets at least one test. The run prints its seed; `--seed` repeats it. A failure prints the
   `cargo test` command that reruns only the failed tests. Format, clippy and the smoke set are never sampled.

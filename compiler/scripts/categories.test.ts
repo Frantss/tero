@@ -11,7 +11,7 @@ import {
   loadManifest,
   targetMatches,
 } from "./categories.ts";
-import { mulberry32, sampleFraction, sampleSize, stratified, subset } from "./sample.ts";
+import { mulberry32, parseFraction, sampleSize, stratified, subset } from "./sample.ts";
 
 const manifest = loadManifest();
 
@@ -78,29 +78,46 @@ describe("globs", () => {
 });
 
 describe("sampling", () => {
-  const slots = Array.from({ length: 200 }, (_, index) => ({ id: index, leaves: ["a", "b", "c", "d"].filter((_, at) => index % 50 === at || index > 3 && at === index % 3) }));
+  const slots = Array.from({ length: 200 }, (_, index) => ({ id: index, leaves: ["a", "b", "c", "d"].filter((_, at) => index % 50 === at || (index > 3 && at === index % 3)) }));
   const keyOf = (slot: { id: number }) => String(slot.id).padStart(4, "0");
+  const leaves = ["a", "b", "c", "d"];
 
   test("the same seed gives the same sample and another seed another", () => {
-    const first = stratified(slots, keyOf, ["a", "b", "c", "d"], { count: 10 }, mulberry32(7));
-    const again = stratified(slots, keyOf, ["a", "b", "c", "d"], { count: 10 }, mulberry32(7));
-    const other = stratified(slots, keyOf, ["a", "b", "c", "d"], { count: 10 }, mulberry32(8));
+    const first = stratified(slots, keyOf, leaves, { fraction: 0.05 }, mulberry32(7));
+    const again = stratified(slots, keyOf, leaves, { fraction: 0.05 }, mulberry32(7));
+    const other = stratified(slots, keyOf, leaves, { fraction: 0.05 }, mulberry32(8));
     expect(again).toEqual(first);
     expect(other).not.toEqual(first);
     expect(first.length).toBe(10);
   });
 
-  test("every leaf gets a test even when the count is smaller than the number of leaves", () => {
+  test("every leaf gets a test even when the fraction asks for fewer tests than leaves", () => {
     for (const seed of [1, 2, 3, 4, 5]) {
-      const chosen = stratified(slots, keyOf, ["a", "b", "c", "d"], { count: 1 }, mulberry32(seed));
-      for (const leaf of ["a", "b", "c", "d"]) expect(chosen.some((slot) => slot.leaves.includes(leaf))).toBe(true);
+      const chosen = stratified(slots, keyOf, leaves, { fraction: 0.001 }, mulberry32(seed));
+      for (const leaf of leaves) expect(chosen.some((slot) => slot.leaves.includes(leaf))).toBe(true);
     }
   });
 
-  test("a percent is a share of the selection and never less than one", () => {
-    expect(sampleSize(200, { percent: 10 })).toBe(20);
-    expect(sampleSize(3, { percent: 1 })).toBe(1);
-    expect(sampleFraction(200, { count: 20 })).toBeCloseTo(0.1);
+  test("a fraction of one gives every test, in the order of the seed", () => {
+    const all = stratified(slots, keyOf, leaves, { fraction: 1 }, mulberry32(3));
+    expect(all.length).toBe(200);
+    expect(new Set(all).size).toBe(200);
+    expect(all.map(keyOf)).not.toEqual([...all.map(keyOf)].sort());
+    expect(stratified(slots, keyOf, leaves, { fraction: 1 }, mulberry32(3))).toEqual(all);
+  });
+
+  test("a fraction is a share of the selection and never less than one test", () => {
+    expect(sampleSize(200, { fraction: 0.1 })).toBe(20);
+    expect(sampleSize(3, { fraction: 0.01 })).toBe(1);
+    expect(sampleSize(10, { fraction: 1 })).toBe(10);
+  });
+
+  test("a fraction outside 0 to 1, or not a number, is refused with a message", () => {
+    expect(parseFraction("0.2")).toBe(0.2);
+    expect(parseFraction("1")).toBe(1);
+    for (const bad of ["0", "-0.5", "1.5", "20%", "5", "", "abc"]) {
+      expect(() => parseFraction(bad)).toThrow("--sample takes a fraction above 0 and at most 1");
+    }
   });
 
   test("a subset of seeds keeps at least one and at most the cap", () => {

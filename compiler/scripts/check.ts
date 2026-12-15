@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { type SampleSpec, mulberry32, sampleFraction, stratified, subset } from "./sample.ts";
+import { type SampleSpec, mulberry32, parseFraction, stratified, subset } from "./sample.ts";
 import {
   type Axis,
   type Manifest,
@@ -58,7 +58,7 @@ type Binary = { crate: string; bin: string; exe: string };
 const usage = [
   "check.sh <category>...             run the named categories (a branch such as time runs time.*)",
   "check.sh --changed [base]          categories touched since base (default feat/compiler), with fmt, clippy and smoke",
-  "check.sh --sample <n|p%> [--seed S] <selection>   a random subset of the selection, stratified by leaf category",
+  "check.sh --sample <f> [--seed S] <selection>   a random fraction f (above 0, at most 1) of the selection, at least one test per leaf",
   "check.sh --full                    the gate: everything except the slow tier",
   "check.sh --release                 the gate, the slow tier and the benchmarks",
   "check.sh --list                    the categories with their test counts",
@@ -111,13 +111,7 @@ function parseArguments(argv: string[]): Options {
     else if (argument === "--tag") options.tags.push(...next().split(","));
     else if (argument === "--exclude-tag") options.excludeTags.push(...next().split(","));
     else if (argument === "--seed") options.seed = Number(next()) >>> 0;
-    else if (argument === "--sample") {
-      const value = next();
-      if (value.endsWith("%")) options.sample = { percent: Number(value.slice(0, -1)) };
-      else options.sample = { count: Number(value) };
-      const amount = options.sample.percent ?? options.sample.count;
-      if (!(amount !== undefined && amount > 0)) throw new Error("--sample needs a positive count or percent\n" + usage);
-    } else if (argument === "-h" || argument === "--help") {
+    else if (argument === "--sample") options.sample = { fraction: parseFraction(next()) }; else if (argument === "-h" || argument === "--help") {
       console.log(usage);
       process.exit(0);
     } else if (argument.startsWith("-")) throw new Error("unknown option " + argument + "\n" + usage);
@@ -310,7 +304,7 @@ function applySample(selected: Plan, leaves: string[], spec: SampleSpec, random:
     ...selected.chapters.map((entry) => ({ kind: "chapter" as const, file: entry.file, leaves: entry.leaves, tags: entry.tags })),
   ];
   const keyOf = (slot: Slot) => (slot.kind === "item" ? slot.item.id : slot.kind + " " + slot.file);
-  const fraction = sampleFraction(slots.length, spec);
+  const fraction = spec.fraction;
   const items: Item[] = [];
   const web: Plan["web"] = [];
   const chapters: Plan["chapters"] = [];
@@ -345,7 +339,7 @@ function executeCases(selected: Plan, tier: "fast" | "slow"): Outcome[] {
     list.push(item);
     byExe.set(item.exe, list);
   }
-  for (const [exe, list] of [...byExe].sort((a, b) => (a[1][0].id < b[1][0].id ? -1 : 1))) {
+  for (const [exe, list] of byExe) {
     const first = list[0];
     const cwd = join(compilerRoot, "crates", first.crate);
     const plain = list.filter((item) => !item.axis && !(item.slow && tier === "slow" && false));
@@ -771,10 +765,15 @@ async function main(): Promise<number> {
 }
 
 function describeSample(options: Options, seed: number): string {
-  const amount = options.sample!.percent !== undefined ? options.sample!.percent + "%" : String(options.sample!.count);
+  const amount = String(options.sample!.fraction);
   const selection = options.changed !== null ? "--changed " + options.changed : options.categories.join(" ");
   const tags = (options.tags.length > 0 ? " --tag " + options.tags.join(",") : "") + (options.excludeTags.length > 0 ? " --exclude-tag " + options.excludeTags.join(",") : "");
   return "--sample " + amount + " --seed " + seed + " " + selection + tags;
 }
 
-process.exit(await main());
+try {
+  process.exit(await main());
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(2);
+}

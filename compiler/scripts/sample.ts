@@ -1,4 +1,12 @@
-export type SampleSpec = { count?: number; percent?: number };
+export type SampleSpec = { fraction: number };
+
+export function parseFraction(text: string): number {
+  const value = Number(text);
+  if (text.trim() === "" || !Number.isFinite(value) || value <= 0 || value > 1) {
+    throw new Error("--sample takes a fraction above 0 and at most 1, for example --sample 0.2; got " + JSON.stringify(text));
+  }
+  return value;
+}
 
 export function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
@@ -21,13 +29,7 @@ export function shuffled<T>(items: T[], random: () => number): T[] {
 }
 
 export function sampleSize(total: number, spec: SampleSpec): number {
-  if (spec.percent !== undefined) return Math.max(1, Math.ceil((total * spec.percent) / 100));
-  return Math.max(1, Math.floor(spec.count ?? 1));
-}
-
-export function sampleFraction(total: number, spec: SampleSpec): number {
-  if (spec.percent !== undefined) return spec.percent / 100;
-  return Math.min(1, sampleSize(total, spec) / Math.max(1, total));
+  return Math.min(total, Math.max(1, Math.ceil(total * spec.fraction - 1e-9)));
 }
 
 export function stratified<T extends { leaves: string[] }>(
@@ -49,7 +51,7 @@ export function stratified<T extends { leaves: string[] }>(
     if (chosen.size >= wanted) break;
     chosen.add(slot);
   }
-  return ordered.filter((slot) => chosen.has(slot));
+  return [...chosen];
 }
 
 export function subset(values: string[], fraction: number, random: () => number, cap = 64): string[] {
