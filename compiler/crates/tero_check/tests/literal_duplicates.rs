@@ -2,7 +2,7 @@ mod app;
 
 use app::*;
 
-const DUPLICATE: &str = "[types.map.duplicate] undecided";
+const DUPLICATE: &str = "[types.map.duplicate]";
 
 fn rejects(statements: &str, count: usize) {
     rejected(&pure_program("", statements), &vec![DUPLICATE; count]);

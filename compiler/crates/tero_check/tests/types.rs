@@ -132,11 +132,11 @@ fn an_unknown_field_in_a_record_value_is_rejected() {
 #[test]
 fn a_spread_must_have_the_record_type() {
     rejects_with_data(
-        "type Draft = { id: InvoiceId, amount: Decimal };\n\nfn from_draft(draft: Draft, due_date: Date) -> Invoice {\n  return Invoice { ...draft, due_date };\n}\n",
+        "type Draft = { id: InvoiceId, amount: Decimal };\n\nfn from_draft(draft: Draft, due_date: Date) -> Invoice {\n  return Invoice { due_date, ...draft };\n}\n",
         &["types.record.spread.type"],
     );
     accepts_with_data(
-        "fn raise(invoice: Invoice, amount: Decimal) -> Invoice {\n  return Invoice { ...invoice, amount };\n}\n",
+        "fn raise(invoice: Invoice, amount: Decimal) -> Invoice {\n  return Invoice { amount, ...invoice };\n}\n",
     );
 }
 
@@ -193,11 +193,54 @@ fn brands_are_built_with_value_and_distinct() {
 }
 
 #[test]
-fn a_brand_of_a_non_primitive_type_is_undecided() {
-    rejects(
-        "type Deadline = brand Date;\n",
-        &["types.brand.inner undecided"],
+fn a_brand_wraps_any_type_but_a_function_type_and_takes_no_parameters() {
+    accepts_with_data(
+        "type Deadline = brand Date;\ntype Tags = brand Array<String>;\ntype Prices = brand Map<String, Decimal>;\ntype Pair = { low: Int, high: Int };\ntype Span = brand Pair;\ntype Choice = | Yes | No { reason: String };\ntype Answer = brand Choice;\n",
     );
+    rejects(
+        "type Handler = brand (Int) => Int;\n",
+        &["types.brand.inner"],
+    );
+    rejects("type Wrapped<T> = brand T;\n", &["types.brand.inner"]);
+}
+
+#[test]
+fn a_spread_that_copies_no_field_breaks_the_spread_rule() {
+    let record = "type Pair = { low: Int, high: Int };\n";
+    accepts_with_data(&format!(
+        "{record}fn raise(pair: Pair) -> Pair {{\n  return Pair {{ high: 9i, ...pair }};\n}}\n"
+    ));
+    rejects(
+        &format!(
+            "{record}fn same(pair: Pair) -> Pair {{\n  return Pair {{ low: 1i, high: 2i, ...pair }};\n}}\n"
+        ),
+        &["types.record.spread.form"],
+    );
+}
+
+#[test]
+fn an_opaque_sum_is_built_only_in_its_module_and_matched_anywhere() {
+    let stages = "opaque type Stage = | Draft | Sent { day: Int };\n\nfn Stage.sent(day: Int) -> Stage {\n  return Stage.Sent { day };\n}\n";
+    let matching = "fn day_of(stage: Stage) -> Int {\n  return match stage {\n    Stage.Draft => 0i,\n    Stage.Sent { day } => day,\n  };\n}\n";
+    let building = "fn assume() -> Stage {\n  return Stage.Sent { day: 1i };\n}\n";
+    let building_plain = "fn assume() -> Stage {\n  return Stage.Draft;\n}\n";
+    let outcome = check_files(&[
+        ("billing/stages/a.tero", stages),
+        ("billing/reminders/a.tero", matching),
+    ]);
+    assert!(outcome.diagnostics.is_empty(), "{}", outcome.render());
+    for building in [building, building_plain] {
+        let outcome = check_files(&[
+            ("billing/stages/a.tero", stages),
+            ("billing/reminders/a.tero", building),
+        ]);
+        assert_eq!(
+            outcome.rules(),
+            ["[types.opaque.build]"],
+            "{}",
+            outcome.render()
+        );
+    }
 }
 
 #[test]
@@ -207,7 +250,7 @@ fn opaque_types_are_built_only_in_their_module() {
         "fn amount_of(invoice: ValidInvoice) -> Decimal {\n  return invoice.amount;\n}\n";
     let reminders_build =
         "fn assume(id: String) -> ValidInvoice {\n  return ValidInvoice { id, amount: 1.0d };\n}\n";
-    let reminders_spread = "fn rebuild(invoice: ValidInvoice) -> ValidInvoice {\n  return ValidInvoice { ...invoice, amount: 2.0d };\n}\n";
+    let reminders_spread = "fn rebuild(invoice: ValidInvoice) -> ValidInvoice {\n  return ValidInvoice { amount: 2.0d, ...invoice };\n}\n";
     let outcome = check_files(&[
         ("billing/invoices/a.tero", invoices),
         ("billing/reminders/a.tero", reminders_ok),
@@ -377,7 +420,7 @@ fn a_minus_before_a_non_zero_number_literal_is_part_of_the_literal() {
     accepts("fn half(total: Decimal) -> Decimal {\n  return total / -2.50d;\n}\n");
     accepts("fn rest() -> Int {\n  return Int.remainder(-7i, -2i);\n}\n");
     accepts(
-        "fn divide<T>(value: NonZero<T>) -> Unit {\n  let _ = value;\n}\n\nfn call() -> Unit {\n  divide(-3i);\n  divide(-1.5f);\n}\n",
+        "fn divide<T>(value: NonZero<T>) -> Unit {\n  let _ = value;\n}\n\nfn call() -> Unit {\n  divide(-3i);\n  divide(-1.5d);\n}\n",
     );
     accepts("fn spaced(total: Int) -> Int {\n  return total / (-2i);\n}\n");
 }
@@ -407,10 +450,10 @@ fn a_negative_zero_or_a_spaced_minus_is_not_a_non_zero_literal() {
 }
 
 #[test]
-fn non_zero_of_another_type_is_undecided() {
+fn non_zero_of_another_type_breaks_the_rule() {
     rejects(
         "fn bad(value: NonZero<String>) -> Int {\n  return 1i;\n}\n",
-        &["types.nonzero.args undecided"],
+        &["types.nonzero.args"],
     );
 }
 
@@ -460,7 +503,7 @@ fn time_fields_are_read_through_the_library_table() {
 #[test]
 fn a_time_value_is_not_built_with_record_syntax() {
     rejects(
-        "fn first_of_month(date: Date) -> Date {\n  return Date { ...date, day: 1i };\n}\n",
+        "fn first_of_month(date: Date) -> Date {\n  return Date { day: 1i, ...date };\n}\n",
         &["prelude.time.fields"],
     );
 }
@@ -489,14 +532,14 @@ fn a_brand_is_built_with_one_value_field() {
 }
 
 #[test]
-fn a_literal_key_given_twice_is_undecided() {
+fn a_literal_key_given_twice_breaks_the_rule() {
     rejects(
         "fn make() -> Map<String, Int> {\n  return #{ \"a\": 1i, \"a\": 2i };\n}\n",
-        &["types.map.duplicate undecided"],
+        &["types.map.duplicate"],
     );
     rejects(
         "fn make() -> Set<Int> {\n  return #[1i, 2i, 1i];\n}\n",
-        &["types.map.duplicate undecided"],
+        &["types.map.duplicate"],
     );
     accepts(
         "fn make(first: String, second: String) -> Map<String, Int> {\n  return #{ first: 1i, second: 2i };\n}\n",

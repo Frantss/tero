@@ -2,7 +2,7 @@ from "@tero/host" import { Console, native_console };
 
 type St = { name: String, items: Array<Int> };
 fn go(n: Int, s: St, olds: Array<St>) -> Array<St> {
-  return match n { 0i => Array.append(olds, s), _ => go(n - 1i, St { ...s, items: Array.append(s.items, n) }, Array.append(olds, s)) };
+  return match n { 0i => Array.append(olds, s), _ => go(n - 1i, St { items: Array.append(s.items, n), ...s }, Array.append(olds, s)) };
 }
 fn main() -> ExitCode {
   with native_console();

@@ -99,10 +99,10 @@ fn a_match_scrutinee_may_not_swallow_the_arms_as_a_record() {
 }
 
 #[test]
-fn a_record_value_as_the_matched_value_is_undecided() {
+fn a_record_value_as_the_matched_value_must_be_parenthesised() {
     rejects_statements(
         "return match Invoice { id , amount } { Invoice { id , ... } => id } ;",
-        "matching.match.scrutinee_literal undecided",
+        "matching.match.scrutinee_literal",
     );
 }
 
@@ -226,13 +226,10 @@ fn assigning_to_a_field_breaks_the_immutable_value_rule() {
 }
 
 #[test]
-fn a_block_with_no_statements_is_undecided() {
-    rejects("fn f ( ) -> Unit { }", "bindings.block.empty undecided");
-    rejects_statements("let x = { } ;", "bindings.block.empty undecided");
-    rejects_statements(
-        "return match x { _ => { } } ;",
-        "bindings.block.empty undecided",
-    );
-    rejects_statements("return ( ) => { } ;", "bindings.block.empty undecided");
-    rejects_statements("return catch { } ;", "bindings.block.empty undecided");
+fn a_block_with_no_statements_breaks_the_block_rule() {
+    rejects("fn f ( ) -> Unit { }", "bindings.block.empty");
+    rejects_statements("let x = { } ;", "bindings.block.empty");
+    rejects_statements("return match x { _ => { } } ;", "bindings.block.empty");
+    rejects_statements("return ( ) => { } ;", "bindings.block.empty");
+    rejects_statements("return catch { } ;", "bindings.block.empty");
 }

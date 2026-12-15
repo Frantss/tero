@@ -9,7 +9,6 @@ use support::{Outcome, check_files, check_source};
 
 const COMPILE_TIME: &str = "[bindings.constant.compile_time]";
 const VALUE: &str = "[bindings.constant.value]";
-const DUPLICATE: &str = "[types.map.duplicate] undecided";
 
 fn value_in(outcome: &Outcome, name: &str) -> Option<Value> {
     let def = outcome
@@ -433,14 +432,22 @@ fn string_functions_work_on_code_points() {
 }
 
 #[test]
-fn equal_keys_in_a_computed_map_or_set_are_left_undecided() {
-    rejects(
-        "let first = \"a\";\nlet second = \"a\";\nlet map = #{ first: 1i, second: 2i };\n",
-        &[DUPLICATE],
+fn equal_keys_in_a_computed_map_keep_the_first_position_and_the_last_value() {
+    let map = "let first = \"a\";\nlet second = \"a\";\nlet other = \"b\";\nlet map = #{ first: 1i, other: 5i, second: 2i };\n";
+    assert_eq!(
+        only(map, "map"),
+        Value::Map(
+            vec![
+                (Value::String("a".into()), Value::Int(2)),
+                (Value::String("b".into()), Value::Int(5)),
+            ]
+            .into()
+        )
     );
-    rejects(
-        "let first = 1i;\nlet set = #[first, first];\n",
-        &[DUPLICATE],
+    let set = "let first = 1i;\nlet other = 2i;\nlet set = #[first, other, first];\n";
+    assert_eq!(
+        only(set, "set"),
+        Value::Set(vec![Value::Int(1), Value::Int(2)].into())
     );
 }
 
@@ -489,7 +496,7 @@ fn a_brand_constant_holds_its_wrapped_value() {
 
 #[test]
 fn a_record_spread_replaces_the_named_fields() {
-    let source = "type Point = {\n  x: Int,\n  y: Int,\n};\nlet origin = Point { x: 1i, y: 2i };\nlet moved = Point { ...origin, y: 5i };\n";
+    let source = "type Point = {\n  x: Int,\n  y: Int,\n};\nlet origin = Point { x: 1i, y: 2i };\nlet moved = Point { y: 5i, ...origin };\n";
     assert_eq!(
         only(source, "moved"),
         Value::Record(vec![Value::Int(1), Value::Int(5)].into())
@@ -772,11 +779,18 @@ fn independently_built_doubling_keys_compare_by_value() {
             ));
         }
     }
-    rejects(
-        &format!("{source}let bad = #{{a70: 1i,b70: 2i}};\n"),
-        &[DUPLICATE],
-    );
-    rejects(&format!("{source}let bad = #[a70,b70];\n"), &[DUPLICATE]);
+    let map = format!("{source}let bad = #{{a70: 1i,b70: 2i}};\n");
+    let value = only(&map, "bad");
+    let Value::Map(entries) = &value else {
+        panic!("a map");
+    };
+    assert_eq!(entries.len(), 1);
+    let set = format!("{source}let bad = #[a70,b70];\n");
+    let value = only(&set, "bad");
+    let Value::Set(items) = &value else {
+        panic!("a set");
+    };
+    assert_eq!(items.len(), 1);
 }
 
 #[test]

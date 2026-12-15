@@ -349,10 +349,17 @@ impl<'a> Machine<'a> {
                     let value = self.value_of(value)?;
                     self.at(expr.span);
                     if keys.duplicate(&key, built.iter().map(|(k, _)| k))? {
-                        return Err(Failure::undecided(
-                            tero_rules::types::map::DUPLICATE,
-                            "a map value whose keys are equal",
-                        ));
+                        let mut at = None;
+                        for (index, (earlier, _)) in built.iter().enumerate() {
+                            if ops::equal(earlier, &key)? {
+                                at = Some(index);
+                                break;
+                            }
+                        }
+                        if let Some(index) = at {
+                            built[index].1 = value;
+                            continue;
+                        }
                     }
                     built.push((key, value));
                 }
@@ -366,10 +373,7 @@ impl<'a> Machine<'a> {
                     let item = self.value_of(item)?;
                     self.at(expr.span);
                     if keys.duplicate(&item, built.iter())? {
-                        return Err(Failure::undecided(
-                            tero_rules::types::map::DUPLICATE,
-                            "a set value whose items are equal",
-                        ));
+                        continue;
                     }
                     built.push(item);
                 }
@@ -527,14 +531,19 @@ impl<'a> Machine<'a> {
         env: &mut Env<'a>,
     ) -> Outcome<Vec<Value>> {
         let mut slots: Vec<Option<Value>> = vec![None; infos.len()];
+        let mut written = vec![false; infos.len()];
         for init in inits {
             match init {
                 FieldInit::Spread { value, .. } => {
                     let base = self.eval(value, env)?;
                     match &self.value_of(base)? {
                         Value::Record(fields) => {
-                            for (slot, field) in slots.iter_mut().zip(fields.iter().cloned()) {
-                                *slot = Some(field);
+                            for ((slot, field), written) in
+                                slots.iter_mut().zip(fields.iter().cloned()).zip(&written)
+                            {
+                                if !written {
+                                    *slot = Some(field);
+                                }
                             }
                         }
                         inner => {
@@ -554,6 +563,7 @@ impl<'a> Machine<'a> {
                         None => self.lookup(name, env)?,
                     };
                     slots[index] = Some(self.value_of(evaluated)?);
+                    written[index] = true;
                 }
             }
         }

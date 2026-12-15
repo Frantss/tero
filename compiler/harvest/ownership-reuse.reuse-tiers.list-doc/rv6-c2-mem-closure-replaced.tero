@@ -9,7 +9,7 @@ needs Console
 fn loop(n: Int, d: Doc, get: () => Doc) -> Int {
   return match n {
     0i => get().count + d.count,
-    _ => loop(n - 1i, Doc { ...d, count: d.count + 1i }, () => d),
+    _ => loop(n - 1i, Doc { count: d.count + 1i, ...d }, () => d),
   };
 }
 fn main() -> ExitCode {

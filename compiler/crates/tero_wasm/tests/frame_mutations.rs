@@ -19,7 +19,7 @@ fn probe_mapper_head() -> Int { return 0i; }
 fn probe_begin() -> Int { return 0i; }
 fn probe_peak() -> Int { return 0i; }
 fn probe_live() -> Int { return 0i; }
-type Point = { x: Int };
+type Point = { x: Int, pad: Int };
 fn probe_storage_address_point(_: Point) -> Int { return 0i; }
 fn probe_storage_address_array(_: Array<Int>) -> Int { return 0i; }
 fn probe_storage_address_string(_: String) -> Int { return 0i; }
@@ -28,7 +28,7 @@ fn probe_storage_address_string(_: String) -> Int { return 0i; }
 const RESULTS: &str = r#"
 fn make(x: Int) -> Point {
   let _ = Array.range(0i, 512i);
-  return Point { x };
+  return Point { x, pad: 0i };
 }
 fn main() -> ExitCode {
   with native_console();
@@ -71,7 +71,7 @@ fn main() -> ExitCode {
 const WRITTEN: &str = r#"
 fn make(i: Int) -> Point {
   let _ = Array.range(0i, 8i);
-  return Point { x: i };
+  return Point { x: i, pad: 0i };
 }
 fn main() -> ExitCode {
   with native_console();
@@ -113,12 +113,12 @@ fn step(a: Point, b: Point, n: Int) -> Int {
   Console.print("{separate} {a.x} {b.x}");
   return match n {
     0i => b.x,
-    _ => step(Point { ...a, x: 17i }, Point { ...b, x: b.x }, n - 1i),
+    _ => step(Point { x: 17i, ...a }, Point { x: b.x, ...b }, n - 1i),
   };
 }
 fn main() -> ExitCode {
   with native_console();
-  let same = Point { x: 3i };
+  let same = Point { x: 3i, pad: 0i };
   let result = step(same, same, 1i);
   Console.print("{result} {same.x}");
   return ExitCode.Success;
@@ -163,12 +163,12 @@ fn step(p: Point, n: Int) -> Int {
   let _ = Array.range(0i, 32i);
   return match n {
     0i => probe_stack_top() - probe_frame_mark() + p.x,
-    _ => step(Point { x: n }, n - 1i),
+    _ => step(Point { x: n, pad: 0i }, n - 1i),
   };
 }
 fn main() -> ExitCode {
   with native_console();
-  let size = step(Point { x: 8i }, 100i);
+  let size = step(Point { x: 8i, pad: 0i }, 100i);
   Console.print("{size}");
   return ExitCode.Success;
 }
@@ -178,7 +178,7 @@ const DEEP: &str = r#"
 type Pair = { a: Point, b: Point };
 fn step(p: Pair, n: Int) -> Int {
   let _ = Array.repeat(99i, 16i);
-  let a = Point { x: n };
+  let a = Point { x: n, pad: 0i };
   return match n {
     0i => p.a.x + p.b.x + probe_stack_top() - probe_frame_mark(),
     _ => step(Pair { a, b: a }, n - 1i),
@@ -186,7 +186,7 @@ fn step(p: Pair, n: Int) -> Int {
 }
 fn main() -> ExitCode {
   with native_console();
-  let a = Point { x: 10i };
+  let a = Point { x: 10i, pad: 0i };
   let size = step(Pair { a, b: a }, 100i);
   Console.print("{size}");
   return ExitCode.Success;
@@ -342,7 +342,7 @@ fn every_frame_step_has_a_witness() {
     let ok = MAPPERS.replace("OK", "true");
     let bad = MAPPERS.replace("OK", "false");
     for (mutation, name, source, expected) in [
-        (ResultRelease, "result after temporary", RESULTS, "8 7"),
+        (ResultRelease, "result after temporary", RESULTS, "16 7"),
         (
             FailureRelease,
             "million step failure",
@@ -355,9 +355,9 @@ fn every_frame_step_has_a_witness() {
             TWO_ROOTS,
             "true 3 3|true 17 3|3 3",
         ),
-        (DeepCopyUp, "O7 deep graph", DEEP, "162"),
-        (RootSlide, "O7 moved record", SLIDE, "273"),
-        (CopyDelta, "O4 overwritten scratch", RESULTS, "8 7"),
+        (DeepCopyUp, "O7 deep graph", DEEP, "178"),
+        (RootSlide, "O7 moved record", SLIDE, "281"),
+        (CopyDelta, "O4 overwritten scratch", RESULTS, "16 7"),
         (CopySharing, "O3 diamond", GRAPH, "graph"),
         (MapperCopyOut, "saved arrays", &bad, "10000 0"),
         (MapperReleaseOnSuccess, "mapper success", &ok, "123 0"),
@@ -425,8 +425,8 @@ fn step(n: Int, original: Array<Int>, pass: Point, acc: Point, current: Point) -
       Console.print("{pass.x} {acc.x} {current.x} {peak}");
       fail Stop.Wrapped { n: 0i };
     },
-    true, ..=-1i => { return try step(n + 1i, original, Point { x: n }, acc, current); },
-    true, _ => try step(n - 1i, original, pass, Point { ...acc, x: acc.x + 1i }, Point { x: n }) else (error) => match error {
+    true, ..=-1i => { return try step(n + 1i, original, Point { x: n, pad: 0i }, acc, current); },
+    true, _ => try step(n - 1i, original, pass, Point { x: acc.x + 1i, ...acc }, Point { x: n, pad: 0i }) else (error) => match error {
       Stop.Wrapped { n: previous } => match saved {
         [value] => match value == previous + 1i {
           true => Stop.Wrapped { n: value },
@@ -440,7 +440,7 @@ fn step(n: Int, original: Array<Int>, pass: Point, acc: Point, current: Point) -
 fn main() -> ExitCode {
   with native_console();
   let original = [77i];
-  let p = Point { x: 3i };
+  let p = Point { x: 3i, pad: 0i };
   let _ = probe_begin();
   let result = match catch step(DEPTH, original, p, p, p) {
     Result.Ok { value } => value,
@@ -509,7 +509,7 @@ fn non_tail_construction_keeps_only_the_returned_array_and_elements() {
     let mut node = Node::new();
     for (ty, item, get, size) in [
         ("Int", "n", "value", 8),
-        ("Point", "Point { x: n }", "value.x", 12),
+        ("Point", "Point { x: n, pad: 0i }", "value.x", 20),
     ] {
         let source = format!(
             r#"{PRELUDE}

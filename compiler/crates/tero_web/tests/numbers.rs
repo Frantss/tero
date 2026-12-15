@@ -904,13 +904,6 @@ fn show_non_zero_int(checked: Option<NonZero<Int>>) -> String {
   };
 }
 
-fn show_non_zero_float(checked: Option<NonZero<Float>>) -> String {
-  return match checked {
-    Option.Some { value } => say_float(NonZero.value(value)),
-    Option.None => \"none\",
-  };
-}
-
 fn show_non_zero_decimal(checked: Option<NonZero<Decimal>>) -> String {
   return match checked {
     Option.Some { value } => say_decimal(NonZero.value(value)),
@@ -1081,9 +1074,6 @@ fn non_zero_from_gives_some_for_a_value_that_is_not_zero() {
             ("show_non_zero_int(NonZero.from(5i))", "some 5"),
             ("show_non_zero_int(NonZero.from(-5i))", "some -5"),
             ("show_non_zero_int(NonZero.from(0i))", "none"),
-            ("show_non_zero_float(NonZero.from(2.5f))", "some 2.5"),
-            ("show_non_zero_float(NonZero.from(zero()))", "none"),
-            ("show_non_zero_float(NonZero.from(negate(zero())))", "none"),
             ("show_non_zero_decimal(NonZero.from(2.50d))", "some 2.50"),
             ("show_non_zero_decimal(NonZero.from(0.00d))", "none"),
         ],
@@ -1121,21 +1111,6 @@ fn divide_decimal(a: Decimal, b: Decimal) -> String {
   };
 }
 
-fn float_quotient(a: Float, divisor: NonZero<Float>) -> Float {
-  return a / divisor;
-}
-
-fn say_float(number: Float) -> String {
-  return \"{number}\";
-}
-
-fn divide_float(a: Float, b: Float) -> String {
-  return match NonZero.from(b) {
-    Option.Some { value } => say_float(float_quotient(a, value)),
-    Option.None => \"by zero\",
-  };
-}
-
 fn min() -> Int {
   return -9_223_372_036_854_775_807i - 1i;
 }
@@ -1158,8 +1133,6 @@ fn division_by_a_checked_divisor_gives_the_quotient_or_the_by_zero_branch() {
                 "-0.3333333333333333333333333333",
             ),
             ("divide_decimal(1.0d, 0.00d)", "by zero"),
-            ("divide_float(1.0f, -8.0f)", "-0.125"),
-            ("divide_float(1.0f, 0.0f)", "by zero"),
         ],
     );
 }

@@ -79,10 +79,10 @@ impl Checker<'_> {
                 false
             }
             _ if self.is_def(&shown, self.b.non_zero) => {
-                self.report_undecided(
+                self.report(
                     tero_rules::expressions::arithmetic::NONZERO,
                     span,
-                    "arithmetic on a NonZero value",
+                    "arithmetic doesn't apply to NonZero<T>: read the value with NonZero.value",
                 );
                 false
             }
@@ -179,10 +179,10 @@ impl Checker<'_> {
             return true;
         }
         if self.is_def(&shown, self.b.non_zero) {
-            self.report_undecided(
+            self.report(
                 tero_rules::expressions::arithmetic::NONZERO,
                 span,
-                "arithmetic on a NonZero value",
+                "arithmetic doesn't apply to NonZero<T>: read the value with NonZero.value",
             );
             return false;
         }
@@ -264,10 +264,10 @@ impl Checker<'_> {
                 false
             }
             _ if self.is_def(&shown, self.b.non_zero) => {
-                self.report_undecided(
+                self.report(
                     tero_rules::expressions::arithmetic::NONZERO,
                     span,
-                    "arithmetic on a NonZero value",
+                    "arithmetic doesn't apply to NonZero<T>: read the value with NonZero.value",
                 );
                 false
             }

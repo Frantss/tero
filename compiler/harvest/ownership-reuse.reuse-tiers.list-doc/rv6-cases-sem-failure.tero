@@ -1,5 +1,5 @@
 from "@tero/host" import { Console, native_console };
-type Doc = { names: Array<String>, count: Int };
+type Doc = { names: Array<String>, count: Int, pad: Int };
 type Pair = { left: Array<String>, right: Array<String> };
 fn first(items: Array<String>) -> String { return Option.value_or(Array.first(items), "empty"); }
 fn last(items: Array<String>) -> String { return Option.value_or(Array.last(items), "empty"); }
@@ -9,7 +9,7 @@ fails Saved
 fn save(d: Doc) -> Int { fail Saved.Old { doc: d }; }
 fn loop(n: Int, d: Doc, ok: Bool) -> Bool {
   let saved = catch save(d);
-  let grown = Doc { ...d, names: Array.append(d.names, "{n}"), count: d.count + 1i };
+  let grown = Doc { names: Array.append(d.names, "{n}"), count: d.count + 1i, ...d };
   let valid = match saved {
     Result.Ok { value: _ } => false,
     Result.Err { error: Saved.Old { doc } } => ok and doc.count + 1i == grown.count and Array.length(doc.names) + 1i == Array.length(grown.names),
@@ -18,7 +18,7 @@ fn loop(n: Int, d: Doc, ok: Bool) -> Bool {
 }
 fn main() -> ExitCode {
   with native_console();
-  let result = loop(500i, Doc { names: [], count: 0i }, true);
+  let result = loop(500i, Doc { names: [], count: 0i, pad: 0i }, true);
   Console.print("{result}");
   return ExitCode.Success;
 }

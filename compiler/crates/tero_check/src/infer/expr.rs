@@ -353,10 +353,13 @@ impl Checker<'_> {
     pub(crate) fn report_missing_field(&mut self, base: &T, field: &Name) {
         match self.field_of(base, &field.text) {
             FieldLookup::Opaque => {}
-            FieldLookup::Sum => self.report_undecided(
+            FieldLookup::Sum => self.report(
                 tero_rules::expressions::field::SUM,
                 field.span,
-                "a field read on a sum type",
+                format!(
+                    "`{}` is a sum type: read a variant's fields with `match`",
+                    self.show(&self.vars.deep(base))
+                ),
             ),
             _ => {
                 let message = format!(
@@ -610,6 +613,16 @@ impl Checker<'_> {
                 }
             }
         }
+        if spread && !unknown_field && !brand {
+            let covered = specs.iter().all(|spec| given.contains(&spec.name.as_str()));
+            if covered && !specs.is_empty() {
+                self.report(
+                    tero_rules::types::record::spread::FORM,
+                    span,
+                    "the spread gives no field: every field is written, so the spread copies nothing",
+                );
+            }
+        }
         if !spread && !unknown_field {
             let missing: Vec<&str> = specs
                 .iter()
@@ -675,6 +688,18 @@ impl Checker<'_> {
         let value_t = T::Named(parent, args.clone());
         if let Some(expected) = expected {
             self.vars.hint(&value_t, expected);
+        }
+        if self.type_info(parent).is_some_and(|info| info.opaque)
+            && self.body.module != Some(self.resolved.defs[parent.0 as usize].module)
+        {
+            self.report(
+                tero_rules::types::opaque::BUILD,
+                expr.span,
+                format!(
+                    "`{}` is opaque: only its own module builds its variants",
+                    type_name.text
+                ),
+            );
         }
         let specs = self.field_specs(parent, &args, Some(index as usize));
         match (specs, fields) {
@@ -798,10 +823,10 @@ impl Checker<'_> {
                 continue;
             };
             if !seen.insert(value) {
-                self.report_undecided(
+                self.report(
                     tero_rules::types::map::DUPLICATE,
                     key.span,
-                    "a duplicate literal key or item",
+                    "this literal key or item is already written in the value",
                 );
             }
         }

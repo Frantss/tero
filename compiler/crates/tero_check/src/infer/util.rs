@@ -91,6 +91,10 @@ impl Checker<'_> {
         }
     }
 
+    pub(crate) fn int_or_decimal(&self, ty: &T) -> bool {
+        matches!(self.number_of(ty), Some(Number::Int | Number::Decimal))
+    }
+
     pub(crate) fn def_name(&self, def: DefId) -> &str {
         &self.resolved.defs[def.0 as usize].name
     }

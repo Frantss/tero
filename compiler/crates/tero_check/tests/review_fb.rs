@@ -271,21 +271,25 @@ fn a_nested_pipe_keeps_the_outer_input_for_the_outer_placeholder() {
     );
 }
 #[test]
-fn a_nonzero_of_a_non_number_through_a_call_is_undecided() {
+fn a_nonzero_of_a_non_number_through_a_call_breaks_the_rule() {
     rejects(
         "let invalid = NonZero.from(\"hello\");\n",
-        &["[types.nonzero.args] undecided app/case.tero:1"],
+        &["[types.nonzero.args] app/case.tero:1"],
     );
     rejects(
         "fn broken() -> Int {\n  let _ = NonZero.from(\"hello\");\n  return 0i;\n}\n",
-        &["[types.nonzero.args] undecided app/case.tero:2"],
+        &["[types.nonzero.args] app/case.tero:2"],
     );
     rejects(
         "type Divisor<T> = { value: NonZero<T> };\nfn divisor<T>(item: T) -> Option<Divisor<T>> {\n  let _ = item;\n  return Option.None;\n}\nfn broken() -> Int {\n  let _ = divisor(\"hello\");\n  return 0i;\n}\n",
-        &["[types.nonzero.args] undecided app/case.tero:7"],
+        &["[types.nonzero.args] app/case.tero:7"],
     );
     accepts(
-        "let valid = NonZero.from(3i);\nfn fine() -> Int {\n  let _ = NonZero.from(2.5f);\n  return 0i;\n}\n",
+        "let valid = NonZero.from(3i);\nfn fine() -> Int {\n  let _ = NonZero.from(2.5d);\n  return 0i;\n}\n",
+    );
+    rejects(
+        "fn broken() -> Int {\n  let _ = NonZero.from(2.5f);\n  return 0i;\n}\n",
+        &["[types.nonzero.args] app/case.tero:2"],
     );
 }
 #[test]
@@ -329,18 +333,18 @@ fn a_map_key_or_set_item_type_declared_later_is_checked() {
     );
 }
 #[test]
-fn a_nonzero_of_a_non_number_through_a_generic_type_is_undecided() {
+fn a_nonzero_of_a_non_number_through_a_generic_type_breaks_the_rule() {
     rejects(
         "type Divisor<T> = { value: NonZero<T> };\ntype Holder = { divisor: Divisor<String> };\n",
-        &["[types.nonzero.args] undecided app/case.tero:2"],
+        &["[types.nonzero.args] app/case.tero:2"],
     );
     rejects(
         "type Holder = { divisor: Divisor<String> };\ntype Divisor<T> = { value: NonZero<T> };\n",
-        &["[types.nonzero.args] undecided app/case.tero:1"],
+        &["[types.nonzero.args] app/case.tero:1"],
     );
     rejects(
         "type Divisor<T> = { value: NonZero<T> };\ntype Pair<T> = { divisor: Divisor<T>, other: Array<T> };\ntype Holder = { pair: Pair<Bool> };\n",
-        &["[types.nonzero.args] undecided app/case.tero:3"],
+        &["[types.nonzero.args] app/case.tero:3"],
     );
     accepts("type Divisor<T> = { value: NonZero<T> };\ntype Holder = { divisor: Divisor<Int> };\n");
 }

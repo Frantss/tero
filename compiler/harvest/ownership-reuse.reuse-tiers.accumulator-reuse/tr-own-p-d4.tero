@@ -5,7 +5,7 @@ handler hold(p: P) -> Store {
 }
 fn loop2(acc: P, i: Int) -> Int {
   let r = with hold(acc) { return Store.get().x; };
-  let next = P { ...acc, x: r + i };
+  let next = P { x: r + i, ...acc };
   return match i >= 3i { true => next.x, false => loop2(next, i + 1i) };
 }
 fn main() -> ExitCode {

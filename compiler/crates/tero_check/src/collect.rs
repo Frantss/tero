@@ -244,28 +244,18 @@ impl Checker<'_> {
 
     fn check_brand_inner(&mut self, decl: &TypeDecl, inner: &TypeExpr, converted: TyId) {
         let wrapped = self.t_from_ty(converted, None);
-        let primitive = match &wrapped {
-            T::Named(def, args) => {
-                args.is_empty()
-                    && [
-                        self.b.bool,
-                        self.b.int,
-                        self.b.float,
-                        self.b.decimal,
-                        self.b.string,
-                        self.b.unit,
-                        self.b.never,
-                    ]
-                    .contains(def)
-            }
-            T::Error => true,
-            _ => false,
-        };
-        if !primitive || !decl.params.is_empty() {
-            self.report_undecided(
+        if matches!(wrapped, T::Fun(..)) {
+            self.report(
                 tero_rules::types::brand::INNER,
                 inner.span,
-                "a brand of a type that is not primitive, or a generic brand",
+                "a brand can wrap any type except a function type",
+            );
+        }
+        if !decl.params.is_empty() {
+            self.report(
+                tero_rules::types::brand::INNER,
+                inner.span,
+                "a brand takes no type parameters",
             );
         }
     }

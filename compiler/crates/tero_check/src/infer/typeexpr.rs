@@ -196,13 +196,13 @@ impl Checker<'_> {
     ) {
         if def == self.b.non_zero {
             let argument = self.t_from_ty(converted[0], None);
-            let accepted = self.number_of(&argument).is_some()
+            let accepted = self.int_or_decimal(&argument)
                 || matches!(argument, super::T::Param(..) | super::T::Error);
             if !accepted {
-                self.report_undecided(
+                self.report(
                     tero_rules::types::nonzero::ARGS,
                     spans[0],
-                    "a NonZero of a type other than Int, Float or Decimal",
+                    "NonZero<T> takes Int or Decimal for T",
                 );
             }
         }
@@ -213,13 +213,13 @@ impl Checker<'_> {
                 continue;
             };
             let argument = self.t_from_ty(*argument, None);
-            let accepted = self.number_of(&argument).is_some()
+            let accepted = self.int_or_decimal(&argument)
                 || matches!(argument, super::T::Param(..) | super::T::Error);
             if !accepted {
-                self.report_undecided(
+                self.report(
                     tero_rules::types::nonzero::ARGS,
                     *span,
-                    "a NonZero of a type other than Int, Float or Decimal",
+                    "NonZero<T> takes Int or Decimal for T",
                 );
             }
         }

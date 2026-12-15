@@ -52,19 +52,13 @@ fn an_opaque_record_and_an_opaque_brand_parse() {
 }
 
 #[test]
-fn an_opaque_sum_type_is_undecided() {
-    rejects(
-        "opaque type Stage = | A | B ;",
-        "types.opaque.sum undecided",
-    );
+fn an_opaque_sum_type_is_accepted() {
+    assert!(only_type("opaque type Stage = | A | B { n : Int } ;").opaque);
 }
 
 #[test]
-fn a_variant_with_empty_braces_is_undecided() {
-    rejects(
-        "type Stage = | Final { } ;",
-        "types.sum.variant.empty undecided",
-    );
+fn a_variant_with_empty_braces_breaks_the_variant_rule() {
+    rejects("type Stage = | Final { } ;", "types.sum.variant.empty");
 }
 
 #[test]

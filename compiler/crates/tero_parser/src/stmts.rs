@@ -56,10 +56,10 @@ impl<'a> Parser<'a> {
         let (statements, close) = self.parse_statement_list(|parser| parser.parse_statement())?;
         let span = open.span.to(close.span);
         if statements.is_empty() && self.diagnostics.len() == diagnostics_before {
-            self.soft_undecided(
+            self.soft(
                 tero_rules::bindings::block::EMPTY,
                 span,
-                "a block with no statements",
+                "a block has at least one statement: write `()` for a Unit arm",
             );
         }
         Ok(Block { statements, span })

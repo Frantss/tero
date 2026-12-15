@@ -1,5 +1,5 @@
 from "@tero/host" import { Console, native_console };
-type Doc = { names: Array<String>, count: Int };
+type Doc = { names: Array<String>, count: Int, pad: Int };
 type Pair = { left: Array<String>, right: Array<String> };
 fn first(items: Array<String>) -> String { return Option.value_or(Array.first(items), "empty"); }
 fn last(items: Array<String>) -> String { return Option.value_or(Array.last(items), "empty"); }
@@ -10,16 +10,16 @@ fn loop(n: Int, phase: Int, arr: Array<String>, doc: Doc) -> Int {
   return match n {
     0i => doc.count + Array.length(arr),
     _ => match phase {
-      0i => loop(n - 1i, 1i, Array.append(arr, "{n}"), Doc { ...doc, count: doc.count + 1i }),
-      1i => loop(n - 1i, 2i, arr, Doc { ...doc, names: ["{n}"], count: doc.count + 1i }),
-      _ => loop(n - 1i, 0i, ["reset"], Doc { ...doc, count: doc.count + 1i }),
+      0i => loop(n - 1i, 1i, Array.append(arr, "{n}"), Doc { count: doc.count + 1i, ...doc }),
+      1i => loop(n - 1i, 2i, arr, Doc { names: ["{n}"], count: doc.count + 1i, ...doc }),
+      _ => loop(n - 1i, 0i, ["reset"], Doc { count: doc.count + 1i, ...doc }),
     },
   };
 }
 fn main() -> ExitCode {
   with native_console();
   let _ = stub_begin();
-  let result = loop(100_000i, 0i, [], Doc { names: [], count: 0i });
+  let result = loop(100_000i, 0i, [], Doc { names: [], count: 0i, pad: 0i });
   let peak = stub_peak();
   Console.print("{result} {peak}");
   return ExitCode.Success;

@@ -736,6 +736,10 @@ target = "tero_web/frame"
 categories = ["ownership-reuse.frames.addresses"]
 
 [[unit]]
+target = "tero_web/brands"
+categories = ["types.declarations", "web-host.emitter"]
+
+[[unit]]
 target = "tero_web/collections"
 categories = ["collections-strings.arrays.core", "collections-strings.maps-sets"]
 
@@ -1375,6 +1379,9 @@ target = "tero_web/machines"
 tags = ["correctness"]
 [[kind]]
 target = "tero_web/times"
+tags = ["correctness"]
+[[kind]]
+target = "tero_web/brands"
 tags = ["correctness"]
 [[kind]]
 target = "tero_web/collections"

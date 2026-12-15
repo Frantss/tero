@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 437 rules that a program can break, so that each one gets a diagnostic: 401 compile errors and 36 defects at run time. By status, 255 are Approved, 105 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 451 rules that a program can break, so that each one gets a diagnostic: 415 compile errors and 36 defects at run time. By status, 255 are Approved, 119 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -163,15 +163,18 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [types.record.complete] | Draft | compile error | A record value must give every field of its type, either by name or through a spread |
 | [types.record.field.duplicate] | Draft | compile error | A record value must not give the same field twice |
 | [types.record.spread.type] | Draft | compile error | The value after ... must have the type of the record being built |
+| [types.record.spread.form] | Provisional | compile error | A record value must have at most one spread, written last, and the spread must copy at least one field |
 | [types.tuple.none] | Approved | compile error | Tuples are forbidden. Use records instead |
 | [types.sum.form] | Approved | compile error | A sum type must have at least one variant. Each variant starts with \ |
 | [types.sum.variant.notype] | Draft | compile error | A variant must not be used as a type. A variant value has the type of its sum type |
+| [types.sum.variant.empty] | Provisional | compile error | A variant without fields must be written by its name alone, not with empty braces |
 | [types.variant.qualified] | Approved | compile error | A variant must always be qualified by its type (Type.Variant) in values and patterns, built-in types included |
 | [types.variant.nofields] | Approved | compile error | A variant without fields must be written without braces |
 | [types.variant.build] | Draft | compile error | A variant value with fields must follow the record value rules: every field is given and the shorthand applies |
 | [types.variant.generic] | Provisional | compile error | A generic variant whose type arguments nothing fixes must write them, as in Option.None<Invoice> |
 | [types.brand.build] | Approved | compile error | A brand value must be built as `Name { value: v }` and read with .value |
 | [types.brand.distinct] | Approved | compile error | A brand must not be used as the type it wraps or as any other brand |
+| [types.brand.inner] | Provisional | compile error | A brand must not wrap a function type, and must not take type parameters |
 | [types.opaque.form] | Approved | compile error | `opaque` may only come before a record type or brand declaration |
 | [types.opaque.build] | Approved | compile error | Only the declaring module may build values of an opaque type. Other modules may only name the type and read its fields or .value |
 | [types.opaque.spread] | Draft | compile error | Outside the declaring module, a record value must not spread an opaque type |
@@ -184,10 +187,13 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [types.union.form] | Approved | compile error | A union must be written A \ |
 | [types.array.literal] | Approved | compile error | Array, map and set values must be written as [..], #{ k: v } and #[..] literals, following the trailing-comma rule |
 | [types.collection.items] | Draft | compile error | All items of an array or set literal must share one type, and all keys and all values of a map literal must each share one type |
+| [types.array.spread.count] | Provisional | compile error | A map or set value must not have a spread |
 | [types.collection.empty] | Approved | compile error | An empty [] is allowed only where its type is known; otherwise an empty collection must be made with a typed function like Map.empty<K, V>() |
 | [types.collection.empty.literal] | Provisional | compile error | [], #{} and #[] are allowed only where the context fixes the type |
 | [types.map.key] | Provisional | compile error | A map key or set item must be of a type that == applies to |
+| [types.map.duplicate] | Provisional | compile error | A literal map key or set item must not be written twice in one value |
 | [types.nonzero.form] | Approved | compile error | A NonZero value must be made with NonZero.from(n), which gives an Option (None when n is zero), so the result must be handled as an Option |
+| [types.nonzero.args] | Provisional | compile error | NonZero<T> must have Int or Decimal for T |
 | [types.nonzero.literal] | Provisional | compile error | A zero literal, `-0i` included, must not stand where NonZero<T> is expected; a `-` directly before a non-zero literal is part of the literal |
 | [types.ordering.sort] | Approved | compile error | Sorting values of types other than Int, Float, Decimal or String requires passing a compare function |
 | [types.equality.hook.none] | Approved | compile error | A program must not define its own equality or ordering; there is no operator overloading or lookup by name |
@@ -207,6 +213,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [expressions.arithmetic.brand] | Approved | compile error | `+` and `-` on brands must take two operands of the same brand. |
 | [expressions.arithmetic.brand_limits] | Draft | compile error | `*`, `/` and unary `-` must not be applied to brand values. |
 | [expressions.arithmetic.brand_inner] | Draft | compile error | + and - on a brand need the wrapped type to support them |
+| [expressions.arithmetic.nonzero] | Provisional | compile error | Arithmetic must not be applied to a NonZero value: read it with NonZero.value |
 | [expressions.arithmetic.strings] | Approved | compile error | `+` can't join Strings |
 | [expressions.comparison.same_type] | Draft | compile error | Both operands of a comparison must have the same type. |
 | [expressions.comparison.functions] | Approved | compile error | Function values must not be compared. |
@@ -220,6 +227,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [expressions.call.bare] | Approved | compile error | A call to a free function must use its bare name. |
 | [expressions.call.no_dot_call] | Approved | compile error | Methods must not be called with a dot on a value. `.` after a value is only field access. |
 | [expressions.field.record] | Approved | compile error | `value.field` must name a field that exists on the record type. |
+| [expressions.field.sum] | Provisional | compile error | A field must not be read from a sum type with .: read it with match |
 | [expressions.pipe.steps] | Approved | compile error | Each pipe step after `\ |
 | [expressions.pipe.two_steps] | Approved | compile error | A pipe must have at least two steps. |
 | [expressions.pipe.placeholder] | Approved | compile error | Each pipe step must contain the `%` placeholder exactly once. |
@@ -244,6 +252,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [bindings.block.terminator] | Approved | compile error | Every statement must end with `;`, including a `let` whose value is a block (`;` after `}`) |
 | [bindings.block.unit] | Provisional | compile error | A block of type Unit must end without return; return (); is an error |
 | [bindings.block.drop] | Approved | compile error | Only a Unit call can stand alone; drop other values with `let _` |
+| [bindings.block.empty] | Provisional | compile error | A block must have at least one statement |
 | [bindings.constant.value] | Approved | compile error | A constant's value must not call a user function or a capability operation |
 | [bindings.constant.compile_time] | Approved | compile error | A constant's value must not fail when worked out while compiling, and constants must not refer to each other in a cycle |
 
@@ -252,16 +261,21 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | Rule | Status | Kind | Meaning |
 |---|---|---|---|
 | [matching.match.only_branching] | Approved | compile error | `match` is the only branching form; no `if` and no conditional operator |
+| [matching.match.scrutinee_literal] | Provisional | compile error | A record or variant value as the matched value must be in parentheses |
 | [matching.arm.value] | Approved | compile error | An arm's value must be an expression or a block ending with `return` or `fail` |
 | [matching.arm.type] | Draft | compile error | All arm values must have the same type, except arms of type Never |
 | [matching.arm.unreachable] | Approved | compile error | An arm can't be unable to match |
 | [matching.pattern.kinds] | Approved | compile error | Patterns must be one of: literals, inclusive ranges, qualified variants, records, arrays, or-patterns, `as`, string templates, names, `_` |
+| [matching.literal.float] | Provisional | compile error | A Float literal must not be used as a pattern |
 | [matching.range.forms] | Approved | compile error | Range patterns must be inclusive (`a..=b`, `..=b`, `a..`); there is no exclusive range |
+| [matching.range.empty] | Provisional | compile error | A range pattern must not have its lower bound above its upper bound |
 | [matching.variant.no_fields] | Approved | compile error | A variant without fields must be matched by its qualified name alone, e.g. `Stage.NotDue` |
+| [matching.variant.braces] | Provisional | compile error | A variant with fields must be matched with braces |
 | [matching.record.all_fields] | Draft | compile error | A record or variant pattern without `...` must list every field |
 | [matching.or.same_names] | Draft | compile error | Every alternative of an or-pattern must bind the same names with the same types |
 | [matching.template.separated] | Approved | compile error | Any two template placeholders must be separated by literal text |
 | [matching.type.pattern] | Provisional | compile error | A type pattern may stand only at a position whose type is a union of failure types |
+| [matching.template.alone] | Provisional | compile error | A string template pattern must have literal text besides its placeholders |
 | [matching.guard.bool] | Draft | compile error | A guard condition must have type Bool |
 | [matching.guard.no_coverage] | Approved | compile error | Guarded arms never count toward coverage |
 | [matching.guard.effects] | Provisional | compile error | A guard must use no capabilities and contain no call that can fail |

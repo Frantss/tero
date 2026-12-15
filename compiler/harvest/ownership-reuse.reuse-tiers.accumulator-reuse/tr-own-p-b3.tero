@@ -1,7 +1,7 @@
 type P = { x: Int, y: Int };
 fn keep(acc: P, f: () => Int, i: Int) -> Int {
   let g = () => acc.x;
-  let next = P { ...acc, x: i };
+  let next = P { x: i, ...acc };
   return match i >= 3i {
     true => f() + g() + next.x,
     false => keep(next, g, i + 1i),

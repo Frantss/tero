@@ -83,7 +83,7 @@ fn a_record_fold_over_a_borrowed_array_borrows_the_slice_and_reuses_the_record()
 
 fn fold(items: Array<Int>, total: Total) -> Total {
   return match items {
-    [first, ...rest] => fold(rest, Total { ...total, sum: total.sum + first }),
+    [first, ...rest] => fold(rest, Total { sum: total.sum + first, ...total }),
     [] => total,
   };
 }
@@ -178,14 +178,14 @@ fn mutual_tail_recursion_shares_one_group_and_owns_the_accumulator() {
 fn ping(total: Total, n: Int) -> Total {
   return match n <= 0i {
     true => total,
-    false => pong(Total { ...total, sum: total.sum + n }, n - 1i),
+    false => pong(Total { sum: total.sum + n, ...total }, n - 1i),
   };
 }
 
 fn pong(total: Total, n: Int) -> Total {
   return match n <= 0i {
     true => total,
-    false => ping(Total { ...total, seen: total.seen + 1i }, n - 1i),
+    false => ping(Total { seen: total.seen + 1i, ...total }, n - 1i),
   };
 }
 

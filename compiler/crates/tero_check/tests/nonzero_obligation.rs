@@ -2,7 +2,7 @@ mod app;
 
 use app::*;
 
-const ARGS: &str = "[types.nonzero.args] undecided";
+const ARGS: &str = "[types.nonzero.args]";
 
 const KEEP: &str = "fn keep<T>(x: T) -> Unit {\n  let _ = NonZero.from(x);\n}\n\n";
 
@@ -16,10 +16,8 @@ fn a_generic_function_that_makes_a_nonzero_of_its_type_parameter_is_checked_at_e
         &[ARGS],
     );
     rejected(&pure_program(KEEP, "keep(\"text\");"), &[ARGS]);
-    accepted(&pure_program(
-        KEEP,
-        "keep(1i);\n  keep(1.5f);\n  keep(1.5d);",
-    ));
+    accepted(&pure_program(KEEP, "keep(1i);\n  keep(1.5d);"));
+    rejected(&pure_program(KEEP, "keep(1.5f);"), &[ARGS]);
 }
 
 #[test]

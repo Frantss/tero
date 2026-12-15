@@ -36,7 +36,7 @@ fn sum_to(n: Int, total: Int) -> Int {
 fn tally(n: Int, acc: Tally) -> Tally {
   return match n {
     0i => acc,
-    _ => tally(n - 1i, Tally { ...acc, total: acc.total + n, steps: acc.steps + 1i }),
+    _ => tally(n - 1i, Tally { total: acc.total + n, steps: acc.steps + 1i, ...acc }),
   };
 }
 
@@ -72,7 +72,7 @@ type T = | Leaf | Node { left: T, value: Int, right: T };
 fn edit(n: Int, doc: Doc, history: Array<Doc>) -> Array<Doc> {
   return match n {
     0i => Array.append(history, doc),
-    _ => edit(n - 1i, Doc { ...doc, names: Array.append(doc.names, "{n}"), count: doc.count + 1i }, Array.append(history, doc)),
+    _ => edit(n - 1i, Doc { names: Array.append(doc.names, "{n}"), count: doc.count + 1i, ...doc }, Array.append(history, doc)),
   };
 }
 

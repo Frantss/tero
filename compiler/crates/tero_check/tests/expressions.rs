@@ -99,10 +99,10 @@ fn strings_are_joined_by_interpolation() {
 }
 
 #[test]
-fn arithmetic_on_non_zero_is_undecided() {
+fn arithmetic_on_non_zero_breaks_the_rule() {
     rejects(
         "fn sum(first: NonZero<Int>, second: NonZero<Int>) -> Int {\n  return first + second;\n}\n",
-        &["expressions.arithmetic.nonzero undecided"],
+        &["expressions.arithmetic.nonzero"],
     );
 }
 
@@ -217,7 +217,7 @@ fn field_reads_name_fields_that_exist() {
     );
     rejects_with_data(
         "fn total(stage: Stage) -> Decimal {\n  return stage.sent_on;\n}\n",
-        &["expressions.field.sum undecided"],
+        &["expressions.field.sum"],
     );
     rejects(
         "fn total(count: Int) -> Int {\n  return count.value;\n}\n",

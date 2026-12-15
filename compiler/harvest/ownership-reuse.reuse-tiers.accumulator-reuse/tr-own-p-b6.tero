@@ -1,7 +1,7 @@
 type P = { x: Int, y: Int };
 fn pick(acc: P, keep: P, flag: Bool, i: Int) -> Int {
-  let chosen = match flag { true => P { ...acc, x: i }, false => keep };
-  let again = P { ...chosen, y: i };
+  let chosen = match flag { true => P { x: i, ...acc }, false => keep };
+  let again = P { y: i, ...chosen };
   return match i >= 3i {
     true => again.x + keep.x,
     false => pick(again, keep, flag, i + 1i),

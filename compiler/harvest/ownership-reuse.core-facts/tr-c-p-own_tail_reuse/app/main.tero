@@ -10,7 +10,7 @@ type W = {
 fn step(keep: W, acc: P, i: Int) -> Int {
   return match i >= 3i {
     true => keep.inner.x + acc.x,
-    false => step(W { inner: acc }, P { ...acc, x: i }, i + 1i),
+    false => step(W { inner: acc }, P { x: i, ...acc }, i + 1i),
   };
 }
 

@@ -7,7 +7,6 @@ pub(super) enum Kind {
     Value,
     CompileTime,
     Unsupported(RuleId),
-    Undecided(RuleId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,13 +50,6 @@ impl Failure {
         }
     }
 
-    pub(super) fn undecided(rule: RuleId, message: impl Into<String>) -> Failure {
-        Failure {
-            kind: Kind::Undecided(rule),
-            message: message.into(),
-        }
-    }
-
     pub(super) fn into_diagnostic(self, span: Span) -> Option<Diagnostic> {
         match self.kind {
             Kind::Reported => None,
@@ -72,7 +64,6 @@ impl Failure {
                 self.message,
             )),
             Kind::Unsupported(rule) => Some(Diagnostic::unsupported(rule, span, &self.message)),
-            Kind::Undecided(rule) => Some(Diagnostic::undecided(rule, span, &self.message)),
         }
     }
 }

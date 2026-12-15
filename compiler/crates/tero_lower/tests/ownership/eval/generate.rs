@@ -77,7 +77,7 @@ impl Seed {
             (prev.as_str(), "a")
         };
         format!(
-            "fn sample() -> Int {{\n{body}let changed = P {{ ...{base}, x: {}i }};\nreturn changed.x + {other}.x * 3i;\n}}",
+            "fn sample() -> Int {{\n{body}let changed = P {{ x: {}i, ...{base} }};\nreturn changed.x + {other}.x * 3i;\n}}",
             self.int() + 100
         )
     }
@@ -186,9 +186,9 @@ fn launch(seed: P) -> Int {{
         for i in 0..count {
             let offset = self.int();
             let (first, second) = if self.next(2) == 0 {
-                ("left", "P { ...right, x: next }")
+                ("left", "P { x: next, ...right }")
             } else {
-                ("P { ...left, x: next }", "right")
+                ("P { x: next, ...left }", "right")
             };
             let target = (i + 1) % count;
             source += &format!("fn hop{i}(left: P, right: P, seed: P, piece: {ty}, items: Array<Int>, tag: P, held: () => P, n: Int) -> Int {{
@@ -313,7 +313,7 @@ fn sample() -> Int {{
   let a = {};
   let before = a.x;
   let result = with holder(a) {{
-    let changed = P {{ ...a, x: {}i }};
+    let changed = P {{ x: {}i, ...a }};
     let original = fetch();
     return original.x + changed.x;
   }};

@@ -205,13 +205,6 @@ impl<'a> Parser<'a> {
             "`=` and the body of the type",
         )?;
         let body = self.parse_type_body(&name)?;
-        if let (Some(opaque), TypeBody::Sum(_)) = (opaque_token, &body) {
-            self.soft_undecided(
-                tero_rules::types::opaque::SUM,
-                opaque.span,
-                "`opaque` on a sum type",
-            );
-        }
         self.expect_terminator(
             tero_rules::lexical::end::SEMICOLON_DECLARATION,
             &format!("the declaration of type `{}`", name.text),
@@ -265,10 +258,13 @@ impl<'a> Parser<'a> {
                 let open = self.bump();
                 let fields = self.parse_field_decls()?;
                 if fields.is_empty() {
-                    self.soft_undecided(
+                    self.soft(
                         tero_rules::types::sum::variant::EMPTY,
                         open.span.to(self.previous().span),
-                        &format!("the variant `{}` with empty braces", name.text),
+                        format!(
+                            "the variant `{}` has empty braces: a variant without fields is written by its name alone",
+                            name.text
+                        ),
                     );
                 }
                 Some(fields)

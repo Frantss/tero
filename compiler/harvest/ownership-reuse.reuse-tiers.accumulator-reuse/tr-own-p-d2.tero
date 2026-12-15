@@ -4,7 +4,7 @@ fails Oops
 fn check(p: P) -> P { return match p.x >= 100i { true => { fail Oops.Bad; }, false => p }; }
 fn go(acc: P, i: Int) -> Result<P, Oops> {
   let r = catch {
-    let next = P { ...acc, x: i };
+    let next = P { x: i, ...acc };
     let checked = try check(next);
     return checked;
   };

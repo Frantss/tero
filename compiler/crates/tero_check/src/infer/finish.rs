@@ -105,13 +105,12 @@ impl Checker<'_> {
                     );
                     continue;
                 }
-                let accepted =
-                    matches!(shown, T::Var(_) | T::Error) || self.number_of(&shown).is_some();
+                let accepted = matches!(shown, T::Var(_) | T::Error) || self.int_or_decimal(&shown);
                 if !accepted {
-                    self.report_undecided(
+                    self.report(
                         tero_rules::types::nonzero::ARGS,
                         used.span,
-                        "a NonZero of a type other than Int, Float or Decimal",
+                        "NonZero<T> takes Int or Decimal for T",
                     );
                     break;
                 }

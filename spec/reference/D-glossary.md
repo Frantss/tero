@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 279 Provisional, 125 Draft and 61 Open. None is On hold.
+Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 295 Provisional, 125 Draft and 45 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -329,14 +329,14 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 279 Provis
 | [types.record.field.duplicate] | Draft | 6.5 Records |
 | [types.record.spread] | Approved | 6.5 Records |
 | [types.record.spread.type] | Draft | 6.5 Records |
-| [types.record.spread.form] | Open | 6.5 Records |
+| [types.record.spread.form] | Provisional | 6.5 Records |
 | [types.record.read] | Approved | 6.5 Records |
 | [types.record.empty] | Approved | 6.5 Records |
 | [types.tuple.none] | Approved | 6.5 Records |
 | [types.sum.form] | Approved | 6.6 Sum types |
 | [types.sum.value] | Approved | 6.6 Sum types |
 | [types.sum.variant.notype] | Draft | 6.6 Sum types |
-| [types.sum.variant.empty] | Open | 6.6 Sum types |
+| [types.sum.variant.empty] | Provisional | 6.6 Sum types |
 | [types.variant.qualified] | Approved | 6.7 Qualified variants |
 | [types.variant.nofields] | Approved | 6.7 Qualified variants |
 | [types.variant.build] | Draft | 6.7 Qualified variants |
@@ -346,12 +346,12 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 279 Provis
 | [types.brand.build] | Approved | 6.8 Brands |
 | [types.brand.distinct] | Approved | 6.8 Brands |
 | [types.brand.arith.result] | Provisional | 6.8 Brands |
-| [types.brand.inner] | Open | 6.8 Brands |
+| [types.brand.inner] | Provisional | 6.8 Brands |
 | [types.opaque.form] | Approved | 6.9 Opaque types |
 | [types.opaque.build] | Approved | 6.9 Opaque types |
 | [types.opaque.spread] | Draft | 6.9 Opaque types |
 | [types.opaque.pattern] | Draft | 6.9 Opaque types |
-| [types.opaque.sum] | Open | 6.9 Opaque types |
+| [types.opaque.sum] | Provisional | 6.9 Opaque types |
 | [types.generic.params] | Approved | 6.10 Generics |
 | [types.generic.noclass] | Approved | 6.10 Generics |
 | [types.generic.args.complete] | Draft | 6.10 Generics |
@@ -366,17 +366,17 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 279 Provis
 | [types.array.literal] | Approved | 6.13 Arrays, maps and sets |
 | [types.collection.items] | Draft | 6.13 Arrays, maps and sets |
 | [types.array.spread] | Approved | 6.13 Arrays, maps and sets |
-| [types.array.spread.count] | Open | 6.13 Arrays, maps and sets |
+| [types.array.spread.count] | Provisional | 6.13 Arrays, maps and sets |
 | [types.collection.empty] | Approved | 6.13 Arrays, maps and sets |
 | [types.collection.empty.literal] | Provisional | 6.13 Arrays, maps and sets |
 | [types.map.key] | Provisional | 6.13 Arrays, maps and sets |
-| [types.map.duplicate] | Open | 6.13 Arrays, maps and sets |
+| [types.map.duplicate] | Provisional | 6.13 Arrays, maps and sets |
 | [types.map.order] | Provisional | 6.13 Arrays, maps and sets |
 | [types.function.form] | Approved | 6.14 Function types |
 | [types.function.value] | Approved | 6.14 Function types |
 | [types.function.effects] | Approved | 6.14 Function types |
 | [types.nonzero.form] | Approved | 6.15 Non-zero types |
-| [types.nonzero.args] | Open | 6.15 Non-zero types |
+| [types.nonzero.args] | Provisional | 6.15 Non-zero types |
 | [types.nonzero.literal] | Provisional | 6.15 Non-zero types |
 | [types.nonzero.read] | Provisional | 6.15 Non-zero types |
 | [types.equality.decimal] | Provisional | 6.16 Equality and ordering |
@@ -403,7 +403,7 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 279 Provis
 | [expressions.arithmetic.brand] | Approved | 7.3 Arithmetic |
 | [expressions.arithmetic.brand_limits] | Draft | 7.3 Arithmetic |
 | [expressions.arithmetic.brand_inner] | Draft | 7.3 Arithmetic |
-| [expressions.arithmetic.nonzero] | Open | 7.3 Arithmetic |
+| [expressions.arithmetic.nonzero] | Provisional | 7.3 Arithmetic |
 | [expressions.arithmetic.strings] | Approved | 7.3 Arithmetic |
 | [expressions.comparison.operators] | Approved | 7.4 Comparison and equality |
 | [expressions.comparison.result] | Draft | 7.4 Comparison and equality |
@@ -430,7 +430,7 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 279 Provis
 | [expressions.call.function_value] | Approved | 7.6 Calls |
 | [expressions.field.record] | Approved | 7.7 Field access |
 | [expressions.field.brand] | Approved | 7.7 Field access |
-| [expressions.field.sum] | Open | 7.7 Field access |
+| [expressions.field.sum] | Provisional | 7.7 Field access |
 | [expressions.pipe.steps] | Approved | 7.8 Pipes |
 | [expressions.pipe.two_steps] | Approved | 7.8 Pipes |
 | [expressions.pipe.placeholder] | Approved | 7.8 Pipes |
@@ -463,14 +463,14 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 279 Provis
 | [bindings.block.drop] | Approved | 8.4 Blocks |
 | [bindings.match.statement] | Approved | 8.4 Blocks |
 | [bindings.with.statement] | Provisional | 8.4 Blocks |
-| [bindings.block.empty] | Open | 8.4 Blocks |
+| [bindings.block.empty] | Provisional | 8.4 Blocks |
 | [bindings.constant.form] | Approved | 8.5 Constants |
 | [bindings.constant.value] | Approved | 8.5 Constants |
 | [bindings.constant.compile_time] | Approved | 8.5 Constants |
 | [matching.match.expression] | Approved | 9.1 The match expression |
 | [matching.match.only_branching] | Approved | 9.1 The match expression |
 | [matching.match.condition] | Approved | 9.1 The match expression |
-| [matching.match.scrutinee_literal] | Open | 9.1 The match expression |
+| [matching.match.scrutinee_literal] | Provisional | 9.1 The match expression |
 | [matching.arm.value] | Approved | 9.2 Arms |
 | [matching.arm.type] | Draft | 9.2 Arms |
 | [matching.arm.order] | Draft | 9.2 Arms |
@@ -478,17 +478,17 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 279 Provis
 | [matching.pattern.kinds] | Approved | 9.3 Patterns |
 | [matching.pattern.name] | Approved | 9.3 Patterns |
 | [matching.literal.match] | Approved | 9.4 Literal and range patterns |
-| [matching.literal.float] | Open | 9.4 Literal and range patterns |
+| [matching.literal.float] | Provisional | 9.4 Literal and range patterns |
 | [matching.range.forms] | Approved | 9.4 Literal and range patterns |
 | [matching.range.types] | Open | 9.4 Literal and range patterns |
-| [matching.range.empty] | Open | 9.4 Literal and range patterns |
+| [matching.range.empty] | Provisional | 9.4 Literal and range patterns |
 | [matching.variant.no_fields] | Approved | 9.5 Variant and record patterns |
-| [matching.variant.braces] | Open | 9.5 Variant and record patterns |
+| [matching.variant.braces] | Provisional | 9.5 Variant and record patterns |
 | [matching.record.fields] | Approved | 9.5 Variant and record patterns |
 | [matching.record.all_fields] | Draft | 9.5 Variant and record patterns |
 | [matching.record.shorthand] | Approved | 9.5 Variant and record patterns |
 | [matching.record.field_order] | Open | 9.5 Variant and record patterns |
-| [matching.brand.pattern] | Open | 9.5 Variant and record patterns |
+| [matching.brand.pattern] | Provisional | 9.5 Variant and record patterns |
 | [matching.array.forms] | Approved | 9.6 Array patterns |
 | [matching.array.rest_position] | Open | 9.6 Array patterns |
 | [matching.or.alternatives] | Approved | 9.7 Or-patterns and as |
@@ -501,7 +501,7 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 279 Provis
 | [matching.template.separated] | Approved | 9.8 String templates |
 | [matching.template.shortest] | Approved | 9.8 String templates |
 | [matching.template.empty] | Provisional | 9.8 String templates |
-| [matching.template.alone] | Open | 9.8 String templates |
+| [matching.template.alone] | Provisional | 9.8 String templates |
 | [matching.guard.form] | Approved | 9.9 Guards |
 | [matching.guard.bool] | Draft | 9.9 Guards |
 | [matching.guard.no_coverage] | Approved | 9.9 Guards |

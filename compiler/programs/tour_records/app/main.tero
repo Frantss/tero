@@ -19,12 +19,12 @@ type Invoice = {
 
 fn Invoice.upgrade(invoice: Invoice, city: String) -> Invoice {
   return Invoice {
-    ...invoice,
     customer: Customer {
-      ...invoice.customer,
-      address: Location { ...invoice.customer.address, city },
+      address: Location { city, ...invoice.customer.address },
       vip: true,
+      ...invoice.customer,
     },
+    ...invoice,
   };
 }
 

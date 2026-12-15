@@ -10,7 +10,7 @@ type W = {
 fn main() -> ExitCode {
   let a = P { x: 1i, y: 2i };
   let o = Option.Some { value: a };
-  let c = P { ...a, x: 10i };
+  let c = P { x: 10i, ...a };
   return match o {
     Option.Some { value } => ExitCode.Failure { code: value.x + c.x },
     Option.None => ExitCode.Success,

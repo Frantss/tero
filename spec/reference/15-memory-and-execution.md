@@ -17,7 +17,7 @@ See [types.value.immutable].
 ```tero
 // Valid
 fn raise(invoice: Invoice, amount: Decimal) -> Invoice {
-  return Invoice { ...invoice, amount };
+  return Invoice { amount, ...invoice };
 }
 ```
 

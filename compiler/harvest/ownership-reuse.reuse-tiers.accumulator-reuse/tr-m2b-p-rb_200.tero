@@ -1,12 +1,12 @@
 from "@tero/host" import { Console, native_console };
 
-type St = { c: Int, log: Array<String> };
+type St = { c: Int, log: Array<String>, pad: Int };
 fn go(n: Int, s: St, olds: Array<St>) -> Array<St> {
-  return match n { 0i => Array.append(olds, s), _ => go(n - 1i, St { ...s, c: s.c + 1i, log: Array.append(s.log, "e{n}") }, Array.append(olds, s)) };
+  return match n { 0i => Array.append(olds, s), _ => go(n - 1i, St { c: s.c + 1i, log: Array.append(s.log, "e{n}"), ...s }, Array.append(olds, s)) };
 }
 fn main() -> ExitCode {
   with native_console();
-  let all = go(200i, St { c: 0i, log: [] }, []);
+  let all = go(200i, St { c: 0i, log: [], pad: 0i }, []);
   let t = Int.sum(Array.map(all, (s) => Array.length(s.log)));
   Console.print("{t}");
   return ExitCode.Success;

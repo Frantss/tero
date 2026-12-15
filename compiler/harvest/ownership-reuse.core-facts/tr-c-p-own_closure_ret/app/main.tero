@@ -14,6 +14,6 @@ fn make(p: P) -> (Int) => Int {
 fn main() -> ExitCode {
   let a = P { x: 1i, y: 2i };
   let g = make(a);
-  let c = P { ...a, x: 10i };
+  let c = P { x: 10i, ...a };
   return ExitCode.Failure { code: g(c.x) };
 }

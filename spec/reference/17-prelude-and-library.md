@@ -1168,7 +1168,7 @@ fn parse_due_date(text: String) -> Date {
 ```tero
 // Invalid: [prelude.time.fields]
 fn first_of_month(date: Date) -> Date {
-  return Date { ...date, day: 1i };
+  return Date { day: 1i, ...date };
 }
 ```
 

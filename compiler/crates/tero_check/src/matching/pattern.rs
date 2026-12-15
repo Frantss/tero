@@ -176,11 +176,18 @@ impl<'a> Patterns<'a> {
                         }
                         Predicate::Time(value.clone(), span)
                     }
-                    Literal::Float(_) | Literal::Decimal(_) => {
-                        return self.reject(Diagnostic::undecided(
+                    Literal::Float(_) => {
+                        return self.reject(Diagnostic::rule(
                             matching::literal::FLOAT,
                             span,
-                            "a Float or Decimal literal pattern",
+                            "a Float literal is not a pattern: binary rounding and NaN make Float equality misleading",
+                        ));
+                    }
+                    Literal::Decimal(_) => {
+                        return self.reject(Diagnostic::unsupported(
+                            matching::literal::FLOAT,
+                            span,
+                            "a Decimal literal pattern",
                         ));
                     }
                 };
@@ -190,10 +197,10 @@ impl<'a> Patterns<'a> {
                 let low = low.map_or(i64::MIN, |n| n as i64);
                 let high = high.map_or(i64::MAX, |n| n as i64);
                 if low > high {
-                    return self.reject(Diagnostic::undecided(
+                    return self.reject(Diagnostic::rule(
                         matching::range::EMPTY,
                         span,
-                        "a range with its lower bound above its upper bound",
+                        "this range has its lower bound above its upper bound, so it matches nothing",
                     ));
                 }
                 self.condition(
@@ -253,10 +260,13 @@ impl<'a> Patterns<'a> {
                         ));
                     }
                     (Some(_), None) => {
-                        return self.reject(Diagnostic::undecided(
+                        return self.reject(Diagnostic::rule(
                             matching::variant::BRACES,
                             span,
-                            "a variant with fields matched without braces",
+                            format!(
+                                "`{}.{}` has fields: write braces, as in `{}.{} {{ ... }}`",
+                                type_name.text, variant.name, type_name.text, variant.name
+                            ),
                         ));
                     }
                     (Some(declared), Some(fields)) => {
@@ -280,12 +290,22 @@ impl<'a> Patterns<'a> {
             PatternKind::Record { type_name, fields } => {
                 let def = self.def(type_name)?;
                 match self.cx.kind(def)? {
-                    TypeDefKind::Brand(_) => {
-                        return self.reject(Diagnostic::undecided(
-                            matching::brand::PATTERN,
-                            span,
-                            "a record pattern on a brand",
-                        ));
+                    TypeDefKind::Brand(inner) => {
+                        let field_ty = self.cx.domain(*inner)?;
+                        for field in &fields.fields {
+                            let sub = project(place, Projection::BrandValue);
+                            match &field.pattern {
+                                Some(pattern) => self.pattern(rows, pattern, &field_ty, &sub)?,
+                                None => self.name(rows, &field.name, &field_ty, &sub)?,
+                            }
+                        }
+                        if fields.fields.is_empty() && !fields.rest {
+                            return self.reject(Diagnostic::rule(
+                                matching::record::ALL_FIELDS,
+                                span,
+                                "list `value` here or add `...` to ignore it",
+                            ));
+                        }
                     }
                     TypeDefKind::Record(declared) => {
                         self.fields(rows, fields, ty, place, None, (declared, span))?
@@ -339,10 +359,10 @@ impl<'a> Patterns<'a> {
                     .iter()
                     .any(|part| matches!(part, TemplatePart::Text(s) if !s.is_empty()))
                 {
-                    return self.reject(Diagnostic::undecided(
+                    return self.reject(Diagnostic::rule(
                         matching::template::ALONE,
                         span,
-                        "a template with only a placeholder",
+                        "a template with only a placeholder is a name pattern in disguise: write the name",
                     ));
                 }
                 let template = self.templates.len() as u32;

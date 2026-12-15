@@ -279,28 +279,26 @@ fn a_comparison_without_spaces_after_a_name_is_not_a_call_with_type_arguments() 
 fn a_record_value_lists_fields_shorthand_and_spread() {
     let ExprKind::Record {
         type_name, fields, ..
-    } = returned("Invoice { ... invoice , id , amount : 1.0d }").kind
+    } = returned("Invoice { id , amount : 1.0d , ... invoice }").kind
     else {
         panic!("a record");
     };
     assert_eq!(type_name.text, "Invoice");
-    assert!(matches!(fields[0], FieldInit::Spread { .. }));
-    assert!(matches!(&fields[1], FieldInit::Field { value: None, .. }));
+    assert!(matches!(&fields[0], FieldInit::Field { value: None, .. }));
     assert!(matches!(
-        &fields[2],
+        &fields[1],
         FieldInit::Field { value: Some(_), .. }
     ));
+    assert!(matches!(fields[2], FieldInit::Spread { .. }));
 }
 
 #[test]
-fn a_spread_that_is_not_first_or_repeated_is_undecided() {
+fn a_spread_that_is_not_last_or_is_repeated_breaks_the_spread_rule() {
+    rejects_expression("Invoice { ... invoice , id }", "types.record.spread.form");
+    rejects_expression("Invoice { ... one , ... two }", "types.record.spread.form");
     rejects_expression(
-        "Invoice { id , ... invoice }",
-        "types.record.spread.form undecided",
-    );
-    rejects_expression(
-        "Invoice { ... one , ... two }",
-        "types.record.spread.form undecided",
+        "Invoice { id , ... one , ... two }",
+        "types.record.spread.form",
     );
 }
 
@@ -366,14 +364,19 @@ fn collections_have_their_forms() {
 }
 
 #[test]
-fn more_than_one_array_spread_is_undecided() {
-    rejects_expression("[ ... a , ... b ]", "types.array.spread.count undecided");
+fn any_number_of_array_spreads_is_accepted() {
+    assert!(
+        matches!(returned("[ ... a , ... b ]").kind, ExprKind::Array(items) if items.len() == 2)
+    );
+    assert!(
+        matches!(returned("[ ... a , 1i , ... b , ... c ]").kind, ExprKind::Array(items) if items.len() == 4)
+    );
 }
 
 #[test]
-fn a_spread_in_a_map_or_set_is_undecided() {
-    rejects_expression("#{ ... a }", "types.array.spread.count undecided");
-    rejects_expression("#[ ... a ]", "types.array.spread.count undecided");
+fn a_spread_in_a_map_or_set_breaks_the_spread_rule() {
+    rejects_expression("#{ ... a }", "types.array.spread.count");
+    rejects_expression("#[ ... a ]", "types.array.spread.count");
 }
 
 #[test]

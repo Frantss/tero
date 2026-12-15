@@ -1,5 +1,5 @@
 from "@tero/host" import { Console, native_console };
-type Doc = { names: Array<String>, count: Int };
+type Doc = { names: Array<String>, count: Int, pad: Int };
 type Pair = { left: Array<String>, right: Array<String> };
 fn first(items: Array<String>) -> String { return Option.value_or(Array.first(items), "empty"); }
 fn last(items: Array<String>) -> String { return Option.value_or(Array.last(items), "empty"); }
@@ -10,7 +10,7 @@ fn loop(n: Int, d: Doc, ok: Bool) -> Bool {
     _ => {
       let box = [d];
       let get = () => d;
-      let changed = Doc { ...d, names: [...d.names, "{n}"], count: d.count + 1i };
+      let changed = Doc { names: [...d.names, "{n}"], count: d.count + 1i, ...d };
       let old = match box { [v] => v, _ => d };
       let captured = get();
       let p = Pair { left: old.names, right: captured.names };
@@ -21,7 +21,7 @@ fn loop(n: Int, d: Doc, ok: Bool) -> Bool {
 }
 fn main() -> ExitCode {
   with native_console();
-  let result = loop(500i, Doc { names: [], count: 0i }, true);
+  let result = loop(500i, Doc { names: [], count: 0i, pad: 0i }, true);
   Console.print("{result}");
   return ExitCode.Success;
 }

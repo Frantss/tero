@@ -34,7 +34,7 @@ const compiler = new WebAssembly.Instance(load("tero_web")).exports;
 const built = compileWith(compiler, withMain(`from "@tero/host" import { Console, native_console };
 type St = { c: Int, log: Array<String> };
 fn go(n: Int, s: St, olds: Array<St>) -> Array<St> {
-  return match n { 0i => Array.append(olds, s), _ => go(n - 1i, St { ...s, c: s.c + 1i, log: Array.append(s.log, "e{n}") }, Array.append(olds, s)) };
+  return match n { 0i => Array.append(olds, s), _ => go(n - 1i, St { c: s.c + 1i, log: Array.append(s.log, "e{n}") }, Array.append(olds, s)) };
 }
 fn main() -> ExitCode {
   with native_console();

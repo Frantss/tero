@@ -119,7 +119,7 @@ let inside = 1i < days < 30i;
 
 ## 7.3 Arithmetic
 
-Status: Open.
+Status: Draft.
 
 [expressions.arithmetic.operators] **Approved.** The arithmetic operators are binary `+`, `-`, `*`, `/` and unary `-`. They apply to Int, Float and Decimal.
 
@@ -147,7 +147,7 @@ See [types.decimal.precision].
 
 [expressions.arithmetic.brand_inner] **Draft.** `+` and `-` on a brand need the wrapped type to support them. Forced by `+` and `-` being arithmetic on numbers.
 
-[expressions.arithmetic.nonzero] **Open.** It is not decided whether arithmetic applies to `NonZero<T>` values, and what type it gives.
+[expressions.arithmetic.nonzero] **Provisional.** Arithmetic does not apply to `NonZero<T>`, because the result may be zero: `+`, `-`, `*`, `/` and unary `-` on it are compile errors. A program reads the value with `NonZero.value` first. Follows [types.nonzero.read] and the rule that conversions are never implicit.
 
 [expressions.arithmetic.strings] **Approved.** Strings are joined only by interpolation (7.9). `+` on Strings is a compile error. A list of Strings is joined by a library function, `String.join(items, separator)` (chapter 17).
 
@@ -183,6 +183,13 @@ fn Invoice.raise(invoice: Invoice) -> Decimal {
 // Invalid: [expressions.arithmetic.no_remainder]
 fn week_day(days: Int) -> Int {
   return days % 7i;
+}
+```
+
+```tero
+// Invalid: [expressions.arithmetic.nonzero]
+fn double(divisor: NonZero<Int>) -> Int {
+  return divisor + divisor;
 }
 ```
 
@@ -358,7 +365,7 @@ fn Invoice.overdue_on(invoice: Invoice, today: Date) -> Int {
 
 ## 7.7 Field access
 
-Status: Open.
+Status: Provisional.
 
 ```
 FieldAccess   = Operand "." snake_name .
@@ -370,7 +377,7 @@ FieldAccess   = Operand "." snake_name .
 
 See [types.opaque.build].
 
-[expressions.field.sum] **Open.** It is not decided whether `value.field` is allowed on a value of a sum type when every variant has that field. Until decided, a program reads a variant's fields with `match` (chapter 9).
+[expressions.field.sum] **Provisional.** `value.field` on a value of a sum type is a compile error, even when every variant has the field with the same type. A program reads a variant's fields with `match`, so one form reads them, and adding a variant can't silently change what is read.
 
 ```tero
 // Valid
@@ -383,6 +390,17 @@ fn Invoice.label(invoice: Invoice) -> String {
 // Invalid: [expressions.field.record]
 fn Invoice.total(invoice: Invoice) -> Decimal {
   return invoice.total;
+}
+```
+
+```tero
+// Invalid: [expressions.field.sum]
+type Reading =
+  | Direct { amount: Decimal }
+  | Credit { amount: Decimal };
+
+fn total(reading: Reading) -> Decimal {
+  return reading.amount;
 }
 ```
 

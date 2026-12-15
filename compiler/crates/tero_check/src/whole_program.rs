@@ -384,13 +384,9 @@ impl Checker<'_> {
                 let accepted = matches!(
                     argument,
                     crate::infer::T::Param(..) | crate::infer::T::Error
-                ) || self.number_of(&argument).is_some();
+                ) || self.int_or_decimal(&argument);
                 if !accepted && reported.insert((rule, span)) {
-                    self.report_undecided(
-                        rule,
-                        span,
-                        "a NonZero of a type other than Int, Float or Decimal",
-                    );
+                    self.report(rule, span, "NonZero<T> takes Int or Decimal for T");
                 }
             }
             ObligationKind::NoForeignOpaque => {

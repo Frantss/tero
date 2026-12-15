@@ -30,7 +30,7 @@ They also assume a capability `Mailer` with the operation `send(email: Email) ->
 
 ## 9.1 The match expression
 
-Status: Open.
+Status: Provisional.
 
 ```
 MatchExpr     = "match" Expression { "," Expression } "{" Arm { "," Arm } [ "," ] "}" .
@@ -47,7 +47,7 @@ An arm's value can be a block (chapter 8, [bindings.block.only]).
 
 [matching.match.condition] **Approved.** A program branches on a condition by matching it as `true` or `false`.
 
-[matching.match.scrutinee_literal] **Open.** It is not decided whether a record value or a variant value with fields may stand unparenthesised as the value being matched, as in `match Invoice { id, amount, due_date } { ... }`, where the `{` after the type name is ambiguous.
+[matching.match.scrutinee_literal] **Provisional.** A record value or a variant value with fields as the matched value is written in parentheses, and the form without them is a compile error. The `{` after a type name stays unambiguous, and there is one form.
 
 ```tero
 // Valid
@@ -55,6 +55,15 @@ fn Invoice.size(invoice: Invoice) -> String {
   return match invoice.amount > 1_000.0d {
     true => "large",
     false => "small",
+  };
+}
+```
+
+```tero
+// Invalid: [matching.match.scrutinee_literal]
+fn paid(id: InvoiceId, amount: Decimal, due_date: Date) -> Bool {
+  return match Invoice { id, amount, due_date } {
+    Invoice { amount, ... } => amount > 0.0d,
   };
 }
 ```
@@ -161,7 +170,7 @@ Status: Open.
 
 [matching.literal.match] **Approved.** A literal pattern matches a value equal to the literal.
 
-[matching.literal.float] **Open.** It is not decided whether Float and Decimal literals are allowed as patterns.
+[matching.literal.float] **Provisional.** A Decimal literal is a pattern and a Float literal is not. A Float literal pattern is a compile error, because binary rounding and NaN make Float equality patterns misleading. Follows the rule against silent bugs.
 
 See [lexical.number.negative].
 
@@ -169,7 +178,7 @@ See [lexical.number.negative].
 
 [matching.range.types] **Open.** It is not decided whether range patterns are allowed for Float, Decimal and String, or only for Int.
 
-[matching.range.empty] **Open.** It is not decided whether `a..=b` with `a` greater than `b` is a compile error.
+[matching.range.empty] **Provisional.** `a..=b` with `a` greater than `b` is a compile error. Follows [matching.arm.unreachable]: a pattern that can't match is an error.
 
 ```tero
 // Valid
@@ -183,6 +192,16 @@ fn Stage.for_days(days: Int, today: Date) -> Stage {
 }
 ```
 
+```tero
+// Invalid: [matching.range.empty]
+fn bucket(days: Int) -> String {
+  return match days {
+    30i..=10i => "never",
+    _ => "other",
+  };
+}
+```
+
 ## 9.5 Variant and record patterns
 
 Status: Open.
@@ -191,7 +210,7 @@ See [types.variant.qualified].
 
 [matching.variant.no_fields] **Approved.** A variant without fields is matched by its qualified name alone: `Stage.NotDue`.
 
-[matching.variant.braces] **Open.** It is not decided whether a variant with fields can be matched by its qualified name without braces, as `Stage.Final`.
+[matching.variant.braces] **Provisional.** A variant with fields is matched with braces, `Stage.Final { ... }`, and `Stage.Final` without them is a compile error. Follows [matching.variant.no_fields] and [matching.record.all_fields].
 
 [matching.record.fields] **Approved.** In a record or variant pattern, `...` ignores the fields that are not listed.
 
@@ -201,7 +220,7 @@ See [types.variant.qualified].
 
 [matching.record.field_order] **Open.** It is not decided whether the fields in a pattern must follow the order of the type declaration.
 
-[matching.brand.pattern] **Open.** The pattern form for a brand value is not decided, for example `InvoiceId { value }`.
+[matching.brand.pattern] **Provisional.** A brand is matched as it is built ([types.brand.build]): `InvoiceId { value }` binds the wrapped value and `InvoiceId { value: p }` matches it with the pattern `p`.
 
 ```tero
 // Valid
@@ -228,6 +247,20 @@ fn Stage.sent_on(stage: Stage) -> Option<Date> {
 fn Invoice.key(invoice: Invoice) -> InvoiceId {
   return match invoice {
     Invoice { id } => id,
+  };
+}
+```
+
+```tero
+// Invalid: [matching.variant.braces]
+type Reading =
+  | Direct { amount: Decimal }
+  | Credit { amount: Decimal };
+
+fn amount_of(reading: Reading) -> Decimal {
+  return match reading {
+    Reading.Direct => 0.0d,
+    Reading.Credit { amount } => amount,
   };
 }
 ```
@@ -332,7 +365,7 @@ fn Stage.sent_on(stage: Stage, today: Date) -> Date {
 
 ## 9.8 String templates
 
-Status: Open.
+Status: Provisional.
 
 [matching.template.binds] **Approved.** A string pattern that holds `{name}` placeholders is a template. It matches a String whose text fits the template, and it binds each `{name}` to the String that stands in its place.
 
@@ -342,7 +375,7 @@ Status: Open.
 
 [matching.template.empty] **Provisional.** A placeholder may match empty text: `"inv_{number}"` matches `"inv_"` and binds `number` to `""`.
 
-[matching.template.alone] **Open.** It is not decided whether a template that holds only one placeholder and no literal text, `"{text}"`, is allowed.
+[matching.template.alone] **Provisional.** A template that holds only one placeholder and no literal text, such as `"{text}"`, is a compile error: it is a name pattern in disguise, and the name is written instead. Follows the one-form rule.
 
 *Note:* with `"{name}@{domain}"`, the text `"a@b@c"` binds `name` to `"a"` and `domain` to `"b@c"`.
 
@@ -395,6 +428,16 @@ fn Stage.sent_today(stage: Stage, today: Date) -> Bool {
   return match stage {
     Stage.Final { sent_on } when sent_on == today => true,
     Stage.NotDue | Stage.Gentle | Stage.Firm => false,
+  };
+}
+```
+
+```tero
+// Invalid: [matching.template.alone]
+fn text_of(text: String) -> String {
+  return match text {
+    "{rest}" => rest,
+    _ => "",
   };
 }
 ```

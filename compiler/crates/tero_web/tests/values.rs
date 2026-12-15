@@ -69,12 +69,12 @@ type Place = { city: String, zip: Int };
 type Customer = { name: String, address: Place, active: Bool };
 
 fn move_to(customer: Customer, city: String) -> Customer {
-  let address = Place { ...customer.address, city };
-  return Customer { ...customer, address };
+  let address = Place { city, ...customer.address };
+  return Customer { address, ...customer };
 }
 
 fn deactivate(customer: Customer) -> Customer {
-  return Customer { ...customer, active: false };
+  return Customer { active: false, ...customer };
 }
 
 fn main() -> ExitCode {
@@ -450,7 +450,7 @@ fn urgency(task: Task) -> String {
 }
 
 fn finish(task: Task) -> Task {
-  return Task { ...task, done: true, level: Level.Low };
+  return Task { done: true, level: Level.Low, ...task };
 }
 
 fn main() -> ExitCode {

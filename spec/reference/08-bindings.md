@@ -111,7 +111,7 @@ fn amount_of(invoice: Invoice) -> Decimal {
 
 ## 8.4 Blocks
 
-Status: Open.
+Status: Draft.
 
 ```
 Block               = "{" { Statement } "}" .
@@ -157,7 +157,7 @@ fn Response.require_accepted(response: Response) -> Unit {
 }
 ```
 
-[bindings.block.empty] **Open.** Is a block with no statements allowed?
+[bindings.block.empty] **Provisional.** `{}` is a compile error: a block has at least one statement, and a Unit arm is written `()`. Follows [lexical.unit.literal] (`()` is the Unit value) and the `=> ()` form of this chapter.
 
 See [names.scope.let].
 
@@ -214,6 +214,12 @@ fn fee(amount: Decimal) -> Decimal {
   let doubled = amount + amount;
   return doubled;
   return amount;
+}
+```
+
+```tero
+// Invalid: [bindings.block.empty]
+fn nothing() -> Unit {
 }
 ```
 

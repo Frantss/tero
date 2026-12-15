@@ -10,6 +10,6 @@ type W = {
 fn main() -> ExitCode {
   let a = P { x: 1i, y: 2i };
   let b = a;
-  let c = P { ...a, x: 10i };
+  let c = P { x: 10i, ...a };
   return ExitCode.Failure { code: b.x + c.x };
 }

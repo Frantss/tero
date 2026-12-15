@@ -2736,29 +2736,29 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [names.unused.top_level] | N | No diagnostic. |
 | [names.keyword.after_dot] | A | Provisional: a keyword as a field or operation name, in a declaration or after `.`, is a compile error. |
 | [names.keyword.contextual_field] | A | Provisional: a machine word after `.` inside a machine reads a field. |
-| [types.record.spread.form] | R | More than one spread, or a spread that is not first, is rejected. One spread first is accepted, as every Valid example writes it. A useless spread gets no diagnostic. |
-| [types.sum.variant.empty] | R | A variant with empty braces is rejected (parser). |
+| [types.record.spread.form] | A | Provisional: one spread, written last; a spread that copies no field is a compile error. Named fields win over the spread whatever the order. |
+| [types.sum.variant.empty] | A | Provisional: `| Final {}` is a compile error (parser). |
 | [types.variant.spread] | R | A spread in a variant value is rejected. |
-| [types.brand.inner] | R | A brand of a type other than a primitive type, or a generic brand, is rejected. |
-| [types.opaque.sum] | R | `opaque` on a sum type is rejected. |
+| [types.brand.inner] | A | Provisional: any type but a function type; a generic brand is a compile error. A brand has a Core type of its own ([host.test.report] writes `Code { value: 7i }`). |
+| [types.opaque.sum] | A | Provisional: `opaque` on a sum type: other modules can match, and building a variant there is [types.opaque.build]. |
 | [types.generic.explicit] | R | Explicit type arguments on a call are accepted, as [prelude.array.empty] writes them. Explicit type arguments on a record value (`Page<Invoice> { ... }`) are rejected. |
-| [types.array.spread.count] | R | More than one spread in an array value is rejected. |
-| [types.map.duplicate] | R/O | Literal-equal keys or items in one map or set value are rejected. Computed duplicates: the last entry wins at run time, as a temporary policy (question 13). |
-| [types.nonzero.args] | R | `NonZero<T>` with `T` other than `Int`, `Float` or `Decimal` is rejected. |
-| [expressions.arithmetic.nonzero] | R | Arithmetic with a `NonZero` operand is rejected, except the divisor of `/`, which must be `NonZero<T>` ([expressions.arithmetic.divisor]). A literal divisor is checked against the expected `NonZero<T>` first ([types.nonzero.literal]). |
+| [types.array.spread.count] | A | Provisional: any number of array spreads; a spread in a map or set value is a compile error (parser). |
+| [types.map.duplicate] | A | Provisional: a literal key or item written twice is a compile error; equal computed keys keep the first position and the last value. |
+| [types.nonzero.args] | A | Provisional: `T` other than Int or Decimal is a compile error, also through generics. |
+| [expressions.arithmetic.nonzero] | A | Provisional: arithmetic on `NonZero<T>` is a compile error, except `/` with it as the divisor. |
 | [expressions.comparison.collections] | — | Decided, Provisional: `==` and `!=` on arrays, maps and sets compare content. Lowering emits the ordinary `PrimOp::Equal(ty)`; the compile-time evaluator compares arrays in order and maps and sets by content. |
-| [expressions.field.sum] | R | A field read on a sum type is rejected. |
+| [expressions.field.sum] | A | Provisional: `.field` on a sum type is a compile error. |
 | [expressions.function.inference_fails] | A | Provisional: a function value's parameter types are fixed at the end of its own expression, from its context and its body; a later use gives nothing, and a parameter still open is a compile error with this rule. |
-| [bindings.block.empty] | R | A block with no statements is rejected (parser). |
-| [matching.match.scrutinee_literal] | R | A record or variant value with braces, not in parentheses, as the matched value is rejected (parser). |
-| [matching.literal.float] | R | A Float or Decimal literal pattern is rejected. |
+| [bindings.block.empty] | A | Provisional: `{}` is a compile error (parser). |
+| [matching.match.scrutinee_literal] | A | Provisional: an unparenthesised record or variant value with fields as the matched value is a compile error (parser). |
+| [matching.literal.float] | A | Provisional: a Float literal pattern is a compile error; a Decimal literal pattern is decided but reported as unsupported until the matcher compares Decimals by value. |
 | [matching.range.types] | — | The grammar allows Int bounds only. |
-| [matching.range.empty] | R | `a..=b` with `a > b` is rejected. |
-| [matching.variant.braces] | R | A variant that has fields, matched without braces, is rejected. |
+| [matching.range.empty] | A | Provisional: a range whose lower bound is above its upper bound is a compile error. |
+| [matching.variant.braces] | A | Provisional: a variant with fields matched without braces is a compile error. |
 | [matching.record.field_order] | N | No diagnostic. |
-| [matching.brand.pattern] | R | A record pattern on a brand type is rejected. |
+| [matching.brand.pattern] | A | Provisional: `Brand { value }` and `Brand { value: p }` match the wrapped value. |
 | [matching.array.rest_position] | R | `...` not last, or without a name, is rejected (parser). |
-| [matching.template.alone] | R | A template pattern that is only one placeholder is rejected. |
+| [matching.template.alone] | A | Provisional: a template of one placeholder is a compile error. |
 | [matching.several.or_rows] | — | The grammar has no row-level `|`. |
 | [functions.lines.order_in_line] | N | No diagnostic for order or repeats. |
 | [functions.tail.handlers] | O | A call in tail position inside a `with` region of the same function is an ordinary `Call`, not a `TailCall` (question 3). |
@@ -3178,7 +3178,7 @@ fn labels(first: String, second: String) -> Map<String, Int> {
 }
 ```
 
-Meanwhile literal-equal duplicates are rejected as undecided, and computed duplicates keep the last entry at run time. That temporary policy treats equivalent inputs differently; which rule applies?
+*Closed:* [types.map.duplicate] is decided (Provisional). Literal duplicates are compile errors; computed duplicates keep the first position and the last value, in constants as at run time.
 
 ### 14. Version strings
 

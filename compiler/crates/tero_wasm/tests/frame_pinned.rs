@@ -118,7 +118,7 @@ const LOOPS: &[(&str, &str, &str, &str, &str, i64)] = &[
         "label",
         "doc: Doc, label: String",
         "doc.count + String.length(label)",
-        "Doc { ...doc, count: doc.count + 1i }, \"step {n}\"",
+        "Doc { count: doc.count + 1i, ...doc }, \"step {n}\"",
         "Doc { names: [\"x\"], count: 0i }, \"\"",
         6,
     ),
@@ -126,7 +126,7 @@ const LOOPS: &[(&str, &str, &str, &str, &str, i64)] = &[
         "range",
         "doc: Doc, items: Array<Int>",
         "doc.count + Array.length(items)",
-        "Doc { ...doc, count: doc.count + 1i }, Array.range(0i, 100i)",
+        "Doc { count: doc.count + 1i, ...doc }, Array.range(0i, 100i)",
         "Doc { names: [\"x\"], count: 0i }, []",
         100,
     ),
@@ -157,7 +157,7 @@ fn a_reset_accumulator_releases_what_it_dropped() {
     let mut node = Node::new();
     let params = "acc: Array<Node>, doc: Doc";
     let base = "Array.length(acc) + doc.count";
-    let again = "match Int.remainder(n, 5_000i) { 0i => run(n - 1i, top, [Node { id: n, tags: [] }], Doc { ...doc, names: [\"r\"] }), _ => run(n - 1i, top, Array.append(acc, Node { id: n, tags: [\"t\"] }), Doc { ...doc, count: doc.count + 1i }) }";
+    let again = "match Int.remainder(n, 5_000i) { 0i => run(n - 1i, top, [Node { id: n, tags: [] }], Doc { names: [\"r\"], ...doc }), _ => run(n - 1i, top, Array.append(acc, Node { id: n, tags: [\"t\"] }), Doc { count: doc.count + 1i, ...doc }) }";
     let text = looping(
         params,
         base,
@@ -183,10 +183,10 @@ fn a_whole_iteration_restarts_the_pinned_region_from_what_it_kept() {
 fn run(n: Int, acc: Array<Node>, doc: Doc, label: String) -> Out {{
   return match n {{
     0i => Out {{ answer: Array.length(acc) + doc.count + String.length(label), most: probe_live() }},
-    25_000i => run(n - 1i, [], Doc {{ ...doc, names: ["r"] }}, label),
+    25_000i => run(n - 1i, [], Doc {{ names: ["r"], ...doc }}, label),
     _ => match n > 25_000i {{
-      true => run(n - 1i, Array.append(acc, Node {{ id: n, tags: ["t"] }}), Doc {{ ...doc, count: doc.count + 1i }}, "s{{n}}"),
-      false => run(n - 1i, acc, Doc {{ ...doc, count: doc.count + 1i }}, "s{{n}}"),
+      true => run(n - 1i, Array.append(acc, Node {{ id: n, tags: ["t"] }}), Doc {{ count: doc.count + 1i, ...doc }}, "s{{n}}"),
+      false => run(n - 1i, acc, Doc {{ count: doc.count + 1i, ...doc }}, "s{{n}}"),
     }},
   }};
 }}
@@ -250,14 +250,14 @@ fn peak_memory_stays_within_five_times_peak_live_for_mixed_tail_arguments() {
             0 => {
                 params.push("doc: Doc");
                 base.push("doc.count".into());
-                steps.push("Doc { ...doc, count: doc.count + 1i }".into());
+                steps.push("Doc { count: doc.count + 1i, ...doc }".into());
                 initial.push("Doc { names: [\"x\"], count: 0i }");
             }
             1 => {
                 params.push("doc: Doc");
                 base.push("Array.length(doc.names)".into());
                 steps.push(
-                    "Doc { ...doc, names: Array.take(Array.append(doc.names, \"n{n}\"), 32i) }"
+                    "Doc { names: Array.take(Array.append(doc.names, \"n{n}\"), 32i), ...doc }"
                         .into(),
                 );
                 initial.push("Doc { names: [], count: 0i }");

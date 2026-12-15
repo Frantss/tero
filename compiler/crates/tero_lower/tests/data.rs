@@ -19,7 +19,7 @@ type Stage =
   | Late {{ days: Int }};
 
 fn mark_paid(invoice: Invoice) -> Invoice {{
-  return Invoice {{ ...invoice, paid: true }};
+  return Invoice {{ paid: true, ...invoice }};
 }}
 
 fn describe(invoice: Invoice) -> String {{

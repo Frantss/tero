@@ -10,8 +10,8 @@ const PRELUDE: &str = r#"from "@tero/host" import { Console, native_console };
 fn probe_begin() -> Int { return 0i; }
 fn probe_live() -> Int { return 0i; }
 fn probe_peak() -> Int { return 0i; }
-type Input = { x: Int, y: Int };
-type Acc = { x: Int, y: Int, z: Int };
+type Input = { x: Int, y: Int, pad: Int };
+type Acc = { x: Int, y: Int, z: Int, pad: Int };
 "#;
 
 const SUM: &str = r#"
@@ -28,7 +28,7 @@ const FOLD: &str = r#"
 fn go(items: Array<Input>, a: Acc) -> Acc {
   return match items {
     [] => a,
-    [p, ...rest] => go(rest, Acc { ...a, x: a.x + p.x, y: a.y + p.y, z: a.z + 1i }),
+    [p, ...rest] => go(rest, Acc { x: a.x + p.x, y: a.y + p.y, z: a.z + 1i, ...a }),
   };
 }"#;
 
@@ -42,13 +42,13 @@ const MUTUAL: &str = r#"
 fn go(n: Int, a: Input) -> Input {
   return match n {
     0i => a,
-    _ => next(n - 1i, Input { ...a, x: a.x + Int.sum(Array.repeat(n, 8i)), y: a.y + 1i }),
+    _ => next(n - 1i, Input { x: a.x + Int.sum(Array.repeat(n, 8i)), y: a.y + 1i, ...a }),
   };
 }
 fn next(n: Int, a: Input) -> Input {
   return match n {
     0i => a,
-    _ => go(n - 1i, Input { ...a, x: a.x + Int.sum(Array.repeat(n, 8i)), y: a.y + 1i }),
+    _ => go(n - 1i, Input { x: a.x + Int.sum(Array.repeat(n, 8i)), y: a.y + 1i, ...a }),
   };
 }"#;
 
@@ -56,7 +56,7 @@ const LARGE: &str = r#"
 fn go(n: Int, a: Acc) -> Acc {
   return match n {
     0i => a,
-    _ => go(n - 1i, Acc { ...a, x: a.x + Int.sum(Array.repeat(n, 512i)), y: a.y + 1i, z: a.z + 1i }),
+    _ => go(n - 1i, Acc { x: a.x + Int.sum(Array.repeat(n, 512i)), y: a.y + 1i, z: a.z + 1i, ...a }),
   };
 }"#;
 
@@ -84,7 +84,7 @@ fn go(n: Int, items: Array<String>) -> Array<String> {
 
 const RECORDS: &str = r#"
 fn go(n: Int, items: Array<Input>) -> Array<Input> {
-  return match n { 0i => items, _ => go(n - 1i, Array.append(items, Input { x: n, y: n })) };
+  return match n { 0i => items, _ => go(n - 1i, Array.append(items, Input { x: n, y: n, pad: 0i })) };
 }"#;
 
 fn source(name: &str, n: u64) -> (String, u64) {
@@ -94,20 +94,20 @@ fn source(name: &str, n: u64) -> (String, u64) {
         "P2" => (APPEND, "go(n, Array.empty<Int>())", "Int.sum(answer)", sum),
         "P3" => (
             FOLD,
-            "go(input, Acc { x: 0i, y: 0i, z: 0i })",
+            "go(input, Acc { x: 0i, y: 0i, z: 0i, pad: 0i })",
             "answer.x + answer.y + answer.z",
             n * 4,
         ),
         "P4" => (TEXT, "go(n, \"\")", "String.length(answer)", n * 3),
         "P5" => (
             MUTUAL,
-            "go(n, Input { x: 0i, y: 0i })",
+            "go(n, Input { x: 0i, y: 0i, pad: 0i })",
             "answer.x + answer.y",
             8 * sum + n,
         ),
         "P6" => (
             LARGE,
-            "go(n, Acc { x: 0i, y: 0i, z: 0i })",
+            "go(n, Acc { x: 0i, y: 0i, z: 0i, pad: 0i })",
             "answer.x + answer.y + answer.z",
             512 * sum + n * 2,
         ),
@@ -138,7 +138,7 @@ fn source(name: &str, n: u64) -> (String, u64) {
         _ => unreachable!(),
     };
     let setup = if name == "P3" {
-        "let input = Array.repeat(Input { x: 1i, y: 2i }, n);"
+        "let input = Array.repeat(Input { x: 1i, y: 2i, pad: 0i }, n);"
     } else {
         ""
     };

@@ -136,13 +136,7 @@ fn a_function_value_in_a_stored_form_is_rejected_where_it_is_written() {
         &printing("let base = [pure_task()];", &format!("[...base, {PRINT}]")),
         &[STORED],
     );
-    rejected(
-        &printing(
-            "let job = Job { run: pure_task() };",
-            &format!("Job {{ ...job, run: {PRINT} }}"),
-        ),
-        &[STORED],
-    );
+    rejected(&printing("", &format!("Job {{ run: {PRINT} }}")), &[STORED]);
     rejected(&printing("", &format!("#{{1i: {PRINT}}}")), &[STORED]);
 }
 

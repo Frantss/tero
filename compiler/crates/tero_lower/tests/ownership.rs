@@ -31,7 +31,7 @@ fn straight(before: &str, base: &str, after: &str) -> Program {
 fn main() -> ExitCode {{
   let a = P {{ x: 1i, y: 2i }};
   {before}
-  let c = P {{ ...{base}, x: 10i }};
+  let c = P {{ x: 10i, ...{base} }};
   return ExitCode.Failure {{ code: {after} + c.x }};
 }}"
     ))
@@ -108,7 +108,7 @@ fn sibling_tail_argument_takes_its_own_copy_of_the_accumulator() {
         "{TYPES}
 fn step(w: W, acc: P, i: Int) -> Int {{
   let previous = w.inner.x;
-  return step(W {{ inner: acc }}, P {{ ...acc, x: i }}, i + previous);
+  return step(W {{ inner: acc }}, P {{ x: i, ...acc }}, i + previous);
 }}
 fn main() -> ExitCode {{
   let a = P {{ x: 1i, y: 2i }};
@@ -129,7 +129,7 @@ fn sibling_tail_argument_keeps_accumulator_alive() {
 fn wrap(p: P) -> W {{ return W {{ inner: p }}; }}
 fn step(w: W, acc: P, i: Int) -> Int {{
   let previous = w.inner.x;
-  return step(wrap(acc), P {{ ...acc, x: i }}, i + previous);
+  return step(wrap(acc), P {{ x: i, ...acc }}, i + previous);
 }}
 fn main() -> ExitCode {{
   let a = P {{ x: 1i, y: 2i }};

@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 
 const PRELUDE: &str = r#"from "@tero/host" import { Console, native_console };
 type Point = { x: Int, y: Int };
-type Doc = { names: Array<String>, count: Int };
+type Doc = { names: Array<String>, count: Int, pad: Int };
 type G<T> = | Nil | Cons { head: T, tail: G<T> };
 type R = | End | Link { next: R, value: Int };
 type T = | Leaf | Node { left: T, value: Int, right: T };
@@ -23,7 +23,7 @@ fn point_total(items: Array<Point>) -> Int {
 fn edit(n: Int, doc: Doc, history: Array<Doc>) -> Array<Doc> {
   return match n {
     0i => Array.append(history, doc),
-    _ => edit(n - 1i, Doc { ...doc, names: Array.append(doc.names, "{n}"), count: doc.count + 1i }, Array.append(history, doc)),
+    _ => edit(n - 1i, Doc { names: Array.append(doc.names, "{n}"), count: doc.count + 1i, ...doc }, Array.append(history, doc)),
   };
 }
 fn history_total(items: Array<Doc>) -> Int {
@@ -89,7 +89,7 @@ const BENCHMARKS: &[Benchmark] = &[
     Benchmark {
         name: "a record of Array<String> updated while old versions are kept",
         setup: "let versions = root(2i * n, 0i);",
-        work: "edit(versions, Doc { names: [], count: 0i }, [])",
+        work: "edit(versions, Doc { names: [], count: 0i, pad: 0i }, [])",
         check: "history_total(answer)",
         expected: |n| rounds(n) * (rounds(n) + 1),
     },

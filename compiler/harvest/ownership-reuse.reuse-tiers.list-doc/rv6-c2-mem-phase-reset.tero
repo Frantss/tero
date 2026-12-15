@@ -12,7 +12,7 @@ fn loop(n: Int, arr: Array<Node>, d: Doc) -> Int {
       0i => Array.length(arr) + d.count,
       _ => loop(n - 1i, [Node { id: n, tags: [] }], Doc { names: ["r"], count: d.count }),
     },
-    _ => loop(n - 1i, Array.append(arr, Node { id: n, tags: ["t"] }), Doc { ...d, count: d.count + 1i }),
+    _ => loop(n - 1i, Array.append(arr, Node { id: n, tags: ["t"] }), Doc { count: d.count + 1i, ...d }),
   };
 }
 fn main() -> ExitCode {

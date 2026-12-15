@@ -22,19 +22,20 @@
 05-names-and-scopes#17 9fe24f5f wrap matched_invoices
 05-names-and-scopes#18 7abd5efc wrap matched_keyword
 06-types#5 0d691f6b place app/example.tero
-06-types#21 3fc62879 place app/example.tero
+06-types#25 3fc62879 place app/example.tero
+06-types#48 5b779380 place app/example.tero
 07-expressions#4 0220d24c wrap due_flag
 07-expressions#5 3350494d wrap inside_range
-07-expressions#20 740ed151 import @tero/host Clock
-07-expressions#21 5317ef34 import @tero/host Clock
-07-expressions#33 a58443cf import @tero/host Clock
-07-expressions#39 bd9244ce import @tero/host Clock
+07-expressions#21 740ed151 import @tero/host Clock
+07-expressions#22 5317ef34 import @tero/host Clock
+07-expressions#35 a58443cf import @tero/host Clock
+07-expressions#41 bd9244ce import @tero/host Clock
 08-bindings#10 c3c045d6 reference-error Response is never declared, and a function in the namespace of a type from another module breaks [functions.namespace.owner_module]
-08-bindings#16 f7aa7e68 place app/example.tero
-08-bindings#17 7c62e17e place app/example.tero
-08-bindings#18 92d05d46 place app/example.tero
-08-bindings#19 304410f4 place app/example.tero
-08-bindings#17 7c62e17e import @tero/host Clock
+08-bindings#17 f7aa7e68 place app/example.tero
+08-bindings#18 7c62e17e place app/example.tero
+08-bindings#18 7c62e17e import @tero/host Clock
+08-bindings#19 92d05d46 place app/example.tero
+08-bindings#20 304410f4 place app/example.tero
 10-functions#5 6a0cbacd import @tero/host Clock
 10-functions#6 b37998fa import @tero/host Clock
 10-functions#7 576f5570 import @tero/host Clock
@@ -57,6 +58,10 @@
 12-failures#26 289c5da5 import @tero/host Clock
 12-failures#28 923bf7d7 import @tero/host Clock
 12-failures#29 24cf2123 place app/example.tero
+13-machines#5 4e68390e import @tero/host Clock
+13-machines#6 2f669b29 wrap timer_types
+13-machines#6 2f669b29 import @tero/host Clock
+13-machines#7 8d9ab936 wrap timer_types
 13-machines#10 8bfa0ee7 wrap machine_13_8
 13-machines#10 8bfa0ee7 import @tero/host Clock
 13-machines#11 e30ea19f wrap machine_13_9
@@ -80,6 +85,7 @@
 13-machines#24 be9c5458 wrap machine_13_20
 13-machines#24 be9c5458 import @tero/host Clock
 13-machines#25 91bd81dd wrap turnstile_push_line
+13-machines#26 649a96d2 import @tero/host Clock
 13-machines#27 5d5bc6d5 wrap machine_13_23
 13-machines#27 5d5bc6d5 import @tero/host Clock
 13-machines#28 ed8e2ec8 wrap machine_13_8
@@ -96,14 +102,6 @@
 13-machines#38 0b32a03a import @tero/host Clock
 13-machines#39 7451439b wrap machine_13_30
 13-machines#39 7451439b import @tero/host Clock
-15-memory-and-execution#2 fb285644 wrap invoice_unit
-15-memory-and-execution#3 f96b0251 wrap stage_of
-15-memory-and-execution#4 fa53cdff wrap overdue_ids
-13-machines#5 4e68390e import @tero/host Clock
-13-machines#6 2f669b29 wrap timer_types
-13-machines#6 2f669b29 import @tero/host Clock
-13-machines#7 8d9ab936 wrap timer_types
-13-machines#26 649a96d2 import @tero/host Clock
 13-machines#43 813561f0 wrap order_functions
 13-machines#43 813561f0 import @tero/host Clock
 13-machines#44 22c02fab wrap order_functions
@@ -123,6 +121,9 @@
 14-concurrency#26 38019c4c import @tero/host Clock
 14-concurrency#27 414a03df wrap tax_helper
 14-concurrency#27 414a03df import @tero/host Clock
+15-memory-and-execution#2 fb285644 wrap invoice_unit
+15-memory-and-execution#3 f96b0251 wrap stage_of
+15-memory-and-execution#4 fa53cdff wrap overdue_ids
 15-memory-and-execution#9 a53fbd8b import @tero/host Clock
 16-host-interface#2 756899d9 import @tero/host Clock
 16-host-interface#3 81801d72 import @tero/host Clock

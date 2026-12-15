@@ -2,7 +2,7 @@ type P = { x: Int, y: Int };
 fn even(acc: P, other: P, i: Int) -> Int {
   return match i >= 4i {
     true => acc.x + other.x,
-    false => odd(P { ...acc, x: i }, other, i + 1i),
+    false => odd(P { x: i, ...acc }, other, i + 1i),
   };
 }
 fn odd(acc: P, other: P, i: Int) -> Int {

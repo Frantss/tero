@@ -302,8 +302,13 @@ impl<'a, 'p> Gen<'a, 'p> {
         if let Some(inner) = self.brand_inner(ty) {
             let name = self.type_name(ty);
             self.put_text(&format!("{name} {{ value: "));
-            self.literal(inner)?;
-            self.put_text(" }");
+            if self.emitter.compound(inner) {
+                self.defer_text(" }")?;
+                self.literal(inner)?;
+            } else {
+                self.literal(inner)?;
+                self.put_text(" }");
+            }
             return Ok(());
         }
         let layout = self.emitter.layouts.get(ty).clone();

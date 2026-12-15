@@ -217,7 +217,7 @@ type Money = Decimal;
 
 ## 6.5 Records
 
-Status: Open.
+Status: Draft.
 
 ```
 RecordType   = "{" [ FieldDecl { "," FieldDecl } [ "," ] ] "}" .
@@ -243,7 +243,7 @@ See [names.space.member_unique] and [lexical.comma.multi_line].
 
 [types.record.spread.type] **Draft.** The value after `...` must have the type of the record being built. Forced by [types.nominal].
 
-[types.record.spread.form] **Open.** Can a record value have more than one spread? Must the spread come first? Is a spread that gives no field, because every field is listed, a compile error?
+[types.record.spread.form] **Provisional.** A record value has at most one spread, and it is written last, after the fields it does not copy, as `...` is last in a record pattern: `Invoice { amount, ...invoice }`. A spread that copies nothing, because every field is written, is a compile error.
 
 [types.record.read] **Approved.** `value.field` reads a field. A dot after a value is always a field (chapter 7).
 
@@ -268,7 +268,7 @@ fn Invoice.open(id: InvoiceId, due_date: Date) -> Invoice {
 }
 
 fn Invoice.raise(invoice: Invoice, amount: Decimal) -> Invoice {
-  return Invoice { ...invoice, amount };
+  return Invoice { amount, ...invoice };
 }
 ```
 
@@ -294,13 +294,39 @@ type Draft = {
 };
 
 fn Invoice.from_draft(draft: Draft, due_date: Date) -> Invoice {
-  return Invoice { ...draft, due_date };
+  return Invoice { due_date, ...draft };
+}
+```
+
+```tero
+// Invalid: [types.record.spread.form]
+fn with_two_spreads(invoice: Invoice, draft: Invoice) -> Invoice {
+  return Invoice { ...invoice, ...draft };
+}
+```
+
+```tero
+// Invalid: [types.record.spread.form]
+fn with_amount(invoice: Invoice, amount: Decimal) -> Invoice {
+  return Invoice { ...invoice, amount };
+}
+```
+
+```tero
+// Invalid: [types.record.spread.form]
+fn copy_everything(invoice: Invoice) -> Invoice {
+  return Invoice {
+    id: invoice.id,
+    amount: invoice.amount,
+    due_date: invoice.due_date,
+    ...invoice,
+  };
 }
 ```
 
 ## 6.6 Sum types
 
-Status: Open.
+Status: Draft.
 
 ```
 SumType  = Variant { Variant } .
@@ -315,7 +341,7 @@ See [names.space.member_unique].
 
 [types.sum.variant.notype] **Draft.** A variant isn't a type. A variant value has the type of its sum type. Forced by [types.subtype.none].
 
-[types.sum.variant.empty] **Open.** Is a variant with empty braces, such as `| Final {}`, allowed?
+[types.sum.variant.empty] **Provisional.** `| Final {}` is a compile error. A variant without fields is written by its name alone. Follows [matching.variant.no_fields] and the one-form rule.
 
 See [failures.type.sum].
 
@@ -333,6 +359,13 @@ type Stage =
 fn Stage.sent_on(stage: Stage.Final) -> Date {
   return stage.sent_on;
 }
+```
+
+```tero
+// Invalid: [types.sum.variant.empty]
+type Stage =
+  | NotDue
+  | Final {};
 ```
 
 ## 6.7 Qualified variants
@@ -384,7 +417,7 @@ let nothing = Option.None;
 
 ## 6.8 Brands
 
-Status: Open.
+Status: Provisional.
 
 ```
 BrandType = "brand" Type .
@@ -402,7 +435,7 @@ See [expressions.comparison.equality] and [expressions.arithmetic.brand].
 
 See [expressions.arithmetic.brand_inner], [expressions.arithmetic.brand_limits] and [expressions.comparison.more_ordering].
 
-[types.brand.inner] **Open.** Which types can a brand wrap: any type, or primitives only? Can a brand take type parameters?
+[types.brand.inner] **Provisional.** A brand can wrap any type except a function type, so `brand Array<String>` and a brand of a record are allowed, and `brand (Int) => Int` is a compile error. A brand takes no type parameters: a generic brand is a compile error.
 
 ```tero
 // Valid
@@ -431,9 +464,25 @@ fn Cents.product(first: Cents, second: Cents) -> Cents {
 }
 ```
 
+```tero
+// Invalid: [types.brand.inner]
+type Handler = brand (Int) => Int;
+```
+
+```tero
+// Invalid: [types.brand.inner]
+type Wrapped<T> = brand T;
+```
+
+```tero
+// Valid
+type Tags = brand Array<String>;
+type Labelled = brand Invoice;
+```
+
 ## 6.9 Opaque types
 
-Status: Open.
+Status: Draft.
 
 [types.opaque.form] **Approved.** `opaque` before `type` makes an opaque type. It applies to a record type, `opaque type ValidInvoice = { ... };`, and to a brand, `opaque type InvoiceId = brand String;`.
 
@@ -443,7 +492,7 @@ Status: Open.
 
 [types.opaque.pattern] **Draft.** Another module can use a record pattern on an opaque type to read its fields (chapter 9). Forced by [types.opaque.build]: other modules can read the fields.
 
-[types.opaque.sum] **Open.** Can `opaque` apply to a sum type? If so, can other modules build its variants or match on them?
+[types.opaque.sum] **Provisional.** `opaque` applies to a sum type. Only the module that declares it builds its variants, and other modules can match on them and read their fields, as [types.opaque.pattern] gives for a record. Mirrors [types.opaque.build].
 
 ```tero
 // Valid
@@ -609,7 +658,7 @@ type OrderOutcome = {
 
 ## 6.13 Arrays, maps and sets
 
-Status: Open.
+Status: Draft.
 
 ```
 ArrayValue  = "[" [ ArrayItem { "," ArrayItem } [ "," ] ] "]" .
@@ -628,7 +677,7 @@ CollectionValue = ArrayValue | MapValue | SetValue .
 
 [types.array.spread] **Approved.** `...items` in an array value puts the items of the array `items` at that place: `[first, ...rest]`.
 
-[types.array.spread.count] **Open.** Can an array value hold more than one spread? Is `...` allowed in map and set values?
+[types.array.spread.count] **Provisional.** An array value may hold any number of spreads: `[...first, ...second]`. A map value and a set value have none: a spread in either is a compile error, and `Map.merge` and `Set.union` give the union. In a map, the order of spreads would silently decide which value wins.
 
 [types.collection.empty] **Approved.** An empty array `[]` is allowed where the type is given, such as a field of a known record type. An empty collection whose type nothing gives is made with a typed function: `Map.empty<String, Decimal>()`.
 
@@ -638,7 +687,7 @@ See [expressions.form.no_index].
 
 [types.map.key] **Provisional.** A map key or a set item may be of any type that `==` applies to. A type that holds a function value can't be a key or an item ([expressions.comparison.functions]).
 
-[types.map.duplicate] **Open.** Is a duplicate key in a map value, or a duplicate item in a set value, a compile error, a defect, or kept once?
+[types.map.duplicate] **Provisional.** A key written twice as the same literal in a map value, or an item written twice as the same literal in a set value, is a compile error at the second one. When keys are not literals and two of them are equal at run time, the entry keeps its first position and takes the last value, and a repeated item is kept once. Follows [types.record.field.duplicate] and the rule against silent bugs.
 
 [types.map.order] **Provisional.** Library functions visit map entries and set items in insertion order ([prelude.map.order], [prelude.set.order]).
 
@@ -659,7 +708,7 @@ fn Prices.default() -> Prices {
 }
 
 fn Prices.add(prices: Prices, amount: Decimal) -> Prices {
-  return Prices { ...prices, amounts: [...prices.amounts, amount] };
+  return Prices { amounts: [...prices.amounts, amount], ...prices };
 }
 ```
 
@@ -675,6 +724,18 @@ fn first_amount(prices: Prices) -> Decimal {
 fn amounts() -> Array<Decimal> {
   return [1.0d, 2.0f];
 }
+```
+
+```tero
+// Invalid: [types.array.spread.count]
+fn combined(first: Map<String, Int>, second: Map<String, Int>) -> Map<String, Int> {
+  return #{ ...first, ...second };
+}
+```
+
+```tero
+// Invalid: [types.map.duplicate]
+let prices = #{ "lamp": 10i, "desk": 40i, "lamp": 12i };
 ```
 
 ## 6.14 Function types
@@ -712,13 +773,13 @@ fn same_check(first: Rule, second: Rule) -> Bool {
 
 ## 6.15 Non-zero types
 
-Status: Open.
+Status: Provisional.
 
 [types.nonzero.form] **Approved.** `NonZero<T>` is the type of values of `T` that aren't zero. `NonZero.from(n)` makes one and returns `Option<NonZero<T>>`, which is `Option.None` when `n` is zero.
 
 See [expressions.arithmetic.divisor].
 
-[types.nonzero.args] **Open.** Which types can `T` be: `Int`, `Float`, `Decimal`, brands?
+[types.nonzero.args] **Provisional.** `T` is `Int` or `Decimal`, the types where dividing by zero is a defect. A `NonZero<Float>` or a `NonZero` of a brand is a compile error: Float divides by IEEE ([prelude.float.ieee]), and brands have no `/` ([expressions.arithmetic.brand_limits]).
 
 [types.nonzero.literal] **Provisional.** A number literal that isn't zero is accepted where `NonZero<T>` is expected: `total / 2i`. A `-` written directly before a non-zero number literal, with no white space between them, also counts as a literal here: `total / -2i`. A zero literal there, `-0i` included, is a compile error. `- 2i`, with white space, isn't a literal and is rejected.
 
@@ -746,6 +807,11 @@ fn average(total: Int, count: Int) -> Int {
 fn negative_divisors() -> Array<Int> {
   return [7i / -2i, Int.remainder(-7i, -2i)];
 }
+```
+
+```tero
+// Invalid: [types.nonzero.args]
+type Share = { by: NonZero<Float> };
 ```
 
 ## 6.16 Equality and ordering

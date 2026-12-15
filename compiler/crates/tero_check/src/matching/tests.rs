@@ -157,9 +157,11 @@ fn signed_intervals_split_at_both_machine_bounds() {
         &case("Int", "3i..=2i => 1i, _ => 0i"),
         matching::range::EMPTY,
     );
-    rejects(
-        &case("Decimal", "-1.0d => 0i, _ => 1i"),
-        matching::literal::FLOAT,
+    let decimal = diagnostics(&case("Decimal", "-1.0d => 0i, _ => 1i"));
+    assert_eq!(
+        decimal.iter().map(|d| d.code).collect::<Vec<_>>(),
+        [Code::Unsupported(matching::literal::FLOAT)],
+        "a Decimal literal pattern is decided and not yet implemented"
     );
     rejects(
         &case("Float", "1.0f => 0i, _ => 1i"),
@@ -255,7 +257,9 @@ fn nested_sums_require_explicit_cases_at_each_path() {
 fn brand_and_record_let() {
     let brand = |arms| format!("type Id = brand Int;\n{}", case("Id", arms));
     accepts(&brand("_ => 1i"));
-    rejects(&brand("Id { value } => value"), matching::brand::PATTERN);
+    accepts(&brand("Id { value } => value"));
+    accepts(&brand("Id { value: 0i } => 0i, Id { value: n } => n"));
+    accepts(&brand("Id { ... } => 1i"));
     accepts("fn check_flag(x: Bool) -> Bool { let true | false as b = x; return b; }");
     let miss = rejects(
         "fn check_flag(x: Bool) -> Bool { let true | true as b = x; return b; }",

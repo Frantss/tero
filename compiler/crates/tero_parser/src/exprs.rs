@@ -527,10 +527,10 @@ impl<'a> Parser<'a> {
             return false;
         }
         let span = self.peek().span;
-        self.soft_undecided(
+        self.soft(
             tero_rules::matching::r#match::SCRUTINEE_LITERAL,
             span,
-            "a record or variant value with braces as the matched value",
+            "a record or variant value as the matched value is written in parentheses",
         );
         true
     }
@@ -680,13 +680,21 @@ impl<'a> Parser<'a> {
             .collect();
         match policy {
             SpreadPolicy::Record => {
-                if (spreads.len() > 1 || spreads.first().is_some_and(|(index, _)| *index != 0))
-                    && let Some((_, span)) = spreads.last()
+                if spreads.len() > 1
+                    && let Some((_, span)) = spreads.get(1)
                 {
-                    self.soft_undecided(
+                    self.soft(
                         tero_rules::types::record::spread::FORM,
                         *span,
-                        "a spread that is not the only one, or not first, in a record value",
+                        "a record value has at most one spread",
+                    );
+                } else if let Some((index, span)) = spreads.first()
+                    && *index + 1 != fields.len()
+                {
+                    self.soft(
+                        tero_rules::types::record::spread::FORM,
+                        *span,
+                        "the spread is written last in a record value, after the fields it doesn't copy",
                     );
                 }
             }
@@ -730,30 +738,16 @@ impl<'a> Parser<'a> {
                 Ok(ArrayItem::Item(parser.parse_expression()?))
             }
         })?;
-        let spreads: Vec<Span> = items
-            .iter()
-            .filter_map(|item| match item {
-                ArrayItem::Spread { span, .. } => Some(*span),
-                ArrayItem::Item(_) => None,
-            })
-            .collect();
-        if spreads.len() > 1 {
-            self.soft_undecided(
-                tero_rules::types::array::spread::COUNT,
-                spreads[1],
-                "more than one spread in an array value",
-            );
-        }
         let span = self.span_from(open.span);
         Ok(self.make_expr(ExprKind::Array(items), span))
     }
 
     fn reject_collection_spread(&mut self) -> PResult<()> {
         if let Some(ellipsis) = self.eat_punct(Punct::Ellipsis) {
-            return Err(self.error_undecided(
+            return Err(self.error(
                 tero_rules::types::array::spread::COUNT,
                 ellipsis.span,
-                "a spread in a map or set value",
+                "a map or set value has no spread: use `Map.merge` or `Set.union`",
             ));
         }
         Ok(())
