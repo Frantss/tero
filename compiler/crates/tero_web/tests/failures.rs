@@ -225,6 +225,56 @@ fn the_literal_of_an_int_groups_its_integer_part_in_threes() {
     }
 }
 
+#[test]
+fn the_literal_of_a_decimal_groups_its_integer_part_in_threes_and_leaves_its_fraction() {
+    for (index, literal) in [
+        "0.5d",
+        "-0.5d",
+        "0.0d",
+        "999.50d",
+        "-999.5d",
+        "1_000.50d",
+        "-12_345.678d",
+        "-123_456.0d",
+        "1_234_567.890000d",
+        "12_500.750000000000000000d",
+        "999_999_999_999_999_999_999_999_999.9d",
+        "-999_999_999_999_999_999_999_999_999.9d",
+        "1_000_000_000_000_000_000_000_000.000d",
+        "-1_000.000000000000000000000000d",
+        "0.0000000000000000000000000001d",
+        "-0.9999999999999999999999999999d",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let main = format!(
+            "type Low = | TooSmall {{ value: Decimal }};\n\nfails Low\nfn main() -> ExitCode {{\n  fail Low.TooSmall {{ value: {literal} }};\n}}\n"
+        );
+        assert_runs(
+            &format!("decimal-literal-{index}"),
+            &main,
+            &[],
+            &[&format!("Low.TooSmall {{ value: {literal} }}")],
+            1,
+        );
+    }
+}
+
+#[test]
+fn the_literal_of_a_decimal_nested_in_a_failure_value_groups_every_integer_part() {
+    let main = "type Line = { price: Decimal, refund: Decimal };\n\ntype Bad = | Over { lines: Array<Line>, total: Decimal };\n\nfails Bad\nfn main() -> ExitCode {\n  fail Bad.Over {\n    lines: [Line { price: 12_345.67d, refund: -1_000.0d }, Line { price: 999.9d, refund: -1_234_567_890.12d }],\n    total: 1_234_567_890_123.456d,\n  };\n}\n";
+    assert_runs(
+        "decimal-literal-nested",
+        main,
+        &[],
+        &[
+            "Bad.Over { lines: [Line { price: 12_345.67d, refund: -1_000.0d }, Line { price: 999.9d, refund: -1_234_567_890.12d }], total: 1_234_567_890_123.456d }",
+        ],
+        1,
+    );
+}
+
 const MAIN_FAILS_WITH_TAG: &str = r#"type Stop =
   | Halt
   | Hold { reason: String };

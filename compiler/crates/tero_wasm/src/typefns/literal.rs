@@ -10,9 +10,9 @@ use crate::program::memory_argument;
 
 const LARGEST_ALLOCATION: i64 = i32::MAX as i64;
 const INT_BOUND: i64 = 27;
+const DECIMAL_BOUND: i64 = 39;
 const BOOL_BOUND: i64 = 5;
 const FLOAT_BOUND: i64 = tero_abi::FLOAT_TEXT_MAX_BYTES as i64 + 1;
-const DECIMAL_BOUND: i64 = tero_abi::DECIMAL_TEXT_MAX_BYTES as i64 + 1;
 
 enum Part {
     Text(String),
@@ -134,22 +134,21 @@ impl<'a, 'p> Gen<'a, 'p> {
             .i32_const(NO_SITE)
             .call(write_int);
         self.sync_in();
-        self.group_digits(first);
+        let end = self.local(ValType::I32);
+        self.ins().global_get(sp).local_set(end);
+        self.group_digits(first, end);
         self.put_byte(b'i');
         Ok(())
     }
 
-    fn group_digits(&mut self, first: u32) {
+    fn group_digits(&mut self, first: u32, end: u32) {
         let sp = self.emitter.globals.sp;
-        let end = self.local(ValType::I32);
         let digits = self.local(ValType::I32);
         let groups = self.local(ValType::I32);
         let source = self.local(ValType::I32);
         let target = self.local(ValType::I32);
         let run = self.local(ValType::I32);
         self.ins()
-            .global_get(sp)
-            .local_set(end)
             .local_get(first)
             .local_get(first)
             .i32_load8_u(memory_argument(0, 0))
@@ -172,6 +171,14 @@ impl<'a, 'p> Gen<'a, 'p> {
             .local_get(groups)
             .i32_add()
             .local_tee(target)
+            .local_get(end)
+            .global_get(sp)
+            .local_get(end)
+            .i32_sub()
+            .memory_copy(0, 0)
+            .global_get(sp)
+            .local_get(groups)
+            .i32_add()
             .global_set(sp)
             .i32_const(0)
             .local_set(run)
@@ -238,6 +245,9 @@ impl<'a, 'p> Gen<'a, 'p> {
             .emitter
             .module
             .import_runtime(RuntimeImport::WriteDecimal)?;
+        let sp = self.emitter.globals.sp;
+        let first = self.local(ValType::I32);
+        self.ins().global_get(sp).local_set(first);
         self.sync_out();
         self.ins()
             .local_get(value)
@@ -245,6 +255,28 @@ impl<'a, 'p> Gen<'a, 'p> {
             .i32_const(NO_SITE)
             .call(write_decimal);
         self.sync_in();
+        let end = self.local(ValType::I32);
+        self.ins().local_get(first).local_set(end);
+        self.ins()
+            .block(BlockType::Empty)
+            .loop_(BlockType::Empty)
+            .local_get(end)
+            .global_get(sp)
+            .i32_eq()
+            .br_if(1)
+            .local_get(end)
+            .i32_load8_u(memory_argument(0, 0))
+            .i32_const(i32::from(b'.'))
+            .i32_eq()
+            .br_if(1)
+            .local_get(end)
+            .i32_const(1)
+            .i32_add()
+            .local_set(end)
+            .br(0)
+            .end()
+            .end();
+        self.group_digits(first, end);
         self.put_byte(b'd');
         Ok(())
     }
