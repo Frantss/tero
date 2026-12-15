@@ -397,7 +397,7 @@ fn generated_programs() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "slow"]
 fn extended_programs() {
     cases(2048, 32768);
 }

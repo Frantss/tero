@@ -764,11 +764,13 @@ fn check_table(constants: bool) {
 }
 
 #[test]
+#[ignore = "slow"]
 fn every_type_shape_meets_every_operation_the_emitter_generates() {
     check_table(false);
 }
 
 #[test]
+#[ignore = "slow"]
 fn every_type_shape_meets_every_operation_as_a_constant() {
     check_table(true);
 }

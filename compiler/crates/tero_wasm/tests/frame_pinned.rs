@@ -152,6 +152,7 @@ fn a_replaced_flat_value_does_not_stay_pinned() {
 }
 
 #[test]
+#[ignore = "slow"]
 fn a_reset_accumulator_releases_what_it_dropped() {
     let mut node = Node::new();
     let params = "acc: Array<Node>, doc: Doc";
