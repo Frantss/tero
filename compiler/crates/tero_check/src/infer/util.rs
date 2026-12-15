@@ -163,35 +163,48 @@ impl Checker<'_> {
     }
 
     pub(crate) fn ty_from_t(&mut self, ty: &T) -> Option<TyId> {
-        match self.vars.deep(ty) {
+        crate::work::work!(RESOLUTIONS);
+        let resolved = self.vars.deep(ty);
+        self.intern_resolved(&resolved)
+    }
+
+    fn intern_resolved(&mut self, ty: &T) -> Option<TyId> {
+        match ty {
             T::Var(_) => None,
             T::Named(def, args) => {
                 let args = args
                     .iter()
-                    .map(|arg| self.ty_from_t(arg))
+                    .map(|arg| self.intern_resolved(arg))
                     .collect::<Option<Vec<_>>>()?;
-                Some(self.typed.types.intern(Ty::Named { def, args }))
+                Some(self.typed.types.intern(Ty::Named { def: *def, args }))
             }
             T::Fun(params, result) => {
                 let params = params
                     .iter()
-                    .map(|param| self.ty_from_t(param))
+                    .map(|param| self.intern_resolved(param))
                     .collect::<Option<Vec<_>>>()?;
-                let result = self.ty_from_t(&result)?;
+                let result = self.intern_resolved(result)?;
                 Some(self.typed.types.intern(Ty::Function { params, result }))
             }
-            T::Param(owner, index) => Some(self.typed.types.intern(Ty::Param { owner, index })),
+            T::Param(owner, index) => Some(self.typed.types.intern(Ty::Param {
+                owner: *owner,
+                index: *index,
+            })),
             T::Union(members) => {
                 let members = members
                     .iter()
-                    .map(|member| self.ty_from_t(member))
+                    .map(|member| self.intern_resolved(member))
                     .collect::<Option<Vec<_>>>()?;
                 match self.typed.types.union(&members) {
                     Ok(id) => Some(id),
                     Err(_) => Some(self.typed.types.intern(Ty::Error)),
                 }
             }
-            T::Final(machine) => Some(self.typed.types.intern(Ty::FinalSnapshot { machine })),
+            T::Final(machine) => Some(
+                self.typed
+                    .types
+                    .intern(Ty::FinalSnapshot { machine: *machine }),
+            ),
             T::Error => Some(self.typed.types.intern(Ty::Error)),
         }
     }

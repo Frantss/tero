@@ -48,6 +48,13 @@ fn shape(name: &str, n: usize) -> String {
                 &format!("let _ = Array.append(Array.empty(), {open}() => 1i{close});"),
             )
         }
+        "stored_lambdas" => main_with(
+            "",
+            &format!(
+                "let _ = Array.append(Array.empty(), {}1i);",
+                "() => ".repeat(n)
+            ),
+        ),
         "returned_callbacks" => {
             let nested = "run(() => ".repeat(n);
             let close = ")".repeat(n);
@@ -196,13 +203,13 @@ fn shape(name: &str, n: usize) -> String {
     }
 }
 
-fn baseline() -> [usize; 7] {
+fn baseline() -> [usize; 8] {
     work_counters::take();
     compile_app(&pure_program("", ""), Stop::AfterCheck);
     work_counters::take()
 }
 
-fn measure(name: &str, n: usize) -> [usize; 7] {
+fn measure(name: &str, n: usize) -> [usize; 8] {
     let base = baseline();
     let source = shape(name, n);
     work_counters::take();
@@ -286,6 +293,23 @@ fn the_escape_walk_grows_linearly_with_the_nesting() {
                     "{name}: {before} -> {after}"
                 );
             }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn the_types_of_nested_function_values_are_resolved_once_per_node() {
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(|| {
+            let before = measure("stored_lambdas", 8)[7];
+            let after = measure("stored_lambdas", 32)[7];
+            assert!(
+                before >= 8 && after > before && after <= 4 * before,
+                "stored_lambdas: {before} -> {after}"
+            );
         })
         .unwrap()
         .join()
