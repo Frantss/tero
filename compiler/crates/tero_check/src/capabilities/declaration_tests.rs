@@ -9,7 +9,7 @@ const OPERATION_BODY: &str = "[capabilities.handler.operation_body]";
 const CLEANUP_UNIT: &str = "[capabilities.cleanup.unit]";
 const TAG_DECLARE: &str = "[capabilities.tag.declare]";
 const TAG_INSTALL: &str = "[capabilities.tag.install]";
-const MACHINE_IN_SETUP: &str = "[capabilities.handler.machine_in_setup] undecided";
+const MACHINE_IN_SETUP: &str = "[capabilities.handler.machine_in_setup]";
 
 #[test]
 fn a_handler_implements_every_operation_of_its_capability_exactly_once() {
@@ -84,7 +84,7 @@ fn a_for_clause_names_the_capability_the_handler_implements() {
 }
 
 #[test]
-fn starting_a_machine_in_handler_setup_is_undecided() {
+fn starting_a_machine_in_handler_setup_breaks_the_rule() {
     let found = analyse_app_with(
         "type Counter = {\n  value: Int,\n};\n\nfn start_counter() -> Int {\n  return 1i;\n}\n\nhandler counting() -> Cache {\n  let started = start_counter();\n\n  get(key) {\n    let _ = key;\n    return started;\n  }\n}",
         |fixture| {

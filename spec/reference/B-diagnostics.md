@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 451 rules that a program can break, so that each one gets a diagnostic: 415 compile errors and 36 defects at run time. By status, 255 are Approved, 119 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 462 rules that a program can break, so that each one gets a diagnostic: 426 compile errors and 36 defects at run time. By status, 255 are Approved, 130 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -299,6 +299,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [functions.declaration.nested] | Provisional | compile error | A fn declaration must appear only at the top level |
 | [functions.lines.position] | Approved | compile error | `needs` and `fails` lines must go on their own lines above `fn`, `needs` before `fails` |
 | [functions.lines.only_when_needed] | Approved | compile error | A program must not write an empty `needs` or `fails` line |
+| [functions.lines.order_in_line] | Provisional | compile error | The names of a needs or fails line must be in alphabetical order, each once |
 | [functions.namespace.owner_module] | Provisional | compile error | Only the module that declares a type may declare functions in its namespace |
 | [functions.namespace.other_kinds] | Provisional | compile error | A fn must not be declared in the namespace of a capability or a machine |
 | [functions.parameter.form] | Approved | compile error | Each parameter must be written `name: Type` |
@@ -318,22 +319,27 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [capabilities.effect.signature] | Draft | compile error | An operation declaration must annotate every parameter type and the return type, including `-> Unit` |
 | [capabilities.effect.fails] | Approved | compile error | An operation that can fail must have a `fails` line directly above it; without one it must not fail |
 | [capabilities.effect.only_failures] | Approved | compile error | A `needs` line must not appear above an effect declaration or an operation |
+| [capabilities.effect.generic] | Provisional | compile error | An effect declaration must not take type parameters |
 | [capabilities.needs.complete] | Approved | compile error | A `needs` line must list every capability the body uses |
 | [capabilities.needs.used] | Approved | compile error | A `needs` line must not list a capability the body doesn't use |
 | [capabilities.call.qualified] | Approved | compile error | An operation must be called with its capability as namespace, positional arguments, and the tag for tagged capabilities |
 | [capabilities.call.waits] | Approved | compile error | Operation calls block until return; there is no `async` or `await` |
 | [capabilities.tag.form] | Approved | compile error | A tagged capability must be written `Name<Tag>` in `needs` lines and calls |
 | [capabilities.tag.listed] | Approved | compile error | Each tagged capability (e.g. Db<Primary>, Db<Replica>) must be listed separately in a `needs` line |
+| [capabilities.tag.mixed] | Provisional | compile error | A capability must be used either with a tag or without one, never both |
 | [capabilities.handler.form] | Approved | compile error | A handler must be declared as `handler Name(params) -> Capability { ... }`, ending at `}` with no `;` |
 | [capabilities.handler.body_order] | Approved | compile error | A handler body must be ordered setup `let`s, then operations, then an optional `cleanup`; any other order is a compile error |
+| [capabilities.handler.setup_statements] | Provisional | compile error | The setup of a handler must hold only let statements |
 | [capabilities.handler.needs] | Approved | compile error | A handler's `needs` line must list every capability its setup, operations and cleanup use |
 | [capabilities.handler.not_self] | Approved | compile error | A handler must not need the capability it implements |
 | [capabilities.handler.fails] | Approved | compile error | A handler's `fails` line covers setup only; putting a handler with failing setup in place must be marked as able to fail |
 | [capabilities.handler.stateless] | Approved | compile error | A handler must hold no mutable state; it may hold a machine address and must then name the machine in `needs` |
 | [capabilities.handler.machine_start] | Approved | compile error | Code putting a handler in place must start any machine the handler uses and pass it the machine's address |
+| [capabilities.handler.machine_in_setup] | Provisional | compile error | Handler setup must not start a machine |
 | [capabilities.handler.complete] | Draft | compile error | A handler must implement each operation of its capability exactly once; missing, duplicate or undeclared operations are compile errors |
 | [capabilities.handler.operation_types] | Approved | compile error | Operations must be written without types; writing a parameter or result type is a compile error |
 | [capabilities.handler.operation_arity] | Draft | compile error | An operation must name as many parameters as its declaration has |
+| [capabilities.handler.parameter_names] | Provisional | compile error | A handler operation must name its parameters as the effect declaration does |
 | [capabilities.handler.operation_body] | Draft | compile error | An operation body must follow function-body rules: end with `return value;`, or no `return` when returning Unit |
 | [capabilities.handler.operation_fails] | Approved | compile error | An operation body may fail only with failures in its declaration's `fails` line |
 | [capabilities.handler.returns_once] | Approved | compile error | Operation calls return exactly once; there is no form to resume twice, not resume, or capture the continuation |
@@ -344,6 +350,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [capabilities.with.fails] | Approved | compile error | Putting a handler with failing setup in place must be marked as able to fail; failures go to the enclosing body |
 | [capabilities.with.fails_form] | Provisional | compile error | A handler whose setup can fail is put in place with with try; try with and catch on with are errors |
 | [capabilities.with.block_value] | Provisional | compile error | A with block used as a statement must end with ; |
+| [capabilities.with.placement] | Provisional | compile error | A with must not stand in handler setup |
 | [capabilities.lambda.escape] | Approved | compile error | A function value stored in a record, a collection or a machine's context or state, or returned from a function, must not use capabilities |
 | [capabilities.lambda.escape_check] | Approved | compile error | A parameter of function type must not be stored or returned; only a function value written in place can be |
 | [capabilities.group.not_empty] | Provisional | compile error | A handler group must hold at least one with line |
@@ -359,6 +366,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [failures.fails.used] | Provisional | compile error | `fails` line must not list a failure type the function can't end with |
 | [failures.fails.no_union] | Approved | compile error | `fails` line must separate types with `,`; a union `A \ |
 | [failures.fail.form] | Approved | compile error | `fail value` must be written as a statement `fail value;` or as a match arm's value |
+| [failures.fail.unreachable] | Provisional | compile error | fail must be the last statement of its block |
 | [failures.try.marked] | Approved | compile error | Every call that can fail must be marked with `try` or `catch` where it is made |
 | [failures.try.passes_on] | Approved | compile error | A failure propagated by `try` must have a type listed in the current function's `fails` line |
 | [failures.try.one_call] | Approved | compile error | `try` marks only the one call it precedes; a failing call in an argument needs its own mark |
@@ -368,10 +376,12 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [failures.handle.only_catch] | Approved | compile error | Code must not write handlers for failures; `catch` is the only failure handler |
 | [failures.catch.some] | Approved | compile error | `catch<A>` handles only `A`; several types must be written `catch<A \ |
 | [failures.catch.rest] | Approved | compile error | When `catch<...>` leaves failure types unhandled, the call must also be marked `try`, written `try catch<A> call(...)` with `try` first |
+| [failures.catch.unknown] | Provisional | compile error | catch must not name a type that the call can't fail with |
 | [failures.union.where] | Approved | compile error | A union of sum types may appear only as a Result's error type or in `catch<...>`'s type list |
 | [failures.union.members] | Approved | compile error | Each member of a union must be a sum type |
 | [failures.union.identity] | Provisional | compile error | A union must not name one type more than once |
 | [failures.generic.fill] | Approved | compile error | Each use of a generic function must fill a failure type parameter `E` with a sum type |
+| [failures.generic.union] | Provisional | compile error | A failure type parameter must not be filled with a union or Never |
 | [failures.lambda.no_fail] | Approved | compile error | A function value must not contain `try` or `fail`; it must handle every call that can fail with `catch` |
 | [failures.elsewhere.none] | Approved | compile error | Machine transitions and function values, including stored ones and `Tasks` work, must not be able to fail; they must use `catch` |
 | [failures.elsewhere.machine] | Approved | compile error | Machine work must not fail; it must always use `catch` |
@@ -385,6 +395,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [machines.decl.context_type] | Approved | compile error | A machine's context type must be a record type, or Unit when the machine has no context |
 | [machines.decl.rejection_type] | Draft | compile error | A machine's rejection type must be a sum type or Never; a machine with Never can't reject |
 | [machines.decl.event_type] | Provisional | compile error | A machine's event type must be a sum type |
+| [machines.decl.generic] | Provisional | compile error | A machine declaration must not take type parameters |
 | [machines.decl.needs] | Approved | compile error | A machine's needs line must list the capabilities its work uses |
 | [machines.decl.needs_exact] | Draft | compile error | Work using a capability missing from the needs line is a compile error, and so is a listed capability that no work uses |
 | [machines.decl.no_fails] | Draft | compile error | A machine must not have a fails line |

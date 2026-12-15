@@ -83,7 +83,7 @@ fn outbox_and_order_work_finish_in_queue_order() {
     let operations = excerpt(REFERENCE, "needs OrderWorkflow\nfn place_order", "```");
     let retry = excerpt(
         REFERENCE,
-        "needs OrderWorkflow\nfails OrderRejection, MachineEnded\nfn retry_delay_after_pay",
+        "needs OrderWorkflow\nfails MachineEnded, OrderRejection\nfn retry_delay_after_pay",
         "```",
     );
     let queue = excerpt(REFERENCE, "needs Outbox\nfn queue_or_skip", "```");
@@ -317,7 +317,7 @@ fn task_children_send_to_one_region() {
     );
     let source = format!(
         r#"{tally}
-needs Console, Tasks, Clock
+needs Clock, Console, Tasks
 fn exercise() -> ExitCode {{
     with Tally.run();
     let t=Tally.start();
@@ -714,7 +714,7 @@ fn two_callers_waiting_for_the_end_and_a_caller_after_it_get_the_same_snapshot()
 fn region_and_state_exit_cancel_suspended_work_and_join_cleanup() {
     let defs = r#"
 effect Watch {}
-needs Console, Clock
+needs Clock, Console
 handler watch() -> Watch {
     cleanup {
         Clock.wait(Duration.nanoseconds(1i));
@@ -726,7 +726,7 @@ effect Fetch {
     fails ReadError
     read() -> String;
 }
-needs Console, Clock
+needs Clock, Console
 handler slow() -> Fetch {
     read() {
         with watch();
@@ -748,7 +748,7 @@ machine Loader() -> Machine<Unit, Input, Never> {
     }
     final state Completed;
 }
-needs Console, Clock
+needs Clock, Console
 fn load() -> Int {
     with slow();
     with Loader.run();
@@ -786,7 +786,7 @@ fn load() -> Int {
 fn cancelling_done_detaches_before_the_waiting_task_resumes() {
     let source = format!(
         r#"{SWITCH}
-needs Tasks, Console, Clock
+needs Clock, Console, Tasks
 fn exercise() -> ExitCode {{
     with Switch.run();
     let s=Switch.start();

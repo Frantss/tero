@@ -507,7 +507,7 @@ fn first_amount(invoices: Array<Invoice>) -> Decimal {
 
 ```tero
 // Valid
-needs Tasks, Suppliers
+needs Suppliers, Tasks
 fails SupplierFailure
 fn all_prices(product: ProductId, suppliers: Array<SupplierId>) -> Array<Decimal> {
   let prices = Tasks.all(suppliers, 3i, (supplier) => catch Suppliers.price(product, supplier));
@@ -517,7 +517,7 @@ fn all_prices(product: ProductId, suppliers: Array<SupplierId>) -> Array<Decimal
 
 ```tero
 // Valid
-needs Tasks, Suppliers
+needs Suppliers, Tasks
 fn price_report(product: ProductId, suppliers: Array<SupplierId>) -> Outcomes<Decimal, SupplierFailure> {
   let prices = Tasks.all(suppliers, 3i, (supplier) => catch Suppliers.price(product, supplier));
   return Result.partition(prices);
@@ -1237,7 +1237,7 @@ See [tasks.signature.exact] and [failures.builtin.types].
 
 ```tero
 // Valid
-needs Tasks, Suppliers
+needs Suppliers, Tasks
 fn fastest_price(product: ProductId, suppliers: Array<SupplierId>) -> Result<Decimal, Array<SupplierFailure>> {
   return Tasks.first(suppliers, 3i, (supplier) => catch Suppliers.price(product, supplier));
 }
@@ -1245,7 +1245,7 @@ fn fastest_price(product: ProductId, suppliers: Array<SupplierId>) -> Result<Dec
 
 ```tero
 // Valid
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fn quote(request: QuoteRequest) -> QuoteOutcome {
   let priced = catch Tasks.within(Duration.seconds(2i), () => catch Suppliers.price(request.product, request.supplier));
   return QuoteOutcome { request, priced };

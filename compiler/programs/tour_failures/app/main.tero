@@ -25,7 +25,7 @@ fn check_limit(value: Int) -> Int {
   };
 }
 
-fails ParseFailure, LimitFailure
+fails LimitFailure, ParseFailure
 fn parse_both(text: String, value: Int) -> String {
   let trimmed = try require_text(text);
   let checked = try check_limit(value);

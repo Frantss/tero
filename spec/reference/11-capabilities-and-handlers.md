@@ -18,7 +18,7 @@ See [host.reach.foreign].
 
 ## 11.2 Effect declarations
 
-Status: Open.
+Status: Draft.
 
 ```
 EffectDecl    = "effect" capability_name "{" { OperationDecl } "}" .
@@ -41,7 +41,7 @@ See [names.space.member_unique].
 
 [capabilities.operation.generic] **Provisional.** An operation may take type parameters, written after its name as for a function: `get<T>(key: String) -> Option<T>;`. This holds for a program's own effect declarations and for the standard ones ([host.operation.generic]).
 
-[capabilities.effect.generic] **Open.** Can an effect declaration itself take type parameters, such as `effect Store<T>`? Tags (11.4) are a separate question. Type parameters of an operation are [capabilities.operation.generic].
+[capabilities.effect.generic] **Provisional.** An effect declaration takes no type parameters. Generic operations ([capabilities.operation.generic]) and tags (11.4) are enough.
 
 ```tero
 // Valid
@@ -91,6 +91,13 @@ effect InvoiceStore {
 effect InvoiceStore {
   find(id: InvoiceId) -> Invoice;
   find(number: Int) -> Invoice;
+}
+```
+
+```tero
+// Invalid: [capabilities.effect.generic]
+effect Store<T> {
+  get() -> T;
 }
 ```
 
@@ -150,7 +157,7 @@ fn today(zone: TimeZone) -> Date {
 
 ## 11.4 Tagged capabilities
 
-Status: Open.
+Status: Provisional.
 
 [capabilities.tag.purpose] **Approved.** A capability can take a type tag. Several handlers of one capability can then be in place at once, one for each tag, such as a database tagged `Primary` and one tagged `Replica`.
 
@@ -164,7 +171,7 @@ Status: Open.
 
 [capabilities.tag.one_per_with] **Provisional.** Each `with` puts a handler in place for one tag. To put the same handler in place under several tags, a program writes one `with` per tag. There's no form that names several tags at once.
 
-[capabilities.tag.mixed] **Open.** Can a body need both `Db` and `Db<Primary>`? Must an effect declaration state that its capability takes tags?
+[capabilities.tag.mixed] **Provisional.** A capability is either tagged or untagged, as its declaration states: one body can't need both `Db` and `Db<Primary>`. An untagged `Db` next to `Db<Primary>` invites the wrong handler.
 
 ```tero
 // Valid
@@ -193,7 +200,7 @@ fn read_replica(id: InvoiceId) -> Invoice {
 
 ## 11.5 Handlers
 
-Status: Open.
+Status: Draft.
 
 ```
 HandlerDecl   = [ NeedsLine ] [ FailsLine ] "handler" handler_name "(" [ ParameterList ] ")" "->" capability_name HandlerBody .
@@ -214,7 +221,7 @@ The examples in this section assume a capability `Postgres` with the operations 
 
 [capabilities.handler.setup] **Approved.** The setup `let` statements run once, in order, when the handler is put in place.
 
-[capabilities.handler.setup_statements] **Open.** Can setup hold statements other than `let`, such as a `with` statement?
+[capabilities.handler.setup_statements] **Provisional.** Setup holds only `let` statements. Follows [capabilities.handler.body_order], which defines setup as `let` statements.
 
 See [names.scope.handler_setup] and [names.scope.handler_parameter].
 
@@ -228,7 +235,7 @@ See [names.scope.handler_setup] and [names.scope.handler_parameter].
 
 [capabilities.handler.machine_start] **Approved.** The code that puts a handler in place starts any machine the handler uses, and gives the handler the machine's address.
 
-[capabilities.handler.machine_in_setup] **Open.** Can a handler's setup start a machine itself?
+[capabilities.handler.machine_in_setup] **Provisional.** Handler setup can't start a machine: the code that puts the handler in place starts its machines. Follows [capabilities.handler.machine_start].
 
 ### Operations
 
@@ -238,7 +245,7 @@ See [names.scope.handler_setup] and [names.scope.handler_parameter].
 
 [capabilities.handler.operation_arity] **Draft.** An operation must name as many parameters as its declaration has. Forced by: [capabilities.handler.operation_types].
 
-[capabilities.handler.parameter_names] **Open.** Must an operation's parameter names match the names in the effect declaration?
+[capabilities.handler.parameter_names] **Provisional.** An operation's parameter names in a handler match the names of the effect declaration, in the same order, and `_` stands for one that isn't used. Follows [capabilities.handler.operation_types] (everything comes from the declaration) and the rule against silent bugs, such as swapped `from` and `to`.
 
 [capabilities.handler.operation_body] **Draft.** An operation's body follows the rules of a function body (chapter 10): it ends with `return value;`, or with no `return` when the operation returns Unit. Forced by: an operation call behaves like an ordinary call ([capabilities.handler.returns_once]).
 
@@ -262,7 +269,7 @@ See [names.scope.handler_setup] and [names.scope.handler_parameter].
 
 [capabilities.cleanup.order] **Provisional.** When the regions of several handlers end at the same point, their cleanup blocks run in the reverse order of the `with` that put each handler in place: the handler put in place last is cleaned up first.
 
-[capabilities.cleanup.defect] **Open.** Do the `cleanup` blocks of handlers in place run when a defect stops the program, or stops a request inside the host server's boundary (chapter 16)?
+[capabilities.cleanup.defect] **Provisional.** The `cleanup` blocks of handlers in place don't run when a defect stops the program. Follows the choice of BACKEND.md section 11 that a stop is hard and runs no cleanups. A defect that stops one request inside the host server's boundary stays with [host.defect.response].
 
 ```tero
 // Valid
@@ -342,6 +349,17 @@ handler postgres_store(url: String) -> InvoiceStore {
 }
 ```
 
+```tero
+// Invalid: [capabilities.handler.setup_statements]
+handler quiet() -> Greeter {
+  with native_console();
+
+  greet(name) {
+    return ();
+  }
+}
+```
+
 ## 11.6 Putting handlers in place
 
 Status: Open.
@@ -376,7 +394,7 @@ HandlerCall   = handler_name "(" [ ArgumentList ] ")" | MachineRun .
 
 [capabilities.with.block_value] **Provisional.** A `with` block is an expression. It gives its block's value ([bindings.block.value]). A `with` block used as a statement ends with `;`.
 
-[capabilities.with.placement] **Open.** In which blocks can `with` appear: match arm blocks, function value bodies, handler setup?
+[capabilities.with.placement] **Provisional.** A `with` statement can stand in every block of [bindings.block.uses]: a function body, a match arm block, a function-value body, a `with` block and a `catch` block. It can't stand in handler setup. Follows [capabilities.handler.setup_statements].
 
 [capabilities.with.unused] **Open.** Is it a compile error to put a handler in place when nothing in its region uses its capability?
 
@@ -536,7 +554,7 @@ The next example uses `quote` from chapter 14.
 
 ```tero
 // Valid
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fn fetch_prices(requests: Array<QuoteRequest>) -> PriceReport {
   return requests
     |> Tasks.all(%, 5i, (request) => quote(request))

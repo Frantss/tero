@@ -134,3 +134,20 @@ fn type_arguments_take_no_trailing_comma() {
 fn a_form_no_rule_names_is_a_syntax_error_under_notation_grammar() {
     rejects("fn f ( ) -> Unit { return 1i + ; }", "notation.grammar");
 }
+
+#[test]
+fn the_names_of_a_needs_or_fails_line_are_in_alphabetical_order_each_once() {
+    accepts("needs Clock , Tasks fails Late , Refused fn f ( ) -> Unit { return ( ) ; }");
+    rejects(
+        "needs Tasks , Clock fn f ( ) -> Unit { return ( ) ; }",
+        "functions.lines.order_in_line",
+    );
+    rejects(
+        "needs Clock , Clock fn f ( ) -> Unit { return ( ) ; }",
+        "functions.lines.order_in_line",
+    );
+    rejects(
+        "fails Refused , Late fn f ( ) -> Unit { return ( ) ; }",
+        "functions.lines.order_in_line",
+    );
+}

@@ -29,7 +29,7 @@ mod eval {
             let expected = expected(&pure);
             let mut waiting = String::new();
             let body = body
-                .replace("needs Store\n", "needs Store, Console\n")
+                .replace("needs Store\n", "needs Console, Store\n")
                 .replace(
                     "fails Broken\n",
                     if body.contains("needs Store") {
@@ -149,7 +149,7 @@ fn timed(items:Array<Int>, limit:Int, factor:Int) -> Int {{
         Result.Err {{ error: TimedOut.After {{ ... }} }} => 0i,
     }};
 }}
-needs Clock, Tasks, Console
+needs Clock, Console, Tasks
 fn exercise() -> ExitCode {{
 {checks}
     return ExitCode.Success;

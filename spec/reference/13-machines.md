@@ -164,7 +164,7 @@ machine Outbox() -> Machine<OutboxContext, OutboxEvent, Never> {
 
 ## 13.1 Declaration
 
-Status: Open.
+Status: Draft.
 
 ```
 MachineDecl = [ NeedsLine ] "machine" type_name "(" [ ParameterList ] ")" "->" MachineType MachineBody .
@@ -184,7 +184,7 @@ See [lexical.end.block_declaration].
 
 [machines.decl.event_type] **Provisional.** A machine's event type must be a sum type.
 
-[machines.decl.generic] **Open.** Can a machine take type parameters?
+[machines.decl.generic] **Provisional.** A machine takes no type parameters. A generic context and generic events complicate snapshot types. Revisit when they are needed.
 
 [machines.decl.needs] **Approved.** The `needs` line above a machine lists the capabilities that its work (13.7) and its timers (13.8) use.
 
@@ -233,9 +233,16 @@ machine Lamp() -> Machine<Unit, LampEvent, Never> {
 }
 ```
 
+```tero
+// Invalid: [machines.decl.generic]
+machine Counter<T>() -> Machine<Unit, Unit, Never> {
+  start state Idle;
+}
+```
+
 ## 13.2 Context and initial
 
-Status: Open.
+Status: Draft.
 
 ```
 Initial = "initial" Block .
@@ -350,7 +357,7 @@ machine Light(level: Int) -> Machine<Unit, LightEvent, Never> {
 
 ## 13.3 States
 
-Status: Open.
+Status: Draft.
 
 ```
 State       = StartState | PlainState | FinalState .
@@ -643,7 +650,7 @@ on OrderEvent.Pay => fail PaymentFailure.Declined;
 
 ## 13.7 Work
 
-Status: Open.
+Status: Provisional.
 
 ```
 Work = "work" "catch" Call "{" Arm { "," Arm } [ "," ] "}" .
@@ -808,7 +815,7 @@ machine Counter() -> Machine<Unit, PingEvent, Never> {
 
 ## 13.8 Timers
 
-Status: Open.
+Status: Provisional.
 
 ```
 After = "after" Expression "=>" Outcome ";" .
@@ -1123,7 +1130,7 @@ fn main() -> ExitCode {
 
 ## 13.12 start, send, wait, snapshot and done
 
-Status: Open.
+Status: Draft.
 
 [machines.start] **Approved.** `OrderWorkflow.start(arguments)` starts a machine and returns an `Address<OrderWorkflow>`. The arguments are the machine's parameters, in order. `start` can't fail.
 
@@ -1159,7 +1166,7 @@ fn place_order(order_id: OrderId) -> Address<OrderWorkflow> {
 }
 
 needs OrderWorkflow
-fails OrderRejection, MachineEnded
+fails MachineEnded, OrderRejection
 fn cancel(order: Address<OrderWorkflow>) -> Snapshot<OrderWorkflow> {
   return try OrderWorkflow.wait(order, OrderEvent.Cancel);
 }
@@ -1340,7 +1347,7 @@ fn finish(race: Address<Race>) -> String {
 
 ## 13.13 Address and Snapshot
 
-Status: Open.
+Status: Provisional.
 
 [machines.address.value] **Approved.** `Address<M>` is the type of a running machine's address. It's an ordinary immutable value. It can be stored, passed, captured, held by a handler and sent in an event. Every copy refers to the same machine.
 
@@ -1353,7 +1360,7 @@ Status: Open.
 ```tero
 // Valid
 needs OrderWorkflow
-fails OrderRejection, MachineEnded
+fails MachineEnded, OrderRejection
 fn retry_delay_after_pay(order: Address<OrderWorkflow>) -> Duration {
   let snapshot = try OrderWorkflow.wait(order, OrderEvent.Pay);
   return snapshot.context.retry_delay;

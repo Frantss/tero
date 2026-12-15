@@ -47,7 +47,20 @@ impl<'a> Parser<'a> {
                         "a `needs` line comes once, above the `fails` line",
                     );
                 }
-                lines.needs = Some(self.parse_needs_list()?);
+                let needs = self.parse_needs_list()?;
+                self.check_line_order(
+                    needs
+                        .iter()
+                        .map(|cap| {
+                            let tag = cap
+                                .tag
+                                .as_ref()
+                                .map_or(String::new(), |tag| tag.text.clone());
+                            (format!("{}<{tag}>", cap.name.text), cap.span)
+                        })
+                        .collect(),
+                );
+                lines.needs = Some(needs);
                 self.reject_line_terminator()?;
             } else if self.at_keyword(Keyword::Fails) {
                 let keyword = self.bump();
@@ -58,10 +71,42 @@ impl<'a> Parser<'a> {
                         "a `fails` line comes once",
                     );
                 }
-                lines.fails = Some(self.parse_fails_list()?);
+                let fails = self.parse_fails_list()?;
+                self.check_line_order(
+                    fails
+                        .iter()
+                        .filter_map(|ty| match &ty.kind {
+                            tero_ast::TypeExprKind::Named { name, .. } => {
+                                Some((name.text.clone(), ty.span))
+                            }
+                            _ => None,
+                        })
+                        .collect(),
+                );
+                lines.fails = Some(fails);
                 self.reject_line_terminator()?;
             } else {
                 return Ok(lines);
+            }
+        }
+    }
+
+    /// The names of a `needs` or `fails` line come in alphabetical order, each once ([functions.lines.order_in_line]).
+    fn check_line_order(&mut self, names: Vec<(String, tero_base::Span)>) {
+        for pair in names.windows(2) {
+            let ((before, _), (after, span)) = (&pair[0], &pair[1]);
+            if before == after {
+                self.soft(
+                    tero_rules::functions::lines::ORDER_IN_LINE,
+                    *span,
+                    "a name comes once in a `needs` or `fails` line",
+                );
+            } else if before > after {
+                self.soft(
+                    tero_rules::functions::lines::ORDER_IN_LINE,
+                    *span,
+                    "the names of a `needs` or `fails` line come in alphabetical order",
+                );
             }
         }
     }
@@ -266,10 +311,13 @@ impl<'a> Parser<'a> {
         let name = self.expect_name("a capability name", tero_rules::capabilities::effect::FORM)?;
         if self.at_punct(Punct::Less) {
             let span = self.peek().span;
-            return Err(self.error_undecided(
+            return Err(self.error(
                 tero_rules::capabilities::effect::GENERIC,
                 span,
-                &format!("type parameters on the effect `{}`", name.text),
+                format!(
+                    "the effect `{}` takes no type parameters: its operations may be generic",
+                    name.text
+                ),
             ));
         }
         self.expect_punct(
@@ -516,10 +564,10 @@ impl<'a> Parser<'a> {
                 operations.push(self.parse_operation_impl()?);
                 Ok(())
             }
-            TokenKind::Keyword(_) => Err(self.error_undecided(
+            TokenKind::Keyword(_) => Err(self.error(
                 tero_rules::capabilities::handler::SETUP_STATEMENTS,
                 token.span,
-                "a statement other than `let` in the setup of a handler",
+                "the setup of a handler holds only `let` statements",
             )),
             _ => Err(self.unexpected(
                 tero_rules::capabilities::handler::FORM,

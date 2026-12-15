@@ -221,7 +221,7 @@ type Outcome =
   | Refused { reason: String }
   | Retry;
 
-needs Mailer, Archive
+needs Archive, Mailer
 fails MailFailure, StoreFailure
 fn deliver(email: Email) -> Unit {
   try Mailer.send(email);
@@ -265,7 +265,7 @@ fn price_of(request: QuoteRequest) -> Decimal {
   return try Suppliers.price(request.product, request.supplier);
 }
 
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fn quote(request: QuoteRequest) -> QuoteOutcome {
   let priced = catch Tasks.within(Duration.seconds(2i), () => catch price_of(request));
   return QuoteOutcome { request, priced };

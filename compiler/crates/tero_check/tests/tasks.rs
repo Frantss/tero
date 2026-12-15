@@ -50,7 +50,7 @@ fn a_function_that_calls_tasks_without_listing_it_breaks_the_capability_rule() {
         &[NEEDS],
     );
     accepted(&program(
-        "needs Tasks, Suppliers\nfn prices(requests: Array<QuoteRequest>) -> Array<Result<Decimal, SupplierFailure>> {\n  return Tasks.all(requests, 5i, (request) => catch price_of(request));\n}\n",
+        "needs Suppliers, Tasks\nfn prices(requests: Array<QuoteRequest>) -> Array<Result<Decimal, SupplierFailure>> {\n  return Tasks.all(requests, 5i, (request) => catch price_of(request));\n}\n",
     ));
 }
 
@@ -64,7 +64,7 @@ fn the_function_given_to_first_returns_a_result() {
     rejected(&wrong("(_) => 1.0d"), &[FIRST_RESULT]);
     rejected(&wrong("(_) => { return 1.0d; }"), &[FIRST_RESULT]);
     accepted(&program(
-        "needs Tasks, Suppliers\nfn fastest(product: ProductId, suppliers: Array<SupplierId>) -> Result<Decimal, Array<SupplierFailure>> {\n  return Tasks.first(suppliers, 3i, (supplier) => catch Suppliers.price(product, supplier));\n}\n",
+        "needs Suppliers, Tasks\nfn fastest(product: ProductId, suppliers: Array<SupplierId>) -> Result<Decimal, Array<SupplierFailure>> {\n  return Tasks.first(suppliers, 3i, (supplier) => catch Suppliers.price(product, supplier));\n}\n",
     ));
 }
 
@@ -72,7 +72,7 @@ fn the_function_given_to_first_returns_a_result() {
 fn a_call_to_within_is_marked_and_its_timeout_is_handled_or_listed() {
     let within = |lines: &str, body: &str| {
         program(&format!(
-            "needs Clock, Tasks, Suppliers\n{lines}fn price_in_time(request: QuoteRequest) -> Result<Decimal, SupplierFailure> {{\n  return {body};\n}}\n"
+            "needs Clock, Suppliers, Tasks\n{lines}fn price_in_time(request: QuoteRequest) -> Result<Decimal, SupplierFailure> {{\n  return {body};\n}}\n"
         ))
     };
     let run = "Tasks.within(Duration.seconds(2i), () => catch price_of(request))";
@@ -84,7 +84,7 @@ fn a_call_to_within_is_marked_and_its_timeout_is_handled_or_listed() {
     rejected(&within("", &format!("try {run}")), &[WITHIN_CALLER]);
     accepted(&within("fails TimedOut\n", &format!("try {run}")));
     accepted(&program(
-        "needs Clock, Tasks, Suppliers\nfn quote(request: QuoteRequest) -> Result<Result<Decimal, SupplierFailure>, TimedOut> {\n  return catch Tasks.within(Duration.seconds(2i), () => catch price_of(request));\n}\n",
+        "needs Clock, Suppliers, Tasks\nfn quote(request: QuoteRequest) -> Result<Result<Decimal, SupplierFailure>, TimedOut> {\n  return catch Tasks.within(Duration.seconds(2i), () => catch price_of(request));\n}\n",
     ));
 }
 
@@ -92,7 +92,7 @@ fn a_call_to_within_is_marked_and_its_timeout_is_handled_or_listed() {
 fn a_function_given_to_a_task_operation_cannot_fail() {
     rejected(
         &program(
-            "needs Tasks, Suppliers\nfails SupplierFailure\nfn prices(requests: Array<QuoteRequest>) -> Array<Decimal> {\n  return Tasks.all(requests, 5i, (request) => try price_of(request));\n}\n",
+            "needs Suppliers, Tasks\nfails SupplierFailure\nfn prices(requests: Array<QuoteRequest>) -> Array<Decimal> {\n  return Tasks.all(requests, 5i, (request) => try price_of(request));\n}\n",
         ),
         &[NO_FAIL],
     );
@@ -102,13 +102,13 @@ fn a_function_given_to_a_task_operation_cannot_fail() {
 fn all_and_first_take_a_limit() {
     rejected(
         &program(
-            "needs Tasks, Suppliers\nfn prices(requests: Array<QuoteRequest>) -> Array<Result<Decimal, SupplierFailure>> {\n  return Tasks.all(requests, (request) => catch price_of(request));\n}\n",
+            "needs Suppliers, Tasks\nfn prices(requests: Array<QuoteRequest>) -> Array<Result<Decimal, SupplierFailure>> {\n  return Tasks.all(requests, (request) => catch price_of(request));\n}\n",
         ),
         &[LIMIT_REQUIRED],
     );
     rejected(
         &program(
-            "needs Tasks, Suppliers\nfn fastest(product: ProductId, suppliers: Array<SupplierId>) -> Result<Decimal, Array<SupplierFailure>> {\n  return Tasks.first(suppliers, (supplier) => catch Suppliers.price(product, supplier));\n}\n",
+            "needs Suppliers, Tasks\nfn fastest(product: ProductId, suppliers: Array<SupplierId>) -> Result<Decimal, Array<SupplierFailure>> {\n  return Tasks.first(suppliers, (supplier) => catch Suppliers.price(product, supplier));\n}\n",
         ),
         &[LIMIT_REQUIRED],
     );

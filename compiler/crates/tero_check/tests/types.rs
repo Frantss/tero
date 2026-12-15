@@ -219,6 +219,20 @@ fn a_spread_that_copies_no_field_breaks_the_spread_rule() {
 }
 
 #[test]
+fn a_statement_after_fail_breaks_the_unreachable_rule() {
+    let refused = "type Refused =\n  | Declined;\n\n";
+    rejects(
+        &format!(
+            "{refused}fails Refused\nfn stop() -> Unit {{\n  fail Refused.Declined;\n  fail Refused.Declined;\n}}\n"
+        ),
+        &["failures.fail.unreachable"],
+    );
+    accepts_with_data(&format!(
+        "{refused}fails Refused\nfn stop() -> Unit {{\n  fail Refused.Declined;\n}}\n"
+    ));
+}
+
+#[test]
 fn an_opaque_sum_is_built_only_in_its_module_and_matched_anywhere() {
     let stages = "opaque type Stage = | Draft | Sent { day: Int };\n\nfn Stage.sent(day: Int) -> Stage {\n  return Stage.Sent { day };\n}\n";
     let matching = "fn day_of(stage: Stage) -> Int {\n  return match stage {\n    Stage.Draft => 0i,\n    Stage.Sent { day } => day,\n  };\n}\n";

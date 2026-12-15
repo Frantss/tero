@@ -36,7 +36,7 @@ const CATCH_FORMS: &str = r#"from "@tero/host" import { Console, native_console 
 type Low = | TooSmall { value: Int };
 type High = | TooBig { value: Int };
 
-fails Low, High
+fails High, Low
 fn check(value: Int) -> Int {
   return match value {
     ..=0i => fail Low.TooSmall { value },

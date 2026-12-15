@@ -217,10 +217,10 @@ fn a_fails_line_above_a_machine_breaks_the_no_fails_rule() {
 }
 
 #[test]
-fn a_generic_machine_is_undecided() {
+fn a_generic_machine_breaks_the_rule() {
     rejects(
         "machine Lamp<T> ( ) -> Machine<Unit , E , Never> { start state S { } }",
-        "machines.decl.generic undecided",
+        "machines.decl.generic",
     );
 }
 

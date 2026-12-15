@@ -202,7 +202,7 @@ fn a_wait_fails_with_the_rejection_unless_there_is_none() {
     let door = "machine Door() -> Machine<Unit, LampEvent, Refusal> {\n  start state Shut {\n    on LampEvent.Toggle => reject Refusal.NotNow;\n  }\n}\n\n";
     accepted(&program(
         door,
-        "needs Door\nfails Refusal, MachineEnded\nfn open(door: Address<Door>) -> Snapshot<Door> {\n  return try Door.wait(door, LampEvent.Toggle);\n}\n",
+        "needs Door\nfails MachineEnded, Refusal\nfn open(door: Address<Door>) -> Snapshot<Door> {\n  return try Door.wait(door, LampEvent.Toggle);\n}\n",
     ));
     rejected(
         &program(

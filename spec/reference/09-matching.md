@@ -324,14 +324,14 @@ effect Archive {
   save(email: Email) -> Unit;
 }
 
-needs Mailer, Archive
+needs Archive, Mailer
 fails MailFailure, StoreFailure
 fn deliver(email: Email) -> Unit {
   try Mailer.send(email);
   try Archive.save(email);
 }
 
-needs Mailer, Archive
+needs Archive, Mailer
 fails StoreFailure
 fn deliver_or_skip(email: Email) -> Bool {
   let delivered = catch deliver(email);

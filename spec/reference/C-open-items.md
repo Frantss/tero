@@ -2,7 +2,7 @@
 
 Status: Open.
 
-This annex lists every rule whose status is Open, Draft or On hold: 45 Open and 125 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
+This annex lists every rule whose status is Open, Draft or On hold: 28 Open and 125 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
 
 The column **Blocks a first compiler** is "yes" when a first compiler can't be written without the answer, because the answer is needed for the grammar, names, types, checking of `needs` and `fails`, exhaustiveness, evaluation order, or numbers and strings, and no safe default exists. A first compiler here means one project with no packages, built to C. A Draft rule never blocks, because an implementation may follow its proposal. No rule blocks.
 
@@ -18,24 +18,12 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 
 | Rule | Status | Question or proposal | Blocks a first compiler |
 |---|---|---|---|
-| [lexical.source.line_end] | Open | Does only line feed end a line, or also carriage return plus line feed? | no |
 | [lexical.space.indentation] | Draft | Indentation has no meaning outside multi-line strings. | no |
-| [lexical.space.tab] | Open | Is a tab character allowed outside strings and comments? | no |
-| [lexical.name.letters] | Open | Are letters outside ASCII allowed in names? | no |
-| [lexical.name.acronym] | Open | How are acronyms written in PascalCase names, and are one-letter words allowed between others? | no |
 | [lexical.name.single_letter] | Draft | A single capital letter such as `T` or `E` is a PascalCase name. | no |
 | [lexical.name.wildcard] | Draft | `_` is its own token, not a name; it cannot be bound or read. | no |
 | [lexical.number.no_space] | Draft | A number suffix follows the last digit with no whitespace between them. | no |
-| [lexical.number.fraction_grouping] | Open | Can or must the fraction part of a number be grouped with `_`? | no |
-| [lexical.number.leading_zero] | Open | Can a multi-digit integer part start with `0`, as in `007i`? | no |
-| [lexical.number.bases] | Open | Do hexadecimal, octal or binary number literals exist? | no |
-| [lexical.number.exponent] | Open | Can a Float literal have an exponent, as in `1.5e3f`? | no |
 | [lexical.string.escape_closed] | Draft | A backslash followed by any character not in the escape list is a compile error. | no |
 | [lexical.string.brace] | Draft | An unescaped `{` always starts an interpolation; a literal `{` is written `\{`. | no |
-| [lexical.string.close_brace] | Open | Is a `}` that doesn't close an interpolation allowed as plain string text? | no |
-| [lexical.string.unicode_escape] | Open | Is there an escape for a numeric code point, and for control characters like carriage return? | no |
-| [lexical.interpolation.spacing] | Open | Is whitespace allowed inside interpolation braces, as in `{ days }`? | no |
-| [lexical.token.hash] | Open | Are `#{` and `#[` single tokens, or may whitespace separate `#` from the bracket? | no |
 | [lexical.time.fraction] | Draft | The fraction of a second in a time literal has 1 to 9 digits. | no |
 | [lexical.time.forms_only] | Draft | A time literal has only the extended forms of `time_lit`; other ISO forms go through `from`. | no |
 | [lexical.time.at_digit] | Draft | `@` outside a string or a comment always starts a time literal; `@` not followed by a digit is a compile error. | no |
@@ -48,15 +36,12 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 | [modules.module.unique] | Draft | Two top-level declarations of the same name kind in one module cannot share a name. | no |
 | [modules.module.gap] | Draft | A folder that isn't a module can't hold a module. | no |
 | [modules.import.member] | Draft | Type-namespace functions and variants can't be imported alone; they are always written qualified by their type. | no |
-| [modules.import.repeat] | Open | Can one module appear in two imports of a file, and can one name be imported twice? | no |
-| [modules.import.unused] | Open | Is an imported name that is never used a compile error? | no |
 | [modules.path.plain] | Draft | A module path string has no interpolation and no escape. | no |
 | [modules.path.project_reserved] | Draft | A top-level module folder named `project` is a compile error. | no |
 | [modules.path.tero_reserved] | Draft | A package named `tero` is a compile error. | no |
 | [modules.path.folder_case] | Draft | Each folder name in a module path is `snake_case`, as modules have `snake_case` names. | no |
 | [modules.path.unknown] | Draft | A path naming no module, or an unlisted package, is a compile error. | no |
 | [modules.path.package_root] | Draft | `"@stripe"` alone isn't a module path, since a package root holds no source file. | no |
-| [modules.path.relative] | Open | Can a module path be relative to the importing module? | no |
 | [modules.visible.chain] | Draft | Exports don't skip levels: each step down needs the parent's export. | no |
 | [modules.visible.ancestor] | Draft | A module can't import its parent or another ancestor. | no |
 | [modules.visible.package] | Draft | A package's top-level modules are visible; deeper ones through the package's exports. | no |
@@ -93,8 +78,6 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 | [names.shadow.function_value] | Draft | A function value's parameter can't reuse a name already bound where the function value is written. | no |
 | [names.unused.top_level] | Open | Is a top-level declaration that is never used a compile error? | no |
 | [names.keyword.reserved] | Draft | Keywords are reserved everywhere; a program can never use a keyword as a name. | no |
-| [names.keyword.after_dot] | Open | Can a keyword be used as a field or operation name after a dot? | no |
-| [names.keyword.contextual_field] | Open | Inside a machine block, can a contextual keyword such as state be read as a field after a dot? | no |
 
 ### Chapter 6. Types
 
@@ -106,21 +89,14 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 | [types.record.complete] | Draft | A record value must give every field of its type, by name or through a spread. | no |
 | [types.record.field.duplicate] | Draft | Giving the same field twice in one record value is a compile error. | no |
 | [types.record.spread.type] | Draft | The value after ... must have the same type as the record being built. | no |
-| [types.record.spread.form] | Open | Can a record have several spreads, must a spread come first, and is a useless spread an error? | no |
 | [types.sum.variant.notype] | Draft | A variant isn't a type; a variant value has the type of its sum type. | no |
-| [types.sum.variant.empty] | Open | Is a variant written with empty braces, such as `\ | no |
 | [types.variant.build] | Draft | Variant values with fields follow record value rules: every field given, `{ name }` shorthand applies. | no |
 | [types.variant.spread] | Open | Is a `...value` spread allowed inside a variant value? | no |
-| [types.brand.inner] | Open | Can a brand wrap any type or only primitives, and can it take type parameters? | no |
 | [types.opaque.spread] | Draft | In another module, a record value spreading an opaque type is a compile error. | no |
 | [types.opaque.pattern] | Draft | Other modules may use record patterns on an opaque type to read its fields. | no |
-| [types.opaque.sum] | Open | Can `opaque` apply to sum types, and may other modules build or match their variants? | no |
 | [types.generic.args.complete] | Draft | A generic type written in a type must give all its type arguments, like `Array<Invoice>`. | no |
 | [types.generic.explicit] | Open | Are explicit type arguments allowed when inferable, including `Page<Invoice> { ... }` record values? | no |
 | [types.collection.items] | Draft | Array and set items share one type; map keys share one type, and map values one type. | no |
-| [types.array.spread.count] | Open | Can an array value hold several spreads, and is `...` allowed in map and set values? | no |
-| [types.map.duplicate] | Open | Is a duplicate map key or set item a compile error, a defect, or kept once? | no |
-| [types.nonzero.args] | Open | Which types may `T` be in `NonZero<T>`: `Int`, `Float`, `Decimal`, brands? | no |
 | [types.equality.time] | Draft | `==` on time values compares field by field, as Temporal's `equals`; `PT1H` isn't equal to `PT60M`. | no |
 
 ### Chapter 7. Expressions
@@ -131,13 +107,11 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 | [expressions.arithmetic.negate_overflow] | Draft | Unary minus on the smallest Int is a defect, following the integer overflow rule. | no |
 | [expressions.arithmetic.brand_limits] | Draft | Multiplication, division and unary minus don't apply to brands; only + and - do. | no |
 | [expressions.arithmetic.brand_inner] | Draft | Do + and - on a brand require the wrapped type to support them? | no |
-| [expressions.arithmetic.nonzero] | Open | Does arithmetic apply to NonZero<T> values, and what type does it give? | no |
 | [expressions.comparison.result] | Draft | A comparison gives a Bool, since conditions match true or false. | no |
 | [expressions.comparison.same_type] | Draft | Both comparison operands must have the same type; there are no implicit conversions. | no |
 | [expressions.comparison.variants] | Draft | Sum-type values are equal only with the same variant and equal fields. | no |
 | [expressions.comparison.function_fields] | Draft | Comparing values whose type holds a function value at any depth is a compile error. | no |
 | [expressions.logic.bool] | Draft | Every logic operator operand must be Bool; there are no implicit conversions. | no |
-| [expressions.field.sum] | Open | Is `value.field` allowed on a sum type when every variant has that field? | no |
 | [expressions.pipe.placeholder_outside] | Draft | Writing `%` outside a pipe step is a compile error. | no |
 | [expressions.interpolation.other_types] | Draft | Interpolating sum types, Option, Result, collections or functions is a compile error. | no |
 
@@ -147,25 +121,18 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 |---|---|---|---|
 | [bindings.block.fail.type] | Draft | A block whose last statement is `fail value;` has type Never. | no |
 | [bindings.block.type] | Draft | A block ending with `return value;` has the type of `value`. | no |
-| [bindings.block.empty] | Open | Is a block with no statements allowed? | no |
 
 ### Chapter 9. Matching
 
 | Rule | Status | Question or proposal | Blocks a first compiler |
 |---|---|---|---|
-| [matching.match.scrutinee_literal] | Open | May a record or variant literal stand unparenthesised as the matched value despite `{` ambiguity? | no |
 | [matching.arm.type] | Draft | Every arm's value must have the same type, except Never-typed arms fit any type. | no |
 | [matching.arm.order] | Draft | Arms are tried top to bottom; the first matching arm with a true guard wins. | no |
-| [matching.literal.float] | Open | Are Float and Decimal literals allowed as patterns? | no |
 | [matching.range.types] | Open | Are range patterns allowed for Float, Decimal and String, or only Int? | no |
-| [matching.range.empty] | Open | Is a range pattern `a..=b` with `a` greater than `b` a compile error? | no |
-| [matching.variant.braces] | Open | Can a variant with fields be matched by qualified name without braces, as `Stage.Final`? | no |
 | [matching.record.all_fields] | Draft | A record or variant pattern without `...` must list every field. | no |
 | [matching.record.field_order] | Open | Must fields in a pattern follow the order of the type declaration? | no |
-| [matching.brand.pattern] | Open | What is the pattern form for a brand value, such as `InvoiceId { value }`? | no |
 | [matching.array.rest_position] | Open | May `...name` stand other than last, and may `...` appear without a name? | no |
 | [matching.or.same_names] | Draft | Every or-pattern alternative must bind the same names with the same types. | no |
-| [matching.template.alone] | Open | Is a template holding only one placeholder, `"{text}"`, allowed? | no |
 | [matching.guard.bool] | Draft | A guard must have type Bool. | no |
 | [matching.coverage.by_values] | Draft | Coverage holds when every possible value matches at least one unguarded arm's patterns. | no |
 | [matching.coverage.int_bounds] | Draft | `..=b` covers from the smallest 64-bit Int; `a..` covers up to the largest. | no |
@@ -177,10 +144,8 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 
 | Rule | Status | Question or proposal | Blocks a first compiler |
 |---|---|---|---|
-| [functions.lines.order_in_line] | Open | Must names in one line follow an order, and is a repeated name a compile error? | no |
 | [functions.body.return_type] | Draft | The final `return` value must have exactly the declared return type. | no |
 | [functions.tail.position] | Draft | Defines which expressions are in tail position. | no |
-| [functions.tail.handlers] | Open | Is a tail-position call a tail call while a same-function `with` handler, especially with cleanup, is active? | no |
 | [functions.tail.function_values] | Open | Is a call to a function value in tail position a tail call? | no |
 
 ### Chapter 11. Capabilities and handlers
@@ -188,20 +153,13 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 | Rule | Status | Question or proposal | Blocks a first compiler |
 |---|---|---|---|
 | [capabilities.effect.signature] | Draft | Operation declarations must annotate every parameter type and the return type, including `-> Unit`. | no |
-| [capabilities.effect.generic] | Open | Can an effect declaration itself take type parameters, such as `effect Store<T>`? Operations can ([capabilities.operation.generic]). | no |
-| [capabilities.tag.mixed] | Open | Can a body need both `Db` and `Db<Primary>`, and must effects declare they take tags? | no |
-| [capabilities.handler.setup_statements] | Open | Can handler setup hold statements other than `let`, such as `with`? | no |
-| [capabilities.handler.machine_in_setup] | Open | Can a handler's setup start a machine itself? | no |
 | [capabilities.handler.complete] | Draft | A handler implements each declared operation exactly once; missing, duplicate or undeclared operations are errors. | no |
 | [capabilities.handler.operation_arity] | Draft | A handler operation must name as many parameters as its declaration has. | no |
-| [capabilities.handler.parameter_names] | Open | Must an operation's parameter names match the names in its effect declaration? | no |
 | [capabilities.handler.operation_body] | Draft | An operation body follows function body rules: ends with `return value;`, or no return for Unit. | no |
 | [capabilities.cleanup.unit] | Draft | A cleanup block gives Unit and ends without `return`. | no |
-| [capabilities.cleanup.defect] | Open | Does cleanup run when a defect stops a request inside the host server's boundary? | no |
 | [capabilities.with.statement_cleanup] | Draft | For a `with` statement, the handler's cleanup runs when the enclosing block ends. | no |
 | [capabilities.with.setup] | Draft | Handler setup runs when the `with` is reached, before any code in its region. | no |
 | [capabilities.with.handler_needs] | Draft | A handler's needed capabilities must be available where `with` is written, by handler or `needs`. | no |
-| [capabilities.with.placement] | Open | Can `with` appear in match arm blocks, function value bodies, and handler setup? | no |
 | [capabilities.with.unused] | Open | Is putting a handler in place whose capability goes unused in its region a compile error? | no |
 | [capabilities.lambda.receiver] | Draft | A function receiving and calling a function value doesn't list that value's capabilities. | no |
 
@@ -209,22 +167,15 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 
 | Rule | Status | Question or proposal | Blocks a first compiler |
 |---|---|---|---|
-| [failures.fail.unreachable] | Open | Is a statement after `fail value;` in the same block a compile error? | no |
 | [failures.try.extra] | Open | Is `try` on a call that can't fail a compile error? | no |
 | [failures.catch.error_type] | Draft | The Result's error type is the one caught failure type, or the union of several. | no |
-| [failures.catch.unknown] | Open | Is a type in `catch<...>` that the call can't fail with a compile error? | no |
 | [failures.catch.nothing] | Open | Is `catch` on a call that can't fail a compile error? | no |
-| [failures.union.fail] | Open | Can a union-typed value be failed directly when the `fails` line lists every member? | no |
-| [failures.generic.union] | Open | Can a use fill `E` with a union, or with Never? | no |
-| [failures.generic.report] | Open | Is a breach of [failures.generic.fill] reported at the use or at the generic function? | no |
-| [failures.defect.list] | Open | Which other run-time conditions, besides those already listed, are defects? | no |
 
 ### Chapter 13. Machines
 
 | Rule | Status | Question or proposal | Blocks a first compiler |
 |---|---|---|---|
 | [machines.decl.rejection_type] | Draft | A machine's rejection type must be a sum type or Never; Never means it cannot reject. | no |
-| [machines.decl.generic] | Open | Can a machine take type parameters? | no |
 | [machines.decl.needs_exact] | Draft | A machine's needs line must list exactly the capabilities its work uses, no more, no fewer. | no |
 | [machines.decl.no_fails] | Draft | A fails line above a machine is a compile error, because machines cannot fail. | no |
 | [machines.initial.context_required] | Draft | A machine whose context type isn't Unit must have an initial block. | no |
@@ -262,7 +213,6 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 | Rule | Status | Question or proposal | Blocks a first compiler |
 |---|---|---|---|
 | [memory.scope.extent] | Open | Which forms make a scope for freeing: blocks, bodies, arms, function values, with regions, handlers? | no |
-| [memory.scope.captured] | Open | How long does a captured value live when its function value is stored or kept in a machine? | no |
 | [memory.copy.cost] | Open | Does an implementation limit its copies, so readers can tell what a line costs? | no |
 | [memory.eval.statements] | Draft | Block statements run top to bottom, each finishing before the next starts. | no |
 | [memory.defect.proven] | Open | Is an overflow provable at compile time a compile error? | no |

@@ -87,7 +87,7 @@ fn notify(email: Email) -> Unit {
 
 ```tero
 // Invalid: [failures.fails.no_union]
-needs Mailer, Archive
+needs Archive, Mailer
 fails MailFailure | StoreFailure
 fn deliver(email: Email) -> Unit {
   try Mailer.send(email);
@@ -97,7 +97,7 @@ fn deliver(email: Email) -> Unit {
 
 ## 12.4 Failing
 
-Status: Open.
+Status: Provisional.
 
 ```
 FailExpr      = "fail" Expression .
@@ -110,7 +110,7 @@ FailStatement = FailExpr ";" .
 
 See [bindings.block.fail].
 
-[failures.fail.unreachable] **Open.** Is a statement after `fail value;` in the same block a compile error?
+[failures.fail.unreachable] **Provisional.** A statement after `fail value;` in the same block is a compile error. Follows [bindings.block.return.last] and [matching.arm.unreachable].
 
 ```tero
 // Valid
@@ -125,6 +125,18 @@ fn refuse(reason: String) -> Unit {
 fails MailFailure
 fn refuse(reason: String) -> Unit {
   fail reason;
+}
+```
+
+```tero
+// Invalid: [failures.fail.unreachable]
+type Refused =
+  | Declined;
+
+fails Refused
+fn stop() -> Unit {
+  fail Refused.Declined;
+  fail Refused.Declined;
 }
 ```
 
@@ -252,7 +264,7 @@ let outcome = catch {
 };
 ```
 
-[failures.catch.unknown] **Open.** Is a type in `catch<...>` that the call can't fail with a compile error?
+[failures.catch.unknown] **Provisional.** A type in `catch<...>` that the call can't fail with is a compile error. Same reason as [failures.try.extra].
 
 [failures.catch.nothing] **Open.** Is `catch` on a call that can't fail a compile error?
 
@@ -291,14 +303,14 @@ effect Archive {
   save(email: Email) -> Unit;
 }
 
-needs Mailer, Archive
+needs Archive, Mailer
 fails MailFailure, StoreFailure
 fn deliver(email: Email) -> Unit {
   try Mailer.send(email);
   try Archive.save(email);
 }
 
-needs Mailer, Archive
+needs Archive, Mailer
 fails StoreFailure
 fn deliver_once(email: Email) -> Outcome {
   let delivered = try catch<MailFailure> deliver(email);
@@ -324,7 +336,7 @@ fn send_once(email: Email) -> Outcome {
 
 ```tero
 // Invalid: [failures.catch.rest]
-needs Mailer, Archive
+needs Archive, Mailer
 fails StoreFailure
 fn deliver_once(email: Email) -> Outcome {
   let delivered = catch<MailFailure> deliver(email);
@@ -338,7 +350,7 @@ fn deliver_once(email: Email) -> Outcome {
 
 ## 12.7 Unions
 
-Status: Open.
+Status: Provisional.
 
 `UnionType` is defined in chapter 6 (6.4).
 
@@ -350,7 +362,7 @@ See [matching.coverage.unions].
 
 [failures.union.identity] **Provisional.** `A | B` and `B | A` are the same type: the order of a union's members has no meaning. A union that names one type more than once is a compile error. *Note:* whether a member can be a type parameter isn't decided.
 
-[failures.union.fail] **Open.** Can a value whose type is a union be failed with directly, as `fail error;`, when the `fails` line lists every member?
+[failures.union.fail] **Provisional.** A value whose type is a union can be failed with directly, as `fail error;`, when the `fails` line lists every member. It is what `catch<A | B>` hands back.
 
 ```tero
 // Valid
@@ -405,15 +417,15 @@ fn send_or_retry(email: Email) -> Outcome {
 
 ## 12.9 Generic failures
 
-Status: Open.
+Status: Provisional.
 
 [failures.generic.param] **Approved.** A generic function can list a type parameter in its `fails` line: `fails E`.
 
 [failures.generic.fill] **Approved.** Each use must fill `E` with a sum type. An implementation must check this when it compiles the whole program. Filling `E` with any other type is a compile error.
 
-[failures.generic.union] **Open.** Can a use fill `E` with a union, or with Never?
+[failures.generic.union] **Provisional.** A use can't fill `E` with a union, and can't fill it with `Never`. The approved [failures.generic.fill] says "a sum type". Revisit Never if `map`-style helpers need it.
 
-[failures.generic.report] **Open.** Where does an implementation report a breach of [failures.generic.fill]: at the use, or at the generic function?
+[failures.generic.report] **Provisional.** An implementation reports a breach of [failures.generic.fill] at the use, naming the type given for `E`. The rule is checked per use when the whole program is compiled.
 
 ```tero
 // Valid
@@ -495,12 +507,12 @@ See [tasks.within.caller].
 
 ```tero
 // Valid
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fn price_in_time(request: QuoteRequest) -> Result<Result<Decimal, SupplierFailure>, TimedOut> {
   return catch Tasks.within(Duration.seconds(2i), () => catch Suppliers.price(request.product, request.supplier));
 }
 
-needs Tasks, Suppliers
+needs Suppliers, Tasks
 fn fastest_price(product: ProductId, suppliers: Array<SupplierId>) -> Result<Decimal, Array<SupplierFailure>> {
   return Tasks.first(suppliers, 3i, (supplier) => catch Suppliers.price(product, supplier));
 }
@@ -508,7 +520,7 @@ fn fastest_price(product: ProductId, suppliers: Array<SupplierId>) -> Result<Dec
 
 ```tero
 // Invalid: [failures.lambda.no_fail]
-needs Tasks, Suppliers
+needs Suppliers, Tasks
 fn all_prices(product: ProductId, suppliers: Array<SupplierId>) -> Array<Decimal> {
   return Tasks.all(suppliers, 3i, (supplier) => try Suppliers.price(product, supplier));
 }
@@ -516,11 +528,11 @@ fn all_prices(product: ProductId, suppliers: Array<SupplierId>) -> Array<Decimal
 
 ## 12.12 Defects
 
-Status: Open.
+Status: Provisional.
 
 See [memory.defect.definition] and [memory.defect.unhandled].
 
-[failures.defect.list] **Open.** Which other run-time conditions are defects?
+[failures.defect.list] **Provisional.** The run-time conditions that are defects are: an Int or Decimal operation that overflows, a division by zero, a stack that runs out ([functions.recursion.stack]), a program that waits for ever ([host.run.stalled]), a duration with calendar units where an exact one is needed ([host.clock.exact_duration]), a limit below 1 ([tasks.limit.below_one]), and NaN or infinity reaching text. Chapter 15 lists the rest.
 
 ```tero
 // Valid

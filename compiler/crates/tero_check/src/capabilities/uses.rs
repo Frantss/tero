@@ -60,9 +60,7 @@ pub(super) struct Collector<'c, 'a> {
 
 fn forbidden_place(position: Position) -> Option<&'static str> {
     match position {
-        Position::Arm => Some("a match arm"),
-        Position::FunctionValue => Some("a function value"),
-        Position::WithBody | Position::CatchBlock => None,
+        Position::Arm | Position::FunctionValue | Position::WithBody | Position::CatchBlock => None,
     }
 }
 
@@ -157,10 +155,10 @@ impl<'c, 'a> Collector<'c, 'a> {
 
     fn forbid(&mut self, clause: &WithClause, place: Option<&'static str>) {
         if let Some(place) = place {
-            self.diagnostics.push(Diagnostic::undecided(
+            self.diagnostics.push(Diagnostic::rule(
                 tero_rules::capabilities::with::PLACEMENT,
                 clause.span,
-                &format!("`with` in {place}"),
+                format!("`with` isn't allowed in {place}"),
             ));
         }
     }
@@ -193,7 +191,7 @@ impl<'c, 'a> Collector<'c, 'a> {
                     span: expr.span,
                     uses: BTreeSet::new(),
                 });
-                self.body(body, Some("a function value"));
+                self.body(body, None);
                 let frame = self.frames.pop().expect("a frame was pushed");
                 self.collected.function_values.push((
                     expr.id,
@@ -390,11 +388,11 @@ fn report_mixed_tags(
             .find(|(candidate, _)| *candidate == cap)
             .map(|(_, span)| *span)
             .expect("the capability comes from the declared list");
-        diagnostics.push(Diagnostic::undecided(
+        diagnostics.push(Diagnostic::rule(
             tero_rules::capabilities::tag::MIXED,
             span,
-            &format!(
-                "a `needs` line that lists `{}` with and without a tag",
+            format!(
+                "a `needs` line lists `{}` with and without a tag: a capability is one or the other",
                 ctx.def(cap.capability).name
             ),
         ));
@@ -407,11 +405,11 @@ fn report_mixed_tags(
             .find(|used| used.cap == cap)
             .map(|used| used.span)
             .expect("the capability comes from the used list");
-        diagnostics.push(Diagnostic::undecided(
+        diagnostics.push(Diagnostic::rule(
             tero_rules::capabilities::tag::MIXED,
             span,
-            &format!(
-                "a body that uses `{}` with and without a tag",
+            format!(
+                "a body uses `{}` with and without a tag: a capability is one or the other",
                 ctx.def(cap.capability).name
             ),
         ));
@@ -477,10 +475,10 @@ pub(super) fn analyse(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Results {
                 }
                 let mut collected = std::mem::take(&mut collector.collected);
                 for span in setup_starts {
-                    diagnostics.push(Diagnostic::undecided(
+                    diagnostics.push(Diagnostic::rule(
                         tero_rules::capabilities::handler::MACHINE_IN_SETUP,
                         span,
-                        "starting a machine in handler setup",
+                        "handler setup doesn't start a machine: the code that puts the handler in place does",
                     ));
                 }
                 let implemented = ctx.resolved_def(handler.capability.id);

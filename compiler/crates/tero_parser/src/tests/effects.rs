@@ -59,10 +59,10 @@ fn an_operation_without_a_semicolon_breaks_the_operation_rule() {
 }
 
 #[test]
-fn a_generic_effect_is_undecided() {
+fn a_generic_effect_breaks_the_rule() {
     rejects(
         "effect Store<T> { get ( ) -> T ; }",
-        "capabilities.effect.generic undecided",
+        "capabilities.effect.generic",
     );
 }
 
@@ -121,10 +121,10 @@ fn a_handler_body_out_of_order_breaks_the_body_order_rule() {
 }
 
 #[test]
-fn a_non_let_setup_statement_is_undecided() {
+fn a_non_let_setup_statement_breaks_the_rule() {
     rejects(
         "handler h ( ) -> E { with other ( ) ; find ( id ) { return 1i ; } }",
-        "capabilities.handler.setup_statements undecided",
+        "capabilities.handler.setup_statements",
     );
 }
 

@@ -36,7 +36,7 @@ fn price_of(request: QuoteRequest) -> Decimal {
   return try Suppliers.price(request.product, request.supplier);
 }
 
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fn quote(request: QuoteRequest) -> QuoteOutcome {
   let priced = catch Tasks.within(Duration.seconds(2i), () => catch price_of(request));
   return QuoteOutcome { request, priced };
@@ -72,7 +72,7 @@ See [types.function.effects].
 
 ```tero
 // Valid
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fn quote_all(requests: Array<QuoteRequest>) -> Array<QuoteOutcome> {
   return Tasks.all(requests, 5i, (request) => quote(request));
 }
@@ -96,7 +96,7 @@ Status: Approved.
 
 ```tero
 // Valid
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fn quoted_requests(requests: Array<QuoteRequest>) -> Array<QuoteRequest> {
   return requests
     |> Tasks.all(%, 5i, (request) => quote(request))
@@ -120,7 +120,7 @@ Status: Open.
 
 ```tero
 // Valid
-needs Tasks, Suppliers
+needs Suppliers, Tasks
 fn fastest_price(product: ProductId, suppliers: Array<SupplierId>) -> Result<Decimal, Array<SupplierFailure>> {
   return Tasks.first(suppliers, 3i, (supplier) => catch Suppliers.price(product, supplier));
 }
@@ -186,7 +186,7 @@ See [host.clock.exact_duration].
 
 ```tero
 // Valid
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fails TimedOut
 fn price_in_time(request: QuoteRequest) -> Result<Decimal, SupplierFailure> {
   return try Tasks.within(Duration.seconds(2i), () => catch price_of(request));
@@ -195,7 +195,7 @@ fn price_in_time(request: QuoteRequest) -> Result<Decimal, SupplierFailure> {
 
 ```tero
 // Valid
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fn quote(request: QuoteRequest) -> QuoteOutcome {
   let priced = catch Tasks.within(Duration.seconds(2i), () => catch price_of(request));
   return QuoteOutcome { request, priced };
@@ -213,7 +213,7 @@ fn late_sum() -> Result<Int, TimedOut> {
 
 ```tero
 // Invalid: [tasks.within.caller]
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fails TimedOut
 fn price_in_time(request: QuoteRequest) -> Result<Decimal, SupplierFailure> {
   return Tasks.within(Duration.seconds(2i), () => catch price_of(request));
@@ -222,7 +222,7 @@ fn price_in_time(request: QuoteRequest) -> Result<Decimal, SupplierFailure> {
 
 ```tero
 // Invalid: [tasks.within.caller]
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fails SupplierFailure
 fn price_in_time(request: QuoteRequest) -> Result<Decimal, SupplierFailure> {
   return try Tasks.within(Duration.seconds(2i), () => catch price_of(request));
@@ -231,7 +231,7 @@ fn price_in_time(request: QuoteRequest) -> Result<Decimal, SupplierFailure> {
 
 ```tero
 // Invalid: [failures.lambda.no_fail]
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fails SupplierFailure, TimedOut
 fn price_in_time(request: QuoteRequest) -> Decimal {
   return try Tasks.within(Duration.seconds(2i), () => try price_of(request));
@@ -250,7 +250,7 @@ Status: Open.
 
 ```tero
 // Valid
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fn quote_all(requests: Array<QuoteRequest>) -> Array<QuoteOutcome> {
   return Tasks.all(requests, 5i, (request) => quote(request));
 }
@@ -258,7 +258,7 @@ fn quote_all(requests: Array<QuoteRequest>) -> Array<QuoteOutcome> {
 
 ```tero
 // Invalid: [tasks.limit.required]
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fn quote_all(requests: Array<QuoteRequest>) -> Array<QuoteOutcome> {
   return Tasks.all(requests, (request) => quote(request));
 }
@@ -276,7 +276,7 @@ Status: Approved.
 
 ```tero
 // Valid
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fn quote_all(requests: Array<QuoteRequest>) -> Array<QuoteOutcome> {
   return Tasks.all(requests, 5i, (request) => quote(request));
 }
@@ -294,7 +294,7 @@ See [failures.elsewhere.none] and [failures.lambda.no_fail].
 
 ```tero
 // Valid
-needs Tasks, Suppliers
+needs Suppliers, Tasks
 fn prices(requests: Array<QuoteRequest>) -> Array<Result<Decimal, SupplierFailure>> {
   return Tasks.all(requests, 5i, (request) => catch price_of(request));
 }
@@ -302,7 +302,7 @@ fn prices(requests: Array<QuoteRequest>) -> Array<Result<Decimal, SupplierFailur
 
 ```tero
 // Invalid: [failures.lambda.no_fail]
-needs Tasks, Suppliers
+needs Suppliers, Tasks
 fn prices(requests: Array<QuoteRequest>) -> Array<Decimal> {
   return Tasks.all(requests, 5i, (request) => try price_of(request));
 }
@@ -341,7 +341,7 @@ machine Tally() -> Machine<TallyContext, TallyEvent, Never> {
   }
 }
 
-needs Tasks, Tally
+needs Tally, Tasks
 fn add_all(tally: Address<Tally>, amounts: Array<Int>) -> Array<Result<Unit, MachineEnded>> {
   return Tasks.all(amounts, 4i, (amount) => catch Tally.send(tally, TallyEvent.Add { amount }));
 }
@@ -390,7 +390,7 @@ Status: Draft.
 
 ```tero
 // Valid
-needs Tasks, Suppliers
+needs Suppliers, Tasks
 fn fastest_price(product: ProductId, suppliers: Array<SupplierId>) -> Result<Decimal, Array<SupplierFailure>> {
   return Tasks.first(suppliers, 3i, (supplier) => catch Suppliers.price(product, supplier));
 }
@@ -431,7 +431,7 @@ fn with_tax(priced: Result<Decimal, SupplierFailure>) -> Result<Decimal, Supplie
   };
 }
 
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fails TimedOut
 fn taxed_price(request: QuoteRequest) -> Result<Decimal, SupplierFailure> {
   return Duration.seconds(2i)
@@ -442,7 +442,7 @@ fn taxed_price(request: QuoteRequest) -> Result<Decimal, SupplierFailure> {
 
 ```tero
 // Invalid: [failures.try.pipe]
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fails TimedOut
 fn taxed_price(request: QuoteRequest) -> Result<Decimal, SupplierFailure> {
   return try Duration.seconds(2i)

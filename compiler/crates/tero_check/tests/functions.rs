@@ -95,10 +95,10 @@ fn a_catch_on_a_call_that_cannot_fail_is_undecided() {
 }
 
 #[test]
-fn a_catch_naming_an_unknown_failure_is_undecided() {
+fn a_catch_naming_an_unknown_failure_breaks_the_rule() {
     rejects(
         "type A =\n  | One;\n\ntype B =\n  | Two;\n\nfails A\nfn risky() -> Int {\n  fail A.One;\n}\n\nfails A\nfn run() -> Int {\n  let outcome = try catch<B> risky();\n  fail A.One;\n}\n",
-        &["failures.catch.unknown undecided"],
+        &["failures.catch.unknown"],
     );
 }
 

@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 295 Provisional, 125 Draft and 45 Open. None is On hold.
+Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 312 Provisional, 125 Draft and 28 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -531,7 +531,7 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 295 Provis
 | [functions.declaration.nested] | Provisional | 10.1 Declarations |
 | [functions.lines.position] | Approved | 10.2 The needs and fails lines |
 | [functions.lines.only_when_needed] | Approved | 10.2 The needs and fails lines |
-| [functions.lines.order_in_line] | Open | 10.2 The needs and fails lines |
+| [functions.lines.order_in_line] | Provisional | 10.2 The needs and fails lines |
 | [functions.namespace.declare] | Approved | 10.3 Type namespaces |
 | [functions.namespace.parameters] | Approved | 10.3 Type namespaces |
 | [functions.namespace.owner_module] | Provisional | 10.3 Type namespaces |
@@ -549,7 +549,7 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 295 Provis
 | [functions.tail.marked] | Provisional | 10.7 Recursion and tail calls |
 | [functions.tail.else] | Provisional | 10.7 Recursion and tail calls |
 | [functions.tail.pipe] | Provisional | 10.7 Recursion and tail calls |
-| [functions.tail.handlers] | Open | 10.7 Recursion and tail calls |
+| [functions.tail.handlers] | Provisional | 10.7 Recursion and tail calls |
 | [functions.tail.function_values] | Open | 10.7 Recursion and tail calls |
 | [capabilities.capability.operations] | Approved | 11.1 Capabilities |
 | [capabilities.capability.sources] | Approved | 11.1 Capabilities |
@@ -559,7 +559,7 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 295 Provis
 | [capabilities.effect.fails] | Approved | 11.2 Effect declarations |
 | [capabilities.effect.only_failures] | Approved | 11.2 Effect declarations |
 | [capabilities.operation.generic] | Provisional | 11.2 Effect declarations |
-| [capabilities.effect.generic] | Open | 11.2 Effect declarations |
+| [capabilities.effect.generic] | Provisional | 11.2 Effect declarations |
 | [capabilities.needs.complete] | Approved | 11.3 Needing and calling capabilities |
 | [capabilities.needs.used] | Approved | 11.3 Needing and calling capabilities |
 | [capabilities.needs.transitive] | Approved | 11.3 Needing and calling capabilities |
@@ -571,21 +571,21 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 295 Provis
 | [capabilities.tag.declare] | Approved | 11.4 Tagged capabilities |
 | [capabilities.tag.install] | Approved | 11.4 Tagged capabilities |
 | [capabilities.tag.one_per_with] | Provisional | 11.4 Tagged capabilities |
-| [capabilities.tag.mixed] | Open | 11.4 Tagged capabilities |
+| [capabilities.tag.mixed] | Provisional | 11.4 Tagged capabilities |
 | [capabilities.handler.form] | Approved | Declaration |
 | [capabilities.handler.body_order] | Approved | Declaration |
 | [capabilities.handler.setup] | Approved | Declaration |
-| [capabilities.handler.setup_statements] | Open | Declaration |
+| [capabilities.handler.setup_statements] | Provisional | Declaration |
 | [capabilities.handler.needs] | Approved | Declaration |
 | [capabilities.handler.not_self] | Approved | Declaration |
 | [capabilities.handler.fails] | Approved | Declaration |
 | [capabilities.handler.stateless] | Approved | Declaration |
 | [capabilities.handler.machine_start] | Approved | Declaration |
-| [capabilities.handler.machine_in_setup] | Open | Declaration |
+| [capabilities.handler.machine_in_setup] | Provisional | Declaration |
 | [capabilities.handler.complete] | Draft | Operations |
 | [capabilities.handler.operation_types] | Approved | Operations |
 | [capabilities.handler.operation_arity] | Draft | Operations |
-| [capabilities.handler.parameter_names] | Open | Operations |
+| [capabilities.handler.parameter_names] | Provisional | Operations |
 | [capabilities.handler.operation_body] | Draft | Operations |
 | [capabilities.handler.operation_fails] | Approved | Operations |
 | [capabilities.handler.returns_once] | Approved | Operations |
@@ -596,7 +596,7 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 295 Provis
 | [capabilities.cleanup.only_handlers] | Approved | Cleanup |
 | [capabilities.cleanup.setup_failed] | Provisional | Cleanup |
 | [capabilities.cleanup.order] | Provisional | Cleanup |
-| [capabilities.cleanup.defect] | Open | Cleanup |
+| [capabilities.cleanup.defect] | Provisional | Cleanup |
 | [capabilities.with.statement] | Approved | 11.6 Putting handlers in place |
 | [capabilities.with.block] | Approved | 11.6 Putting handlers in place |
 | [capabilities.with.statement_cleanup] | Draft | 11.6 Putting handlers in place |
@@ -608,7 +608,7 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 295 Provis
 | [capabilities.with.fails_form] | Provisional | 11.6 Putting handlers in place |
 | [capabilities.with.same_capability] | Provisional | 11.6 Putting handlers in place |
 | [capabilities.with.block_value] | Provisional | 11.6 Putting handlers in place |
-| [capabilities.with.placement] | Open | 11.6 Putting handlers in place |
+| [capabilities.with.placement] | Provisional | 11.6 Putting handlers in place |
 | [capabilities.with.unused] | Open | 11.6 Putting handlers in place |
 | [capabilities.group.form] | Approved | 11.6a Handler groups |
 | [capabilities.group.not_empty] | Provisional | 11.6a Handler groups |
@@ -631,7 +631,7 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 295 Provis
 | [failures.fails.no_union] | Approved | 12.3 Fails lines |
 | [failures.fail.form] | Approved | 12.4 Failing |
 | [failures.fail.never] | Approved | 12.4 Failing |
-| [failures.fail.unreachable] | Open | 12.4 Failing |
+| [failures.fail.unreachable] | Provisional | 12.4 Failing |
 | [failures.try.marked] | Approved | 12.5 Marking calls with try |
 | [failures.try.can_fail] | Approved | 12.5 Marking calls with try |
 | [failures.try.passes_on] | Approved | 12.5 Marking calls with try |
@@ -649,25 +649,25 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 295 Provis
 | [failures.catch.some] | Approved | 12.6 Handling with catch |
 | [failures.catch.rest] | Approved | 12.6 Handling with catch |
 | [failures.catch.block] | Approved | 12.6 Handling with catch |
-| [failures.catch.unknown] | Open | 12.6 Handling with catch |
+| [failures.catch.unknown] | Provisional | 12.6 Handling with catch |
 | [failures.catch.nothing] | Open | 12.6 Handling with catch |
 | [failures.result.data] | Approved | 12.6 Handling with catch |
 | [failures.union.where] | Approved | 12.7 Unions |
 | [failures.union.members] | Approved | 12.7 Unions |
 | [failures.union.identity] | Provisional | 12.7 Unions |
-| [failures.union.fail] | Open | 12.7 Unions |
+| [failures.union.fail] | Provisional | 12.7 Unions |
 | [failures.refail.form] | Approved | 12.8 Failing again |
 | [failures.generic.param] | Approved | 12.9 Generic failures |
 | [failures.generic.fill] | Approved | 12.9 Generic failures |
-| [failures.generic.union] | Open | 12.9 Generic failures |
-| [failures.generic.report] | Open | 12.9 Generic failures |
+| [failures.generic.union] | Provisional | 12.9 Generic failures |
+| [failures.generic.report] | Provisional | 12.9 Generic failures |
 | [failures.lambda.no_fail] | Approved | 12.10 Function values and failures |
 | [failures.lambda.receiver] | Approved | 12.10 Function values and failures |
 | [failures.lambda.user_functions] | Approved | 12.10 Function values and failures |
 | [failures.elsewhere.none] | Approved | 12.11 Code that runs elsewhere |
 | [failures.elsewhere.machine] | Approved | 12.11 Code that runs elsewhere |
 | [failures.elsewhere.cleanup] | Approved | 12.11 Code that runs elsewhere |
-| [failures.defect.list] | Open | 12.12 Defects |
+| [failures.defect.list] | Provisional | 12.12 Defects |
 | [failures.builtin.types] | Approved | 12.13 Built-in failure types |
 | [failures.builtin.timed_out] | Approved | 12.13 Built-in failure types |
 | [failures.builtin.temporal] | Approved | 12.13 Built-in failure types |
@@ -675,7 +675,7 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 295 Provis
 | [machines.decl.context_type] | Approved | 13.1 Declaration |
 | [machines.decl.rejection_type] | Draft | 13.1 Declaration |
 | [machines.decl.event_type] | Provisional | 13.1 Declaration |
-| [machines.decl.generic] | Open | 13.1 Declaration |
+| [machines.decl.generic] | Provisional | 13.1 Declaration |
 | [machines.decl.needs] | Approved | 13.1 Declaration |
 | [machines.decl.needs_exact] | Draft | 13.1 Declaration |
 | [machines.decl.no_fails] | Draft | 13.1 Declaration |
@@ -813,7 +813,7 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 295 Provis
 | [memory.scope.return] | Approved | 15.2 Allocation and scopes |
 | [memory.scope.lifetime] | Approved | 15.2 Allocation and scopes |
 | [memory.scope.extent] | Open | 15.2 Allocation and scopes |
-| [memory.scope.captured] | Open | 15.2 Allocation and scopes |
+| [memory.scope.captured] | Provisional | 15.2 Allocation and scopes |
 | [memory.reuse.in_place] | Approved | 15.3 Reuse and copies |
 | [memory.copy.invisible] | Approved | 15.3 Reuse and copies |
 | [memory.copy.cost] | Open | 15.3 Reuse and copies |

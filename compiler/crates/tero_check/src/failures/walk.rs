@@ -484,12 +484,9 @@ impl<'c, 'a> Walker<'c, 'a> {
         match self.ctx.failure_kind(ty) {
             FailureKind::Sum | FailureKind::Param => self.add(ty, site),
             FailureKind::Union => {
-                self.poisoned = true;
-                self.diagnostics.push(Diagnostic::undecided(
-                    tero_rules::failures::union::FAIL,
-                    value_span,
-                    "failing with a value of a union type",
-                ));
+                for member in self.ctx.union_members(ty) {
+                    self.add(member, site);
+                }
             }
             FailureKind::NotSum => {
                 self.poisoned = true;

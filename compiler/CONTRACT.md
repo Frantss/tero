@@ -2760,26 +2760,26 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [matching.array.rest_position] | R | `...` not last, or without a name, is rejected (parser). |
 | [matching.template.alone] | A | Provisional: a template of one placeholder is a compile error. |
 | [matching.several.or_rows] | — | The grammar has no row-level `|`. |
-| [functions.lines.order_in_line] | N | No diagnostic for order or repeats. |
-| [functions.tail.handlers] | O | A call in tail position inside a `with` region of the same function is an ordinary `Call`, not a `TailCall` (question 3). |
+| [functions.lines.order_in_line] | A | Provisional: the names of a `needs` or `fails` line come in alphabetical order, each once (parser). |
+| [functions.tail.handlers] | A | Provisional: a call is not a tail call while a `with` of its function is in effect (lowering, `with_depth`). |
 | [functions.tail.function_values] | O | A call to a function value in tail position is an ordinary `Call` (question 3). |
-| [capabilities.effect.generic] | R | Type parameters on `effect` are rejected (parser). |
-| [capabilities.tag.mixed] | R | A body that needs a capability both with and without a tag is rejected. |
-| [capabilities.handler.setup_statements] | R | A setup statement other than `let` is rejected (parser). |
-| [capabilities.handler.machine_in_setup] | R | `M.start(...)` in handler setup is rejected. Other machine operations there are checked as usual. |
-| [capabilities.handler.parameter_names] | N | Names may differ. |
-| [capabilities.cleanup.defect] | O | When a defect stops the program, no cleanup runs in the playground (question 15). |
-| [capabilities.with.placement] | R | `with` in a match arm block, a function value body or handler setup is rejected. |
+| [capabilities.effect.generic] | A | Provisional: type parameters on an effect are a compile error (parser). |
+| [capabilities.tag.mixed] | A | Provisional: a capability used or listed both with and without a tag is a compile error. |
+| [capabilities.handler.setup_statements] | A | Provisional: a statement other than `let` in handler setup is a compile error (parser). |
+| [capabilities.handler.machine_in_setup] | A | Provisional: starting a machine in handler setup is a compile error. |
+| [capabilities.handler.parameter_names] | A | Provisional: a handler operation names its parameters as the effect declaration does; `_` stands for an unused one. |
+| [capabilities.cleanup.defect] | A | Provisional: a defect runs no cleanups (the runtime stops hard). |
+| [capabilities.with.placement] | A | Provisional: `with` is accepted in every block; in handler setup it is a compile error. |
 | [capabilities.with.unused] | N | No diagnostic. |
-| [failures.fail.unreachable] | N | No diagnostic. |
+| [failures.fail.unreachable] | A | Provisional: a statement after `fail` is a compile error. |
 | [failures.try.extra] | N | No diagnostic. |
-| [failures.catch.unknown] | R | A type in `catch<...>` that the call can't fail with is rejected, because the Result type would be undefined when nothing is left (question 7). |
+| [failures.catch.unknown] | A | Provisional: a type in `catch<...>` that the call can't fail with is a compile error. |
 | [failures.catch.nothing] | R | `catch` on a call that can't fail is rejected, because its error type is undefined. Machine work keeps its own rule, [machines.work.cant_fail]. |
-| [failures.union.fail] | R | `fail` of a union-typed value is rejected. |
-| [failures.generic.union] | R | Filling a failure type parameter with a union or `Never` is rejected. |
-| [failures.generic.report] | O | Reported at the use, whether or not the use is reachable from `main`. |
+| [failures.union.fail] | A | Provisional: `fail` of a union value adds every member to the failures of the function. |
+| [failures.generic.union] | A | Provisional: a union or Never filling a failure type parameter is a compile error at the use. |
+| [failures.generic.report] | A | Provisional: reported at the use, naming the type given for `E`. |
 | [failures.defect.list] | O | Only the defects that rules name exist. |
-| [machines.decl.generic] | R | Type parameters on a machine are rejected (M3). |
+| [machines.decl.generic] | A | Provisional: type parameters on a machine are a compile error (parser). |
 | [machines.initial.unit] | A | Provisional: an `initial` block, or a parameter list, on a machine whose context is `Unit` is a compile error with this rule. |
 | [machines.state.unreachable] | A | Provisional: a state that no walk from the start state through `on`, `after` and work-arm targets reaches is a compile error at the state, naming it; one walk visits each state and target once. |
 | [machines.state.item_order] | A | Provisional: the parser takes the items in the order `work`, `after`, `on` and reports the first item out of place, saying where it goes (parser). |

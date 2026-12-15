@@ -353,10 +353,10 @@ impl Checker<'_> {
                 let union_or_never = matches!(self.typed.types.get(ty), Ty::Union(_))
                     || matches!(self.typed.types.get(ty), Ty::Named { def, .. } if *def == self.b.never);
                 if union_or_never {
-                    self.report_undecided(
+                    self.report(
                         tero_rules::failures::generic::UNION,
                         span,
-                        "a failure type parameter filled with a union or Never",
+                        "a failure type parameter is filled with a sum type: a union or Never can't fill it",
                     );
                 } else {
                     let shown = self.show(&self.t_from_ty(ty, None));

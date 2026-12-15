@@ -50,6 +50,13 @@ impl Checker<'_> {
                 }
                 Stmt::Fail { value, span } => {
                     last_span = *span;
+                    if !last {
+                        self.report(
+                            tero_rules::failures::fail::UNREACHABLE,
+                            *span,
+                            "a statement after `fail` can never run: `fail` is the last statement of its block",
+                        );
+                    }
                     let ty = self.expr(value, None);
                     self.note_failure(ty);
                     if last {

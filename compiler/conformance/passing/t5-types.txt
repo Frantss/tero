@@ -53,8 +53,8 @@
 07-expressions#43
 08-bindings#13
 08-bindings#15
-10-functions#12
-10-functions#15
+10-functions#13
 10-functions#16
-10-functions#20
+10-functions#17
+10-functions#21
 06-types#3

@@ -108,10 +108,10 @@ fn failure_type_parameters_must_be_filled_with_sum_types() {
 }
 
 #[test]
-fn filling_a_failure_type_parameter_with_a_union_is_undecided() {
+fn filling_a_failure_type_parameter_with_a_union_breaks_the_rule() {
     rejects(
         "type A =\n  | One;\n\ntype B =\n  | Two;\n\nfails E\nfn run<E>(result: Result<Int, E>) -> Int {\n  return match result {\n    Result.Ok { value } => value,\n    Result.Err { error } => fail error,\n  };\n}\n\nfn broken(outcome: Result<Int, A | B>) -> Int {\n  let a = catch run(outcome);\n  return 1i;\n}\n",
-        &["failures.generic.union undecided"],
+        &["failures.generic.union"],
     );
 }
 

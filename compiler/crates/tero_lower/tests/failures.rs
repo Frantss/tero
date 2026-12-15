@@ -144,7 +144,7 @@ fn main() -> ExitCode {
 fn catch_in_three_forms_makes_a_catch_region() {
     let program = bank(
         r#"needs Bank
-fails WrapFailure, PayFailure
+fails PayFailure, WrapFailure
 fn both(amount: Int) -> Int {
   let receipt = try Bank.charge(amount);
   fail WrapFailure.Wrapped { cause: "stop" };

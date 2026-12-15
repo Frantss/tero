@@ -78,7 +78,7 @@ fn Invoice.is_overdue(invoice: Invoice, today: Date) -> Bool {
 
 ## 10.2 The needs and fails lines
 
-Status: Open.
+Status: Provisional.
 
 ```
 NeedsLine     = "needs" CapabilityRef { "," CapabilityRef } .
@@ -93,7 +93,7 @@ FailsLine     = "fails" Type { "," Type } .
 
 See [lexical.end.signature_lines], [capabilities.needs.complete], [capabilities.needs.used], [capabilities.tag.form], [failures.fails.complete] and [failures.fails.used].
 
-[functions.lines.order_in_line] **Open.** It is not decided whether the names in a `needs` or `fails` line must follow an order, such as alphabetical, and whether a repeated name is a compile error.
+[functions.lines.order_in_line] **Provisional.** The names of a `needs` line, and the types of a `fails` line, come in alphabetical order, and a name that is repeated in a line is a compile error. Follows the one-form and duplicate-is-error rules.
 
 ```tero
 // Valid
@@ -131,6 +131,14 @@ fn Invoice.overdue_today(invoice: Invoice, zone: TimeZone) -> Int {
 needs Clock
 fn Invoice.is_overdue(invoice: Invoice, today: Date) -> Bool {
   return Invoice.days_overdue(invoice, today) > 0i;
+}
+```
+
+```tero
+// Invalid: [functions.lines.order_in_line]
+needs Tasks, Clock
+fn pause() -> Unit {
+  return ();
 }
 ```
 
@@ -294,7 +302,7 @@ The block of a `catch` is never in tail position ([failures.catch.block]). A cal
 
 [functions.tail.pipe] **Provisional.** When a pipe is in tail position, its last step is in tail position. A last step that is an unmarked call or a call marked `try` is a tail call ([expressions.pipe.steps]).
 
-[functions.tail.handlers] **Open.** It is not decided whether a call in tail position is a tail call when a `with` statement or `with` block of the same function is in effect, in particular when the handler has a `cleanup` block (chapter 11).
+[functions.tail.handlers] **Provisional.** A call in tail position is not a tail call while a `with` of the same function is in effect, because the handler is removed and its cleanup runs after the call. Follows [functions.tail.marked], where `catch` isn't a tail call because work follows it.
 
 [functions.tail.function_values] **Open.** It is not decided whether a call to a function value in tail position is a tail call.
 

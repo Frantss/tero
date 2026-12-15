@@ -23,7 +23,7 @@ fn success(amount: Decimal) -> Result<Result<Decimal, SupplierFailure>, TimedOut
     return Result.Ok { value: Result.Ok { value: amount } };
 }
 
-needs Clock, Tasks, Suppliers, Console
+needs Clock, Console, Suppliers, Tasks
 fn exercise() -> ExitCode {
     let request = QuoteRequest { product: ProductId { value: "tea" }, supplier: SupplierId { value: "shop" } };
     let fastest = fastest_price(request.product, [request.supplier]);
@@ -65,7 +65,7 @@ fn chapter_fourteen_clock_examples() {
     );
     for block in blocks {
         if let Some(valid) = block.strip_prefix("// Valid\n")
-            && (valid.contains("needs Clock, Tasks, Suppliers")
+            && (valid.contains("needs Clock, Suppliers, Tasks")
                 || valid.contains("fn fastest_price("))
             && !source.contains(valid)
         {
@@ -96,7 +96,7 @@ fn chapter_fourteen_clock_examples() {
 fn tasks(name: &str, helpers: &str, body: &str) -> (String, Vec<String>) {
     let bytes = native(&format!(
         r#"{helpers}
-needs Console, Clock, Tasks
+needs Clock, Console, Tasks
 fn exercise() -> ExitCode {{
     {body}
     return ExitCode.Success;
@@ -292,7 +292,7 @@ fn first_stops_on_a_nonpositive_limit() {
 fn nested_deadlines_cancel_only_the_expiring_scope() {
     let helpers = format!(
         r#"{RUNS}
-needs Tasks, Clock, Console
+needs Clock, Console, Tasks
 fn inner() -> Bool {{
     let limit=Duration.nanoseconds(3i);
     let result=catch Tasks.within(limit, () => work(50i));
@@ -432,12 +432,12 @@ fn wait_long() -> Int {
     Console.print("stale");
     return 1i;
 }
-needs Tasks, Clock, Console
+needs Clock, Console, Tasks
 fn repeat(left:Int) -> ExitCode {
     let _ = catch Tasks.within(Duration.nanoseconds(1i), () => wait_long());
     return match left { 1i => ExitCode.Success, _ => repeat(left - 1i) };
 }
-needs Tasks, Clock, Console
+needs Clock, Console, Tasks
 fn exercise() -> ExitCode {
     return repeat(10_000i);
 }"#,

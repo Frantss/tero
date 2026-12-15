@@ -14,10 +14,9 @@ const LAMBDA: &str = "[failures.lambda.no_fail]";
 const CLEANUP: &str = "[capabilities.cleanup.no_fail]";
 const OPERATION_FAILS: &str = "[capabilities.handler.operation_fails]";
 const WITH_FAILS: &str = "[capabilities.with.fails]";
-const UNION_FAIL: &str = "[failures.union.fail] undecided";
 const FAIL_FORM: &str = "[failures.fail.form]";
 
-const HELPERS: &str = "fn double(value: Int) -> Int {\n  return value;\n}\n\nfn apply(run: () => Unit) -> Unit {\n  run();\n}\n\ntype Pair = {\n  first: Unit,\n  second: Unit,\n};\n\nneeds Mailer, Archive\nfails MailFailure, StoreFailure\nfn deliver() -> Unit {\n  try Mailer.send(\"x\");\n  try Archive.save(\"y\");\n}\n\nneeds Archive\nfails StoreFailure\nhandler archived() -> Journal {\n  let saved = try Archive.save(\"init\");\n\n  write(text) {\n    let _ = text;\n  }\n}\n\nfails E\nfn unwrap<T, E>(result: Result<T, E>) -> T {\n  return match result {\n    Result.Ok { value } => value,\n    Result.Err { error } => fail error,\n  };\n}\n";
+const HELPERS: &str = "fn double(value: Int) -> Int {\n  return value;\n}\n\nfn apply(run: () => Unit) -> Unit {\n  run();\n}\n\ntype Pair = {\n  first: Unit,\n  second: Unit,\n};\n\nneeds Archive, Mailer\nfails MailFailure, StoreFailure\nfn deliver() -> Unit {\n  try Mailer.send(\"x\");\n  try Archive.save(\"y\");\n}\n\nneeds Archive\nfails StoreFailure\nhandler archived() -> Journal {\n  let saved = try Archive.save(\"init\");\n\n  write(text) {\n    let _ = text;\n  }\n}\n\nfails E\nfn unwrap<T, E>(result: Result<T, E>) -> T {\n  return match result {\n    Result.Ok { value } => value,\n    Result.Err { error } => fail error,\n  };\n}\n";
 
 fn app(source: &str, expected: &[(&str, &str)]) {
     expect_app(&format!("{HELPERS}\n{source}"), expected);
@@ -80,7 +79,7 @@ fn only_a_sum_type_is_failed_with_or_listed() {
 }
 
 #[test]
-fn a_union_typed_value_is_not_failed_with_for_now() {
+fn a_union_typed_value_is_failed_with_when_the_fails_line_lists_every_member() {
     let found = analyse_app_with(
         &format!(
             "{HELPERS}\nfails MailFailure, StoreFailure\nfn refuse(reason: String) -> Unit {{\n  fail reason;\n}}"
@@ -101,7 +100,35 @@ fn a_union_typed_value_is_not_failed_with_for_now() {
             fixture.typed.expr_types.insert(value, union);
         },
     );
-    crate::capabilities::oracle::expect(found, &[(UNION_FAIL, "reason")]);
+    crate::capabilities::oracle::expect(found, &[]);
+}
+
+#[test]
+fn a_union_typed_value_needs_every_member_in_the_fails_line() {
+    let found = analyse_app_with(
+        &format!(
+            "{HELPERS}\nfails MailFailure\nfn refuse(reason: String) -> Unit {{\n  fail reason;\n}}"
+        ),
+        |fixture| {
+            let mail = fixture.def_id("MailFailure");
+            let store = fixture.def_id("StoreFailure");
+            let mail_ty = fixture.typed.types.intern(Ty::Named {
+                def: mail,
+                args: Vec::new(),
+            });
+            let store_ty = fixture.typed.types.intern(Ty::Named {
+                def: store,
+                args: Vec::new(),
+            });
+            let union = fixture.typed.types.union(&[mail_ty, store_ty]).unwrap();
+            let value = fixture.expr_id("reason");
+            fixture.typed.expr_types.insert(value, union);
+        },
+    );
+    assert!(
+        found.iter().any(|reported| reported.rule == COMPLETE),
+        "a member missing from the fails line is reported"
+    );
 }
 
 #[test]
@@ -127,11 +154,11 @@ fn try_marks_the_one_call_it_stands_before() {
 #[test]
 fn a_statement_holds_one_call_that_can_fail() {
     app(
-        "needs Mailer, Archive\nfails MailFailure, StoreFailure\nfn both() -> Pair {\n  return Pair { first: try Mailer.send(\"a\"), second: try Archive.save(\"b\") };\n}",
+        "needs Archive, Mailer\nfails MailFailure, StoreFailure\nfn both() -> Pair {\n  return Pair { first: try Mailer.send(\"a\"), second: try Archive.save(\"b\") };\n}",
         &[(ONE_PER_STATEMENT, "Archive.save(\"b\")")],
     );
     app(
-        "needs Mailer, Archive\nfails MailFailure, StoreFailure\nfn both() -> Pair {\n  let first = try Mailer.send(\"a\");\n  let second = try Archive.save(\"b\");\n  return Pair { first, second };\n}",
+        "needs Archive, Mailer\nfails MailFailure, StoreFailure\nfn both() -> Pair {\n  let first = try Mailer.send(\"a\");\n  let second = try Archive.save(\"b\");\n  return Pair { first, second };\n}",
         &[],
     );
 }
@@ -139,7 +166,7 @@ fn a_statement_holds_one_call_that_can_fail() {
 #[test]
 fn the_statements_of_a_block_inside_a_statement_are_counted_on_their_own() {
     app(
-        "needs Mailer, Archive\nfails MailFailure, StoreFailure\nfn both(flag: Bool) -> Unit {\n  match flag {\n    true => {\n      try Mailer.send(\"a\");\n      try Archive.save(\"b\");\n    },\n    false => (),\n  };\n}",
+        "needs Archive, Mailer\nfails MailFailure, StoreFailure\nfn both(flag: Bool) -> Unit {\n  match flag {\n    true => {\n      try Mailer.send(\"a\");\n      try Archive.save(\"b\");\n    },\n    false => (),\n  };\n}",
         &[],
     );
 }
@@ -175,7 +202,7 @@ fn catch_gives_a_result_and_needs_no_fails_line() {
         &[],
     );
     app(
-        "needs Mailer, Archive\nfn once() -> Unit {\n  let outcome = catch {\n    try Mailer.send(\"a\");\n    try Archive.save(\"b\");\n    return 1i;\n  };\n}",
+        "needs Archive, Mailer\nfn once() -> Unit {\n  let outcome = catch {\n    try Mailer.send(\"a\");\n    try Archive.save(\"b\");\n    return 1i;\n  };\n}",
         &[],
     );
 }
@@ -183,15 +210,15 @@ fn catch_gives_a_result_and_needs_no_fails_line() {
 #[test]
 fn a_partial_catch_passes_the_rest_on_and_is_marked() {
     app(
-        "needs Mailer, Archive\nfails StoreFailure\nfn once() -> Unit {\n  let sent = try catch<MailFailure> deliver();\n}",
+        "needs Archive, Mailer\nfails StoreFailure\nfn once() -> Unit {\n  let sent = try catch<MailFailure> deliver();\n}",
         &[],
     );
     app(
-        "needs Mailer, Archive\nfails StoreFailure\nfn once() -> Unit {\n  let sent = catch<MailFailure> deliver();\n}",
+        "needs Archive, Mailer\nfails StoreFailure\nfn once() -> Unit {\n  let sent = catch<MailFailure> deliver();\n}",
         &[(CATCH_REST, "catch<MailFailure> deliver()")],
     );
     app(
-        "needs Mailer, Archive\nfn once() -> Unit {\n  let sent = try catch<MailFailure> deliver();\n}",
+        "needs Archive, Mailer\nfn once() -> Unit {\n  let sent = try catch<MailFailure> deliver();\n}",
         &[(COMPLETE, "catch<MailFailure> deliver()")],
     );
 }
@@ -328,7 +355,7 @@ fn fail_is_a_statement_or_a_match_arms_value() {
 fn the_failure_facts_of_each_body_are_recorded() {
     let found = analyse_app_with(
         &format!(
-            "{HELPERS}\nneeds Mailer, Archive\nfails MailFailure, StoreFailure\nfn both() -> Unit {{\n  try deliver();\n}}"
+            "{HELPERS}\nneeds Archive, Mailer\nfails MailFailure, StoreFailure\nfn both() -> Unit {{\n  try deliver();\n}}"
         ),
         |_| {},
     );
@@ -336,7 +363,7 @@ fn the_failure_facts_of_each_body_are_recorded() {
     let mut fixture = crate::capabilities::oracle::Fixture::new(&[(
         "app/main.tero",
         &format!(
-            "{}\n{HELPERS}\nneeds Mailer, Archive\nfails MailFailure, StoreFailure\nfn both() -> Unit {{\n  try deliver();\n}}\nfn main() -> ExitCode {{\n  return ExitCode.Success;\n}}",
+            "{}\n{HELPERS}\nneeds Archive, Mailer\nfails MailFailure, StoreFailure\nfn both() -> Unit {{\n  try deliver();\n}}\nfn main() -> ExitCode {{\n  return ExitCode.Success;\n}}",
             crate::capabilities::oracle::WORLD
         ),
     )]);

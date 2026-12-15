@@ -26,10 +26,10 @@ impl<'a> Parser<'a> {
         let name = self.expect_name("a machine name", tero_rules::machines::decl::FORM)?;
         if self.at_punct(Punct::Less) {
             let span = self.peek().span;
-            return Err(self.error_undecided(
+            return Err(self.error(
                 tero_rules::machines::decl::GENERIC,
                 span,
-                &format!("type parameters on the machine `{}`", name.text),
+                format!("the machine `{}` takes no type parameters", name.text),
             ));
         }
         self.expect_punct(

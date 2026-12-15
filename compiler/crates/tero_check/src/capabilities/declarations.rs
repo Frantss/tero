@@ -1,6 +1,7 @@
 use tero_ast::visit::{Visit, walk_item};
 use tero_ast::{
-    CapabilityRef, Expr, ExprKind, HandlerDecl, Item, Stmt, TypeExpr, TypeExprKind, WithClause,
+    Binder, CapabilityRef, Expr, ExprKind, HandlerDecl, Item, Stmt, TypeExpr, TypeExprKind,
+    WithClause,
 };
 use tero_base::Diagnostics;
 use tero_resolve::DefKind;
@@ -131,6 +132,20 @@ fn check_handler(ctx: &Ctx, handler: &HandlerDecl, diagnostics: &mut Diagnostics
                     operation.params.len()
                 ),
             ));
+        }
+        for (written, declared) in operation.params.iter().zip(&operation_declaration.params) {
+            if let (Binder::Name(written), Binder::Name(declared)) = (written, &declared.binder)
+                && written.text != declared.text
+            {
+                diagnostics.push(Diagnostic::rule(
+                    tero_rules::capabilities::handler::PARAMETER_NAMES,
+                    written.span,
+                    format!(
+                        "the parameter `{}` is named `{}` in the declaration of `{}`",
+                        written.text, declared.text, operation.name.text
+                    ),
+                ));
+            }
         }
         let last = operation.body.statements.last();
         let returns_value = matches!(last, Some(Stmt::Return { .. }));

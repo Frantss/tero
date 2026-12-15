@@ -6,8 +6,8 @@ const COMPLETE: &str = "[capabilities.needs.complete]";
 const USED: &str = "[capabilities.needs.used]";
 const HANDLER_NEEDS: &str = "[capabilities.with.handler_needs]";
 const FUNCTION_EFFECTS: &str = "[expressions.function.effects]";
-const PLACEMENT: &str = "[capabilities.with.placement] undecided";
-const MIXED: &str = "[capabilities.tag.mixed] undecided";
+const PLACEMENT: &str = "[capabilities.with.placement]";
+const MIXED: &str = "[capabilities.tag.mixed]";
 const NOT_SELF: &str = "[capabilities.handler.not_self]";
 
 #[test]
@@ -200,7 +200,7 @@ fn a_tagged_capability_is_listed_and_provided_per_tag() {
 }
 
 #[test]
-fn a_body_that_needs_a_capability_with_and_without_a_tag_is_undecided() {
+fn a_body_that_needs_a_capability_with_and_without_a_tag_breaks_the_tag_rule() {
     expect_app(
         "needs Cache, Cache<Primary>\nfn read() -> Int {\n  return Cache.get(\"x\") + Cache<Primary>.get(\"y\");\n}",
         &[(MIXED, "Cache<Primary>")],
@@ -234,7 +234,7 @@ fn a_function_value_uses_the_handlers_of_the_place_where_it_is_written() {
 #[test]
 fn the_facts_of_a_body_and_of_each_function_value_are_recorded() {
     let text = format!(
-        "{}\nneeds Journal, Cache\nfn build() -> Unit {{\n  let note = () => Journal.write(\"x\");\n  let read = () => {{\n    let inner = () => Cache.get(\"k\");\n    return inner();\n  }};\n}}\n{}",
+        "{}\nneeds Cache, Journal\nfn build() -> Unit {{\n  let note = () => Journal.write(\"x\");\n  let read = () => {{\n    let inner = () => Cache.get(\"k\");\n    return inner();\n  }};\n}}\n{}",
         super::oracle::WORLD,
         super::oracle::MAIN
     );
@@ -277,14 +277,14 @@ fn the_facts_of_a_body_and_of_each_function_value_are_recorded() {
 }
 
 #[test]
-fn with_in_a_match_arm_a_function_value_or_handler_setup_is_undecided() {
+fn with_in_a_match_arm_or_a_function_value_is_accepted_and_in_handler_setup_is_not() {
     expect_app(
         "fn pick(flag: Bool) -> Unit {\n  match flag {\n    true => {\n      with memory_journal();\n    },\n    false => (),\n  };\n}",
-        &[(PLACEMENT, "with memory_journal()")],
+        &[],
     );
     expect_app(
         "fn build() -> Unit {\n  let run = () => {\n    with memory_journal();\n  };\n}",
-        &[(PLACEMENT, "with memory_journal()")],
+        &[],
     );
     expect_app(
         "handler pinned() -> Cache {\n  let value = with memory_journal() {\n    return 0i;\n  };\n  get(key) {\n    let _ = key;\n    return value;\n  }\n}",

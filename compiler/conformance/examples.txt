@@ -40,94 +40,94 @@
 10-functions#6 b37998fa import @tero/host Clock
 10-functions#7 576f5570 import @tero/host Clock
 10-functions#8 fad3be11 import @tero/host Clock
-10-functions#17 1647ee80 reference-error the body binds overdue and never uses it, which breaks [names.unused.binding] besides [bindings.block.value]
-10-functions#21 e8b0e29e reference-error the parameter arguments is never used, which breaks [names.unused.parameter] besides [host.entry.main]
-11-capabilities-and-handlers#6 6a0cbacd import @tero/host Clock
-11-capabilities-and-handlers#7 b27b9a4c import @tero/host Clock
-11-capabilities-and-handlers#8 b7b96dee import @tero/host Clock
-11-capabilities-and-handlers#24 aea4b8cc exclude later uses test declarations and fake_clock; the test track starts after M3
-11-capabilities-and-handlers#26 a53fbd8b import @tero/host Clock
-11-capabilities-and-handlers#27 22c10371 import @tero/host Clock
-11-capabilities-and-handlers#30 09ae4f7b import @tero/host Console, native_console
-11-capabilities-and-handlers#31 4df889d5 import @tero/host native_console
-12-failures#8 8d80c334 wrap db_notice_fails
-12-failures#9 d5d89edd wrap db_notice_fails
-12-failures#10 e8cd6861 reference-error Sql, Row, Store and StoreFailure.from_sql are never declared, so fn Store.rows has no declared type namespace [functions.namespace.owner_module]
-12-failures#14 c87ceee3 wrap db_notice_result
-12-failures#25 a58443cf import @tero/host Clock
-12-failures#26 289c5da5 import @tero/host Clock
-12-failures#28 923bf7d7 import @tero/host Clock
-12-failures#29 24cf2123 place app/example.tero
-13-machines#5 4e68390e import @tero/host Clock
-13-machines#6 2f669b29 wrap timer_types
-13-machines#6 2f669b29 import @tero/host Clock
-13-machines#7 8d9ab936 wrap timer_types
-13-machines#10 8bfa0ee7 wrap machine_13_8
-13-machines#10 8bfa0ee7 import @tero/host Clock
-13-machines#11 e30ea19f wrap machine_13_9
-13-machines#11 e30ea19f import @tero/host Clock
-13-machines#12 4f8d6920 wrap machine_13_10
-13-machines#12 4f8d6920 import @tero/host Clock
-13-machines#13 2fd14021 wrap timer_types
-13-machines#13 2fd14021 import @tero/host Clock
-13-machines#14 629550e9 wrap timer_types
-13-machines#14 629550e9 import @tero/host Clock
-13-machines#15 bf673726 wrap outbox_sending
-13-machines#16 c007fdf4 wrap turnstile_locked
-13-machines#17 0106186f wrap turnstile_locked
-13-machines#18 45bcfcba wrap outbox_sending
-13-machines#19 9908d3f9 wrap machine_13_15
-13-machines#19 9908d3f9 import @tero/host Clock
-13-machines#20 ee9f6ab9 wrap machine_13_16
-13-machines#21 221f4a94 wrap machine_13_17
-13-machines#21 221f4a94 import @tero/host Clock
-13-machines#22 5fd13b30 wrap turnstile_push_line
-13-machines#24 be9c5458 wrap machine_13_20
-13-machines#24 be9c5458 import @tero/host Clock
-13-machines#25 91bd81dd wrap turnstile_push_line
-13-machines#26 649a96d2 import @tero/host Clock
-13-machines#27 5d5bc6d5 wrap machine_13_23
-13-machines#27 5d5bc6d5 import @tero/host Clock
-13-machines#28 ed8e2ec8 wrap machine_13_8
-13-machines#28 ed8e2ec8 import @tero/host Clock
-13-machines#29 3e271333 wrap machine_13_25
-13-machines#29 3e271333 import @tero/host Clock
-13-machines#30 f559760b wrap machine_13_25
-13-machines#30 f559760b import @tero/host Clock
-13-machines#34 4f741220 wrap machine_13_27
-13-machines#34 4f741220 import @tero/host Clock
-13-machines#35 1d7f5a1b wrap machine_13_28
-13-machines#35 1d7f5a1b import @tero/host Clock
-13-machines#38 0b32a03a wrap machine_13_29
-13-machines#38 0b32a03a import @tero/host Clock
-13-machines#39 7451439b wrap machine_13_30
-13-machines#39 7451439b import @tero/host Clock
-13-machines#43 813561f0 wrap order_functions
-13-machines#43 813561f0 import @tero/host Clock
-13-machines#44 22c02fab wrap order_functions
-14-concurrency#3 c0a691dd import @tero/host Clock
+10-functions#18 1647ee80 reference-error the body binds overdue and never uses it, which breaks [names.unused.binding] besides [bindings.block.value]
+10-functions#22 e8b0e29e reference-error the parameter arguments is never used, which breaks [names.unused.parameter] besides [host.entry.main]
+11-capabilities-and-handlers#7 6a0cbacd import @tero/host Clock
+11-capabilities-and-handlers#8 b27b9a4c import @tero/host Clock
+11-capabilities-and-handlers#9 b7b96dee import @tero/host Clock
+11-capabilities-and-handlers#26 aea4b8cc exclude later uses test declarations and fake_clock; the test track starts after M3
+11-capabilities-and-handlers#28 5fcaae7b import @tero/host Clock
+11-capabilities-and-handlers#29 22c10371 import @tero/host Clock
+11-capabilities-and-handlers#32 09ae4f7b import @tero/host Console, native_console
+11-capabilities-and-handlers#33 4df889d5 import @tero/host native_console
+12-failures#9 8d80c334 wrap db_notice_fails
+12-failures#10 d5d89edd wrap db_notice_fails
+12-failures#11 e8cd6861 reference-error Sql, Row, Store and StoreFailure.from_sql are never declared, so fn Store.rows has no declared type namespace [functions.namespace.owner_module]
+12-failures#15 c87ceee3 wrap db_notice_result
+12-failures#26 a58443cf import @tero/host Clock
+12-failures#27 289c5da5 import @tero/host Clock
+12-failures#29 1f2c68a1 import @tero/host Clock
+12-failures#30 d79f1564 place app/example.tero
+13-machines#6 4e68390e import @tero/host Clock
+13-machines#7 2f669b29 wrap timer_types
+13-machines#7 2f669b29 import @tero/host Clock
+13-machines#8 8d9ab936 wrap timer_types
+13-machines#11 8bfa0ee7 wrap machine_13_8
+13-machines#11 8bfa0ee7 import @tero/host Clock
+13-machines#12 e30ea19f wrap machine_13_9
+13-machines#12 e30ea19f import @tero/host Clock
+13-machines#13 4f8d6920 wrap machine_13_10
+13-machines#13 4f8d6920 import @tero/host Clock
+13-machines#14 2fd14021 wrap timer_types
+13-machines#14 2fd14021 import @tero/host Clock
+13-machines#15 629550e9 wrap timer_types
+13-machines#15 629550e9 import @tero/host Clock
+13-machines#16 bf673726 wrap outbox_sending
+13-machines#17 c007fdf4 wrap turnstile_locked
+13-machines#18 0106186f wrap turnstile_locked
+13-machines#19 45bcfcba wrap outbox_sending
+13-machines#20 9908d3f9 wrap machine_13_15
+13-machines#20 9908d3f9 import @tero/host Clock
+13-machines#21 ee9f6ab9 wrap machine_13_16
+13-machines#22 221f4a94 wrap machine_13_17
+13-machines#22 221f4a94 import @tero/host Clock
+13-machines#23 5fd13b30 wrap turnstile_push_line
+13-machines#25 be9c5458 wrap machine_13_20
+13-machines#25 be9c5458 import @tero/host Clock
+13-machines#26 91bd81dd wrap turnstile_push_line
+13-machines#27 649a96d2 import @tero/host Clock
+13-machines#28 5d5bc6d5 wrap machine_13_23
+13-machines#28 5d5bc6d5 import @tero/host Clock
+13-machines#29 ed8e2ec8 wrap machine_13_8
+13-machines#29 ed8e2ec8 import @tero/host Clock
+13-machines#30 3e271333 wrap machine_13_25
+13-machines#30 3e271333 import @tero/host Clock
+13-machines#31 f559760b wrap machine_13_25
+13-machines#31 f559760b import @tero/host Clock
+13-machines#35 4f741220 wrap machine_13_27
+13-machines#35 4f741220 import @tero/host Clock
+13-machines#36 1d7f5a1b wrap machine_13_28
+13-machines#36 1d7f5a1b import @tero/host Clock
+13-machines#39 0b32a03a wrap machine_13_29
+13-machines#39 0b32a03a import @tero/host Clock
+13-machines#40 7451439b wrap machine_13_30
+13-machines#40 7451439b import @tero/host Clock
+13-machines#44 813561f0 wrap order_functions
+13-machines#44 813561f0 import @tero/host Clock
+13-machines#45 22c02fab wrap order_functions
+14-concurrency#3 4b71dce1 import @tero/host Clock
 14-concurrency#4 037dcc9f import @tero/host Clock
-14-concurrency#5 de34aac2 import @tero/host Clock
-14-concurrency#10 300ce0f1 import @tero/host Clock
-14-concurrency#11 aabe7031 import @tero/host Clock
+14-concurrency#5 6cdd0c29 import @tero/host Clock
+14-concurrency#10 ca528977 import @tero/host Clock
+14-concurrency#11 77ef159c import @tero/host Clock
 14-concurrency#12 d4083950 import @tero/host Clock
-14-concurrency#13 3cd297a8 import @tero/host Clock
-14-concurrency#14 5b2203fb import @tero/host Clock
-14-concurrency#15 e5f2f4ff import @tero/host Clock
-14-concurrency#16 c0a691dd import @tero/host Clock
-14-concurrency#17 334f7b89 import @tero/host Clock
-14-concurrency#18 c0a691dd import @tero/host Clock
+14-concurrency#13 aad2941d import @tero/host Clock
+14-concurrency#14 315b8ea3 import @tero/host Clock
+14-concurrency#15 6ba6f8fc import @tero/host Clock
+14-concurrency#16 4b71dce1 import @tero/host Clock
+14-concurrency#17 cc428a44 import @tero/host Clock
+14-concurrency#18 4b71dce1 import @tero/host Clock
 14-concurrency#22 6ee6b3ff import @tero/host Clock
-14-concurrency#26 38019c4c import @tero/host Clock
-14-concurrency#27 414a03df wrap tax_helper
-14-concurrency#27 414a03df import @tero/host Clock
+14-concurrency#26 6c4fcd29 import @tero/host Clock
+14-concurrency#27 29ba3d24 wrap tax_helper
+14-concurrency#27 29ba3d24 import @tero/host Clock
 15-memory-and-execution#2 fb285644 wrap invoice_unit
 15-memory-and-execution#3 f96b0251 wrap stage_of
 15-memory-and-execution#4 fa53cdff wrap overdue_ids
-15-memory-and-execution#9 a53fbd8b import @tero/host Clock
+15-memory-and-execution#9 5fcaae7b import @tero/host Clock
 16-host-interface#2 756899d9 import @tero/host Clock
 16-host-interface#3 81801d72 import @tero/host Clock
 16-host-interface#4 4b153caa import @tero/host Clock
 16-host-interface#5 6983298b import @tero/host Clock
 16-host-interface#6 b402b996 import @tero/host Clock
-17-prelude-and-library#41 84fb6b77 import @tero/host Clock
+17-prelude-and-library#41 fa24cd66 import @tero/host Clock

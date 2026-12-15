@@ -17,7 +17,7 @@ fn check(n: Int) -> Result<Int, String> {
   return Result.Err { error: "bad {n}" };
 }
 
-needs Clock, Tasks, Console
+needs Clock, Console, Tasks
 fn report(items: Array<Int>, limit: Int) -> String {
   let result = Tasks.first(items, limit, (n) => check(n));
   return match result {
@@ -71,7 +71,7 @@ fn race(items: Array<Int>) -> Result<Int, Array<Reason>> {
   return Tasks.first(items, 4i, (n) => attempt(n));
 }
 
-needs Clock, Tasks, Console
+needs Clock, Console, Tasks
 fn show(items: Array<Int>) -> Unit {
   let text = match race(items) {
     Result.Ok { value } => "won {value}",
@@ -110,7 +110,7 @@ fn check(n: Int) -> Result<Int, String> {
   return Result.Err { error: "bad {n}" };
 }
 
-needs Clock, Tasks, Console
+needs Clock, Console, Tasks
 fn report(items: Array<Int>) -> String {
   let result = Tasks.first(items, 3i, (n) => check(n));
   return match result {

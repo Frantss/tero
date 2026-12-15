@@ -141,6 +141,13 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    pub fn union_members(&self, ty: TyId) -> Vec<TyId> {
+        match self.typed.types.get(ty) {
+            Ty::Union(members) => members.clone(),
+            _ => Vec::new(),
+        }
+    }
+
     pub fn failure_kind(&self, ty: TyId) -> FailureKind {
         match self.typed.types.get(ty) {
             Ty::Named { def, .. } => match self.typed.type_defs.get(def) {

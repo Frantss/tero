@@ -457,10 +457,10 @@ impl Checker<'_> {
                 (T::Error, Vec::new())
             }
             Err(CatchError::NotFailedWith(_)) => {
-                self.report_undecided(
+                self.report(
                     tero_rules::failures::catch::UNKNOWN,
                     expr.span,
-                    "a catch of a type the call can't fail with",
+                    "this call can't fail with the type that `catch` names",
                 );
                 (T::Error, Vec::new())
             }

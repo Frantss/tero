@@ -42,7 +42,7 @@ Status: Open.
 
 [memory.scope.extent] **Open.** Which forms make a scope for [memory.scope.free]: blocks, function bodies, match arms, function-value bodies, `with` regions, handler setup.
 
-[memory.scope.captured] **Open.** How long a value captured by a function value lives when the function value is stored in data or kept in a machine.
+[memory.scope.captured] **Provisional.** A value captured by a function value lives as long as the function value that holds it, wherever that is: in data or in a machine. Follows [memory.scope.free]: a value lives as long as what holds it.
 
 *Note:* The forms that [memory.alloc.none] excludes don't exist, so this section has no invalid example.
 
@@ -75,7 +75,7 @@ let overdue_ids = invoices
 
 ## 15.4 Machine memory
 
-Status: Open.
+Status: Provisional.
 
 [memory.machine.region] **Approved.** Each machine has its own memory region. The machine's state and context live there. The region outlives the code that started the machine.
 
@@ -115,7 +115,7 @@ See [tasks.memory.separate] and [tasks.parallel].
 
 ```tero
 // Valid
-needs Tasks, Suppliers
+needs Suppliers, Tasks
 fn price_all(product: ProductId, suppliers: Array<SupplierId>) -> Array<Result<Decimal, SupplierFailure>> {
   return Tasks.all(suppliers, 3i, (supplier) => catch Suppliers.price(product, supplier));
 }
@@ -161,7 +161,7 @@ See [expressions.order.pipe], [matching.arm.order], [expressions.order.operands]
 
 ```tero
 // Valid
-needs Clock, Tasks, Suppliers
+needs Clock, Suppliers, Tasks
 fn fetch_prices(requests: Array<QuoteRequest>) -> PriceReport {
   return requests
     |> Tasks.all(%, 5i, (request) => quote(request))
