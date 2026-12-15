@@ -1,4 +1,9 @@
-use tero_ast::{Binder, CheckArg, CheckStmt, Item, TestStmt, TypeExpr};
+use std::cmp::Ordering;
+
+use tero_ast::{
+    Binder, CheckArg, CheckStmt, Item, Pattern, PatternKind, RangeBound, TestStmt, TypeExpr,
+};
+use tero_base::decimal;
 use tero_resolve::{DefId, DefKind, Res};
 
 use super::mismatch::Ctx;
@@ -123,6 +128,7 @@ impl Checker<'_> {
                 }
                 CheckArg::GeneratedRange { pattern } => {
                     self.pattern(pattern, &param);
+                    self.generated_range_is_not_empty(pattern);
                 }
                 CheckArg::GeneratedType(expr) => {
                     let generated = self.generated_type(expr);
@@ -143,6 +149,27 @@ impl Checker<'_> {
                     self.generated_type(expr);
                 }
             }
+        }
+    }
+
+    fn generated_range_is_not_empty(&mut self, pattern: &Pattern) {
+        let PatternKind::Range { low, high } = &pattern.kind else {
+            return;
+        };
+        let empty = match (low, high) {
+            (Some(RangeBound::Int(low)), Some(RangeBound::Int(high))) => low > high,
+            (Some(RangeBound::Decimal(low)), Some(RangeBound::Decimal(high))) => {
+                decimal::compare(*low, *high) == Ordering::Greater
+            }
+            _ => false,
+        };
+        if empty {
+            self.report(
+                tero_rules::matching::range::EMPTY,
+                pattern.span,
+                "this range has its lower bound above its upper bound, so it matches nothing"
+                    .to_string(),
+            );
         }
     }
 

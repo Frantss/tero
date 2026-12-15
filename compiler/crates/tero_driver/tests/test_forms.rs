@@ -294,7 +294,12 @@ fn a_suite_without_cases_with_a_parameter_is_diagnosed_only_as_unused() {
 }
 
 const STAGE_FOR: &str = "suite StageFor(days: Int, label: String) {\n  \"same\" {\n    try Expect.equal(days, days);\n    try Expect.equal(label, label);\n  }\n}\n\n";
+const DECIMAL_FOR: &str = "suite DecimalFor(amount: Decimal) {\n  \"same\" {\n    try Expect.equal(amount, amount);\n  }\n}\n\n";
 const ALWAYS: &str = "suite Always {\n  \"same\" {\n    try Expect.equal(1i, 1i);\n  }\n}\n\n";
+
+fn checked_decimal_in_test(statements: &str) -> String {
+    format!("{EXPECT}{DECIMAL_FOR}test \"uses suites\" {{\n{statements}}}\n")
+}
 
 fn checked_in_test(statements: &str) -> String {
     format!("{EXPECT}{STAGE_FOR}{ALWAYS}test \"uses suites\" {{\n{statements}}}\n")
@@ -490,6 +495,42 @@ fn a_generated_range_must_fit_the_suite_parameter() {
             "app/forms_test.tero:18:35: [types.subtype.none]",
         ],
     );
+}
+
+#[test]
+fn a_generated_range_with_its_lower_bound_above_its_upper_bound_is_diagnosed() {
+    assert_diagnosed(
+        &checked_in_test(
+            "  check StageFor(any 5i..=1i, \"x\");\n  check StageFor(any -1i..=-5i, \"x\");\n",
+        ),
+        &[
+            "app/forms_test.tero:17:22: [matching.range.empty]",
+            "app/forms_test.tero:18:22: [matching.range.empty]",
+        ],
+    );
+}
+
+#[test]
+fn a_generated_decimal_range_is_empty_by_numeric_value() {
+    assert_diagnosed(
+        &checked_decimal_in_test(
+            "  check DecimalFor(any 2.0d..=1.50d);\n  check DecimalFor(any 1.5d..=-1.5d);\n",
+        ),
+        &[
+            "app/forms_test.tero:10:24: [matching.range.empty]",
+            "app/forms_test.tero:11:24: [matching.range.empty]",
+        ],
+    );
+}
+
+#[test]
+fn a_generated_range_with_equal_or_ordered_bounds_is_clean() {
+    assert_clean_but_unimplemented(&checked_in_test(
+        "  check StageFor(any 1i..=1i, \"x\");\n  check StageFor(any -5i..=-1i, \"x\");\n  check StageFor(any 1i.., \"x\");\n  check StageFor(any ..=1i, \"x\");\n",
+    ));
+    assert_clean_but_unimplemented(&checked_decimal_in_test(
+        "  check DecimalFor(any 1.0d..=1.00d);\n  check DecimalFor(any 1.50d..=2.0d);\n  check DecimalFor(any -2.0d..=-1.50d);\n  check DecimalFor(any 1.0d..);\n",
+    ));
 }
 
 const SHAPES: &str = "opaque type Token = { secret: Int };
