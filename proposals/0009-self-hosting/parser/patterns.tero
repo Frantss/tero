@@ -3,7 +3,7 @@ fn match_value(ts: Array<Token>, i: Int, transition: Bool) -> Node {
   let subjects = try row(ts, i + 1i, false, []);
   let start = try expect(ts, subjects.stop, "\{", "matching.match.expression");
   let choices = try arms(ts, start, [], transition);
-  return node("Match", i, choices.stop, [subjects, choices]);
+  return node(Tag.Match, i, choices.stop, [subjects, choices]);
 }
 
 fails Syntax
@@ -21,7 +21,7 @@ fn row(ts: Array<Token>, i: Int, patterns: Bool, items: Array<Node>) -> Node {
     "," => {
       return try row(ts, item.stop + 1i, patterns, more);
     },
-    _ => node("Row", i, item.stop, more),
+    _ => node(Tag.Row, i, item.stop, more),
   };
 }
 
@@ -31,7 +31,7 @@ fn guard_at(ts: Array<Token>, i: Int) -> Node {
     "when" => {
       return try expression(ts, i + 1i);
     },
-    _ => node("Absent", i, i, []),
+    _ => node(Tag.Absent, i, i, []),
   };
 }
 
@@ -40,7 +40,7 @@ fn arms(ts: Array<Token>, i: Int, items: Array<Node>, transition: Bool) -> Node 
   return match token(ts, i) {
     "<close>" when not Array.is_empty(items) => {
       let end = try list_end(ts, i);
-      return node("Arms", i, end, items);
+      return node(Tag.Arms, i, end, items);
     },
     _ => {
       let patterns = try row(ts, i, true, []);
@@ -55,7 +55,7 @@ fn arms(ts: Array<Token>, i: Int, items: Array<Node>, transition: Bool) -> Node 
         },
       };
       let next = try separator(ts, value.stop, "<close>");
-      let arm = node("Arm", i, value.stop, [patterns, guard, value]);
+      let arm = node(Tag.Arm, i, value.stop, [patterns, guard, value]);
       return try arms(ts, next, Array.append(items, arm), transition);
     },
   };
@@ -73,7 +73,7 @@ fn binding(ts: Array<Token>, i: Int) -> Node {
   return match token(ts, pattern.stop) {
     "as" => {
       let stop = try name_end(ts, pattern.stop + 1i, Kind.SnakeName, "matching.as.binds");
-      return node("As", i, stop, [pattern]);
+      return node(Tag.As, i, stop, [pattern]);
     },
     _ => pattern,
   };
@@ -87,7 +87,7 @@ fn alternatives(ts: Array<Token>, start: Int, i: Int, items: Array<Node>) -> Nod
     "|" => {
       return try alternatives(ts, start, next.stop + 1i, more);
     },
-    _ => node("Or", start, next.stop, more),
+    _ => node(Tag.Or, start, next.stop, more),
   };
 }
 
@@ -104,25 +104,25 @@ fails Syntax
 fn single_pattern(ts: Array<Token>, i: Int) -> Node {
   let t = peek(ts, i);
   return match t.text {
-    "_" => node("Wildcard", i, i + 1i, []),
+    "_" => node(Tag.Wildcard, i, i + 1i, []),
     "[" => {
-      return try pattern_list(ts, i, i + 1i, "ArrayPattern", "]", []);
+      return try pattern_list(ts, i, i + 1i, Tag.ArrayPattern, "]", []);
     },
-    "(" when token(ts, i + 1i) == ")" => node("LiteralPattern", i, i + 2i, []),
-    "true" | "false" => node("LiteralPattern", i, i + 1i, []),
+    "(" when token(ts, i + 1i) == ")" => node(Tag.LiteralPattern, i, i + 2i, []),
+    "true" | "false" => node(Tag.LiteralPattern, i, i + 1i, []),
     "..=" => {
       let end = try int_bound(ts, i + 1i);
-      return node("Range", i, end, []);
+      return node(Tag.Range, i, end, []);
     },
     _ when t.kind == Kind.Integer or t.text == "-" => {
       let end = try int_bound(ts, i);
       return match token(ts, end) {
-        ".." => node("Range", i, end + 1i, []),
+        ".." => node(Tag.Range, i, end + 1i, []),
         "..=" => {
           let stop = try int_bound(ts, end + 1i);
-          return node("Range", i, stop, []);
+          return node(Tag.Range, i, stop, []);
         },
-        _ => node("LiteralPattern", i, end, []),
+        _ => node(Tag.LiteralPattern, i, end, []),
       };
     },
     _ when t.kind == Kind.PascalName => {
@@ -135,26 +135,26 @@ fn single_pattern(ts: Array<Token>, i: Int) -> Node {
       };
       return match token(ts, end) {
         "\{" when variant => {
-          return try pattern_list(ts, i, end + 1i, "VariantPattern", "<close>", []);
+          return try pattern_list(ts, i, end + 1i, Tag.VariantPattern, "<close>", []);
         },
         "\{" => {
-          return try pattern_list(ts, i, end + 1i, "RecordPattern", "<close>", []);
+          return try pattern_list(ts, i, end + 1i, Tag.RecordPattern, "<close>", []);
         },
-        _ when variant => node("VariantPattern", i, end, []),
-        _ => node("TypePattern", i, end, []),
+        _ when variant => node(Tag.VariantPattern, i, end, []),
+        _ => node(Tag.TypePattern, i, end, []),
       };
     },
-    _ when t.kind == Kind.SnakeName => node("Bind", i, i + 1i, []),
+    _ when t.kind == Kind.SnakeName => node(Tag.Bind, i, i + 1i, []),
     _ when t.kind == Kind.Quoted and String.contains(t.text, "\{") and not String.contains(t.text, "\\\{") =>
-      node("Template", i, i + 1i, []),
+      node(Tag.Template, i, i + 1i, []),
     _ when t.kind == Kind.Quoted or t.kind == Kind.Floating or t.kind == Kind.Fixed or t.kind == Kind.Temporal =>
-      node("LiteralPattern", i, i + 1i, []),
+      node(Tag.LiteralPattern, i, i + 1i, []),
     _ => fail Syntax.Invalid { rule: "matching.pattern.kinds", index: i },
   };
 }
 
 fails Syntax
-fn pattern_list(ts: Array<Token>, start: Int, i: Int, tag: String, close: String, items: Array<Node>) -> Node {
+fn pattern_list(ts: Array<Token>, start: Int, i: Int, tag: Tag, close: String, items: Array<Node>) -> Node {
   return match token(ts, i) == close {
     true when Array.is_empty(items) => node(tag, start, i + 1i, []),
     true => {
@@ -165,7 +165,7 @@ fn pattern_list(ts: Array<Token>, start: Int, i: Int, tag: String, close: String
       let item = try pattern_item(ts, i, tag);
       let next = try separator(ts, item.stop, close);
       let more = Array.append(items, item);
-      return match item.tag == "Rest" and token(ts, next) != close {
+      return match item.tag == Tag.Rest and token(ts, next) != close {
         true => fail Syntax.Invalid { rule: "matching.array.rest_position", index: next },
         false => {
           return try pattern_list(ts, start, next, tag, close, more);
@@ -176,14 +176,14 @@ fn pattern_list(ts: Array<Token>, start: Int, i: Int, tag: String, close: String
 }
 
 fails Syntax
-fn pattern_item(ts: Array<Token>, i: Int, tag: String) -> Node {
+fn pattern_item(ts: Array<Token>, i: Int, tag: Tag) -> Node {
   return match token(ts, i) {
-    "..." when tag == "ArrayPattern" => {
+    "..." when tag == Tag.ArrayPattern => {
       let stop = try name_end(ts, i + 1i, Kind.SnakeName, "matching.array.forms");
-      return node("Rest", i, stop, []);
+      return node(Tag.Rest, i, stop, []);
     },
-    "..." => node("Rest", i, i + 1i, []),
-    _ when tag == "ArrayPattern" => {
+    "..." => node(Tag.Rest, i, i + 1i, []),
+    _ when tag == Tag.ArrayPattern => {
       return try binding(ts, i);
     },
     _ when peek(ts, i).kind != Kind.SnakeName =>
@@ -191,7 +191,7 @@ fn pattern_item(ts: Array<Token>, i: Int, tag: String) -> Node {
     _ when token(ts, i + 1i) == ":" => {
       return try binding(ts, i + 2i);
     },
-    _ => node("Shorthand", i, i + 1i, []),
+    _ => node(Tag.Shorthand, i, i + 1i, []),
   };
 }
 

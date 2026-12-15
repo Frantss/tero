@@ -37,9 +37,9 @@ fn extend(ts: Array<Token>, left: Node, minimum: Int, previous: String) -> Node 
     _ => {
       let right = try binary(ts, i + 1i, rank + 1i);
       let combined = match op {
-        "|>" when left.tag == "Pipe" => node("Pipe", left.first, right.stop, Array.append(left.children, right)),
-        "|>" => node("Pipe", left.first, right.stop, [left, right]),
-        _ => node("Binary", left.first, right.stop, [left, right]),
+        "|>" when left.tag == Tag.Pipe => node(Tag.Pipe, left.first, right.stop, Array.append(left.children, right)),
+        "|>" => node(Tag.Pipe, left.first, right.stop, [left, right]),
+        _ => node(Tag.Binary, left.first, right.stop, [left, right]),
       };
       return try extend(ts, combined, minimum, op);
     },
@@ -59,8 +59,8 @@ fn prefix(ts: Array<Token>, i: Int) -> Node {
     "-" | "not" | "fail" => {
       let child = try binary(ts, i + 1i, 6i);
       let tag = match text {
-        "fail" => "Fail",
-        _ => "Unary",
+        "fail" => Tag.Fail,
+        _ => Tag.Unary,
       };
       return node(tag, i, child.stop, [child]);
     },
@@ -76,7 +76,7 @@ fn fields(ts: Array<Token>, base: Node) -> Node {
   let i = base.stop;
   return match token(ts, i) {
     "." when peek(ts, i + 1i).kind == Kind.SnakeName => {
-      return try fields(ts, node("Field", base.first, i + 2i, [base]));
+      return try fields(ts, node(Tag.Field, base.first, i + 2i, [base]));
     },
     "[" => fail Syntax.Invalid { rule: "expressions.form.no_index", index: i },
     _ => base,
@@ -94,25 +94,25 @@ fn atom(ts: Array<Token>, i: Int) -> Node {
     "(" when lambda_start(ts, i + 1i) => {
       return try lambda(ts, i);
     },
-    "%" => node("Placeholder", i, i + 1i, []),
-    "(" when next == ")" => node("Literal", i, i + 2i, []),
+    "%" => node(Tag.Placeholder, i, i + 1i, []),
+    "(" when next == ")" => node(Tag.Literal, i, i + 2i, []),
     "(" => {
       let inner = try expression(ts, i + 1i);
       let stop = try expect(ts, inner.stop, ")", "expressions.form.parentheses");
-      return node("Paren", i, stop, [inner]);
+      return node(Tag.Paren, i, stop, [inner]);
     },
     "[" => {
-      return try sequence(ts, i, i + 1i, "Array", "]", []);
+      return try sequence(ts, i, i + 1i, Tag.Array, "]", []);
     },
     "#[" => {
-      return try sequence(ts, i, i + 1i, "Set", "]", []);
+      return try sequence(ts, i, i + 1i, Tag.Set, "]", []);
     },
     "#\{" => {
-      return try sequence(ts, i, i + 1i, "Map", "<close>", []);
+      return try sequence(ts, i, i + 1i, Tag.Map, "<close>", []);
     },
-    "true" | "false" => node("Literal", i, i + 1i, []),
+    "true" | "false" => node(Tag.Literal, i, i + 1i, []),
     _ => match current.kind {
-      Kind.Integer | Kind.Floating | Kind.Fixed | Kind.Quoted | Kind.Temporal => node("Literal", i, i + 1i, []),
+      Kind.Integer | Kind.Floating | Kind.Fixed | Kind.Quoted | Kind.Temporal => node(Tag.Literal, i, i + 1i, []),
       Kind.SnakeName | Kind.PascalName => {
         return try named_value(ts, i);
       },
@@ -136,23 +136,23 @@ fn named_value(ts: Array<Token>, i: Int) -> Node {
   let variant = qualified and peek(ts, after + 1i).kind == Kind.PascalName;
   return match token(ts, stop) {
     "(" => {
-      return try sequence(ts, i, stop + 1i, "Call", ")", []);
+      return try sequence(ts, i, stop + 1i, Tag.Call, ")", []);
     },
-    "\{" when variant and starts_arms(ts, stop + 1i, 0i) => node("Variant", i, stop, []),
+    "\{" when variant and starts_arms(ts, stop + 1i, 0i) => node(Tag.Variant, i, stop, []),
     "\{" when variant => {
-      return try sequence(ts, i, stop + 1i, "Variant", "<close>", []);
+      return try sequence(ts, i, stop + 1i, Tag.Variant, "<close>", []);
     },
     "\{" when pascal => {
-      return try sequence(ts, i, stop + 1i, "Record", "<close>", []);
+      return try sequence(ts, i, stop + 1i, Tag.Record, "<close>", []);
     },
-    _ when variant => node("Variant", i, stop, []),
-    _ when not pascal and stop == i + 1i => node("Name", i, stop, []),
+    _ when variant => node(Tag.Variant, i, stop, []),
+    _ when not pascal and stop == i + 1i => node(Tag.Name, i, stop, []),
     _ => fail Syntax.Invalid { rule: "expressions.form.value", index: i },
   };
 }
 
 fails Syntax
-fn sequence(ts: Array<Token>, start: Int, i: Int, tag: String, close: String, children: Array<Node>) -> Node {
+fn sequence(ts: Array<Token>, start: Int, i: Int, tag: Tag, close: String, children: Array<Node>) -> Node {
   return match token(ts, i) {
     _ when token(ts, i) == close and Array.is_empty(children) => node(tag, start, i + 1i, []),
     _ when token(ts, i) == close => {
@@ -168,27 +168,28 @@ fn sequence(ts: Array<Token>, start: Int, i: Int, tag: String, close: String, ch
 }
 
 fails Syntax
-fn element(ts: Array<Token>, i: Int, tag: String) -> Node {
-  return match tag {
-    "Check" when token(ts, i) == "any" => {
+fn element(ts: Array<Token>, i: Int, tag: Tag) -> Node {
+  let record = tag == Tag.Record or tag == Tag.Variant;
+  return match token(ts, i) {
+    "any" when tag == Tag.Check => {
       return try generated(ts, i + 1i);
     },
-    "Record" | "Variant" | "Array" when token(ts, i) == "..." => {
+    "..." when record or tag == Tag.Array => {
       let value = try expression(ts, i + 1i);
-      return node("Spread", i, value.stop, [value]);
+      return node(Tag.Spread, i, value.stop, [value]);
     },
-    "Record" | "Variant" when peek(ts, i).kind != Kind.SnakeName =>
+    _ when record and peek(ts, i).kind != Kind.SnakeName =>
       fail Syntax.Invalid { rule: "types.decl.form", index: i },
-    "Record" | "Variant" when token(ts, i + 1i) == ":" => {
+    _ when record and token(ts, i + 1i) == ":" => {
       let value = try expression(ts, i + 2i);
-      return node("Init", i, value.stop, [value]);
+      return node(Tag.Init, i, value.stop, [value]);
     },
-    "Record" | "Variant" => node("Init", i, i + 1i, []),
-    "Map" => {
+    _ when record => node(Tag.Init, i, i + 1i, []),
+    _ when tag == Tag.Map => {
       let key = try expression(ts, i);
       let colon = try expect(ts, key.stop, ":", "expressions.form.value");
       let value = try expression(ts, colon);
-      return node("Entry", i, value.stop, [key, value]);
+      return node(Tag.Entry, i, value.stop, [key, value]);
     },
     _ => {
       return try expression(ts, i);

@@ -13,17 +13,71 @@ fn tokens(events: Array<Located>, close: String) -> Array<Token> {
   });
 }
 
+fn tag_name(tag: Tag) -> String {
+  return match tag {
+    Tag.Check | Tag.GeneratedType | Tag.State | Tag.Work | Tag.Action => "",
+    Tag.Install | Tag.Setup | Tag.Operation | Tag.Row | Tag.Arm => "",
+    Tag.Arms | Tag.Absent | Tag.Rest | Tag.Shorthand | Tag.Init => "",
+    Tag.Entry | Tag.Spread | Tag.Block | Tag.Statement | Tag.RecordType => "",
+    Tag.Sum | Tag.Case | Tag.Brand => "",
+    Tag.Array => "Array",
+    Tag.ArrayPattern => "ArrayPattern",
+    Tag.As => "As",
+    Tag.Binary => "Binary",
+    Tag.Bind => "Bind",
+    Tag.Call => "Call",
+    Tag.Catch => "Catch",
+    Tag.CatchBlock => "CatchBlock",
+    Tag.Constant => "Constant",
+    Tag.Effect => "Effect",
+    Tag.Fail => "Fail",
+    Tag.FailStmt => "FailStmt",
+    Tag.Field => "Field",
+    Tag.Function => "Function",
+    Tag.FunctionDecl => "FunctionDecl",
+    Tag.Handler => "Handler",
+    Tag.HandlerGroup => "HandlerGroup",
+    Tag.Import => "Import",
+    Tag.Let => "Let",
+    Tag.Literal => "Literal",
+    Tag.LiteralPattern => "LiteralPattern",
+    Tag.Machine => "Machine",
+    Tag.Map => "Map",
+    Tag.Match => "Match",
+    Tag.Name => "Name",
+    Tag.Or => "Or",
+    Tag.Paren => "Paren",
+    Tag.Pipe => "Pipe",
+    Tag.Placeholder => "Placeholder",
+    Tag.Range => "Range",
+    Tag.Record => "Record",
+    Tag.RecordPattern => "RecordPattern",
+    Tag.Reject => "Reject",
+    Tag.Return => "Return",
+    Tag.Set => "Set",
+    Tag.Suite => "Suite",
+    Tag.Template => "Template",
+    Tag.Test => "Test",
+    Tag.Transition => "Transition",
+    Tag.Try => "Try",
+    Tag.Type => "Type",
+    Tag.TypePattern => "TypePattern",
+    Tag.Unary => "Unary",
+    Tag.Variant => "Variant",
+    Tag.VariantPattern => "VariantPattern",
+    Tag.Wildcard => "Wildcard",
+    Tag.With => "With",
+  };
+}
+
 needs Console
 fn show(ts: Array<Token>, tree: Node) -> Unit {
   let start = peek(ts, tree.first).start;
   let end = peek(ts, tree.stop - 1i).end;
-  match tree.tag {
-    "Check" | "GeneratedType" => (),
-    "State" | "Work" | "Action" => (),
-    "Install" | "Setup" | "Operation" => (),
-    "Row" | "Arm" | "Arms" | "Absent" | "Rest" | "Shorthand" => (),
-    "Init" | "Entry" | "Spread" | "Block" | "Statement" | "RecordType" | "Sum" | "Case" | "Brand" => (),
-    _ => Console.print("{tree.tag} {start} {end}"),
+  let label = tag_name(tree.tag);
+  match label {
+    "" => (),
+    _ => Console.print("{label} {start} {end}"),
   };
   Array.each(tree.children, (child) => show(ts, child));
 }

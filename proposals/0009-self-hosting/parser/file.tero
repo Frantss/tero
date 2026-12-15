@@ -51,7 +51,7 @@ fn import_decl(ts: Array<Token>, i: Int) -> Node {
   let start = try expect(ts, brace, "\{", "modules.import.by_name");
   let after = try parameters(ts, start, "<close>", "import");
   let stop = try terminator(ts, after);
-  return node("Import", i, stop, []);
+  return node(Tag.Import, i, stop, []);
 }
 
 fails Syntax
@@ -63,12 +63,12 @@ fn variants(ts: Array<Token>, i: Int, items: Array<Node>) -> Node {
     },
     _ => end,
   };
-  let more = Array.append(items, node("Case", i, stop, []));
+  let more = Array.append(items, node(Tag.Case, i, stop, []));
   return match token(ts, stop) {
     "|" => {
       return try variants(ts, stop, more);
     },
-    _ => node("Sum", i, stop, more),
+    _ => node(Tag.Sum, i, stop, more),
   };
 }
 
@@ -85,19 +85,19 @@ fn type_decl(ts: Array<Token>, i: Int) -> Node {
   let body = match token(ts, start) {
     "\{" => {
       let stop = try parameters(ts, start + 1i, "<close>", "field");
-      return node("RecordType", start, stop, []);
+      return node(Tag.RecordType, start, stop, []);
     },
     "|" => {
       return try variants(ts, start, []);
     },
     "brand" => {
       let stop = try type_ref(ts, start + 1i);
-      return node("Brand", start, stop, []);
+      return node(Tag.Brand, start, stop, []);
     },
     _ => fail Syntax.Invalid { rule: "types.alias.none", index: start },
   };
   let stop = try terminator(ts, body.stop);
-  return node("Type", i, stop, [body]);
+  return node(Tag.Type, i, stop, [body]);
 }
 
 fails Syntax
@@ -172,7 +172,7 @@ fn declaration(ts: Array<Token>, i: Int) -> Node {
     "fn" => {
       let start = try signature(ts, head + 1i);
       let body = try block(ts, start);
-      return node("FunctionDecl", i, body.stop, [body]);
+      return node(Tag.FunctionDecl, i, body.stop, [body]);
     },
     ";" => fail Syntax.Invalid { rule: "lexical.end.block_declaration", index: i },
     _ => fail Syntax.Invalid { rule: "notation.grammar", index: head },
@@ -197,7 +197,7 @@ fn constant(ts: Array<Token>, i: Int) -> Node {
   let start = try expect(ts, equals, "=", "bindings.constant.form");
   let value = try expression(ts, start);
   let stop = try terminator(ts, value.stop);
-  return node("Constant", i, stop, [value]);
+  return node(Tag.Constant, i, stop, [value]);
 }
 
 type FilePart = | Parsed { tree: Node } | Rejected { error: Syntax };

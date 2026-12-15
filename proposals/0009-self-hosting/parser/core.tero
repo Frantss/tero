@@ -2,10 +2,24 @@ type Token = {
   kind: Kind, text: String, space: Bool, line: Int, last: Int, start: Int, end: Int,
 };
 
-type Node = { tag: String, first: Int, stop: Int, children: Array<Node> };
+type Tag =
+  | Absent | Action | Arm | Arms | Array | ArrayPattern
+  | As | Binary | Bind | Block | Brand | Call
+  | Case | Catch | CatchBlock | Check | Constant | Effect
+  | Entry | Fail | FailStmt | Field | Function | FunctionDecl
+  | GeneratedType | Handler | HandlerGroup | Import | Init | Install
+  | Let | Literal | LiteralPattern | Machine | Map | Match
+  | Name | Operation | Or | Paren | Pipe | Placeholder
+  | Range | Record | RecordPattern | RecordType | Reject | Rest
+  | Return | Row | Set | Setup | Shorthand | Spread
+  | State | Statement | Suite | Sum | Template | Test
+  | Transition | Try | Type | TypePattern | Unary | Variant
+  | VariantPattern | Wildcard | With | Work;
+
+type Node = { tag: Tag, first: Int, stop: Int, children: Array<Node> };
 type Syntax = | Invalid { rule: String, index: Int };
 
-fn node(tag: String, first: Int, stop: Int, children: Array<Node>) -> Node {
+fn node(tag: Tag, first: Int, stop: Int, children: Array<Node>) -> Node {
   return Node { tag, first, stop, children };
 }
 

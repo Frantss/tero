@@ -27,7 +27,7 @@ fn machine_decl(ts: Array<Token>, i: Int, head: Int) -> Node {
 fails Syntax
 fn states(ts: Array<Token>, start: Int, i: Int, items: Array<Node>) -> Node {
   return match token(ts, i) {
-    "<close>" => node("Machine", start, i + 1i, items),
+    "<close>" => node(Tag.Machine, start, i + 1i, items),
     _ => {
       let state = try state_decl(ts, i);
       return try states(ts, start, state.stop, Array.append(items, state));
@@ -47,7 +47,7 @@ fn state_decl(ts: Array<Token>, i: Int) -> Node {
   return match intro {
     "final" => {
       let stop = try terminator(ts, brace);
-      return node("State", i, stop, []);
+      return node(Tag.State, i, stop, []);
     },
     _ => {
       let open = match token(ts, brace + 2i) == ":" {
@@ -65,7 +65,7 @@ fn state_decl(ts: Array<Token>, i: Int) -> Node {
 fails Syntax
 fn state_items(ts: Array<Token>, start: Int, i: Int, items: Array<Node>) -> Node {
   return match token(ts, i) {
-    "<close>" => node("State", start, i + 1i, items),
+    "<close>" => node(Tag.State, start, i + 1i, items),
     _ => {
       let item = try state_item(ts, i);
       return try state_items(ts, start, item.stop, Array.append(items, item));
@@ -81,7 +81,7 @@ fn state_item(ts: Array<Token>, i: Int) -> Node {
       let call = try named_value(ts, start);
       let first = try expect(ts, call.stop, "\{", "machines.work.arms");
       let choices = try arms(ts, first, [], true);
-      return node("Work", i, choices.stop, [call, choices]);
+      return node(Tag.Work, i, choices.stop, [call, choices]);
     },
     "on" | "after" => {
       let event = match token(ts, i) {
@@ -96,7 +96,7 @@ fn state_item(ts: Array<Token>, i: Int) -> Node {
       let start = try expect(ts, guard.stop, "=>", "machines.on.form");
       let value = try outcome(ts, start);
       let stop = try terminator(ts, value.stop);
-      return node("Action", i, stop, [event, guard, value]);
+      return node(Tag.Action, i, stop, [event, guard, value]);
     },
     _ => fail Syntax.Invalid { rule: "machines.on.form", index: i },
   };
@@ -110,22 +110,22 @@ fn outcome(ts: Array<Token>, i: Int) -> Node {
     },
     "reject" => {
       let value = try expression(ts, i + 1i);
-      return node("Reject", i, value.stop, [value]);
+      return node(Tag.Reject, i, value.stop, [value]);
     },
     _ when token(ts, i) == "stay" or peek(ts, i).kind == Kind.PascalName => {
       let target = match token(ts, i + 1i) {
         "\{" => {
-          return try sequence(ts, i, i + 2i, "Record", "<close>", []);
+          return try sequence(ts, i, i + 2i, Tag.Record, "<close>", []);
         },
-        _ => node("Record", i, i + 1i, []),
+        _ => node(Tag.Record, i, i + 1i, []),
       };
       return match token(ts, target.stop) {
         "set" => {
           let field_start = try expect(ts, target.stop + 1i, "\{", "machines.set.form");
-          let changes = try sequence(ts, target.stop, field_start, "Record", "<close>", []);
-          return node("Transition", i, changes.stop, Array.concat(target.children, changes.children));
+          let changes = try sequence(ts, target.stop, field_start, Tag.Record, "<close>", []);
+          return node(Tag.Transition, i, changes.stop, Array.concat(target.children, changes.children));
         },
-        _ => node("Transition", i, target.stop, target.children),
+        _ => node(Tag.Transition, i, target.stop, target.children),
       };
     },
     _ => fail Syntax.Invalid { rule: "machines.target.expression", index: i },
