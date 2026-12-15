@@ -1,0 +1,16 @@
+from "@tero/host" import { Console, native_console };
+fn some(x: Int) -> Option<Int> { return Option.Some { value: x }; }
+fn none() -> Option<Int> { return Option.None; }
+fn ok(x: Int) -> Result<Int, Int> { return Result.Ok { value: x }; }
+fn err(x: Int) -> Result<Int, Int> { return Result.Err { error: x }; }
+fn main() -> ExitCode {
+  with native_console();
+  let _ = Result.map(ok(1i), (x) => { Console.print("{x}"); return x; });
+  let _ = Result.map(err(9i), (x) => { Console.print("{x}"); return x; });
+  let _ = Result.map_error(err(2i), (x) => { Console.print("{x}"); return x; });
+  let _ = Result.map_error(ok(9i), (x) => { Console.print("{x}"); return x; });
+  let _ = Result.and_then(ok(3i), (x) => { Console.print("{x}"); return err(x); });
+  let _ = Result.and_then(err(9i), (x) => { Console.print("{x}"); return ok(x); });
+  Console.print("end");
+  return ExitCode.Success;
+}

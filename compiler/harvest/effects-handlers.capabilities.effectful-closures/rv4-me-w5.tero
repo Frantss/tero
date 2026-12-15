@@ -1,0 +1,13 @@
+from "@tero/host" import { Console, native_console };
+effect Log { say(text: String) -> Unit; }
+needs Console
+handler console_log() -> Log { say(text) { Console.print(text); } }
+fn same<T>(x: T) -> T { return x; }
+
+fn main() -> ExitCode {
+  with native_console();
+  with console_log();
+  let f = same(() => Log.say("ok"));
+  f();
+  return ExitCode.Success;
+}

@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+fn wrap<T>(x: T, cb: (Array<T>) => Unit) -> Unit { cb([x]); }
+fn main() -> ExitCode { with native_console(); wrap(() => true, (xs) => { match xs { [f] when f() => (), _ => () }; }); return ExitCode.Success; }

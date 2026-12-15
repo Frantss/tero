@@ -1,0 +1,15 @@
+from "@tero/host" import { Console, native_console };
+fn ignore<T>(x: T) -> Unit { let _ = x; }
+fn same<T>(x: T) -> T { return x; }
+fn call_twice<T>(f: () => T) -> Array<T> { return [f(), f()]; }
+fn first<T>(xs: Array<T>) -> Option<T> { return Array.first(xs); }
+type Box<T> = { item: T };
+effect Source { next() -> Int; }
+handler counting(f: (Int) => Int) -> Source { next() { return f(1i); } }
+fn main() -> ExitCode {
+  with native_console();
+  with counting((x) => x + 41i);
+  let v = Source.next();
+  Console.print("{v}");
+  return ExitCode.Success;
+}

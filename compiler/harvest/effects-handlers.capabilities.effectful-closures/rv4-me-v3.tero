@@ -1,0 +1,9 @@
+from "@tero/host" import { Console, native_console };
+fn same<T>(value: T) -> T { return value; }
+fn main() -> ExitCode {
+  with native_console();
+  let f = () => () => Console.print("hi");
+  let g = f();
+  g();
+  return ExitCode.Success;
+}

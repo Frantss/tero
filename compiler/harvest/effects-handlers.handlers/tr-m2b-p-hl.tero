@@ -1,0 +1,33 @@
+from "@tero/host" import { Console, native_console };
+
+effect Name { get() -> String; }
+effect Echo { say() -> String; }
+handler named(n: String) -> Name {
+  let v = n;
+  get() { return v; }
+}
+needs Name
+handler echo() -> Echo {
+  let at_setup = Name.get();
+  say() { let now = Name.get(); return "{at_setup}+{now}"; }
+}
+fn under(f: () => String) -> String {
+  with named("inner");
+  let a = f();
+  let b = Name.get();
+  return "{a}/{b}";
+}
+fn main() -> ExitCode {
+  with native_console();
+  with named("outer");
+  let f = () => Name.get();
+  let r1 = under(f);
+  with echo();
+  with named("shadow");
+  let r2 = Echo.say();
+  let r3 = Name.get();
+  let g = () => Echo.say();
+  let r4 = under(g);
+  Console.print("{r1} {r2} {r3} {r4}");
+  return ExitCode.Success;
+}

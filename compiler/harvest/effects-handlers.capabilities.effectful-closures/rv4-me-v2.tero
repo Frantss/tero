@@ -1,0 +1,8 @@
+from "@tero/host" import { Console, native_console };
+fn same<T>(value: T) -> T { return value; }
+fn main() -> ExitCode {
+  with native_console();
+  let say = Option.value_or(Option.None, () => Console.print("hi"));
+  say();
+  return ExitCode.Success;
+}

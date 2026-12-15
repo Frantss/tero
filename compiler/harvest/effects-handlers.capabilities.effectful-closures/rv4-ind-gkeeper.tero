@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+fn hold<T>(x: T) -> Unit { let _ = [x]; }
+fn main() -> ExitCode { with native_console(); hold(() => { Console.print("x"); return true; }); return ExitCode.Success; }

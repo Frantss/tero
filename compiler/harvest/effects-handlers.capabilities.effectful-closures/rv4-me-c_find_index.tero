@@ -1,0 +1,7 @@
+from "@tero/host" import { Console, native_console };
+fn main() -> ExitCode {
+  with native_console();
+  let _ = Array.find_index([1i, 2i, 3i], (x) => { Console.print("{x}"); return true; });
+  Console.print("end");
+  return ExitCode.Success;
+}

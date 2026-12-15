@@ -43,8 +43,12 @@ about = "type declarations, brands, records, sums, generics, non-zero"
 about = "expressions, bindings, calls, functions, whole-program checks"
 [category."matching"]
 about = "usefulness, intervals, templates, guards, lowering of matches"
-[category."effects-handlers.capabilities"]
+[category."effects-handlers.capabilities.core"]
 about = "needs lines, with, escape rules, function values and capabilities"
+[category."effects-handlers.capabilities.closure-values"]
+about = "harvested reviewer programs: closure values"
+[category."effects-handlers.capabilities.effectful-closures"]
+about = "harvested reviewer programs: effectful closures"
 [category."effects-handlers.handlers"]
 about = "handlers, groups, closures, evidence at run time"
 [category."failures"]
@@ -222,7 +226,7 @@ categories = ["matching"]
 [[unit]]
 target = "tero_check/lib"
 cases = "^capabilities::"
-categories = ["effects-handlers.capabilities"]
+categories = ["effects-handlers.capabilities.core"]
 
 [[unit]]
 target = "tero_check/lib"
@@ -292,31 +296,31 @@ categories = ["types.expressions", "failures"]
 
 [[unit]]
 target = "tero_check/scale"
-categories = ["types.expressions", "effects-handlers.capabilities"]
+categories = ["types.expressions", "effects-handlers.capabilities.core"]
 
 [[unit]]
 target = "tero_check/effect_rules"
-categories = ["effects-handlers.capabilities", "failures"]
+categories = ["effects-handlers.capabilities.core", "failures"]
 
 [[unit]]
 target = "tero_check/escapes"
-categories = ["effects-handlers.capabilities"]
+categories = ["effects-handlers.capabilities.core"]
 
 [[unit]]
 target = "tero_check/escape_carriers"
-categories = ["effects-handlers.capabilities"]
+categories = ["effects-handlers.capabilities.core"]
 
 [[unit]]
 target = "tero_check/guards"
-categories = ["effects-handlers.capabilities", "matching"]
+categories = ["effects-handlers.capabilities.core", "matching"]
 
 [[unit]]
 target = "tero_check/function_value_passing"
-categories = ["effects-handlers.capabilities"]
+categories = ["effects-handlers.capabilities.core"]
 
 [[unit]]
 target = "tero_check/host_wasm"
-categories = ["effects-handlers.capabilities", "web-host.emitter"]
+categories = ["effects-handlers.capabilities.core", "web-host.emitter"]
 
 [[unit]]
 target = "tero_check/constants"
@@ -862,7 +866,7 @@ tags = ["conformance"]
 
 [[chapter]]
 file = "11-capabilities-and-handlers"
-categories = ["conformance.chapters", "effects-handlers.capabilities"]
+categories = ["conformance.chapters", "effects-handlers.capabilities.core"]
 tags = ["conformance"]
 
 [[chapter]]

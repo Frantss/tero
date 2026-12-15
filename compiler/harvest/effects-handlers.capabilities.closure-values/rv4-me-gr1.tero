@@ -1,0 +1,10 @@
+from "@tero/host" import { Console, native_console };
+fn ignore<T>(x: T) -> Unit { let _ = x; }
+fn ok_fn() -> Result<(Int) => Int, Int> { return Result.Ok { value: (x) => x + 1i }; }
+fn bad_fn() -> Result<(Int) => Int, () => Int> { return Result.Err { error: () => 7i }; }
+fn main() -> ExitCode {
+  with native_console();
+  ignore(ok_fn());
+  match ok_fn() { Result.Ok { value } => { let v = value(1i); Console.print("{v}"); }, Result.Err { error } => Console.print("{error}") };
+  return ExitCode.Success;
+}

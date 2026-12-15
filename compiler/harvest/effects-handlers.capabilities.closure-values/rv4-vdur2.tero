@@ -1,0 +1,2 @@
+
+fn main() -> ExitCode { let _ = Duration.hours(1i); return ExitCode.Success; }

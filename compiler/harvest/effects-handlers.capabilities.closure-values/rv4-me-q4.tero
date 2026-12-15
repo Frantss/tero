@@ -1,0 +1,10 @@
+from "@tero/host" import { Console, native_console };
+fn same<T>(value: T) -> T { return value; }
+fn main() -> ExitCode {
+  with native_console();
+  let fs = [() => 1i, () => 2i];
+  let gs = Array.append(fs, () => 3i);
+  let t = Array.reduce(gs, 0i, (acc, g) => acc + g());
+  Console.print("{t}");
+  return ExitCode.Success;
+}

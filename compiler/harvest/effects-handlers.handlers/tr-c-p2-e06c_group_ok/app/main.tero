@@ -1,0 +1,40 @@
+from "@tero/host" import { Console, native_console };
+
+effect Greeter {
+  greet(name: String) -> Unit;
+}
+
+needs Console
+handler console_greeter() -> Greeter {
+  greet(name) {
+    Console.print(name);
+  }
+}
+
+handler quiet_greeter() -> Greeter {
+  greet(_) {
+    let _ = 0i;
+  }
+}
+
+needs Greeter
+fn hello() -> Unit {
+  Greeter.greet("a");
+}
+
+needs Console
+handler world() {
+  with console_greeter();
+}
+
+needs Console
+fn run() -> Unit {
+  with world();
+  hello();
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  run();
+  return ExitCode.Success;
+}

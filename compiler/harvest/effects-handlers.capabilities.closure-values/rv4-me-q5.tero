@@ -1,0 +1,12 @@
+from "@tero/host" import { Console, native_console };
+fn same<T>(value: T) -> T { return value; }
+type R = { f: (Int) => Int };
+fn make(k: Int) -> R { return same(R { f: (x) => x + k }); }
+fn main() -> ExitCode {
+ with native_console();
+ let r = make(5i);
+ let f = r.f;
+ let v = f(1i);
+ Console.print("{v}");
+ return ExitCode.Success;
+}

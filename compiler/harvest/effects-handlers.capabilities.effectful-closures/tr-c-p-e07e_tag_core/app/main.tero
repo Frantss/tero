@@ -1,0 +1,27 @@
+type Primary = {};
+
+type Replica = {};
+
+effect Db {
+  find(id: Int) -> Int;
+}
+
+handler fixed_db(value: Int) -> Db {
+  find(id) {
+    return value + id;
+  }
+}
+
+needs Db<Primary>, Db<Replica>
+fn both() -> Int {
+  let a = Db<Primary>.find(1i);
+  let b = Db<Replica>.find(1i);
+  return a + b;
+}
+
+fn main() -> ExitCode {
+  with fixed_db(10i) for Db<Primary>;
+  with fixed_db(20i) for Db<Replica>;
+  let x = both();
+  return ExitCode.Failure { code: x };
+}

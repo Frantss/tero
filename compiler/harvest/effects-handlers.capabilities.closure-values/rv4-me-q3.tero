@@ -1,0 +1,8 @@
+from "@tero/host" import { Console, native_console };
+fn same<T>(value: T) -> T { return value; }
+fn main() -> ExitCode {
+  with native_console();
+  let o = Option.map(Option.Some { value: 3i }, (n) => (m) => n + m);
+  match o { Option.Some { value } => { let v = value(4i); Console.print("{v}"); }, Option.None => () };
+  return ExitCode.Success;
+}

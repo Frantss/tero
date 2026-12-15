@@ -1,0 +1,15 @@
+from "@tero/host" import { Console, native_console };
+needs Console
+fn noisy() -> Bool { Console.print("N"); return true; }
+fn quiet() -> Bool { return true; }
+type R = { f: () => Bool };
+fn apply<T>(f: () => T) -> T { return f(); }
+fn pick(f: () => Bool) -> Bool { return f(); }
+
+fn main() -> ExitCode {
+with native_console();
+let r = R { f: () => true };
+let f = r.f;
+match true { _ when f() => Console.print("A"), _ => Console.print("B") };
+return ExitCode.Success;
+}

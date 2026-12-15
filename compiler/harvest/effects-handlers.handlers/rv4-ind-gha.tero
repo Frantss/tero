@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+effect Probe { ok() -> Bool; } handler probe(f: () => Bool) -> Probe { let g = f; ok() { return match true { _ when g() => true, _ => false }; } }
+fn main() -> ExitCode { with native_console(); with probe(() => { Console.print("x"); return true; }); let _ = Probe.ok(); return ExitCode.Success; }

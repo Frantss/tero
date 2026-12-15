@@ -1,0 +1,2 @@
+effect Probe { send<T>(x: T) -> T; } handler probe() -> Probe { send(x) { return x; } }
+fn main() -> ExitCode { with probe(); let _ = Probe.send(true); return ExitCode.Success; }

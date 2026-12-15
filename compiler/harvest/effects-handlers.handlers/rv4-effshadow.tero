@@ -1,0 +1,6 @@
+from "@tero/host" import { Console, native_console };
+effect Source { read() -> Int; }
+needs Console
+handler fixed(n: Int) -> Source { let _ = Console.print("open {n}"); read() { return n; } cleanup { Console.print("close {n}"); } }
+
+fn main() -> ExitCode { with native_console(); with fixed(1i); with fixed(2i) { let x = Source.read(); Console.print("{x}"); }; let x = Source.read(); Console.print("{x}"); return ExitCode.Success; }
