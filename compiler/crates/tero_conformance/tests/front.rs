@@ -105,7 +105,7 @@ fn a_leap_second_is_a_time_literal_as_temporal_reads_it() {
 }
 
 #[test]
-fn a_carriage_return_in_a_comment_is_undecided_like_one_between_tokens() {
+fn a_carriage_return_in_a_comment_breaks_line_end_like_one_between_tokens() {
     let compilation = compile_files(&[("app/values.tero", "// note\r\nlet limit = 30i;\n")]);
     assert_eq!(
         compilation.diagnostics.len(),
@@ -115,7 +115,7 @@ fn a_carriage_return_in_a_comment_is_undecided_like_one_between_tokens() {
     );
     assert_eq!(
         compilation.diagnostics[0].code,
-        tero_base::Code::Undecided(tero_rules::lexical::source::LINE_END)
+        tero_base::Code::Rule(tero_rules::lexical::source::LINE_END)
     );
 }
 
@@ -375,7 +375,7 @@ fn a_name_that_is_never_imported_is_still_reported_at_each_use() {
 }
 
 #[test]
-fn a_float_literal_beyond_every_finite_value_is_unsupported_and_names_no_broken_rule() {
+fn a_float_literal_beyond_every_finite_value_breaks_number_range() {
     let digits = format!("2{}", "0".repeat(308));
     let mut grouped = String::new();
     for (index, digit) in digits.chars().enumerate() {
@@ -388,6 +388,6 @@ fn a_float_literal_beyond_every_finite_value_is_unsupported_and_names_no_broken_
     let diagnostic = single_diagnostic_in(&text);
     assert_eq!(
         diagnostic.code,
-        tero_base::Code::Unsupported(tero_rules::lexical::number::RANGE)
+        tero_base::Code::Rule(tero_rules::lexical::number::RANGE)
     );
 }

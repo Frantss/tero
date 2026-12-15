@@ -135,7 +135,7 @@ fn chapter_three_examples_have_the_expected_lexing_result() {
         .iter()
         .find(|(stem, _)| stem == "03-lexical-structure")
         .expect("chapter 3 exists");
-    assert_eq!(examples.len(), 32);
+    assert_eq!(examples.len(), 40);
     let failures: Vec<String> = examples
         .iter()
         .filter_map(|example| {
@@ -149,7 +149,7 @@ fn chapter_three_examples_have_the_expected_lexing_result() {
         .iter()
         .filter(|example| matches!(&example.expectation, Expectation::Invalid(rule) if lexer_decides(*rule)))
         .count();
-    assert_eq!(decided_here, 15, "lexer-decided examples");
+    assert_eq!(decided_here, 23, "lexer-decided examples");
 }
 
 #[test]

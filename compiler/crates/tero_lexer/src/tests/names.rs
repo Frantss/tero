@@ -1,7 +1,7 @@
 use tero_base::FileKind;
 use tero_rules::lexical;
 
-use super::{kinds, lex_as, rejected_with, single_kind, undecided_with};
+use super::{kinds, lex_as, rejected_with, single_kind};
 use crate::{Keyword, TokenKind};
 
 fn snake(name: &str) -> TokenKind {
@@ -72,16 +72,27 @@ fn a_name_that_starts_with_a_digit_breaks_name_digits() {
 }
 
 #[test]
-fn an_acronym_in_a_pascal_name_is_undecided() {
-    for name in ["HTTPClient", "IOError", "PointXY", "AB"] {
-        undecided_with(name, lexical::name::ACRONYM);
+fn a_pascal_name_has_no_notion_of_an_acronym() {
+    for name in ["HTTPClient", "IOError", "PointXY", "AB", "HttpRequest"] {
+        assert_eq!(single_kind(name), TokenKind::PascalName(name.to_string()));
     }
 }
 
 #[test]
-fn a_letter_outside_ascii_in_a_name_is_undecided() {
-    for name in ["café", "naïve_name", "Ünder"] {
-        undecided_with(name, lexical::name::LETTERS);
+fn a_letter_outside_ascii_in_a_name_breaks_name_letters_at_that_letter() {
+    for (name, letter) in [
+        ("café", "é"),
+        ("naïve_name", "ï"),
+        ("Ünder", "Ü"),
+        ("año", "ñ"),
+    ] {
+        let diagnostic = rejected_with(name, lexical::name::LETTERS);
+        assert_eq!(super::covered(name, &diagnostic), letter);
+        assert!(
+            diagnostic.message.contains(letter),
+            "{}",
+            diagnostic.message
+        );
     }
 }
 

@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 424 rules that a program can break, so that each one gets a diagnostic: 388 compile errors and 36 defects at run time. By status, 255 are Approved, 92 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 433 rules that a program can break, so that each one gets a diagnostic: 397 compile errors and 36 defects at run time. By status, 255 are Approved, 101 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -13,23 +13,32 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | Rule | Status | Kind | Meaning |
 |---|---|---|---|
 | [lexical.source.encoding] | Provisional | compile error | A source file must be UTF-8 with no byte order mark |
+| [lexical.source.line_end] | Provisional | compile error | A carriage return outside a string is not allowed; only a line feed ends a line |
+| [lexical.space.tab] | Provisional | compile error | A tab must not appear outside strings and comments |
 | [lexical.comment.no_block] | Approved | compile error | Block comments must not be used; /* does not start a comment |
 | [lexical.name.forms] | Approved | compile error | Each name must be snake_case or PascalCase, matching the form its declaration kind requires |
 | [lexical.name.keyword] | Approved | compile error | A keyword must not be used as a name |
 | [lexical.name.digits] | Provisional | compile error | A name must not start with a digit; digits are allowed after the first character |
+| [lexical.name.letters] | Provisional | compile error | A name must use ASCII letters only |
 | [lexical.name.wildcard] | Draft | compile error | _ is not a name and must not be bound or read |
 | [lexical.number.suffix] | Approved | compile error | A number literal must end with a type suffix i, f or d |
 | [lexical.number.grouping] | Approved | compile error | An integer part with more than three digits must be grouped in threes with _ from the right; three digits or fewer must have no _ |
 | [lexical.number.no_space] | Draft | compile error | A number suffix must follow the last digit directly, with no whitespace |
 | [lexical.number.fraction_form] | Provisional | compile error | A Float or Decimal literal must have a fraction, as in 5.0f; 5f is an error |
+| [lexical.number.fraction_grouping] | Provisional | compile error | The fraction of a number must not be grouped with _ |
+| [lexical.number.leading_zero] | Provisional | compile error | An integer part with more than one digit must not start with 0 |
+| [lexical.number.bases] | Provisional | compile error | A number must be written in decimal: 0x, 0o and 0b are not literals |
 | [lexical.number.range] | Provisional | compile error | An Int literal must fit in 64 bits; a Decimal literal must have at most 28 significant digits |
 | [lexical.string.one_line] | Approved | compile error | A double-quoted string must not contain a line break |
 | [lexical.string.escape_closed] | Draft | compile error | A backslash must be followed only by one of the listed escape characters |
 | [lexical.string.brace] | Draft | compile error | A literal { in a string must be written \{; an unescaped { always starts an interpolation |
+| [lexical.string.unicode_escape] | Provisional | compile error | A \u{...} escape must hold one to six hexadecimal digits that name a Unicode scalar value |
 | [lexical.multi_line.span] | Approved | compile error | A backtick string must span more than one line |
 | [lexical.interpolation.form] | Approved | compile error | An interpolation must hold only a name or a field path, not a call, operator or other expression |
 | [lexical.interpolation.printable] | Approved | compile error | An interpolated value must be of a primitive type, a brand or a time type |
 | [lexical.interpolation.not_printable] | Provisional | compile error | Unit and Never values, and brands of types that aren't printable, can't be interpolated |
+| [lexical.interpolation.spacing] | Provisional | compile error | An interpolation must have no whitespace inside its braces |
+| [lexical.token.hash] | Provisional | compile error | #{ and #[ must be written without whitespace between # and the bracket |
 | [lexical.token.angle] | Provisional | compile error | A comparison operator <, <=, > or >= must have whitespace before and after it |
 | [lexical.end.semicolon] | Approved | compile error | Every statement (let, return, fail, with, call statement) must end with ; |
 | [lexical.end.block_declaration] | Approved | compile error | fn, effect, handler and machine declarations must end at their closing } with no ; |

@@ -6,15 +6,15 @@ This chapter defines the tokens of a Tero source file and the layout rules that 
 
 ## 3.1 Source files
 
-Status: Open.
+Status: Provisional.
 
 [lexical.source.encoding] **Provisional.** A source file must be UTF-8. A byte order mark at the start of a file is a compile error.
 
-[lexical.source.line_end] **Open.** Which character sequences end a line: line feed only, or also carriage return and line feed.
+[lexical.source.line_end] **Provisional.** Only a line feed ends a line. A carriage return outside a string is a compile error, in code and in comments. Follows [lexical.source.encoding]: one source form.
 
 ## 3.2 Whitespace and line breaks
 
-Status: Open.
+Status: Draft.
 
 ```
 whitespace = " " | tab | newline .
@@ -22,7 +22,7 @@ tab        = /* the character U+0009 */ .
 newline    = /* the character U+000A */ .
 ```
 
-Whether a carriage return before `newline` is also part of a line end is [lexical.source.line_end].
+A carriage return isn't part of a line end ([lexical.source.line_end]).
 
 [lexical.space.separator] **Approved.** Whitespace separates tokens. It has no other meaning, except that whitespace before `<` decides whether it opens type arguments ([lexical.token.angle]).
 
@@ -32,13 +32,18 @@ Whether a carriage return before `newline` is also part of a line end is [lexica
 
 [lexical.space.indentation] **Draft.** Indentation has no meaning outside multi-line strings. Forced by [lexical.space.line_break]: a meaning for indentation would depend on line breaks.
 
-[lexical.space.tab] **Open.** Whether a tab character is allowed outside strings and comments.
+[lexical.space.tab] **Provisional.** A tab outside strings and comments is a compile error: spaces separate tokens and make the indentation. A tab inside a string or a comment is part of its text. Follows the one-form rule and the decision that mixed indentation in backtick strings is an error ([lexical.multi_line.mixed_indent]).
 
 ```tero
 // Valid
 let overdue_ids = invoices
   |> Array.filter(%, (invoice) => Invoice.days_overdue(invoice, today) > 30i)
   |> Array.map(%, (invoice) => invoice.id);
+```
+
+```tero
+// Invalid: [lexical.space.tab]
+let total =	12i;
 ```
 
 ## 3.3 Comments
@@ -71,7 +76,7 @@ let limit = 30i;
 
 ## 3.4 Names
 
-Status: Open.
+Status: Draft.
 
 ```
 snake_name  = lower_letter { lower_letter | digit } { "_" lower_word } .
@@ -82,7 +87,7 @@ lower_letter = "a" … "z" .
 upper_letter = "A" … "Z" .
 ```
 
-`digit` is defined in 3.6. Whether letters outside ASCII are allowed is [lexical.name.letters].
+`digit` is defined in 3.6. Names use ASCII letters only ([lexical.name.letters]).
 
 [lexical.name.forms] **Approved.** A name has one of two forms. A `snake_case` name is lower-case words joined by `_`, such as `days_overdue`. A `PascalCase` name is words that each start with a capital letter, joined with nothing between them, such as `InvoiceId`. Chapter 5 states which kind of declaration takes which form. The compiler enforces it.
 
@@ -90,9 +95,9 @@ upper_letter = "A" … "Z" .
 
 [lexical.name.digits] **Provisional.** A name may contain the decimal digits `0` to `9` anywhere after its first character, as in `utf8_text` or `Sha256`. A name that starts with a digit is a compile error.
 
-[lexical.name.letters] **Open.** Whether letters outside ASCII are allowed in names.
+[lexical.name.letters] **Provisional.** A name uses the letters `a` to `z` and `A` to `Z`, the digits and `_`. A letter outside ASCII in a name is a compile error at that letter. Follows the rule against silent bugs (look-alike letters, normalisation) and the ASCII-based case rules of chapter 5.
 
-[lexical.name.acronym] **Open.** How an acronym is written in a `PascalCase` name (`HttpRequest` or `HTTPRequest`), and whether a one-letter word is allowed between others.
+[lexical.name.acronym] **Provisional.** A `PascalCase` name has no notion of an acronym. Each capital letter starts a word ([lexical.name.forms]), so `HttpRequest` and `HTTPRequest` are both names, and a one-letter word can stand between other words. Follows the grammar of 3.4, which is the whole definition of the form.
 
 [lexical.name.single_letter] **Draft.** A single capital letter, such as `T` or `E`, is a `PascalCase` name. Forced by the approved generic forms `type Page<T>` and `fails E`.
 
@@ -101,12 +106,18 @@ upper_letter = "A" … "Z" .
 ```tero
 // Valid
 type InvoiceId = brand String;
+type HTTPRequest = brand String;
 let days_overdue = 12i;
 ```
 
 ```tero
 // Invalid: [lexical.name.forms]
 let daysOverdue = 12i;
+```
+
+```tero
+// Invalid: [lexical.name.letters]
+let año = 12i;
 ```
 
 ## 3.5 Boolean and unit literals
@@ -134,15 +145,17 @@ let nothing = ();
 
 ## 3.6 Number literals
 
-Status: Open.
+Status: Draft.
 
 ```
 int_lit      = int_part "i" .
-float_lit    = int_part "." fraction "f" .
+float_lit    = int_part "." fraction [ exponent ] "f" .
 decimal_lit  = int_part "." fraction "d" .
-int_part     = digit [ digit [ digit ] ] { "_" digit digit digit } .
+int_part     = "0" | nonzero_digit [ digit [ digit ] ] { "_" digit digit digit } .
 fraction     = digit { digit } .
+exponent     = "e" [ "+" | "-" ] digit { digit } .
 digit        = "0" … "9" .
+nonzero_digit = "1" … "9" .
 ```
 
 [lexical.number.suffix] **Approved.** A number literal always ends with a suffix that gives its type: `i` for Int, `f` for Float, `d` for Decimal. A number without a suffix is a compile error.
@@ -153,22 +166,23 @@ digit        = "0" … "9" .
 
 [lexical.number.fraction_form] **Provisional.** A Float or Decimal literal must have a fraction: `5.0f`, `5.0d`. A Float or Decimal literal without a fraction, such as `5f` or `5d`, is a compile error.
 
-[lexical.number.fraction_grouping] **Open.** Whether the fraction can or must be grouped with `_`.
+[lexical.number.fraction_grouping] **Provisional.** The fraction is never grouped: a `_` in it is a compile error, as in `12.500_75d`. Follows [lexical.number.grouping], which gives one spelling and groups only the integer part.
 
-[lexical.number.leading_zero] **Open.** Whether an integer part with more than one digit can start with `0` (`007i`).
+[lexical.number.leading_zero] **Provisional.** An integer part that has more than one digit does not start with `0`: `007i` and `00.5d` are compile errors. Follows [lexical.number.grouping]: each number has one spelling.
 
-[lexical.number.bases] **Open.** Whether hexadecimal, octal or binary literals exist.
+[lexical.number.bases] **Provisional.** There are no hexadecimal, octal or binary literals: `0x1Fi` is a compile error. Revisit when bit operations exist.
 
-[lexical.number.exponent] **Open.** Whether a Float literal can have an exponent (`1.5e3f`).
+[lexical.number.exponent] **Provisional.** A Float literal may have an exponent after its fraction and before its suffix: a lower-case `e`, an optional `+` or `-`, and digits, as in `1.5e3f` and `2.0e-7f`. A Float literal without a fraction, such as `1e3f`, is a compile error ([lexical.number.fraction_form]). A Decimal literal has no exponent. Follows [lexical.interpolation.text]: Float text prints an exponent from 10^21 and below 10^-6, so the printed text is valid as a literal.
 
 [lexical.number.negative] **Provisional.** In an expression, a `-` before a number literal is the unary `-` operator (chapter 7). In a pattern, a `-` directly before a number literal, with no whitespace between them, is part of the literal: `-5i..=0i`.
 
-[lexical.number.range] **Provisional.** An Int literal whose value is outside the 64-bit signed range is a compile error. A Float literal gives the nearest IEEE 754 binary64 value. A Decimal literal with more than 28 significant digits is a compile error.
+[lexical.number.range] **Provisional.** An Int literal whose value is outside the 64-bit signed range is a compile error. A Float literal gives the nearest IEEE 754 binary64 value, and one that is too large for binary64, such as `1.0e999f`, is a compile error. A Decimal literal with more than 28 significant digits is a compile error.
 
 ```tero
 // Valid
 let count = 42i;
 let ratio = 1.5f;
+let tiny = 2.0e-7f;
 let price = 12_500.75d;
 let population = 1_000_000i;
 ```
@@ -198,14 +212,31 @@ let count = 1_00i;
 let ratio = 5f;
 ```
 
+```tero
+// Invalid: [lexical.number.leading_zero]
+let count = 007i;
+```
+
+```tero
+// Invalid: [lexical.number.fraction_grouping]
+let price = 12.500_75d;
+```
+
+```tero
+// Invalid: [lexical.number.bases]
+let mask = 0x1Fi;
+```
+
 ## 3.7 String literals
 
-Status: Open.
+Status: Draft.
 
 ```
 string_lit  = `"` { string_char | escape | interpolation } `"` .
 string_char = any character except `"`, `\`, "{" and newline .
-escape      = `\` ( "n" | "t" | `"` | `\` | "{" ) .
+escape      = `\` ( "n" | "t" | `"` | `\` | "{" | unicode_escape ) .
+unicode_escape = "u{" hex_digit { hex_digit } "}" .
+hex_digit   = digit | "a" … "f" | "A" … "F" .
 ```
 
 [lexical.string.quotes] **Approved.** A string literal is written between double quotes. Its value is a String.
@@ -214,18 +245,20 @@ escape      = `\` ( "n" | "t" | `"` | `\` | "{" ) .
 
 [lexical.string.escapes] **Approved.** The escapes are `\n` (line feed), `\t` (tab), `\"` (double quote), `\\` (backslash) and `\{` (left brace).
 
-[lexical.string.escape_closed] **Draft.** A backslash followed by any other character is a compile error. Forced by [lexical.string.escapes], which gives the complete list.
+[lexical.string.escape_closed] **Draft.** A backslash followed by any other character is a compile error. Forced by [lexical.string.escapes] and [lexical.string.unicode_escape], which give the complete list.
 
 [lexical.string.brace] **Draft.** An unescaped `{` always starts an interpolation (3.9). A literal `{` is written `\{`. Forced by [lexical.string.escapes], which gives `\{` for this purpose.
 
-[lexical.string.close_brace] **Open.** Whether a `}` that doesn't close an interpolation is allowed as plain text.
+[lexical.string.close_brace] **Provisional.** A `}` that doesn't close an interpolation is plain text, as in `"a } b"`. [lexical.string.escapes] has no `\}`, and a lone `}` can't be misread.
 
-[lexical.string.unicode_escape] **Open.** Whether an escape exists for a code point given by number, and for other control characters such as carriage return.
+[lexical.string.unicode_escape] **Provisional.** `\u{` followed by one to six hexadecimal digits and `}` writes the character with that code point, as in `\u{d}` for a carriage return and `\u{1f600}`. A value above 10FFFF, or from D800 to DFFF, is a compile error. It is the one escape for every character that has no escape of its own, in a double-quoted string and in a backtick string. Follows the one-form rule.
 
 ```tero
 // Valid
 let greeting = "Dear customer,\nyour invoice is late.";
 let hint = "Type \\ to start an escape.";
+let brace = "a } is plain text";
+let bell = "ring\u{7}";
 ```
 
 ```tero
@@ -239,6 +272,11 @@ your invoice is late.";
 let path = "C:\temp\docs";
 ```
 
+```tero
+// Invalid: [lexical.string.unicode_escape]
+let lone = "\u{d800}";
+```
+
 ## 3.8 Multi-line string literals
 
 Status: Provisional.
@@ -246,7 +284,7 @@ Status: Provisional.
 ```
 multi_line_lit    = "`" newline { multi_line_char | multi_line_escape | interpolation } "`" .
 multi_line_char   = /* any character except "`", "\" and "{" */ .
-multi_line_escape = "\" ( "n" | "t" | "\" | "{" | "`" ) .
+multi_line_escape = "\" ( "n" | "t" | "\" | "{" | "`" | unicode_escape ) .
 ```
 
 A `newline` inside the literal is a `multi_line_char`. Escapes in a backtick string are [lexical.multi_line.escapes].
@@ -263,7 +301,7 @@ A `newline` inside the literal is a `multi_line_char`. Escapes in a backtick str
 
 [lexical.multi_line.blank_lines] **Provisional.** Blank lines and lines of only spaces and tabs are ignored when the common indentation is found. In the value each of them is an empty line: its white space is removed and its line break stays.
 
-[lexical.multi_line.escapes] **Provisional.** A backtick string has the escapes of a double-quoted string except `\"`: `\n`, `\t`, `\\` and `\{`. It also has `` \` ``, which writes a backtick. Any other backslash sequence, `\"` included, is a compile error. A double quote is written as it is.
+[lexical.multi_line.escapes] **Provisional.** A backtick string has the escapes of a double-quoted string except `\"`: `\n`, `\t`, `\\` and `\{`. It also has `` \` ``, which writes a backtick, and `\u{...}` ([lexical.string.unicode_escape]). Any other backslash sequence, `\"` included, is a compile error. A double quote is written as it is.
 
 [lexical.multi_line.mixed_indent] **Provisional.** The indentation of the lines is compared character by character. When two lines that hold text start with white space that differs within the shorter one's indentation, such as a tab where the other line has a space, it's a compile error.
 
@@ -286,7 +324,7 @@ let name = "Ada";
 let letter = `
   Dear {name},
 
-  Your order uses \`express\` shipping and costs \{about 10 euros.
+  Your order uses \`express\` shipping and costs \{about} 10 euros.
   `;
 ```
 
@@ -307,7 +345,7 @@ let note = `
 
 ## 3.9 Interpolation
 
-Status: Open.
+Status: Provisional.
 
 ```
 interpolation = "{" field_path "}" .
@@ -336,7 +374,7 @@ field_path    = snake_name { "." snake_name } .
 
 NaN and the infinities have no text yet.
 
-[lexical.interpolation.spacing] **Open.** Whether whitespace is allowed inside the braces (`{ days }`).
+[lexical.interpolation.spacing] **Provisional.** No whitespace is allowed inside the braces of an interpolation: `{ days }` is a compile error. Follows the one-form rule and the strict whitespace of [lexical.token.angle].
 
 *Note:* a string pattern such as `"inv_{number}"` uses the same braces to bind names. Chapter 9 (matching) defines it.
 
@@ -359,9 +397,14 @@ fn describe(invoice: Invoice) -> String {
 }
 ```
 
+```tero
+// Invalid: [lexical.interpolation.spacing]
+let notice = "{ days } days late";
+```
+
 ## 3.10 Operators and punctuation
 
-Status: Open.
+Status: Provisional.
 
 [lexical.token.list] **Approved.** These are the operator and punctuation tokens:
 
@@ -377,9 +420,14 @@ Status: Open.
 
 [lexical.token.longest] **Provisional.** An implementation must form tokens by longest match: at each point, the token is the longest sequence of characters that forms a token. `..=` is one token, not `..` followed by `=`.
 
-[lexical.token.hash] **Open.** Whether `#{` and `#[` are single tokens, or whether whitespace is allowed between `#` and the bracket.
+[lexical.token.hash] **Provisional.** `#{` and `#[` are single tokens. Whitespace between `#` and the bracket is a compile error. Follows [lexical.token.angle], where whitespace decides the token.
 
 [lexical.token.angle] **Provisional.** A `<` directly after a name or after the keyword `catch`, with no whitespace between them, opens type arguments, and its matching `>` closes them: `Array.empty<Invoice>()`, `Db<Primary>`. A program must write whitespace before and after each comparison operator `<`, `<=`, `>` and `>=`. A comparison operator without that whitespace is a compile error.
+
+```tero
+// Invalid: [lexical.token.hash]
+let days = # [1i, 2i];
+```
 
 ## 3.11 Terminators
 

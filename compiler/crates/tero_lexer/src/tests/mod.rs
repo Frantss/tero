@@ -60,16 +60,6 @@ pub(crate) fn rejected_with(text: &str, rule: RuleId) -> Diagnostic {
     diagnostic
 }
 
-pub(crate) fn undecided_with(text: &str, rule: RuleId) -> Diagnostic {
-    let diagnostic = rejection(text);
-    assert_eq!(
-        diagnostic.code,
-        Code::Undecided(rule),
-        "wrong rule for {text:?}: {diagnostic:?}"
-    );
-    diagnostic
-}
-
 pub(crate) fn covered<'a>(text: &'a str, diagnostic: &Diagnostic) -> &'a str {
     &text[diagnostic.span.start as usize..diagnostic.span.end as usize]
 }

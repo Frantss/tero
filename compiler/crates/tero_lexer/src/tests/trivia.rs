@@ -1,7 +1,7 @@
 use tero_base::Code;
 use tero_rules::lexical;
 
-use super::{covered, kinds, lex_text, rejected_with, undecided_with};
+use super::{covered, kinds, lex_text, rejected_with};
 use crate::{Punct, TokenKind};
 
 #[test]
@@ -122,8 +122,8 @@ fn a_byte_order_mark_inside_the_file_is_not_a_token() {
 }
 
 #[test]
-fn a_tab_outside_strings_and_comments_is_undecided_once_per_run() {
-    let diagnostic = undecided_with("a\t\t\tb", lexical::space::TAB);
+fn a_tab_outside_strings_and_comments_breaks_space_tab_once_per_run() {
+    let diagnostic = rejected_with("a\t\t\tb", lexical::space::TAB);
     assert_eq!((diagnostic.span.start, diagnostic.span.end), (1, 4));
     let (_, diagnostics) = lex_text("a\tb\tc");
     assert_eq!(diagnostics.len(), 2);
@@ -136,24 +136,21 @@ fn a_tab_inside_a_string_or_a_comment_is_accepted() {
 }
 
 #[test]
-fn a_carriage_return_outside_a_string_is_undecided() {
+fn a_carriage_return_outside_a_string_breaks_line_end() {
     let (_, diagnostics) = lex_text("a\r\nb\r\n");
     assert_eq!(diagnostics.len(), 2);
     assert!(
         diagnostics
             .iter()
-            .all(|diagnostic| diagnostic.code == Code::Undecided(lexical::source::LINE_END))
+            .all(|diagnostic| diagnostic.code == Code::Rule(lexical::source::LINE_END))
     );
 }
 
 #[test]
-fn a_carriage_return_inside_a_comment_is_undecided() {
+fn a_carriage_return_inside_a_comment_breaks_line_end() {
     let (_, diagnostics) = lex_text("// note\r\nlet limit = 30i;\n");
     assert_eq!(diagnostics.len(), 1);
-    assert_eq!(
-        diagnostics[0].code,
-        Code::Undecided(lexical::source::LINE_END)
-    );
+    assert_eq!(diagnostics[0].code, Code::Rule(lexical::source::LINE_END));
     assert_eq!((diagnostics[0].span.start, diagnostics[0].span.end), (7, 8));
 }
 

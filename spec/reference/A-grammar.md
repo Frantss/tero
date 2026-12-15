@@ -29,14 +29,18 @@ handler_name    = snake_name .
 bool_lit = "true" | "false" .
 unit_lit = "(" ")" .
 int_lit      = int_part "i" .
-float_lit    = int_part "." fraction "f" .
+float_lit    = int_part "." fraction [ exponent ] "f" .
 decimal_lit  = int_part "." fraction "d" .
-int_part     = digit [ digit [ digit ] ] { "_" digit digit digit } .
+int_part     = "0" | nonzero_digit [ digit [ digit ] ] { "_" digit digit digit } .
 fraction     = digit { digit } .
+exponent     = "e" [ "+" | "-" ] digit { digit } .
 digit        = "0" … "9" .
+nonzero_digit = "1" … "9" .
 string_lit  = `"` { string_char | escape | interpolation } `"` .
 string_char = any character except `"`, `\`, "{" and newline .
-escape      = `\` ( "n" | "t" | `"` | `\` | "{" ) .
+escape      = `\` ( "n" | "t" | `"` | `\` | "{" | unicode_escape ) .
+unicode_escape = "u{" hex_digit { hex_digit } "}" .
+hex_digit   = digit | "a" … "f" | "A" … "F" .
 multi_line_lit = "`" newline { multi_line_char | interpolation } "`" .
 multi_line_char = /* any character except "`" and "{" */ .
 interpolation = "{" field_path "}" .
@@ -52,7 +56,7 @@ project_path = snake_name { "/" snake_name } .
 package_path = "@" snake_name { "/" snake_name } .
 ```
 
-From: `whitespace` 3.2, `tab` 3.2, `newline` 3.2, `comment` 3.3, `snake_name` 3.4, `pascal_name` 3.4, `lower_word` 3.4, `upper_word` 3.4, `lower_letter` 3.4, `upper_letter` 3.4, `type_name`, `variant_name`, `capability_name`, `tag_name`, `field_name`, `operation_name` and `handler_name` 5.1, `bool_lit` 3.5, `unit_lit` 3.5, `int_lit` 3.6, `float_lit` 3.6, `decimal_lit` 3.6, `int_part` 3.6, `fraction` 3.6, `digit` 3.6, `string_lit` 3.7, `string_char` 3.7, `escape` 3.7, `multi_line_lit` 3.8, `multi_line_char` 3.8, `interpolation` 3.9, `field_path` 3.9, `time_lit` 3.13, `date_text` 3.13, `clock_text` 3.13, `utc_offset` 3.13, `binary_op` 7.1, `unary_op` 7.1, `module_path` 4.3, `project_path` 4.3, `package_path` 4.3.
+From: `whitespace` 3.2, `tab` 3.2, `newline` 3.2, `comment` 3.3, `snake_name` 3.4, `pascal_name` 3.4, `lower_word` 3.4, `upper_word` 3.4, `lower_letter` 3.4, `upper_letter` 3.4, `type_name`, `variant_name`, `capability_name`, `tag_name`, `field_name`, `operation_name` and `handler_name` 5.1, `bool_lit` 3.5, `unit_lit` 3.5, `int_lit` 3.6, `float_lit` 3.6, `decimal_lit` 3.6, `int_part` 3.6, `fraction` 3.6, `exponent` 3.6, `digit` 3.6, `nonzero_digit` 3.6, `string_lit` 3.7, `string_char` 3.7, `escape` 3.7, `unicode_escape` 3.7, `hex_digit` 3.7, `multi_line_lit` 3.8, `multi_line_char` 3.8, `interpolation` 3.9, `field_path` 3.9, `time_lit` 3.13, `date_text` 3.13, `clock_text` 3.13, `utc_offset` 3.13, `binary_op` 7.1, `unary_op` 7.1, `module_path` 4.3, `project_path` 4.3, `package_path` 4.3.
 
 The operator and punctuation tokens are listed in 3.10 ([lexical.token.list]). The keywords are listed in 5.7 ([names.keyword.list], [names.keyword.else_for]) and 5.8 ([names.keyword.contextual], [names.keyword.test_files], [names.keyword.build_files]). A time literal starts with `@` (3.13). `module_path` is the text inside a `ModulePath` string (4.3).
 

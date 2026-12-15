@@ -120,8 +120,9 @@ pub fn declares_main(text: &str) -> bool {
             scanner.position += 1;
             continue;
         }
-        let next = text[start..]
-            .bytes()
+        let next = scanner.bytes[start..]
+            .iter()
+            .copied()
             .find(|byte| !byte.is_ascii_whitespace());
         found |= flush(&mut previous, &mut current, next, scanner.depth);
         match byte {

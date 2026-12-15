@@ -75,7 +75,6 @@ pub(crate) enum NameShape {
     NonAscii,
     Snake,
     Pascal,
-    Acronym,
     Neither,
 }
 
@@ -86,13 +85,8 @@ pub(crate) fn name_shape(word: &str) -> NameShape {
         NameShape::NonAscii
     } else if is_snake_name(word) {
         NameShape::Snake
-    } else if let Some(lengths) = pascal_word_lengths(word) {
-        let one_letter_word_before_another = lengths[..lengths.len() - 1].contains(&1);
-        if one_letter_word_before_another {
-            NameShape::Acronym
-        } else {
-            NameShape::Pascal
-        }
+    } else if pascal_word_lengths(word).is_some() {
+        NameShape::Pascal
     } else {
         NameShape::Neither
     }
@@ -121,18 +115,18 @@ impl Lexer<'_> {
                 end,
                 space_before,
             ),
-            NameShape::NonAscii => self.push_rejection(Rejection::undecided(
-                lexical::name::LETTERS,
-                start,
-                end,
-                format!("the name `{word}`, which has letters outside ASCII,"),
-            )),
-            NameShape::Acronym => self.push_rejection(Rejection::undecided(
-                lexical::name::ACRONYM,
-                start,
-                end,
-                format!("the name `{word}`, which has a one-letter word before another word,"),
-            )),
+            NameShape::NonAscii => {
+                let (offset, letter) = word
+                    .char_indices()
+                    .find(|(_, character)| !character.is_ascii())
+                    .unwrap_or((0, '?'));
+                self.push_rejection(Rejection::broken(
+                    lexical::name::LETTERS,
+                    start + offset,
+                    start + offset + letter.len_utf8(),
+                    format!("the letter `{letter}` in `{word}` is outside ASCII: a name uses the letters a to z and A to Z"),
+                ));
+            }
             NameShape::Neither => self.push_rejection(Rejection::broken(
                 lexical::name::FORMS,
                 start,

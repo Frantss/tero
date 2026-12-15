@@ -121,11 +121,13 @@ fn scan_interpolation(
     }
     let trimmed = content.trim_matches([' ', '\t']);
     let rejection = if trimmed != content && field_path(trimmed, body).is_some() {
-        Rejection::undecided(
+        Rejection::broken(
             lexical::interpolation::SPACING,
             open,
             end,
-            format!("the interpolation `{{{content}}}`, which has whitespace inside its braces,"),
+            format!(
+                "the interpolation `{{{content}}}` has whitespace inside its braces: write `{{{trimmed}}}`"
+            ),
         )
     } else {
         Rejection::broken(
@@ -141,13 +143,29 @@ fn scan_interpolation(
     }
 }
 
-fn stray_close_brace(at: usize) -> Rejection {
-    Rejection::undecided(
-        lexical::string::CLOSE_BRACE,
-        at,
-        at + 1,
-        "a `}` that closes no interpolation",
-    )
+/// `\u{hex}` at `cursor`, which holds the backslash: the character and the bytes the escape takes, or the bytes of what was read and the reason it isn't an escape. `None` when no `{` follows the `u`.
+fn unicode_escape(text: &str, cursor: usize) -> Option<Result<(char, usize), (usize, String)>> {
+    let rest = text[cursor..].strip_prefix("\\u{")?;
+    let digits = rest.bytes().take_while(u8::is_ascii_hexdigit).count();
+    let consumed = 3 + digits;
+    let closed = rest.as_bytes().get(digits) == Some(&b'}');
+    if !closed || digits == 0 || digits > 6 {
+        return Some(Err((
+            consumed,
+            "a `\\u{` escape holds one to six hexadecimal digits and then `}`".to_string(),
+        )));
+    }
+    let value = u32::from_str_radix(&rest[..digits], 16).unwrap_or(u32::MAX);
+    match char::from_u32(value) {
+        Some(character) => Some(Ok((character, consumed + 1))),
+        None => Some(Err((
+            consumed + 1,
+            format!(
+                "`\\u{{{}}}` is not a Unicode scalar value: it is above 10FFFF or in D800 to DFFF",
+                &rest[..digits]
+            ),
+        ))),
+    }
 }
 
 pub(crate) fn scan_string(text: &str, start: usize) -> Scanned {
@@ -187,6 +205,27 @@ pub(crate) fn scan_string(text: &str, start: usize) -> Scanned {
             }
             '\\' => {
                 let escaped = text[cursor + 1..].chars().next();
+                if let Some(unicode) = unicode_escape(text, cursor) {
+                    match unicode {
+                        Ok((character, length)) => {
+                            parts.push_char(character);
+                            cursor += length;
+                        }
+                        Err((length, message)) => {
+                            note(
+                                &mut first_error,
+                                Rejection::broken(
+                                    lexical::string::UNICODE_ESCAPE,
+                                    cursor,
+                                    cursor + length,
+                                    message,
+                                ),
+                            );
+                            cursor += length;
+                        }
+                    }
+                    continue;
+                }
                 match escaped {
                     Some('n') => parts.push_char('\n'),
                     Some('t') => parts.push_char('\t'),
@@ -205,7 +244,7 @@ pub(crate) fn scan_string(text: &str, start: usize) -> Scanned {
                                 cursor + 1 + length,
                                 match escaped {
                                     Some(escaped) if length > 0 => format!(
-                                        "`\\{escaped}` is not an escape: the escapes are `\\n`, `\\t`, `\\\"`, `\\\\` and `\\{{`"
+                                        "`\\{escaped}` is not an escape: the escapes are `\\n`, `\\t`, `\\\"`, `\\\\`, `\\{{` and `\\u{{...}}`"
                                     ),
                                     _ => "a backslash at the end of the line starts no escape"
                                         .to_string(),
@@ -229,7 +268,6 @@ pub(crate) fn scan_string(text: &str, start: usize) -> Scanned {
                 }
             },
             '}' => {
-                note(&mut first_error, stray_close_brace(cursor));
                 parts.push_char('}');
                 cursor += 1;
             }
@@ -443,6 +481,30 @@ pub(crate) fn scan_multi_line(text: &str, start: usize) -> Scanned {
             }
             '\\' => {
                 let escaped = text[cursor + 1..].chars().next();
+                if let Some(unicode) = unicode_escape(text, cursor) {
+                    match unicode {
+                        Ok((character, length)) => {
+                            if !current.is_empty() {
+                                pieces.push(Piece::Text(std::mem::take(&mut current)));
+                            }
+                            pieces.push(Piece::Escaped(character));
+                            cursor += length;
+                        }
+                        Err((length, message)) => {
+                            note(
+                                &mut first_error,
+                                Rejection::broken(
+                                    lexical::string::UNICODE_ESCAPE,
+                                    cursor,
+                                    cursor + length,
+                                    message,
+                                ),
+                            );
+                            cursor += length;
+                        }
+                    }
+                    continue;
+                }
                 let value = match escaped {
                     Some('n') => Some('\n'),
                     Some('t') => Some('\t'),
@@ -471,7 +533,7 @@ pub(crate) fn scan_multi_line(text: &str, start: usize) -> Scanned {
                                 cursor + 1 + length,
                                 match escaped {
                                     Some(escaped) if length > 0 => format!(
-                                        "`\\{escaped}` is not an escape in a backtick string: the escapes are `\\n`, `\\t`, `\\\\`, `\\{{` and `\\``"
+                                        "`\\{escaped}` is not an escape in a backtick string: the escapes are `\\n`, `\\t`, `\\\\`, `\\{{`, `\\`` and `\\u{{...}}`"
                                     ),
                                     _ => "a backslash at the end of the line starts no escape"
                                         .to_string(),
@@ -500,7 +562,6 @@ pub(crate) fn scan_multi_line(text: &str, start: usize) -> Scanned {
                 }
             },
             '}' => {
-                note(&mut first_error, stray_close_brace(cursor));
                 current.push('}');
                 cursor += 1;
             }

@@ -2,7 +2,7 @@ use tero_base::{Diagnostic, Diagnostics, SourceFile, Span};
 use tero_rules::lexical;
 
 use crate::number::scan_number;
-use crate::scan::{Reason, Rejection, Scanned};
+use crate::scan::{Rejection, Scanned};
 use crate::string::{scan_multi_line, scan_string};
 use crate::time::scan_time;
 use crate::token::{LexMode, Punct, Token, TokenKind};
@@ -57,14 +57,8 @@ impl<'a> Lexer<'a> {
 
     pub(crate) fn push_rejection(&mut self, rejection: Rejection) {
         let span = rejection.span(self.file.id);
-        let diagnostic = match rejection.reason {
-            Reason::Broken => Diagnostic::rule(rejection.rule, span, rejection.message),
-            Reason::Undecided => Diagnostic::undecided(rejection.rule, span, &rejection.message),
-            Reason::Unsupported => {
-                Diagnostic::unsupported(rejection.rule, span, &rejection.message)
-            }
-        };
-        self.diagnostics.push(diagnostic);
+        self.diagnostics
+            .push(Diagnostic::rule(rejection.rule, span, rejection.message));
     }
 
     pub(crate) fn push_token(
@@ -105,30 +99,30 @@ impl<'a> Lexer<'a> {
                     while bytes.get(self.position) == Some(&b'\t') {
                         self.position += 1;
                     }
-                    self.push_rejection(Rejection::undecided(
+                    self.push_rejection(Rejection::broken(
                         lexical::space::TAB,
                         start,
                         self.position,
-                        "a tab character outside strings and comments",
+                        "a tab character outside strings and comments: write spaces",
                     ));
                 }
                 Some(b'\r') => {
-                    self.push_rejection(Rejection::undecided(
+                    self.push_rejection(Rejection::broken(
                         lexical::source::LINE_END,
                         self.position,
                         self.position + 1,
-                        "a carriage return outside a string",
+                        "a carriage return outside a string: only a line feed ends a line",
                     ));
                     self.position += 1;
                 }
                 Some(b'/') if bytes.get(self.position + 1) == Some(&b'/') => {
                     while let Some(byte) = bytes.get(self.position).filter(|byte| **byte != b'\n') {
                         if *byte == b'\r' {
-                            self.push_rejection(Rejection::undecided(
+                            self.push_rejection(Rejection::broken(
                                 lexical::source::LINE_END,
                                 self.position,
                                 self.position + 1,
-                                "a carriage return outside a string",
+                                "a carriage return outside a string: only a line feed ends a line",
                             ));
                         }
                         self.position += 1;
@@ -220,11 +214,11 @@ impl<'a> Lexer<'a> {
                 );
             }
             None | Some(b' ' | b'\t' | b'\n' | b'\r') => {
-                self.push_rejection(Rejection::undecided(
+                self.push_rejection(Rejection::broken(
                     lexical::token::HASH,
                     start,
                     start + 1,
-                    "a `#` followed by whitespace",
+                    "a `#` followed by whitespace: write `#{` or `#[` with no space",
                 ));
                 self.position += 1;
             }

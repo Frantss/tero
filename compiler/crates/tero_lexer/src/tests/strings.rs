@@ -1,7 +1,7 @@
 use tero_base::{PathSegment, StringLiteral, StringPart};
 use tero_rules::lexical;
 
-use super::{covered, kinds, lex_text, rejected_with, single_kind, undecided_with};
+use super::{covered, kinds, lex_text, rejected_with, single_kind};
 use crate::TokenKind;
 
 fn text_part(text: &str) -> StringPart {
@@ -161,9 +161,9 @@ fn an_interpolation_that_is_not_a_path_breaks_interpolation_form() {
 }
 
 #[test]
-fn whitespace_inside_interpolation_braces_is_undecided() {
+fn whitespace_inside_interpolation_braces_breaks_interpolation_spacing() {
     for text in ["\"{ days }\"", "\"{days }\"", "\"{ days}\""] {
-        undecided_with(text, lexical::interpolation::SPACING);
+        rejected_with(text, lexical::interpolation::SPACING);
     }
 }
 
@@ -184,8 +184,47 @@ fn an_escaped_open_brace_is_text() {
 }
 
 #[test]
-fn a_close_brace_that_closes_nothing_is_undecided() {
-    undecided_with("\"a } b\"", lexical::string::CLOSE_BRACE);
+fn a_close_brace_that_closes_nothing_is_plain_text() {
+    assert_eq!(
+        single_kind("\"a } b\""),
+        single_line(vec![text_part("a } b")])
+    );
+    assert_eq!(
+        single_kind("\"}{x}}\""),
+        single_line(vec![
+            text_part("}"),
+            interpolation(&[("x", 3, 4)], 2, 5),
+            text_part("}")
+        ])
+    );
+}
+
+#[test]
+fn a_unicode_escape_writes_its_code_point() {
+    assert_eq!(
+        single_kind(r#""a\u{d}b\u{1f600}\u{41}""#),
+        single_line(vec![text_part("a\rb\u{1f600}A")])
+    );
+    assert_eq!(
+        single_kind("`\n  a\\u{9}b\n  `"),
+        multi_line(vec![text_part("a\tb")])
+    );
+}
+
+#[test]
+fn a_malformed_unicode_escape_breaks_unicode_escape() {
+    for text in [
+        r#""\u{}""#,
+        r#""\u{1234567}""#,
+        r#""\u{d800}""#,
+        r#""\u{dfff}""#,
+        r#""\u{110000}""#,
+        r#""\u{12""#,
+        r#""\u{xyz}""#,
+    ] {
+        rejected_with(text, lexical::string::UNICODE_ESCAPE);
+    }
+    rejected_with(r#""\u0041""#, lexical::string::ESCAPE_CLOSED);
 }
 
 #[test]

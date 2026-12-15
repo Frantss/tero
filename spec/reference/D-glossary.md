@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 262 Provisional, 125 Draft and 78 Open. None is On hold.
+Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 274 Provisional, 125 Draft and 66 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -105,11 +105,11 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 262 Provis
 | [notation.grammar] | Approved | 2.4 Grammar |
 | [notation.examples] | Approved | 2.5 Examples |
 | [lexical.source.encoding] | Provisional | 3.1 Source files |
-| [lexical.source.line_end] | Open | 3.1 Source files |
+| [lexical.source.line_end] | Provisional | 3.1 Source files |
 | [lexical.space.separator] | Approved | 3.2 Whitespace and line breaks |
 | [lexical.space.line_break] | Approved | 3.2 Whitespace and line breaks |
 | [lexical.space.indentation] | Draft | 3.2 Whitespace and line breaks |
-| [lexical.space.tab] | Open | 3.2 Whitespace and line breaks |
+| [lexical.space.tab] | Provisional | 3.2 Whitespace and line breaks |
 | [lexical.comment.line] | Approved | 3.3 Comments |
 | [lexical.comment.no_block] | Approved | 3.3 Comments |
 | [lexical.comment.no_doc] | Approved | 3.3 Comments |
@@ -117,8 +117,8 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 262 Provis
 | [lexical.name.forms] | Approved | 3.4 Names |
 | [lexical.name.keyword] | Approved | 3.4 Names |
 | [lexical.name.digits] | Provisional | 3.4 Names |
-| [lexical.name.letters] | Open | 3.4 Names |
-| [lexical.name.acronym] | Open | 3.4 Names |
+| [lexical.name.letters] | Provisional | 3.4 Names |
+| [lexical.name.acronym] | Provisional | 3.4 Names |
 | [lexical.name.single_letter] | Draft | 3.4 Names |
 | [lexical.name.wildcard] | Draft | 3.4 Names |
 | [lexical.bool.literal] | Approved | 3.5 Boolean and unit literals |
@@ -127,10 +127,10 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 262 Provis
 | [lexical.number.grouping] | Approved | 3.6 Number literals |
 | [lexical.number.no_space] | Draft | 3.6 Number literals |
 | [lexical.number.fraction_form] | Provisional | 3.6 Number literals |
-| [lexical.number.fraction_grouping] | Open | 3.6 Number literals |
-| [lexical.number.leading_zero] | Open | 3.6 Number literals |
-| [lexical.number.bases] | Open | 3.6 Number literals |
-| [lexical.number.exponent] | Open | 3.6 Number literals |
+| [lexical.number.fraction_grouping] | Provisional | 3.6 Number literals |
+| [lexical.number.leading_zero] | Provisional | 3.6 Number literals |
+| [lexical.number.bases] | Provisional | 3.6 Number literals |
+| [lexical.number.exponent] | Provisional | 3.6 Number literals |
 | [lexical.number.negative] | Provisional | 3.6 Number literals |
 | [lexical.number.range] | Provisional | 3.6 Number literals |
 | [lexical.string.quotes] | Approved | 3.7 String literals |
@@ -138,8 +138,8 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 262 Provis
 | [lexical.string.escapes] | Approved | 3.7 String literals |
 | [lexical.string.escape_closed] | Draft | 3.7 String literals |
 | [lexical.string.brace] | Draft | 3.7 String literals |
-| [lexical.string.close_brace] | Open | 3.7 String literals |
-| [lexical.string.unicode_escape] | Open | 3.7 String literals |
+| [lexical.string.close_brace] | Provisional | 3.7 String literals |
+| [lexical.string.unicode_escape] | Provisional | 3.7 String literals |
 | [lexical.multi_line.backtick] | Approved | 3.8 Multi-line string literals |
 | [lexical.multi_line.span] | Approved | 3.8 Multi-line string literals |
 | [lexical.multi_line.indent] | Approved | 3.8 Multi-line string literals |
@@ -152,11 +152,11 @@ Every rule ID, in the order of the chapters: 994 rules, 529 Approved, 262 Provis
 | [lexical.interpolation.printable] | Approved | 3.9 Interpolation |
 | [lexical.interpolation.not_printable] | Provisional | 3.9 Interpolation |
 | [lexical.interpolation.text] | Provisional | 3.9 Interpolation |
-| [lexical.interpolation.spacing] | Open | 3.9 Interpolation |
+| [lexical.interpolation.spacing] | Provisional | 3.9 Interpolation |
 | [lexical.token.list] | Approved | 3.10 Operators and punctuation |
 | [lexical.token.words] | Approved | 3.10 Operators and punctuation |
 | [lexical.token.longest] | Provisional | 3.10 Operators and punctuation |
-| [lexical.token.hash] | Open | 3.10 Operators and punctuation |
+| [lexical.token.hash] | Provisional | 3.10 Operators and punctuation |
 | [lexical.token.angle] | Provisional | 3.10 Operators and punctuation |
 | [lexical.end.semicolon] | Approved | 3.11 Terminators |
 | [lexical.end.block_declaration] | Approved | 3.11 Terminators |

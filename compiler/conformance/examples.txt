@@ -1,17 +1,17 @@
 02-notation#1 06d69a27 wrap subtotal_tax
 03-lexical-structure#1 fa53cdff wrap overdue_ids
-03-lexical-structure#2 813698da place app/example.tero
-03-lexical-structure#4 dd27d7c1 place app/example.tero
-03-lexical-structure#6 8e04d77d place app/example.tero
-03-lexical-structure#7 1601aaef place app/example.tero
-03-lexical-structure#13 125ce7f3 place app/example.tero
-03-lexical-structure#16 a053851a wrap customer_note
-03-lexical-structure#18 55f65216 place app/example.tero
-03-lexical-structure#19 ae0370e8 place app/example.tero
-03-lexical-structure#20 2e84a486 place app/example.tero
-03-lexical-structure#21 2334dd63 wrap invoice_notice
-03-lexical-structure#27 f4ed6687 place app/example.tero
-03-lexical-structure#30 2ed27b53 place app/example.tero
+03-lexical-structure#3 813698da place app/example.tero
+03-lexical-structure#5 19b3da77 place app/example.tero
+03-lexical-structure#8 8e04d77d place app/example.tero
+03-lexical-structure#9 e0b44466 place app/example.tero
+03-lexical-structure#18 d376f15a place app/example.tero
+03-lexical-structure#22 a053851a wrap customer_note
+03-lexical-structure#24 2e6e767d place app/example.tero
+03-lexical-structure#25 ae0370e8 place app/example.tero
+03-lexical-structure#26 2e84a486 place app/example.tero
+03-lexical-structure#27 2334dd63 wrap invoice_notice
+03-lexical-structure#35 f4ed6687 place app/example.tero
+03-lexical-structure#38 2ed27b53 place app/example.tero
 04-modules-and-projects#1 bf9fa79d exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject
 04-modules-and-projects#2 555c5ccd exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject
 04-modules-and-projects#7 935e90cb exclude later imports from a package path; [modules.project.source] is Open, so the compiler rejects the import, and a virtual project holds no package source to inject

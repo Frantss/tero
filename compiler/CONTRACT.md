@@ -2709,22 +2709,22 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 
 | Rule | Action | What the compiler does |
 |---|---|---|
-| [lexical.source.line_end] | R | A carriage return outside a string is rejected (lexer). |
-| [lexical.space.tab] | R | A tab outside strings and comments is rejected (lexer). |
-| [lexical.name.letters] | R | A non-ASCII letter in a name is rejected (lexer). |
-| [lexical.name.acronym] | R | A PascalCase name with a one-letter word followed by another word (`HTTPClient`) is rejected (lexer). A one-letter name (`T`) is accepted. |
-| [lexical.number.fraction_grouping] | R | `_` in a fraction is rejected (lexer). |
-| [lexical.number.leading_zero] | R | A multi-digit integer part that starts with `0` is rejected (lexer). |
-| [lexical.number.bases] | R | `0x`, `0o`, `0b` prefixes are rejected (lexer). |
-| [lexical.number.exponent] | R | An exponent is rejected (lexer). |
-| [lexical.string.close_brace] | R | A `}` that closes no interpolation is rejected (lexer). |
-| [lexical.string.unicode_escape] | — | Covered by the Draft [lexical.string.escape_closed]. |
+| [lexical.source.line_end] | A | Provisional: a carriage return outside a string is a compile error (lexer). |
+| [lexical.space.tab] | A | Provisional: a tab outside strings and comments is a compile error, once per run of tabs (lexer). |
+| [lexical.name.letters] | A | Provisional: a letter outside ASCII in a name is a compile error at that letter (lexer). |
+| [lexical.name.acronym] | A | Provisional: no notion of an acronym: `HTTPClient` is a PascalCase name (lexer). |
+| [lexical.number.fraction_grouping] | A | Provisional: `_` in a fraction is a compile error (lexer). |
+| [lexical.number.leading_zero] | A | Provisional: a multi-digit integer part that starts with `0` is a compile error (lexer). |
+| [lexical.number.bases] | A | Provisional: `0x`, `0o` and `0b` prefixes are compile errors (lexer). |
+| [lexical.number.exponent] | A | Provisional: a Float literal takes `e`, an optional sign and digits after its fraction; a missing fraction, an upper-case `E` or a suffix other than `f` is a compile error; a value that rounds to infinity is [lexical.number.range] (lexer). |
+| [lexical.string.close_brace] | A | Provisional: a `}` that closes no interpolation is plain text (lexer). |
+| [lexical.string.unicode_escape] | A | Provisional: `\u{hex}` with one to six digits naming a Unicode scalar value, in both string forms; anything else after `\u{` is a compile error (lexer). |
 | [lexical.interpolation.text] | O | Provisional, followed: a Float gives the shortest digits that read back as the same value, in plain decimal notation with `.0` kept, and an exponent from 10^21 or below 10^-6 with a fractional mantissa (`0.0f` gives `0.0`, `-0.0f` gives `-0.0`, `1.5f` gives `1.5`, `0.001f` gives `0.001`, `1000.0f` gives `1000.0`, 10^21 gives `1.0e21`, `1.5e-10f` gives `1.5e-10`). `Float.parse` accepts no text for NaN or an infinity, so their text stays undecided: the program stops with this rule at run time, and the constant evaluator reports `Diagnostic::unsupported` (question 10 of BACKEND.md). A failure or test report writes a Float in literal syntax (a point, grouped digits, no exponent), so a value whose literal needs more than 39 bytes stops the same way. |
 | [lexical.multi_line.blank_lines] | A | Provisional: blank and whitespace-only lines are left out of the common indentation and are empty lines in the value (lexer). |
 | [lexical.multi_line.escapes] | A | Provisional: `\n`, `\t`, `\\`, `\{` and `` \` ``; any other backslash sequence is a compile error (lexer). |
 | [lexical.multi_line.mixed_indent] | A | Provisional: every indentation must be the start of the longest one; otherwise a compile error (lexer). |
-| [lexical.interpolation.spacing] | R | Whitespace inside interpolation braces is rejected (lexer). |
-| [lexical.token.hash] | R | `#` followed by whitespace is rejected (lexer). |
+| [lexical.interpolation.spacing] | A | Provisional: whitespace inside interpolation braces is a compile error (lexer). |
+| [lexical.token.hash] | A | Provisional: `#` followed by whitespace is a compile error (lexer). |
 | [modules.import.repeat] | R | A second import of one module in a file, or one name imported twice, is rejected. |
 | [modules.import.unused] | N | No diagnostic. |
 | [modules.path.relative] | R | A path that starts with `.` is rejected. |
@@ -2877,7 +2877,7 @@ Places where the Reference leaves the compiler guessing, with the choice made. L
 9. **Most negative Int.** `-9_223_372_036_854_775_808i` in an expression is unary minus on an out-of-range literal, so [lexical.number.range] rejects it; in a pattern it is valid ([lexical.number.negative]). `Int.min_value()` is Common tier.
 10. **Annex A and Open rules.** `IntBound` makes range patterns Int-only ([matching.range.types] is Open) and `"-" NumberLiteral` admits Float and Decimal patterns ([matching.literal.float] is Open). The compiler follows the Open rules.
 11. **Tasks limit.** [tasks.limit.type] is Open; the declaration gives `limit: Int`; followed.
-12. **Escapes.** The Draft [lexical.string.escape_closed] covers [lexical.string.unicode_escape].
+12. *Closed:* [lexical.string.unicode_escape] is decided (Provisional): `\u{hex}` in both string forms.
 13. **Annex C rows cut short** by an unescaped `|`: [types.sum.variant.empty], [matching.several.or_rows].
 14. **Missing project file.** File 0 is kept so [modules.project.file] has a span.
 15. **Contextual keywords.** The lexer can't know it is inside a `machine`; the parser reserves the words.

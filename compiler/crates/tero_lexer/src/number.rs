@@ -51,8 +51,8 @@ fn decimal_value(integer_digits: &str, fraction_digits: &str) -> Option<Decimal>
     })
 }
 
-fn float_value(integer_digits: &str, fraction_digits: &str) -> Option<f64> {
-    let value = format!("{integer_digits}.{fraction_digits}")
+fn float_value(integer_digits: &str, fraction_digits: &str, exponent: &str) -> Option<f64> {
+    let value = format!("{integer_digits}.{fraction_digits}{exponent}")
         .parse::<f64>()
         .ok()?;
     value.is_finite().then_some(value)
@@ -102,28 +102,21 @@ pub(crate) fn scan_number(text: &str, start: usize) -> Scanned {
         let end = word_end(text, cursor);
         return rejected(
             end,
-            Rejection::undecided(
+            Rejection::broken(
                 lexical::number::BASES,
                 start,
                 end,
                 format!(
-                    "the number `{}`, which has a base prefix,",
+                    "`{}` has a base prefix, and numbers are written in decimal",
                     &text[start..end]
                 ),
             ),
         );
     }
-    if let Some(exponent_end) = exponent_end(bytes, cursor) {
-        let end = word_end(text, exponent_end);
-        return rejected(
-            end,
-            Rejection::undecided(
-                lexical::number::EXPONENT,
-                start,
-                end,
-                format!("the number `{}`, which has an exponent,", &text[start..end]),
-            ),
-        );
+    let mut exponent: Option<&str> = None;
+    if let Some(stop) = exponent_end(bytes, cursor) {
+        exponent = Some(&text[cursor..stop]);
+        cursor = stop;
     }
     let word_stop = word_end(text, cursor);
     if word_stop == cursor {
@@ -143,6 +136,7 @@ pub(crate) fn scan_number(text: &str, start: usize) -> Scanned {
             literal,
             integer_text,
             fraction_text,
+            exponent,
             suffix,
             start,
             word_stop,
@@ -237,11 +231,32 @@ fn number_outcome(
     literal: &str,
     integer_text: &str,
     fraction_text: Option<&str>,
+    exponent: Option<&str>,
     suffix: u8,
     start: usize,
     end: usize,
 ) -> Result<TokenKind, Rejection> {
     let integer_end = start + integer_text.len();
+    if let Some(exponent) = exponent {
+        if exponent.starts_with('E') {
+            return Err(Rejection::broken(
+                lexical::number::EXPONENT,
+                start,
+                end,
+                format!("the exponent of `{literal}` is written with a lower-case `e`"),
+            ));
+        }
+        if suffix != b'f' {
+            return Err(Rejection::broken(
+                lexical::number::EXPONENT,
+                start,
+                end,
+                format!(
+                    "`{literal}` has an exponent, and only a Float literal can have one: write it with `f`"
+                ),
+            ));
+        }
+    }
     match (suffix, fraction_text) {
         (b'i', Some(_)) => {
             return Err(Rejection::broken(
@@ -274,20 +289,25 @@ fn number_outcome(
         ));
     }
     if fraction_text.is_some_and(|fraction| fraction.contains('_')) {
-        return Err(Rejection::undecided(
+        return Err(Rejection::broken(
             lexical::number::FRACTION_GROUPING,
             integer_end + 1,
             end - 1,
-            format!("the number `{literal}`, which groups its fraction with `_`,"),
+            format!(
+                "the fraction of `{literal}` is grouped with `_`: only the integer part is grouped"
+            ),
         ));
     }
     let integer_digits = integer_text.replace('_', "");
     if integer_digits.len() > 1 && integer_digits.starts_with('0') {
-        return Err(Rejection::undecided(
+        return Err(Rejection::broken(
             lexical::number::LEADING_ZERO,
             start,
             integer_end,
-            format!("the number `{literal}`, which starts with a zero,"),
+            format!(
+                "the integer part of `{literal}` starts with a zero: write `{}`",
+                integer_digits.trim_start_matches('0')
+            ),
         ));
     }
     let out_of_range =
@@ -300,15 +320,12 @@ fn number_outcome(
                     "the Int literal `{literal}` is outside the 64-bit signed range"
                 ))
             }),
-        (b'f', Some(fraction)) => float_value(&integer_digits, fraction)
+        (b'f', Some(fraction)) => float_value(&integer_digits, fraction, exponent.unwrap_or(""))
             .map(|value| TokenKind::Float { value })
             .ok_or_else(|| {
-                Rejection::unsupported(
-                    lexical::number::RANGE,
-                    start,
-                    end,
-                    "a Float literal whose nearest binary64 value is infinity",
-                )
+                out_of_range(format!(
+                    "the Float literal `{literal}` is too large for a binary64 number"
+                ))
             }),
         (_, fraction) => decimal_value(&integer_digits, fraction.unwrap_or(""))
             .map(TokenKind::Decimal)

@@ -1,7 +1,7 @@
 use tero_base::Decimal;
 use tero_rules::{lexical, types};
 
-use super::{covered, kinds, rejected_with, single_kind, undecided_with};
+use super::{covered, kinds, rejected_with, single_kind};
 use crate::{Punct, TokenKind};
 
 fn int(magnitude: u64) -> TokenKind {
@@ -163,28 +163,43 @@ fn the_largest_finite_float_is_accepted() {
 }
 
 #[test]
-fn a_float_literal_whose_nearest_value_is_infinity_is_unsupported_not_broken() {
+fn a_float_literal_whose_nearest_value_is_infinity_breaks_number_range() {
     let digits = format!("2{}", "0".repeat(308));
     let text = format!("{}.0f", grouped_digits(&digits));
-    let diagnostic = super::rejection(&text);
-    assert_eq!(
-        diagnostic.code,
-        tero_base::Code::Unsupported(lexical::number::RANGE)
-    );
+    let diagnostic = rejected_with(&text, lexical::number::RANGE);
     assert_eq!(covered(&text, &diagnostic), text);
+    rejected_with("1.0e999f", lexical::number::RANGE);
 }
 
 #[test]
-fn open_number_forms_are_undecided() {
-    undecided_with("1.000_5f", lexical::number::FRACTION_GROUPING);
-    undecided_with("007i", lexical::number::LEADING_ZERO);
-    undecided_with("00.5f", lexical::number::LEADING_ZERO);
-    undecided_with("0xFFi", lexical::number::BASES);
-    undecided_with("0o17i", lexical::number::BASES);
-    undecided_with("0b101i", lexical::number::BASES);
-    undecided_with("1.5e3f", lexical::number::EXPONENT);
-    undecided_with("1e3f", lexical::number::EXPONENT);
-    undecided_with("2.0E-3f", lexical::number::EXPONENT);
+fn a_grouped_fraction_a_leading_zero_and_a_base_prefix_are_compile_errors() {
+    rejected_with("1.000_5f", lexical::number::FRACTION_GROUPING);
+    rejected_with("12.500_75d", lexical::number::FRACTION_GROUPING);
+    rejected_with("007i", lexical::number::LEADING_ZERO);
+    rejected_with("00.5f", lexical::number::LEADING_ZERO);
+    assert_eq!(single_kind("0i"), TokenKind::Int { magnitude: 0 });
+    rejected_with("0xFFi", lexical::number::BASES);
+    rejected_with("0o17i", lexical::number::BASES);
+    rejected_with("0b101i", lexical::number::BASES);
+}
+
+#[test]
+fn a_float_literal_may_have_a_lower_case_exponent() {
+    assert_eq!(single_kind("1.5e3f"), TokenKind::Float { value: 1500.0 });
+    assert_eq!(single_kind("2.0e-3f"), TokenKind::Float { value: 0.002 });
+    assert_eq!(single_kind("1.0e+21f"), TokenKind::Float { value: 1e21 });
+    assert_eq!(
+        single_kind("1_000.5e2f"),
+        TokenKind::Float { value: 100050.0 }
+    );
+}
+
+#[test]
+fn an_exponent_needs_a_fraction_a_float_suffix_and_a_lower_case_e() {
+    rejected_with("1e3f", lexical::number::FRACTION_FORM);
+    rejected_with("2.0E-3f", lexical::number::EXPONENT);
+    rejected_with("1.5e3d", lexical::number::EXPONENT);
+    rejected_with("1.5e3i", lexical::number::EXPONENT);
 }
 
 #[test]

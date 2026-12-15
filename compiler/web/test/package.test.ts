@@ -44,7 +44,7 @@ describe("compiler worker", () => {
       const first = results[0];
       if (first.ok) throw new Error("expected diagnostics");
       expect(first.diagnostics[0].rule).toBe("lexical.name.letters");
-      expect(first.diagnostics[0].kind).toBe("undecided");
+      expect(first.diagnostics[0].kind).toBe("rule");
       expect(first.diagnostics[1]).toMatchObject({
         rule: "lexical.token.list", kind: "rule",
         start: { line: 1, column: 3, offset: 3 }, end: { line: 1, column: 4, offset: 5 },

@@ -1,6 +1,6 @@
 use tero_rules::lexical;
 
-use super::{kinds, rejected_with, single_kind, undecided_with};
+use super::{kinds, rejected_with, single_kind};
 use crate::{Punct, TokenKind};
 
 fn punct(text: &str) -> TokenKind {
@@ -112,9 +112,9 @@ fn a_hash_before_a_bracket_is_one_token() {
 }
 
 #[test]
-fn a_hash_followed_by_whitespace_is_undecided() {
+fn a_hash_followed_by_whitespace_breaks_token_hash() {
     for text in ["# {", "#", "#\n["] {
-        undecided_with(text, lexical::token::HASH);
+        rejected_with(text, lexical::token::HASH);
     }
 }
 

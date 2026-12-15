@@ -4,16 +4,8 @@ use tero_rules::RuleId;
 use crate::token::TokenKind;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Reason {
-    Broken,
-    Undecided,
-    Unsupported,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Rejection {
     pub(crate) rule: RuleId,
-    pub(crate) reason: Reason,
     pub(crate) start: usize,
     pub(crate) end: usize,
     pub(crate) message: String,
@@ -28,40 +20,9 @@ impl Rejection {
     ) -> Rejection {
         Rejection {
             rule,
-            reason: Reason::Broken,
             start,
             end,
             message: message.into(),
-        }
-    }
-
-    pub(crate) fn undecided(
-        rule: RuleId,
-        start: usize,
-        end: usize,
-        construct: impl Into<String>,
-    ) -> Rejection {
-        Rejection {
-            rule,
-            reason: Reason::Undecided,
-            start,
-            end,
-            message: construct.into(),
-        }
-    }
-
-    pub(crate) fn unsupported(
-        rule: RuleId,
-        start: usize,
-        end: usize,
-        what: impl Into<String>,
-    ) -> Rejection {
-        Rejection {
-            rule,
-            reason: Reason::Unsupported,
-            start,
-            end,
-            message: what.into(),
         }
     }
 
