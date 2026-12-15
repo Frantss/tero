@@ -73,7 +73,7 @@ fn fields(ts: Array<Token>, base: Node) -> Node {
   return match token(ts, i) {
     "." when peek(ts, i + 1i).kind == Kind.SnakeName => {
       return try fields(ts, node("Field", base.first, i + 2i, [base]));
-      },
+    },
     "[" => fail Syntax.Invalid { rule: "expressions.form.no_index", index: i },
     _ => base,
   };
@@ -134,6 +134,7 @@ fn named_value(ts: Array<Token>, i: Int) -> Node {
     "(" => {
       return try sequence(ts, i, stop + 1i, "Call", ")", []);
     },
+    "\{" when variant and starts_arms(ts, stop + 1i, 0i) => node("Variant", i, stop, []),
     "\{" when variant => {
       return try sequence(ts, i, stop + 1i, "Variant", "<close>", []);
     },

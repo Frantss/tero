@@ -63,3 +63,6 @@ for (const expr of [
   "Array.map(items, (item) => item.count * 2i)",
   "(x, _) => { let y = x; return y; }",
 ]) test(`[matching.match.expression] ${expr}`, () => compare(`let sample = ${expr};`));
+
+test("[matching.match.expression] a bare variant before the arms", () =>
+  compare("let result = match kind == Kind.Eof { true => 1i, false => 0i };"));

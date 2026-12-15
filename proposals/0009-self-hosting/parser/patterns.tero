@@ -182,3 +182,15 @@ fn pattern_item(ts: Array<Token>, i: Int, tag: String) -> Node {
     _ => node("Shorthand", i, i + 1i, []),
   };
 }
+
+fn starts_arms(ts: Array<Token>, i: Int, depth: Int) -> Bool {
+  return match token(ts, i) {
+    "" => false,
+    "=>" when depth == 0i => true,
+    ":" when depth == 0i => false,
+    "(" | "[" | "#[" | "\{" | "#\{" => starts_arms(ts, i + 1i, depth + 1i),
+    ")" | "]" | "<close>" when depth == 0i => false,
+    ")" | "]" | "<close>" => starts_arms(ts, i + 1i, depth - 1i),
+    _ => starts_arms(ts, i + 1i, depth),
+  };
+}
