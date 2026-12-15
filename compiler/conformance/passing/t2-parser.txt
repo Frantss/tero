@@ -8,10 +8,10 @@
 04-modules-and-projects#9
 05-names-and-scopes#17
 05-names-and-scopes#8
-06-types#10
-06-types#16
-06-types#34
-06-types#37
+06-types#11
+06-types#17
+06-types#35
+06-types#38
 07-expressions#10
 07-expressions#19
 07-expressions#22

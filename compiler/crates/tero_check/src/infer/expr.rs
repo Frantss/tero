@@ -134,7 +134,16 @@ impl Checker<'_> {
         let (base, zero) = match literal {
             Literal::Int { magnitude } => (self.int_t(), *magnitude == 0),
             Literal::Float(value) => (self.named(self.b.float), *value == 0.0),
-            Literal::Decimal(value) => (self.named(self.b.decimal), value.coefficient == 0),
+            Literal::Decimal(value) => {
+                if !tero_base::decimal::is_valid(*value) {
+                    self.report(
+                        tero_rules::types::decimal::PRECISION,
+                        expr.span,
+                        "a Decimal literal has at most 28 decimal places and 28 significant digits",
+                    );
+                }
+                (self.named(self.b.decimal), value.coefficient == 0)
+            }
             Literal::String(text) => return self.text_value(text),
             Literal::Bool(_) => return self.bool_t(),
             Literal::Unit => return self.unit_t(),

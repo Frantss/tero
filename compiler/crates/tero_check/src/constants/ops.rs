@@ -14,9 +14,8 @@ pub(super) fn decimal_failure(error: DecimalError) -> Failure {
         DecimalError::TooLarge => Failure::compile_time(
             "the Decimal result is too large to fit in 28 digits ([types.decimal.precision])",
         ),
-        DecimalError::ScaleAboveLimit => Failure::unsupported_for(
-            tero_rules::types::decimal::PRECISION,
-            "a Decimal result whose scale is above 28",
+        DecimalError::ScaleAboveLimit => Failure::compile_time(
+            "the exact Decimal result needs more than 28 decimal places ([types.decimal.precision])",
         ),
         DecimalError::Inexact => Failure::compile_time(
             "the exact Decimal result needs more than 28 significant digits ([types.decimal.precision])",

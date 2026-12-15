@@ -72,7 +72,7 @@ Status: Approved.
 
 [types.decimal.exact] **Approved.** `Decimal` is an exact decimal number.
 
-[types.decimal.precision] **Approved.** Decimal is a 128-bit decimal number with up to 28 significant digits. `+`, `-` and `*` are exact while the result fits. `/` rounds the result to 28 significant digits, half to even: `1.0d / 3.0d` is `0.3333333333333333333333333333d`. A result too large to fit is a defect. Rounding to a number of decimal places is an explicit call: `Decimal.round(value, 2i)`.
+[types.decimal.precision] **Approved.** Decimal is a 128-bit decimal number with up to 28 significant digits and a scale, the number of decimal places, from 0 to 28. A literal with more than 28 decimal places is a compile error. `+`, `-` and `*` are exact while the result fits: a result with more than 28 digits or more than 28 decimal places doesn't fit, and is a defect. `/` rounds the result to 28 significant digits or to 28 decimal places, whichever gives fewer digits, half to even: `1.0d / 3.0d` is `0.3333333333333333333333333333d` and `1.0d / 3_000.0d` is `0.0003333333333333333333333333d`. A result too large to fit is a defect. Rounding to a number of decimal places is an explicit call: `Decimal.round(value, 2i)`.
 
 [types.string.utf8] **Approved.** `String` holds UTF-8 text. It's read by code point.
 
@@ -102,6 +102,11 @@ fn outcome_of(sent: Result<Unit, MailFailure>) -> Outcome {
     Result.Err { error: MailFailure.Unreachable as unreachable } => fail unreachable,
   };
 }
+```
+
+```tero
+// Invalid: [types.decimal.precision]
+let tiny = 0.00000000000000000000000000001d;
 ```
 
 ## 6.3 Literals

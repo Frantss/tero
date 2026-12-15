@@ -289,7 +289,7 @@ pub enum Value {
 }
 ```
 
-- `Decimal` is `coefficient × 10^-scale`, sign apart, so `2.50d` keeps scale 2. A scale above 28 is `Unsupported` (question 8).
+- `Decimal` is `coefficient × 10^-scale`, sign apart, so `2.50d` keeps scale 2. The scale runs from 0 to 28 and a literal with more places is a compile error ([types.decimal.precision]).
 - `StringPart::Interpolation.start`/`end` are the byte offsets of `{` and one past `}`; each `PathSegment` has the span of one name.
 - `TimeValue` has one variant per time type ([prelude.time.types]). Literals give only `Date`, `Time`, `DateTime` and `Instant` ([lexical.time.form]); the rest serve constants such as `Duration.seconds(5i)` ([bindings.constant.compile_time]).
 - `Value` is a compile-time value. Records and variants list fields in declaration order; maps and sets keep insertion order.
@@ -2938,7 +2938,7 @@ Every finding of `contract-review-1.md`, checked against the Reference text.
 | 40 | Confirmed | 06#24 needs `ValidInvoice` in another module; 12#24 needs `unwrap`; 07#19 needs an import. Companions and an `import` action. |
 | 41 | Confirmed | A `fn main(` substring test, and reachability could hide unchecked bodies ([types.static.checked]). Structural main test; every body is checked (5.8). |
 | 42 | Confirmed | `-9223372036854775808i` breaks [lexical.number.grouping]. Gap 11 corrected; `Int.min_value` is Common. |
-| 43 | Partly confirmed | The Reference gives significant digits only ([types.decimal.precision]); `scale: u8` holds 28. A larger scale is `Unsupported` (question 8). |
+| 43 | Partly confirmed | The Reference gives significant digits only ([types.decimal.precision]); `scale: u8` holds 28. The Reference now gives the scale 0 to 28; a longer literal is a compile error and `/` keeps 28 digits or 28 places. |
 | 44 | Confirmed | `type Primary = {};` matched the old scanner ([types.record.empty]). Declaration-aware scanner with its own test. |
 | 45 | Confirmed | [host.test.generation] and [types.decimal.precision] state an error and a defect but are not in Annex B. `Kind::Uncatalogued`; question 10. |
 
@@ -3069,6 +3069,8 @@ fn attempt() -> Result<Unit, StoreFailure> {
 Nothing is left for the Result's error type. Meanwhile any type in `catch<...>` that the call can't fail with is rejected as undecided ([failures.catch.unknown]).
 
 ### 8. Decimal scale
+
+*Closed:* the scale runs 0 to 28 ([types.decimal.precision], amended): a literal with more places is a compile error, `+ - *` that need more places are a defect, and `/` rounds to 28 digits or 28 places, whichever gives fewer digits.
 
 Rules: [lexical.number.range], [types.decimal.precision], [lexical.interpolation.text].
 

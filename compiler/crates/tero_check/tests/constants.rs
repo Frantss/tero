@@ -962,3 +962,26 @@ fn a_chain_of_constants_with_operators_takes_work_that_grows_with_its_length() {
         "[bindings.constant.compile_time]"
     );
 }
+
+#[test]
+fn a_decimal_division_rounds_to_28_digits_or_28_decimal_places_and_a_longer_literal_is_refused() {
+    let source = "let small = 1.0d / 3_000.0d;\nlet third = 1.0d / 3.0d;\n";
+    assert_eq!(
+        only(source, "small"),
+        decimal(false, 3_333_333_333_333_333_333_333_333, 28)
+    );
+    assert_eq!(
+        only(source, "third"),
+        decimal(false, 3_333_333_333_333_333_333_333_333_333, 28)
+    );
+    let outcome = check_source("let tiny = 0.00000000000000000000000000001d;\n");
+    assert_eq!(
+        outcome.rules(),
+        ["[types.decimal.precision]"],
+        "{}",
+        outcome.render()
+    );
+    let exact =
+        check_source("let tiny = 0.0000000000000000000000000001d;\nlet smaller = tiny * 0.5d;\n");
+    assert_eq!(exact.rules(), [COMPILE_TIME], "{}", exact.render());
+}

@@ -5,8 +5,8 @@
 05-names-and-scopes#2
 05-names-and-scopes#3
 05-names-and-scopes#7
-06-types#18
 06-types#19
+06-types#20
 08-bindings#6
 08-bindings#7
 08-bindings#9

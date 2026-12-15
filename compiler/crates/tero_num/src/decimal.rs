@@ -75,15 +75,20 @@ fn fit(
     rounds: bool,
 ) -> Result<Decimal, DecimalError> {
     let digits = magnitude.digits();
-    if digits > MAX_DIGITS {
-        if !rounds {
-            return Err(if digits as i32 - scale > MAX_DIGITS as i32 {
-                DecimalError::TooLarge
-            } else {
-                DecimalError::Inexact
-            });
-        }
-        let drop = digits - MAX_DIGITS;
+    if digits > MAX_DIGITS && !rounds {
+        return Err(if digits as i32 - scale > MAX_DIGITS as i32 {
+            DecimalError::TooLarge
+        } else {
+            DecimalError::Inexact
+        });
+    }
+    // A result that rounds keeps 28 significant digits or 28 decimal places, whichever gives
+    // fewer digits ([types.decimal.precision]).
+    let excess_scale = (scale - i32::from(MAX_SCALE)).max(0) as u32;
+    let drop = digits
+        .saturating_sub(MAX_DIGITS)
+        .max(if rounds { excess_scale } else { 0 });
+    if drop > 0 {
         let mut previous = 0u64;
         let mut below = inexact;
         for _ in 0..drop {

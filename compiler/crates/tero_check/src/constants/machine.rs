@@ -440,10 +440,7 @@ impl<'a> Machine<'a> {
             Literal::Float(value) => Value::Float(*value),
             Literal::Decimal(value) => {
                 if !tero_base::decimal::is_valid(*value) {
-                    return Err(Failure::unsupported_for(
-                        tero_rules::types::decimal::PRECISION,
-                        "a Decimal literal whose scale is above 28",
-                    ));
+                    return Err(Failure::reported());
                 }
                 Value::Decimal(*value)
             }

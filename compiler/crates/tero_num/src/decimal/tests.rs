@@ -122,38 +122,45 @@ fn expected_fit(
     rounds: bool,
 ) -> Result<Decimal, DecimalError> {
     if magnitude.is_empty() {
-        if scale > 28 {
+        if scale > 28 && !rounds {
             return Err(DecimalError::ScaleAboveLimit);
         }
         return Ok(Decimal {
             negative: false,
             coefficient: 0,
-            scale: scale.max(0) as u8,
+            scale: scale.clamp(0, 28) as u8,
         });
     }
     let mut digits: Vec<u8> = big_text(magnitude).bytes().collect();
     let mut scale = scale;
-    if digits.len() > 28 {
-        if !rounds {
-            return Err(if digits.len() as i32 - scale > 28 {
-                DecimalError::TooLarge
-            } else {
-                DecimalError::Inexact
-            });
+    if digits.len() > 28 && !rounds {
+        return Err(if digits.len() as i32 - scale > 28 {
+            DecimalError::TooLarge
+        } else {
+            DecimalError::Inexact
+        });
+    }
+    let excess = if rounds && scale > 28 {
+        (scale - 28) as usize
+    } else {
+        0
+    };
+    let drop = digits.len().saturating_sub(28).max(excess);
+    if drop > 0 {
+        while digits.len() <= drop {
+            digits.insert(0, b'0');
         }
-        let tail = digits.split_off(28);
+        let tail = digits.split_off(digits.len() - drop);
         let first = tail[0] - b'0';
         let rest_nonzero = inexact || tail[1..].iter().any(|digit| *digit != b'0');
-        let last_odd = (digits[27] - b'0') % 2 == 1;
+        let last_odd = (digits[digits.len() - 1] - b'0') % 2 == 1;
         let up = first > 5 || (first == 5 && (rest_nonzero || last_odd));
         scale -= tail.len() as i32;
         if up {
-            let mut index = 28;
+            let mut index = digits.len();
             loop {
                 if index == 0 {
                     digits.insert(0, b'1');
-                    digits.pop();
-                    scale -= 1;
                     break;
                 }
                 index -= 1;
@@ -164,6 +171,11 @@ fn expected_fit(
                     break;
                 }
             }
+        }
+        let significant = digits.iter().skip_while(|digit| **digit == b'0').count();
+        if significant > 28 {
+            digits.pop();
+            scale -= 1;
         }
     }
     if scale < 0 {
@@ -178,7 +190,7 @@ fn expected_fit(
     }
     let coefficient: u128 = std::str::from_utf8(&digits).unwrap().parse().unwrap();
     Ok(Decimal {
-        negative,
+        negative: negative && coefficient != 0,
         coefficient,
         scale: scale as u8,
     })
@@ -621,11 +633,27 @@ fn the_twenty_eight_digit_boundary_is_exact_then_unsupported_then_fails() {
 }
 
 #[test]
-fn a_result_needing_a_scale_above_28_is_the_unsupported_case() {
+fn a_division_keeps_28_digits_or_28_decimal_places_whichever_gives_fewer() {
     assert_eq!(
-        divide(parsed("1.0"), parsed("30.0")),
-        Err(DecimalError::ScaleAboveLimit)
+        shown(divide(parsed("1.0"), parsed("3000.0"))),
+        "0.0003333333333333333333333333"
     );
+    assert_eq!(
+        shown(divide(parsed("1.0"), parsed("30.0"))),
+        "0.0333333333333333333333333333"
+    );
+    assert_eq!(
+        shown(divide(parsed("1.0"), parsed("3.0"))),
+        "0.3333333333333333333333333333"
+    );
+    assert_eq!(
+        shown(divide(parsed("1.0"), parsed("300000000000000000000.0"))),
+        "0.0000000000000000000033333333"
+    );
+}
+
+#[test]
+fn an_exact_result_needing_a_scale_above_28_does_not_fit() {
     assert_eq!(
         multiply(parsed("0.0000000000000000000000000001"), parsed("0.5")),
         Err(DecimalError::ScaleAboveLimit)
