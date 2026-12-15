@@ -14,6 +14,7 @@ struct Outcome {
     program: Program,
     typed: tero_types::TypedProgram,
     rules: Vec<String>,
+    defs: Vec<(String, tero_resolve::DefId)>,
 }
 
 fn check_tests(body: &str) -> Outcome {
@@ -62,11 +63,17 @@ fn check_tests(body: &str) -> Outcome {
                 .map_or("none".to_string(), |rule| rule.to_string())
         })
         .collect();
+    let defs = resolved
+        .defs
+        .iter()
+        .map(|def| (def.name.clone(), def.id))
+        .collect();
     Outcome {
         sources,
         program,
         typed,
         rules,
+        defs,
     }
 }
 
@@ -171,4 +178,103 @@ fn a_wrong_argument_is_reported_and_the_rest_of_the_test_keeps_its_facts() {
     );
     assert_eq!(outcome.rules, ["[types.literal.type]"]);
     assert_fact(&outcome, "later", |builtins| builtins.int);
+}
+
+const FAILING: &str = "type Broken =\n  | Broken;\n\nfails Broken\nfn explode() -> Unit {\n  fail Broken.Broken;\n}\n\nfails Broken\nfn risky() -> Int {\n  fail Broken.Broken;\n}\n\n";
+
+fn body_failures(outcome: &Outcome, name: &str) -> usize {
+    let (_, def) = outcome
+        .defs
+        .iter()
+        .find(|(found, _)| found == name)
+        .unwrap_or_else(|| panic!("no definition is named {name}"));
+    outcome.typed.bodies[def].fails.len()
+}
+
+fn failing(body: &str) -> Outcome {
+    check_tests(&format!("{FAILING}{body}"))
+}
+
+#[test]
+fn a_suite_records_the_failures_of_all_its_cases() {
+    let outcome = failing(
+        "suite Subject {\n  \"first\" {\n    try Expect.equal(1i, 1i);\n  }\n  \"second\" {\n    try Expect.equal(2i, 2i);\n    try explode();\n  }\n  \"third\" {\n    try Expect.equal(3i, 3i);\n  }\n}\n",
+    );
+    assert_eq!(outcome.rules, Vec::<String>::new());
+    assert_eq!(body_failures(&outcome, "Subject"), 2);
+}
+
+#[test]
+fn a_suite_case_failure_that_is_caught_is_not_recorded() {
+    let outcome = failing(
+        "suite Subject {\n  \"first\" {\n    let _ = 1i;\n    try Expect.equal(1i, 1i);\n  }\n  \"second\" {\n    let _ = catch explode();\n    try Expect.equal(1i, 1i);\n  }\n}\n",
+    );
+    assert_eq!(outcome.rules, Vec::<String>::new());
+    assert_eq!(body_failures(&outcome, "Subject"), 1);
+}
+
+#[test]
+fn an_unmarked_call_is_reported_in_every_case_of_a_suite() {
+    let outcome = failing(
+        "suite Subject {\n  \"first\" {\n    explode();\n    try Expect.equal(1i, 1i);\n  }\n  \"second\" {\n    explode();\n    try Expect.equal(1i, 1i);\n  }\n}\n",
+    );
+    assert_eq!(
+        outcome.rules,
+        ["[failures.try.marked]", "[failures.try.marked]"]
+    );
+    assert_eq!(body_failures(&outcome, "Subject"), 2);
+}
+
+#[test]
+fn the_statements_of_two_suite_cases_are_not_counted_together() {
+    let outcome = failing(
+        "suite Subject {\n  \"first\" {\n    try explode();\n    try Expect.equal(1i, 1i);\n  }\n  \"second\" {\n    try explode();\n    try Expect.equal(1i, 1i);\n  }\n}\n",
+    );
+    assert_eq!(outcome.rules, Vec::<String>::new());
+}
+
+#[test]
+fn a_failure_in_a_check_argument_is_recorded_for_the_test() {
+    let outcome = failing("test \"subject\" {\n  check Stages(try risky(), \"one\");\n}\n");
+    assert_eq!(outcome.rules, Vec::<String>::new());
+    assert_eq!(body_failures(&outcome, "subject"), 1);
+}
+
+#[test]
+fn a_check_with_no_failing_call_records_no_failure() {
+    let outcome = failing("test \"subject\" {\n  check Stages(1i, \"one\");\n}\n");
+    assert_eq!(outcome.rules, Vec::<String>::new());
+    assert_eq!(body_failures(&outcome, "subject"), 0);
+}
+
+#[test]
+fn an_unmarked_call_in_a_check_argument_is_reported_once() {
+    let outcome = failing("test \"subject\" {\n  check Stages(risky(), \"one\");\n}\n");
+    assert_eq!(outcome.rules, ["[failures.try.marked]"]);
+    assert_eq!(body_failures(&outcome, "subject"), 1);
+}
+
+#[test]
+fn a_check_holds_one_call_that_can_fail_across_its_arguments() {
+    let outcome = failing(
+        "suite Pair(left: Int, right: Int) {\n  \"same\" {\n    try Expect.equal(left, right);\n  }\n}\n\ntest \"subject\" {\n  check Pair(try risky(), try risky());\n}\n",
+    );
+    assert_eq!(outcome.rules, ["[failures.try.one_per_statement]"]);
+}
+
+#[test]
+fn a_check_does_not_count_its_failures_with_the_next_statement() {
+    let outcome =
+        failing("test \"subject\" {\n  check Stages(try risky(), \"one\");\n  try explode();\n}\n");
+    assert_eq!(outcome.rules, Vec::<String>::new());
+    assert_eq!(body_failures(&outcome, "subject"), 1);
+}
+
+#[test]
+fn a_check_in_a_suite_case_records_its_argument_failures_for_the_suite() {
+    let outcome = failing(
+        "suite Subject(label: String) {\n  \"first\" {\n    check Stages(try risky(), label);\n  }\n  \"second\" {\n    check Stages(1i, label);\n    try explode();\n  }\n}\n",
+    );
+    assert_eq!(outcome.rules, Vec::<String>::new());
+    assert_eq!(body_failures(&outcome, "Subject"), 1);
 }

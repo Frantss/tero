@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use tero_ast::Item;
+use tero_ast::{Item, TestBody};
 use tero_base::Diagnostics;
 use tero_resolve::DefId;
 use tero_types::{Builtins, CatchError, CatchInfo, Ty, TyId, TypeTable, TypedProgram};
@@ -100,20 +100,36 @@ fn bodies(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Vec<(DefId, BTreeSet<TyId
                 facts.push((def, fails));
             }
             Item::Test(test) => {
-                let mut walker = Walker::new(ctx, diagnostics, Boundary::Body, def);
-                walker.test_body(&test.body);
-                let fails = walker
-                    .take_outcome()
-                    .sites
-                    .iter()
-                    .map(|site| site.ty)
-                    .collect();
+                let fails = test_body_failures(ctx, diagnostics, def, &test.body);
+                facts.push((def, fails));
+            }
+            Item::Suite(suite) => {
+                let mut fails = BTreeSet::new();
+                for case in &suite.cases {
+                    fails.extend(test_body_failures(ctx, diagnostics, def, &case.body));
+                }
                 facts.push((def, fails));
             }
             _ => {}
         }
     }
     facts
+}
+
+fn test_body_failures(
+    ctx: &Ctx,
+    diagnostics: &mut Diagnostics,
+    def: DefId,
+    body: &TestBody,
+) -> BTreeSet<TyId> {
+    let mut walker = Walker::new(ctx, diagnostics, Boundary::Body, def);
+    walker.test_body(body);
+    walker
+        .take_outcome()
+        .sites
+        .iter()
+        .map(|site| site.ty)
+        .collect()
 }
 
 pub fn catch_result(

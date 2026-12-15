@@ -685,7 +685,7 @@ categories = ["library.prelude", "failures"]
 
 [[unit]]
 target = "tero_check/suite_checks"
-categories = ["types.expressions"]
+categories = ["types.expressions", "failures"]
 
 [[unit]]
 target = "tero_library/callbacks"
@@ -714,6 +714,10 @@ categories = ["failures"]
 [[unit]]
 target = "tero_driver/test_forms"
 categories = ["types.expressions"]
+
+[[unit]]
+target = "tero_driver/suite_failures"
+categories = ["failures"]
 
 [[unit]]
 target = "tero_driver/plain_tests"
@@ -1494,6 +1498,10 @@ tags = ["correctness", "diagnostics"]
 
 [[kind]]
 target = "tero_driver/test_forms"
+tags = ["correctness", "diagnostics"]
+
+[[kind]]
+target = "tero_driver/suite_failures"
 tags = ["correctness", "diagnostics"]
 
 [[kind]]

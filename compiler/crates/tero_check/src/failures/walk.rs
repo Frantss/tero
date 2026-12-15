@@ -1,4 +1,6 @@
-use tero_ast::{Block, Body, Expr, ExprKind, LetStmt, Stmt, TestBody, TestStmt, WithClause};
+use tero_ast::{
+    Block, Body, CheckArg, CheckStmt, Expr, ExprKind, LetStmt, Stmt, TestBody, TestStmt, WithClause,
+};
 use tero_base::{Diagnostic, Diagnostics, Span};
 use tero_resolve::DefId;
 use tero_types::{CallInfo, CallTarget, Ty, TyId};
@@ -82,10 +84,22 @@ impl<'c, 'a> Walker<'c, 'a> {
 
     pub fn test_body(&mut self, body: &TestBody) {
         for statement in &body.statements {
-            if let TestStmt::Stmt(stmt) = statement {
-                self.statement(stmt);
+            match statement {
+                TestStmt::Stmt(stmt) => self.statement(stmt),
+                TestStmt::Check(check) => self.check_statement(check),
             }
         }
+    }
+
+    fn check_statement(&mut self, check: &CheckStmt) {
+        let saved = std::mem::take(&mut self.counted);
+        for argument in &check.args {
+            if let CheckArg::Value(value) = argument {
+                self.expr(value, Flow::default());
+            }
+        }
+        self.finish_statement();
+        self.counted = saved;
     }
 
     pub fn let_statement(&mut self, binding: &LetStmt) {
