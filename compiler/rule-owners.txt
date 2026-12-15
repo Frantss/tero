@@ -368,6 +368,7 @@ memory.defect.memory T10 M2
 host.reach.capability T7 M2
 host.reach.foreign T7 M2
 host.clock.exact_duration T13 M3
+host.run.stalled T13 M3
 host.entry.main T7 M1
 host.entry.real_handlers T7 M1
 host.entry.exit_code T10 M1

@@ -68,7 +68,6 @@ type RunEnd =
   | { kind: "exit"; code: number }
   | { kind: "defect"; defect: { rule: string; site: Site | null } }
   | { kind: "stopped" }
-  | { kind: "stalled" }
   | { kind: "error"; message: string };
 interface Site { path: string; line: number; column: number }
 ```
@@ -86,7 +85,7 @@ An uncaught failure of main is the emitter's literal-form stderr output and exit
 overflow maps to [functions.recursion.stack] without a position. Other traps,
 invalid modules, loading errors, and runtime internal errors are `error`, not
 language defects. M3 host waiting is not implemented; an Idle status reports an
-error. Stalled has its own result, not an invented defect.
+error. A stalled program is the defect [host.run.stalled], with no position.
 
 Each compiler owns one worker and runs one compilation at a time; later
 requests wait in order. A trap or panic inside the compiler, a failed compiler

@@ -29,10 +29,10 @@ fn generated_table_matches_the_reference() {
 
 #[test]
 fn table_counts_match_the_index_rows() {
-    assert_eq!(RULES.len(), 992);
+    assert_eq!(RULES.len(), 993);
     let count = |status| RULES.iter().filter(|rule| rule.status == status).count();
     assert_eq!(count(Status::Approved), 529);
-    assert_eq!(count(Status::Provisional), 260);
+    assert_eq!(count(Status::Provisional), 261);
     assert_eq!(count(Status::Draft), 125);
     assert_eq!(count(Status::Open), 78);
 }

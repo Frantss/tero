@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 422 rules that a program can break, so that each one gets a diagnostic: 387 compile errors and 35 defects at run time. By status, 255 are Approved, 90 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 424 rules that a program can break, so that each one gets a diagnostic: 388 compile errors and 36 defects at run time. By status, 255 are Approved, 92 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -447,6 +447,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [host.reach.capability] | Approved | compile error | Files, network, database, clock, random, environment, arguments and console must be reached only through capabilities |
 | [host.reach.foreign] | Approved | compile error | C or JavaScript libraries must be reached only through host-provided capabilities, never called directly |
 | [host.clock.exact_duration] | Draft | defect | A duration given to Clock.wait, a machine timer or Tasks.within must have no years, months, weeks or days |
+| [host.run.stalled] | Provisional | defect | A program with no ready task, no host operation and no timer that hasn't returned from main stops with a defect |
 | [host.entry.main] | Approved | compile error | The entry point must be `fn main() -> ExitCode` with no parameters |
 | [host.entry.real_handlers] | Approved | compile error | Host handlers may be put in place only in `main`; doing so in any other function is a compile error |
 | [host.entry.exit_code] | Provisional | defect | ExitCode.Failure must have a code from 1 to 255 |

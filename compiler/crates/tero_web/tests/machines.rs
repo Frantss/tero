@@ -432,3 +432,45 @@ fn done_gives_a_final_snapshot_that_a_function_can_name() {
     assert_eq!(run.stderr, "");
     assert_eq!(run.end, exit_line(0));
 }
+
+const STALLED: &str = r#"from "@tero/host" import { Console, native_console };
+
+type Event =
+  | Go;
+
+machine Waiting() -> Machine<Unit, Event, Never> {
+  start state Idle {
+    on Event.Go => Over;
+  }
+
+  final state Over;
+}
+
+needs Waiting
+fn wait_for(waiting: Address<Waiting>) -> String {
+  let ended = Waiting.done(waiting);
+  let _ = ended;
+  return "ended";
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with Waiting.run();
+  let waiting = Waiting.start();
+  Console.print("waiting");
+  Console.print(wait_for(waiting));
+  return ExitCode.Success;
+}
+"#;
+
+#[test]
+fn a_program_that_waits_for_ever_is_a_defect_citing_host_run_stalled() {
+    let mut project = program("hello");
+    project.insert("app/main.tero", STALLED);
+    let run = run_everywhere("stalled", &compile_valid(&project));
+    assert_eq!(run.stdout, "waiting\n", "[host.run.stalled]");
+    assert_eq!(
+        run.end,
+        r#"{"event":"defect","end":{"kind":"defect","defect":{"rule":"host.run.stalled","site":null}}}"#
+    );
+}

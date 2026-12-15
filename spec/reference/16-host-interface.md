@@ -194,6 +194,8 @@ Status: Open.
 
 [host.defect.response] **Open.** What the host's server sends to the client of a request that a defect stopped.
 
+[host.run.stalled] **Provisional.** A program that has no ready task, no pending host operation and no timer, while `main` hasn't returned, can never run again: it has stalled. A stalled program is a defect that cites this rule, and it shows the position of the wait that `main` is blocked in, when the implementation knows it.
+
 ## 16.4 Tests and fakes
 
 Status: Approved.

@@ -620,10 +620,11 @@ pub enum RuntimeRule {
     SameMoment = 11,
     AlreadyEnded = 12,
     OtherRegion = 13,
+    Stalled = 14,
 }
 
 impl RuntimeRule {
-    pub const ALL: [RuntimeRule; 14] = [
+    pub const ALL: [RuntimeRule; 15] = [
         RuntimeRule::Memory,
         RuntimeRule::RecursionStack,
         RuntimeRule::Overflow,
@@ -638,6 +639,7 @@ impl RuntimeRule {
         RuntimeRule::SameMoment,
         RuntimeRule::AlreadyEnded,
         RuntimeRule::OtherRegion,
+        RuntimeRule::Stalled,
     ];
 
     pub const fn id(self) -> &'static str {
@@ -654,6 +656,7 @@ impl RuntimeRule {
             RuntimeRule::SameMoment => "machines.after.same_moment",
             RuntimeRule::AlreadyEnded => "machines.done.already_ended",
             RuntimeRule::OtherRegion => "machines.capability.other_region",
+            RuntimeRule::Stalled => "host.run.stalled",
             RuntimeRule::ClockNotPositive => "host.clock.not_positive",
             RuntimeRule::ExactDuration => "host.clock.exact_duration",
         }

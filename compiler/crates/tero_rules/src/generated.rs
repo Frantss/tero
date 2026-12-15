@@ -1,6 +1,6 @@
 use crate::{Kind, RuleInfo, Status};
 
-pub const RULE_COUNT: usize = 992;
+pub const RULE_COUNT: usize = 993;
 
 pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "intro.principles.rank", status: Status::Approved, kind: Kind::Uncatalogued, section: "1.5 Principles" },
@@ -760,6 +760,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "host.entry.requests", status: Status::Approved, kind: Kind::Uncatalogued, section: "16.2 Entry point" },
     RuleInfo { id: "host.defect.request", status: Status::Approved, kind: Kind::Uncatalogued, section: "16.3 Defects at the host boundary" },
     RuleInfo { id: "host.defect.response", status: Status::Open, kind: Kind::Uncatalogued, section: "16.3 Defects at the host boundary" },
+    RuleInfo { id: "host.run.stalled", status: Status::Provisional, kind: Kind::Defect, section: "16.3 Defects at the host boundary" },
     RuleInfo { id: "host.boundary.validation", status: Status::Open, kind: Kind::Uncatalogued, section: "16.5 Data at the boundary" },
     RuleInfo { id: "host.boundary.formats", status: Status::Provisional, kind: Kind::Uncatalogued, section: "16.5 Data at the boundary" },
     RuleInfo { id: "host.cancel.signal", status: Status::Open, kind: Kind::Uncatalogued, section: "16.6 Cancellation from outside" },
@@ -1348,20 +1349,20 @@ pub mod host {
     pub const TARGET: crate::RuleId = crate::RuleId::from_index(733);
     pub const WASM: crate::RuleId = crate::RuleId::from_index(743);
     pub mod args {
-        pub const FAKE: crate::RuleId = crate::RuleId::from_index(947);
-        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(944);
+        pub const FAKE: crate::RuleId = crate::RuleId::from_index(948);
+        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(945);
     }
     pub mod boundary {
-        pub const FORMATS: crate::RuleId = crate::RuleId::from_index(758);
-        pub const VALIDATION: crate::RuleId = crate::RuleId::from_index(757);
+        pub const FORMATS: crate::RuleId = crate::RuleId::from_index(759);
+        pub const VALIDATION: crate::RuleId = crate::RuleId::from_index(758);
     }
     pub mod bytes {
-        pub const FUNCTIONS: crate::RuleId = crate::RuleId::from_index(975);
-        pub const INTEGERS: crate::RuleId = crate::RuleId::from_index(976);
-        pub const TYPE: crate::RuleId = crate::RuleId::from_index(974);
+        pub const FUNCTIONS: crate::RuleId = crate::RuleId::from_index(976);
+        pub const INTEGERS: crate::RuleId = crate::RuleId::from_index(977);
+        pub const TYPE: crate::RuleId = crate::RuleId::from_index(975);
     }
     pub mod cancel {
-        pub const SIGNAL: crate::RuleId = crate::RuleId::from_index(759);
+        pub const SIGNAL: crate::RuleId = crate::RuleId::from_index(760);
     }
     pub mod capability {
         pub const MODULE: crate::RuleId = crate::RuleId::from_index(735);
@@ -1377,10 +1378,10 @@ pub mod host {
         pub const ZONE: crate::RuleId = crate::RuleId::from_index(738);
     }
     pub mod console {
-        pub const FAKE: crate::RuleId = crate::RuleId::from_index(943);
-        pub const NO_FAIL: crate::RuleId = crate::RuleId::from_index(941);
-        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(940);
-        pub const READ_LINE: crate::RuleId = crate::RuleId::from_index(942);
+        pub const FAKE: crate::RuleId = crate::RuleId::from_index(944);
+        pub const NO_FAIL: crate::RuleId = crate::RuleId::from_index(942);
+        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(941);
+        pub const READ_LINE: crate::RuleId = crate::RuleId::from_index(943);
     }
     pub mod defect {
         pub const REQUEST: crate::RuleId = crate::RuleId::from_index(755);
@@ -1400,99 +1401,102 @@ pub mod host {
         pub const SIGNATURE: crate::RuleId = crate::RuleId::from_index(747);
     }
     pub mod env {
-        pub const NO_SET: crate::RuleId = crate::RuleId::from_index(946);
-        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(945);
+        pub const NO_SET: crate::RuleId = crate::RuleId::from_index(947);
+        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(946);
     }
     pub mod fake {
-        pub const HANDLERS: crate::RuleId = crate::RuleId::from_index(937);
+        pub const HANDLERS: crate::RuleId = crate::RuleId::from_index(938);
     }
     pub mod fs {
-        pub const DIRECTORIES: crate::RuleId = crate::RuleId::from_index(955);
-        pub const FAKE: crate::RuleId = crate::RuleId::from_index(956);
-        pub const HANDLES: crate::RuleId = crate::RuleId::from_index(953);
-        pub const INFO: crate::RuleId = crate::RuleId::from_index(954);
-        pub const LINES: crate::RuleId = crate::RuleId::from_index(951);
-        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(948);
-        pub const PATHS: crate::RuleId = crate::RuleId::from_index(949);
-        pub const TEXT: crate::RuleId = crate::RuleId::from_index(950);
-        pub const WRITE_HANDLES: crate::RuleId = crate::RuleId::from_index(952);
+        pub const DIRECTORIES: crate::RuleId = crate::RuleId::from_index(956);
+        pub const FAKE: crate::RuleId = crate::RuleId::from_index(957);
+        pub const HANDLES: crate::RuleId = crate::RuleId::from_index(954);
+        pub const INFO: crate::RuleId = crate::RuleId::from_index(955);
+        pub const LINES: crate::RuleId = crate::RuleId::from_index(952);
+        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(949);
+        pub const PATHS: crate::RuleId = crate::RuleId::from_index(950);
+        pub const TEXT: crate::RuleId = crate::RuleId::from_index(951);
+        pub const WRITE_HANDLES: crate::RuleId = crate::RuleId::from_index(953);
     }
     pub mod http {
-        pub const CLIENT: crate::RuleId = crate::RuleId::from_index(962);
-        pub const FAKE: crate::RuleId = crate::RuleId::from_index(966);
-        pub const HEADERS: crate::RuleId = crate::RuleId::from_index(960);
-        pub const MODULE: crate::RuleId = crate::RuleId::from_index(957);
-        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(958);
-        pub const REQUEST: crate::RuleId = crate::RuleId::from_index(961);
-        pub const SERVE: crate::RuleId = crate::RuleId::from_index(964);
-        pub const STATUS: crate::RuleId = crate::RuleId::from_index(959);
-        pub const TIME_LIMIT: crate::RuleId = crate::RuleId::from_index(963);
-        pub const URL: crate::RuleId = crate::RuleId::from_index(965);
+        pub const CLIENT: crate::RuleId = crate::RuleId::from_index(963);
+        pub const FAKE: crate::RuleId = crate::RuleId::from_index(967);
+        pub const HEADERS: crate::RuleId = crate::RuleId::from_index(961);
+        pub const MODULE: crate::RuleId = crate::RuleId::from_index(958);
+        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(959);
+        pub const REQUEST: crate::RuleId = crate::RuleId::from_index(962);
+        pub const SERVE: crate::RuleId = crate::RuleId::from_index(965);
+        pub const STATUS: crate::RuleId = crate::RuleId::from_index(960);
+        pub const TIME_LIMIT: crate::RuleId = crate::RuleId::from_index(964);
+        pub const URL: crate::RuleId = crate::RuleId::from_index(966);
     }
     pub mod module {
-        pub const CONTENTS: crate::RuleId = crate::RuleId::from_index(935);
+        pub const CONTENTS: crate::RuleId = crate::RuleId::from_index(936);
     }
     pub mod native {
-        pub const HANDLERS: crate::RuleId = crate::RuleId::from_index(936);
+        pub const HANDLERS: crate::RuleId = crate::RuleId::from_index(937);
     }
     pub mod net {
-        pub const FAKE: crate::RuleId = crate::RuleId::from_index(973);
-        pub const HANDLES: crate::RuleId = crate::RuleId::from_index(969);
-        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(968);
-        pub const PURPOSE: crate::RuleId = crate::RuleId::from_index(967);
-        pub const RECEIVE: crate::RuleId = crate::RuleId::from_index(971);
-        pub const SERVER: crate::RuleId = crate::RuleId::from_index(972);
-        pub const TLS: crate::RuleId = crate::RuleId::from_index(970);
+        pub const FAKE: crate::RuleId = crate::RuleId::from_index(974);
+        pub const HANDLES: crate::RuleId = crate::RuleId::from_index(970);
+        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(969);
+        pub const PURPOSE: crate::RuleId = crate::RuleId::from_index(968);
+        pub const RECEIVE: crate::RuleId = crate::RuleId::from_index(972);
+        pub const SERVER: crate::RuleId = crate::RuleId::from_index(973);
+        pub const TLS: crate::RuleId = crate::RuleId::from_index(971);
     }
     pub mod operation {
-        pub const GENERIC: crate::RuleId = crate::RuleId::from_index(938);
+        pub const GENERIC: crate::RuleId = crate::RuleId::from_index(939);
     }
     pub mod random {
-        pub const FAKE: crate::RuleId = crate::RuleId::from_index(980);
-        pub const NATIVE: crate::RuleId = crate::RuleId::from_index(979);
-        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(977);
-        pub const RANGE: crate::RuleId = crate::RuleId::from_index(978);
+        pub const FAKE: crate::RuleId = crate::RuleId::from_index(981);
+        pub const NATIVE: crate::RuleId = crate::RuleId::from_index(980);
+        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(978);
+        pub const RANGE: crate::RuleId = crate::RuleId::from_index(979);
     }
     pub mod reach {
         pub const CAPABILITY: crate::RuleId = crate::RuleId::from_index(731);
         pub const FOREIGN: crate::RuleId = crate::RuleId::from_index(732);
     }
+    pub mod run {
+        pub const STALLED: crate::RuleId = crate::RuleId::from_index(757);
+    }
     pub mod test {
-        pub const ANY_FAILURE: crate::RuleId = crate::RuleId::from_index(912);
-        pub const CHECKS: crate::RuleId = crate::RuleId::from_index(909);
-        pub const CHECK_PLACEMENT: crate::RuleId = crate::RuleId::from_index(919);
-        pub const CHECK_REQUIRED: crate::RuleId = crate::RuleId::from_index(907);
-        pub const CHECK_SUITE: crate::RuleId = crate::RuleId::from_index(921);
-        pub const EXPECT_API: crate::RuleId = crate::RuleId::from_index(931);
-        pub const EXPECT_FAILURE: crate::RuleId = crate::RuleId::from_index(930);
-        pub const EXPECT_ORDERED: crate::RuleId = crate::RuleId::from_index(932);
-        pub const FAILURE_SCOPE: crate::RuleId = crate::RuleId::from_index(911);
-        pub const FAKES: crate::RuleId = crate::RuleId::from_index(914);
-        pub const FAKES_REPLACE: crate::RuleId = crate::RuleId::from_index(913);
-        pub const FAKE_CLOCK: crate::RuleId = crate::RuleId::from_index(916);
-        pub const FAKE_CLOCK_FORM: crate::RuleId = crate::RuleId::from_index(917);
-        pub const FORM: crate::RuleId = crate::RuleId::from_index(903);
-        pub const FORMS: crate::RuleId = crate::RuleId::from_index(905);
-        pub const GENERATION: crate::RuleId = crate::RuleId::from_index(925);
-        pub const INTEGRATION: crate::RuleId = crate::RuleId::from_index(904);
-        pub const KINDS: crate::RuleId = crate::RuleId::from_index(902);
-        pub const MACHINES: crate::RuleId = crate::RuleId::from_index(922);
-        pub const NO_BOOL_CHECK: crate::RuleId = crate::RuleId::from_index(910);
-        pub const NO_MATCH: crate::RuleId = crate::RuleId::from_index(908);
-        pub const OUTCOMES: crate::RuleId = crate::RuleId::from_index(915);
-        pub const PRINCIPLES: crate::RuleId = crate::RuleId::from_index(901);
-        pub const PROPERTY: crate::RuleId = crate::RuleId::from_index(924);
-        pub const PROPERTY_RUNS: crate::RuleId = crate::RuleId::from_index(926);
-        pub const REAL_HANDLERS: crate::RuleId = crate::RuleId::from_index(906);
-        pub const REPORT: crate::RuleId = crate::RuleId::from_index(929);
-        pub const RUN: crate::RuleId = crate::RuleId::from_index(927);
-        pub const RUN_OPTIONS: crate::RuleId = crate::RuleId::from_index(928);
-        pub const SETTLE: crate::RuleId = crate::RuleId::from_index(923);
-        pub const SUITE: crate::RuleId = crate::RuleId::from_index(918);
-        pub const SUITE_PARAMETERS: crate::RuleId = crate::RuleId::from_index(920);
+        pub const ANY_FAILURE: crate::RuleId = crate::RuleId::from_index(913);
+        pub const CHECKS: crate::RuleId = crate::RuleId::from_index(910);
+        pub const CHECK_PLACEMENT: crate::RuleId = crate::RuleId::from_index(920);
+        pub const CHECK_REQUIRED: crate::RuleId = crate::RuleId::from_index(908);
+        pub const CHECK_SUITE: crate::RuleId = crate::RuleId::from_index(922);
+        pub const EXPECT_API: crate::RuleId = crate::RuleId::from_index(932);
+        pub const EXPECT_FAILURE: crate::RuleId = crate::RuleId::from_index(931);
+        pub const EXPECT_ORDERED: crate::RuleId = crate::RuleId::from_index(933);
+        pub const FAILURE_SCOPE: crate::RuleId = crate::RuleId::from_index(912);
+        pub const FAKES: crate::RuleId = crate::RuleId::from_index(915);
+        pub const FAKES_REPLACE: crate::RuleId = crate::RuleId::from_index(914);
+        pub const FAKE_CLOCK: crate::RuleId = crate::RuleId::from_index(917);
+        pub const FAKE_CLOCK_FORM: crate::RuleId = crate::RuleId::from_index(918);
+        pub const FORM: crate::RuleId = crate::RuleId::from_index(904);
+        pub const FORMS: crate::RuleId = crate::RuleId::from_index(906);
+        pub const GENERATION: crate::RuleId = crate::RuleId::from_index(926);
+        pub const INTEGRATION: crate::RuleId = crate::RuleId::from_index(905);
+        pub const KINDS: crate::RuleId = crate::RuleId::from_index(903);
+        pub const MACHINES: crate::RuleId = crate::RuleId::from_index(923);
+        pub const NO_BOOL_CHECK: crate::RuleId = crate::RuleId::from_index(911);
+        pub const NO_MATCH: crate::RuleId = crate::RuleId::from_index(909);
+        pub const OUTCOMES: crate::RuleId = crate::RuleId::from_index(916);
+        pub const PRINCIPLES: crate::RuleId = crate::RuleId::from_index(902);
+        pub const PROPERTY: crate::RuleId = crate::RuleId::from_index(925);
+        pub const PROPERTY_RUNS: crate::RuleId = crate::RuleId::from_index(927);
+        pub const REAL_HANDLERS: crate::RuleId = crate::RuleId::from_index(907);
+        pub const REPORT: crate::RuleId = crate::RuleId::from_index(930);
+        pub const RUN: crate::RuleId = crate::RuleId::from_index(928);
+        pub const RUN_OPTIONS: crate::RuleId = crate::RuleId::from_index(929);
+        pub const SETTLE: crate::RuleId = crate::RuleId::from_index(924);
+        pub const SUITE: crate::RuleId = crate::RuleId::from_index(919);
+        pub const SUITE_PARAMETERS: crate::RuleId = crate::RuleId::from_index(921);
     }
     pub mod text {
-        pub const INVALID_UTF8: crate::RuleId = crate::RuleId::from_index(939);
+        pub const INVALID_UTF8: crate::RuleId = crate::RuleId::from_index(940);
     }
 }
 pub mod intro {
@@ -1501,20 +1505,20 @@ pub mod intro {
     }
 }
 pub mod json {
-    pub const CODEC: crate::RuleId = crate::RuleId::from_index(986);
-    pub const ENCODE: crate::RuleId = crate::RuleId::from_index(984);
-    pub const MODULE: crate::RuleId = crate::RuleId::from_index(981);
-    pub const READ: crate::RuleId = crate::RuleId::from_index(985);
-    pub const TREE: crate::RuleId = crate::RuleId::from_index(982);
+    pub const CODEC: crate::RuleId = crate::RuleId::from_index(987);
+    pub const ENCODE: crate::RuleId = crate::RuleId::from_index(985);
+    pub const MODULE: crate::RuleId = crate::RuleId::from_index(982);
+    pub const READ: crate::RuleId = crate::RuleId::from_index(986);
+    pub const TREE: crate::RuleId = crate::RuleId::from_index(983);
     pub mod codec {
-        pub const DECODE: crate::RuleId = crate::RuleId::from_index(988);
-        pub const NO_RENAME: crate::RuleId = crate::RuleId::from_index(991);
-        pub const OPAQUE: crate::RuleId = crate::RuleId::from_index(990);
-        pub const SHAPE: crate::RuleId = crate::RuleId::from_index(987);
-        pub const UNKNOWN_FIELDS: crate::RuleId = crate::RuleId::from_index(989);
+        pub const DECODE: crate::RuleId = crate::RuleId::from_index(989);
+        pub const NO_RENAME: crate::RuleId = crate::RuleId::from_index(992);
+        pub const OPAQUE: crate::RuleId = crate::RuleId::from_index(991);
+        pub const SHAPE: crate::RuleId = crate::RuleId::from_index(988);
+        pub const UNKNOWN_FIELDS: crate::RuleId = crate::RuleId::from_index(990);
     }
     pub mod parse {
-        pub const FAILURE: crate::RuleId = crate::RuleId::from_index(983);
+        pub const FAILURE: crate::RuleId = crate::RuleId::from_index(984);
     }
 }
 pub mod lexical {
@@ -1617,8 +1621,8 @@ pub mod lexical {
 }
 pub mod library {
     pub mod standard {
-        pub const CONVENTIONS: crate::RuleId = crate::RuleId::from_index(934);
-        pub const MODULES: crate::RuleId = crate::RuleId::from_index(933);
+        pub const CONVENTIONS: crate::RuleId = crate::RuleId::from_index(935);
+        pub const MODULES: crate::RuleId = crate::RuleId::from_index(934);
     }
 }
 pub mod machines {
@@ -2079,206 +2083,206 @@ pub mod notation {
     }
 }
 pub mod prelude {
-    pub const CONTENTS: crate::RuleId = crate::RuleId::from_index(760);
-    pub const EXIT_CODE: crate::RuleId = crate::RuleId::from_index(894);
-    pub const NAME_CLASH: crate::RuleId = crate::RuleId::from_index(762);
-    pub const NO_IMPORT: crate::RuleId = crate::RuleId::from_index(761);
+    pub const CONTENTS: crate::RuleId = crate::RuleId::from_index(761);
+    pub const EXIT_CODE: crate::RuleId = crate::RuleId::from_index(895);
+    pub const NAME_CLASH: crate::RuleId = crate::RuleId::from_index(763);
+    pub const NO_IMPORT: crate::RuleId = crate::RuleId::from_index(762);
     pub mod array {
-        pub const CLAMP: crate::RuleId = crate::RuleId::from_index(823);
-        pub const EACH: crate::RuleId = crate::RuleId::from_index(827);
-        pub const EMPTY: crate::RuleId = crate::RuleId::from_index(817);
-        pub const EQUALITY: crate::RuleId = crate::RuleId::from_index(828);
-        pub const EXTREMES: crate::RuleId = crate::RuleId::from_index(833);
-        pub const FUNCTIONS: crate::RuleId = crate::RuleId::from_index(821);
-        pub const GET_SIGNATURE: crate::RuleId = crate::RuleId::from_index(816);
-        pub const GROUPS: crate::RuleId = crate::RuleId::from_index(829);
-        pub const INDEX: crate::RuleId = crate::RuleId::from_index(822);
-        pub const KEYS: crate::RuleId = crate::RuleId::from_index(830);
-        pub const MAP: crate::RuleId = crate::RuleId::from_index(818);
-        pub const RANGE: crate::RuleId = crate::RuleId::from_index(824);
-        pub const REDUCE: crate::RuleId = crate::RuleId::from_index(819);
-        pub const REDUCE_ORDER: crate::RuleId = crate::RuleId::from_index(826);
-        pub const SIGNATURES: crate::RuleId = crate::RuleId::from_index(820);
-        pub const SORT: crate::RuleId = crate::RuleId::from_index(831);
-        pub const SORT_BY: crate::RuleId = crate::RuleId::from_index(832);
-        pub const UNFOLD: crate::RuleId = crate::RuleId::from_index(825);
+        pub const CLAMP: crate::RuleId = crate::RuleId::from_index(824);
+        pub const EACH: crate::RuleId = crate::RuleId::from_index(828);
+        pub const EMPTY: crate::RuleId = crate::RuleId::from_index(818);
+        pub const EQUALITY: crate::RuleId = crate::RuleId::from_index(829);
+        pub const EXTREMES: crate::RuleId = crate::RuleId::from_index(834);
+        pub const FUNCTIONS: crate::RuleId = crate::RuleId::from_index(822);
+        pub const GET_SIGNATURE: crate::RuleId = crate::RuleId::from_index(817);
+        pub const GROUPS: crate::RuleId = crate::RuleId::from_index(830);
+        pub const INDEX: crate::RuleId = crate::RuleId::from_index(823);
+        pub const KEYS: crate::RuleId = crate::RuleId::from_index(831);
+        pub const MAP: crate::RuleId = crate::RuleId::from_index(819);
+        pub const RANGE: crate::RuleId = crate::RuleId::from_index(825);
+        pub const REDUCE: crate::RuleId = crate::RuleId::from_index(820);
+        pub const REDUCE_ORDER: crate::RuleId = crate::RuleId::from_index(827);
+        pub const SIGNATURES: crate::RuleId = crate::RuleId::from_index(821);
+        pub const SORT: crate::RuleId = crate::RuleId::from_index(832);
+        pub const SORT_BY: crate::RuleId = crate::RuleId::from_index(833);
+        pub const UNFOLD: crate::RuleId = crate::RuleId::from_index(826);
     }
     pub mod bool {
-        pub const PARSE: crate::RuleId = crate::RuleId::from_index(773);
+        pub const PARSE: crate::RuleId = crate::RuleId::from_index(774);
     }
     pub mod build {
-        pub const MODULE: crate::RuleId = crate::RuleId::from_index(899);
-        pub const TYPES: crate::RuleId = crate::RuleId::from_index(900);
+        pub const MODULE: crate::RuleId = crate::RuleId::from_index(900);
+        pub const TYPES: crate::RuleId = crate::RuleId::from_index(901);
     }
     pub mod date {
-        pub const ADD: crate::RuleId = crate::RuleId::from_index(868);
-        pub const FIELDS: crate::RuleId = crate::RuleId::from_index(871);
-        pub const MORE: crate::RuleId = crate::RuleId::from_index(873);
-        pub const MORE_FIELDS: crate::RuleId = crate::RuleId::from_index(872);
-        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(867);
-        pub const TO_ZONED: crate::RuleId = crate::RuleId::from_index(870);
-        pub const UNTIL: crate::RuleId = crate::RuleId::from_index(869);
+        pub const ADD: crate::RuleId = crate::RuleId::from_index(869);
+        pub const FIELDS: crate::RuleId = crate::RuleId::from_index(872);
+        pub const MORE: crate::RuleId = crate::RuleId::from_index(874);
+        pub const MORE_FIELDS: crate::RuleId = crate::RuleId::from_index(873);
+        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(868);
+        pub const TO_ZONED: crate::RuleId = crate::RuleId::from_index(871);
+        pub const UNTIL: crate::RuleId = crate::RuleId::from_index(870);
     }
     pub mod date_time {
-        pub const FIELDS: crate::RuleId = crate::RuleId::from_index(877);
-        pub const MORE: crate::RuleId = crate::RuleId::from_index(878);
-        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(876);
+        pub const FIELDS: crate::RuleId = crate::RuleId::from_index(878);
+        pub const MORE: crate::RuleId = crate::RuleId::from_index(879);
+        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(877);
     }
     pub mod decimal {
-        pub const COMPARE: crate::RuleId = crate::RuleId::from_index(792);
-        pub const CONVERT: crate::RuleId = crate::RuleId::from_index(793);
-        pub const EMPTY: crate::RuleId = crate::RuleId::from_index(796);
-        pub const POWER: crate::RuleId = crate::RuleId::from_index(795);
-        pub const ROUND: crate::RuleId = crate::RuleId::from_index(791);
-        pub const SCALE: crate::RuleId = crate::RuleId::from_index(794);
-        pub const TEXT: crate::RuleId = crate::RuleId::from_index(790);
+        pub const COMPARE: crate::RuleId = crate::RuleId::from_index(793);
+        pub const CONVERT: crate::RuleId = crate::RuleId::from_index(794);
+        pub const EMPTY: crate::RuleId = crate::RuleId::from_index(797);
+        pub const POWER: crate::RuleId = crate::RuleId::from_index(796);
+        pub const ROUND: crate::RuleId = crate::RuleId::from_index(792);
+        pub const SCALE: crate::RuleId = crate::RuleId::from_index(795);
+        pub const TEXT: crate::RuleId = crate::RuleId::from_index(791);
     }
     pub mod duration {
-        pub const ADD: crate::RuleId = crate::RuleId::from_index(864);
-        pub const FIELDS: crate::RuleId = crate::RuleId::from_index(865);
-        pub const MORE: crate::RuleId = crate::RuleId::from_index(866);
-        pub const UNITS: crate::RuleId = crate::RuleId::from_index(863);
+        pub const ADD: crate::RuleId = crate::RuleId::from_index(865);
+        pub const FIELDS: crate::RuleId = crate::RuleId::from_index(866);
+        pub const MORE: crate::RuleId = crate::RuleId::from_index(867);
+        pub const UNITS: crate::RuleId = crate::RuleId::from_index(864);
     }
     pub mod exit_code {
-        pub const FUNCTIONS: crate::RuleId = crate::RuleId::from_index(895);
+        pub const FUNCTIONS: crate::RuleId = crate::RuleId::from_index(896);
     }
     pub mod float {
-        pub const AGGREGATE: crate::RuleId = crate::RuleId::from_index(789);
-        pub const COMPARE: crate::RuleId = crate::RuleId::from_index(787);
-        pub const CONVERT: crate::RuleId = crate::RuleId::from_index(788);
-        pub const IEEE: crate::RuleId = crate::RuleId::from_index(783);
-        pub const ROUND: crate::RuleId = crate::RuleId::from_index(786);
-        pub const TEXT: crate::RuleId = crate::RuleId::from_index(784);
-        pub const TO_FIXED: crate::RuleId = crate::RuleId::from_index(785);
+        pub const AGGREGATE: crate::RuleId = crate::RuleId::from_index(790);
+        pub const COMPARE: crate::RuleId = crate::RuleId::from_index(788);
+        pub const CONVERT: crate::RuleId = crate::RuleId::from_index(789);
+        pub const IEEE: crate::RuleId = crate::RuleId::from_index(784);
+        pub const ROUND: crate::RuleId = crate::RuleId::from_index(787);
+        pub const TEXT: crate::RuleId = crate::RuleId::from_index(785);
+        pub const TO_FIXED: crate::RuleId = crate::RuleId::from_index(786);
     }
     pub mod instant {
-        pub const ADD: crate::RuleId = crate::RuleId::from_index(887);
-        pub const MORE: crate::RuleId = crate::RuleId::from_index(889);
-        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(886);
-        pub const UNTIL: crate::RuleId = crate::RuleId::from_index(888);
+        pub const ADD: crate::RuleId = crate::RuleId::from_index(888);
+        pub const MORE: crate::RuleId = crate::RuleId::from_index(890);
+        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(887);
+        pub const UNTIL: crate::RuleId = crate::RuleId::from_index(889);
     }
     pub mod int {
-        pub const BITS: crate::RuleId = crate::RuleId::from_index(779);
-        pub const CHECKED: crate::RuleId = crate::RuleId::from_index(780);
-        pub const DEFECTS: crate::RuleId = crate::RuleId::from_index(778);
-        pub const DIVISION: crate::RuleId = crate::RuleId::from_index(777);
-        pub const EMPTY: crate::RuleId = crate::RuleId::from_index(782);
-        pub const GCD: crate::RuleId = crate::RuleId::from_index(781);
-        pub const PARSE: crate::RuleId = crate::RuleId::from_index(775);
-        pub const RADIX: crate::RuleId = crate::RuleId::from_index(776);
-        pub const REMAINDER_DIVISOR: crate::RuleId = crate::RuleId::from_index(774);
+        pub const BITS: crate::RuleId = crate::RuleId::from_index(780);
+        pub const CHECKED: crate::RuleId = crate::RuleId::from_index(781);
+        pub const DEFECTS: crate::RuleId = crate::RuleId::from_index(779);
+        pub const DIVISION: crate::RuleId = crate::RuleId::from_index(778);
+        pub const EMPTY: crate::RuleId = crate::RuleId::from_index(783);
+        pub const GCD: crate::RuleId = crate::RuleId::from_index(782);
+        pub const PARSE: crate::RuleId = crate::RuleId::from_index(776);
+        pub const RADIX: crate::RuleId = crate::RuleId::from_index(777);
+        pub const REMAINDER_DIVISOR: crate::RuleId = crate::RuleId::from_index(775);
     }
     pub mod library {
-        pub const EAGER: crate::RuleId = crate::RuleId::from_index(767);
-        pub const FUNCTION_VALUES: crate::RuleId = crate::RuleId::from_index(766);
-        pub const NAMESPACE: crate::RuleId = crate::RuleId::from_index(763);
-        pub const OUT_OF_RANGE: crate::RuleId = crate::RuleId::from_index(768);
-        pub const TABLES: crate::RuleId = crate::RuleId::from_index(764);
-        pub const TIERS: crate::RuleId = crate::RuleId::from_index(765);
+        pub const EAGER: crate::RuleId = crate::RuleId::from_index(768);
+        pub const FUNCTION_VALUES: crate::RuleId = crate::RuleId::from_index(767);
+        pub const NAMESPACE: crate::RuleId = crate::RuleId::from_index(764);
+        pub const OUT_OF_RANGE: crate::RuleId = crate::RuleId::from_index(769);
+        pub const TABLES: crate::RuleId = crate::RuleId::from_index(765);
+        pub const TIERS: crate::RuleId = crate::RuleId::from_index(766);
     }
     pub mod machine {
-        pub const TYPE: crate::RuleId = crate::RuleId::from_index(896);
+        pub const TYPE: crate::RuleId = crate::RuleId::from_index(897);
     }
     pub mod machine_values {
-        pub const FUNCTIONS: crate::RuleId = crate::RuleId::from_index(897);
+        pub const FUNCTIONS: crate::RuleId = crate::RuleId::from_index(898);
     }
     pub mod map {
-        pub const EMPTY: crate::RuleId = crate::RuleId::from_index(834);
-        pub const FUNCTIONS: crate::RuleId = crate::RuleId::from_index(835);
-        pub const MERGE: crate::RuleId = crate::RuleId::from_index(838);
-        pub const ORDER: crate::RuleId = crate::RuleId::from_index(836);
-        pub const UPDATE: crate::RuleId = crate::RuleId::from_index(837);
+        pub const EMPTY: crate::RuleId = crate::RuleId::from_index(835);
+        pub const FUNCTIONS: crate::RuleId = crate::RuleId::from_index(836);
+        pub const MERGE: crate::RuleId = crate::RuleId::from_index(839);
+        pub const ORDER: crate::RuleId = crate::RuleId::from_index(837);
+        pub const UPDATE: crate::RuleId = crate::RuleId::from_index(838);
     }
     pub mod month_day {
-        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(891);
+        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(892);
     }
     pub mod nonzero {
-        pub const SIGNATURE: crate::RuleId = crate::RuleId::from_index(845);
-        pub const VALUE: crate::RuleId = crate::RuleId::from_index(846);
+        pub const SIGNATURE: crate::RuleId = crate::RuleId::from_index(846);
+        pub const VALUE: crate::RuleId = crate::RuleId::from_index(847);
     }
     pub mod number {
-        pub const AGGREGATE: crate::RuleId = crate::RuleId::from_index(771);
-        pub const CLAMP: crate::RuleId = crate::RuleId::from_index(772);
-        pub const CONVERT: crate::RuleId = crate::RuleId::from_index(769);
-        pub const TEXT: crate::RuleId = crate::RuleId::from_index(770);
+        pub const AGGREGATE: crate::RuleId = crate::RuleId::from_index(772);
+        pub const CLAMP: crate::RuleId = crate::RuleId::from_index(773);
+        pub const CONVERT: crate::RuleId = crate::RuleId::from_index(770);
+        pub const TEXT: crate::RuleId = crate::RuleId::from_index(771);
     }
     pub mod option {
-        pub const ALL: crate::RuleId = crate::RuleId::from_index(812);
-        pub const FUNCTIONS: crate::RuleId = crate::RuleId::from_index(810);
-        pub const NO_EXPECT: crate::RuleId = crate::RuleId::from_index(811);
+        pub const ALL: crate::RuleId = crate::RuleId::from_index(813);
+        pub const FUNCTIONS: crate::RuleId = crate::RuleId::from_index(811);
+        pub const NO_EXPECT: crate::RuleId = crate::RuleId::from_index(812);
     }
     pub mod ordering {
-        pub const COMPARE: crate::RuleId = crate::RuleId::from_index(842);
-        pub const COMPARE_FUNCTIONS: crate::RuleId = crate::RuleId::from_index(843);
-        pub const TYPE: crate::RuleId = crate::RuleId::from_index(841);
+        pub const COMPARE: crate::RuleId = crate::RuleId::from_index(843);
+        pub const COMPARE_FUNCTIONS: crate::RuleId = crate::RuleId::from_index(844);
+        pub const TYPE: crate::RuleId = crate::RuleId::from_index(842);
     }
     pub mod records {
-        pub const TUPLES: crate::RuleId = crate::RuleId::from_index(844);
+        pub const TUPLES: crate::RuleId = crate::RuleId::from_index(845);
     }
     pub mod result {
-        pub const ALL: crate::RuleId = crate::RuleId::from_index(813);
-        pub const OR_FAIL: crate::RuleId = crate::RuleId::from_index(814);
-        pub const PARTITION: crate::RuleId = crate::RuleId::from_index(815);
+        pub const ALL: crate::RuleId = crate::RuleId::from_index(814);
+        pub const OR_FAIL: crate::RuleId = crate::RuleId::from_index(815);
+        pub const PARTITION: crate::RuleId = crate::RuleId::from_index(816);
     }
     pub mod set {
-        pub const FUNCTIONS: crate::RuleId = crate::RuleId::from_index(839);
-        pub const ORDER: crate::RuleId = crate::RuleId::from_index(840);
+        pub const FUNCTIONS: crate::RuleId = crate::RuleId::from_index(840);
+        pub const ORDER: crate::RuleId = crate::RuleId::from_index(841);
     }
     pub mod string {
-        pub const CASE: crate::RuleId = crate::RuleId::from_index(802);
-        pub const CHARACTER: crate::RuleId = crate::RuleId::from_index(799);
-        pub const CLASSES: crate::RuleId = crate::RuleId::from_index(807);
-        pub const CODE_POINTS: crate::RuleId = crate::RuleId::from_index(798);
-        pub const EMPTY_PART: crate::RuleId = crate::RuleId::from_index(804);
-        pub const FUNCTIONS: crate::RuleId = crate::RuleId::from_index(797);
-        pub const ORDER: crate::RuleId = crate::RuleId::from_index(801);
-        pub const PAD: crate::RuleId = crate::RuleId::from_index(808);
-        pub const RANGES: crate::RuleId = crate::RuleId::from_index(803);
-        pub const SCALAR: crate::RuleId = crate::RuleId::from_index(800);
-        pub const SPLIT: crate::RuleId = crate::RuleId::from_index(805);
-        pub const UNICODE: crate::RuleId = crate::RuleId::from_index(809);
-        pub const WHITE_SPACE: crate::RuleId = crate::RuleId::from_index(806);
+        pub const CASE: crate::RuleId = crate::RuleId::from_index(803);
+        pub const CHARACTER: crate::RuleId = crate::RuleId::from_index(800);
+        pub const CLASSES: crate::RuleId = crate::RuleId::from_index(808);
+        pub const CODE_POINTS: crate::RuleId = crate::RuleId::from_index(799);
+        pub const EMPTY_PART: crate::RuleId = crate::RuleId::from_index(805);
+        pub const FUNCTIONS: crate::RuleId = crate::RuleId::from_index(798);
+        pub const ORDER: crate::RuleId = crate::RuleId::from_index(802);
+        pub const PAD: crate::RuleId = crate::RuleId::from_index(809);
+        pub const RANGES: crate::RuleId = crate::RuleId::from_index(804);
+        pub const SCALAR: crate::RuleId = crate::RuleId::from_index(801);
+        pub const SPLIT: crate::RuleId = crate::RuleId::from_index(806);
+        pub const UNICODE: crate::RuleId = crate::RuleId::from_index(810);
+        pub const WHITE_SPACE: crate::RuleId = crate::RuleId::from_index(807);
     }
     pub mod tasks {
-        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(898);
+        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(899);
     }
     pub mod time {
-        pub const COMPARE: crate::RuleId = crate::RuleId::from_index(893);
-        pub const COMPATIBLE: crate::RuleId = crate::RuleId::from_index(856);
-        pub const CONSTRAIN: crate::RuleId = crate::RuleId::from_index(855);
-        pub const DEFECT: crate::RuleId = crate::RuleId::from_index(853);
-        pub const FIELDS: crate::RuleId = crate::RuleId::from_index(851);
-        pub const FROM: crate::RuleId = crate::RuleId::from_index(857);
-        pub const ISO_CALENDAR: crate::RuleId = crate::RuleId::from_index(849);
-        pub const LATER: crate::RuleId = crate::RuleId::from_index(892);
-        pub const NAMES: crate::RuleId = crate::RuleId::from_index(850);
-        pub const NO_OPTIONS: crate::RuleId = crate::RuleId::from_index(854);
-        pub const RANGE: crate::RuleId = crate::RuleId::from_index(852);
-        pub const TEMPORAL: crate::RuleId = crate::RuleId::from_index(847);
-        pub const TEXT: crate::RuleId = crate::RuleId::from_index(858);
-        pub const TYPES: crate::RuleId = crate::RuleId::from_index(848);
+        pub const COMPARE: crate::RuleId = crate::RuleId::from_index(894);
+        pub const COMPATIBLE: crate::RuleId = crate::RuleId::from_index(857);
+        pub const CONSTRAIN: crate::RuleId = crate::RuleId::from_index(856);
+        pub const DEFECT: crate::RuleId = crate::RuleId::from_index(854);
+        pub const FIELDS: crate::RuleId = crate::RuleId::from_index(852);
+        pub const FROM: crate::RuleId = crate::RuleId::from_index(858);
+        pub const ISO_CALENDAR: crate::RuleId = crate::RuleId::from_index(850);
+        pub const LATER: crate::RuleId = crate::RuleId::from_index(893);
+        pub const NAMES: crate::RuleId = crate::RuleId::from_index(851);
+        pub const NO_OPTIONS: crate::RuleId = crate::RuleId::from_index(855);
+        pub const RANGE: crate::RuleId = crate::RuleId::from_index(853);
+        pub const TEMPORAL: crate::RuleId = crate::RuleId::from_index(848);
+        pub const TEXT: crate::RuleId = crate::RuleId::from_index(859);
+        pub const TYPES: crate::RuleId = crate::RuleId::from_index(849);
     }
     pub mod time_of_day {
-        pub const FIELDS: crate::RuleId = crate::RuleId::from_index(874);
-        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(875);
+        pub const FIELDS: crate::RuleId = crate::RuleId::from_index(875);
+        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(876);
     }
     pub mod time_zone {
-        pub const FROM: crate::RuleId = crate::RuleId::from_index(859);
-        pub const ID: crate::RuleId = crate::RuleId::from_index(862);
-        pub const OFFSET: crate::RuleId = crate::RuleId::from_index(861);
-        pub const RULES: crate::RuleId = crate::RuleId::from_index(860);
+        pub const FROM: crate::RuleId = crate::RuleId::from_index(860);
+        pub const ID: crate::RuleId = crate::RuleId::from_index(863);
+        pub const OFFSET: crate::RuleId = crate::RuleId::from_index(862);
+        pub const RULES: crate::RuleId = crate::RuleId::from_index(861);
     }
     pub mod year_month {
-        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(890);
+        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(891);
     }
     pub mod zoned {
-        pub const ADD: crate::RuleId = crate::RuleId::from_index(880);
-        pub const FIELDS: crate::RuleId = crate::RuleId::from_index(884);
-        pub const FROM: crate::RuleId = crate::RuleId::from_index(883);
-        pub const MORE: crate::RuleId = crate::RuleId::from_index(885);
-        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(879);
-        pub const START_OF_DAY: crate::RuleId = crate::RuleId::from_index(882);
-        pub const WITH_TIME_ZONE: crate::RuleId = crate::RuleId::from_index(881);
+        pub const ADD: crate::RuleId = crate::RuleId::from_index(881);
+        pub const FIELDS: crate::RuleId = crate::RuleId::from_index(885);
+        pub const FROM: crate::RuleId = crate::RuleId::from_index(884);
+        pub const MORE: crate::RuleId = crate::RuleId::from_index(886);
+        pub const OPERATIONS: crate::RuleId = crate::RuleId::from_index(880);
+        pub const START_OF_DAY: crate::RuleId = crate::RuleId::from_index(883);
+        pub const WITH_TIME_ZONE: crate::RuleId = crate::RuleId::from_index(882);
     }
 }
 pub mod tasks {

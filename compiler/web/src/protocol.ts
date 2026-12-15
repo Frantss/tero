@@ -19,7 +19,6 @@ export type RunEnd =
   | { kind: "undecided"; undecided: { rule: string; site: Site | null } }
   | { kind: "defect"; defect: DefectReport }
   | { kind: "stopped" }
-  | { kind: "stalled" }
   | { kind: "error"; message: string };
 
 export type CompileRequest = { type: "compile"; id: number; files: Record<string, string> };

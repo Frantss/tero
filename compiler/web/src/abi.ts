@@ -62,6 +62,7 @@ export const RUNTIME_RULES = {
   SameMoment: "machines.after.same_moment",
   AlreadyEnded: "machines.done.already_ended",
   OtherRegion: "machines.capability.other_region",
+  Stalled: "host.run.stalled",
 } as const;
 export const HOST_IMPORTS = ["write", "defect", "undecided", "internal_error", "steady_now", "wall_now", "op_start", "op_cancel"] as const;
 export const OutputKind = {

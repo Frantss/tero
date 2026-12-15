@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 992 rules, 529 Approved, 260 Provisional, 125 Draft and 78 Open. None is On hold.
+Every rule ID, in the order of the chapters: 993 rules, 529 Approved, 261 Provisional, 125 Draft and 78 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -855,6 +855,7 @@ Every rule ID, in the order of the chapters: 992 rules, 529 Approved, 260 Provis
 | [host.entry.requests] | Approved | 16.2 Entry point |
 | [host.defect.request] | Approved | 16.3 Defects at the host boundary |
 | [host.defect.response] | Open | 16.3 Defects at the host boundary |
+| [host.run.stalled] | Provisional | 16.3 Defects at the host boundary |
 | [host.boundary.validation] | Open | 16.5 Data at the boundary |
 | [host.boundary.formats] | Provisional | 16.5 Data at the boundary |
 | [host.cancel.signal] | Open | 16.6 Cancellation from outside |

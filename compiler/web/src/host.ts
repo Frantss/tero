@@ -285,7 +285,7 @@ export async function runProgram(options: RunOptions): Promise<RunEnd> {
           await options.pause();
           break;
         case RunStatus.Stalled:
-          return { kind: "stalled" };
+          return { kind: "defect", defect: { rule: RUNTIME_RULES.Stalled, site: null } };
         case RunStatus.Idle: {
           const next = program.exports[Export.NextDeadline] as (() => bigint) | undefined;
           if (!next) throw new Error("Idle without a deadline export");

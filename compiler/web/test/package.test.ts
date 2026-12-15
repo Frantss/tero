@@ -203,8 +203,11 @@ describe("run workers and the shared runtime", () => {
     expect(end).toEqual({ kind: "exit", code: 0 });
     expect(output).toBe("reply");
   });
-  test("stalled and malformed Idle without a deadline export are distinct", async () => {
-    expect(await runModule(fixture("stalled"), () => {}).done).toEqual({ kind: "stalled" });
+  test("a stalled program is a defect and a malformed Idle without a deadline export is an error", async () => {
+    expect(await runModule(fixture("stalled"), () => {}).done).toEqual({
+      kind: "defect",
+      defect: { rule: "host.run.stalled", site: null },
+    });
     expect((await runModule(fixture("idle"), () => {}).done).kind).toBe("error");
   });
 

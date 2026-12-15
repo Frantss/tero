@@ -244,7 +244,7 @@ for (;;) {
     case RunStatus.Done:    return { exit: exports.tero_exit_code() };
     case RunStatus.Yield:   await yieldToEventLoop(); break;
     case RunStatus.Idle:    await nextHostCompletionOrDeadline(); break;   // M3
-    case RunStatus.Stalled: return stalled;
+    case RunStatus.Stalled: return defect(RUNTIME_RULES.Stalled);
   }
 }
 ```
@@ -254,7 +254,7 @@ for (;;) {
 | `Done` | 0 | Task 0 ended. The exit status is set. |
 | `Idle` | 1 | No task is ready. At least one task waits for a host operation or a timer. |
 | `Yield` | 2 | The fuel ran out at a safe point. Ready tasks remain. |
-| `Stalled` | 3 | No task is ready, no host operation is pending and no timer is set, but task 0 has not ended. Section 11, question 12. |
+| `Stalled` | 3 | No task is ready, no host operation is pending and no timer is set, but task 0 has not ended. Reported as the defect [host.run.stalled]; section 11, question 12. |
 
 A defect and an internal error do not return a status. The host import throws a JavaScript exception, which unwinds every wasm frame. The run loop catches it.
 
@@ -1073,7 +1073,7 @@ Each has the choice this backend made until the owner decides.
 9. *Settled by the owner.* **[tasks.memory.separate]** says captures are copied into a task. The backend lets child tasks borrow them, because the parent waits and values are immutable, so no program can tell. Confirm that the rule describes what a program sees, not the mechanism.
 10. **Float text**: settled by [lexical.interpolation.text] and [prelude.float.text]. Only NaN and the infinities have no text that `Float.parse` accepts; they stop the program.
 11. **Stack overflow position**: the engine reports a wasm call-stack overflow without a position. Is a defect without a position acceptable?
-12. **A program that waits forever** (no ready task, no host operation, no timer, `main` not ended): the playground reports `stalled`. Is that a defect, and which rule?
+12. *Settled by the owner.* **A program that waits forever** (no ready task, no host operation, no timer, `main` not ended): a defect citing [host.run.stalled]. The `Stalled` status stays in the ABI; the host reports it as that defect.
 13. *Settled by the owner.* **Duplicate map keys at run time** ([types.map.duplicate]): first position, last value?
 14. **[tasks.first.error_order]**: decided (Provisional), item order. **[tasks.first.empty]**: decided (Provisional), `Result.Err([])`.
 15. **A zero or negative wait**: both [host.clock.not_positive] (yield once) and [machines.after.not_positive] (fire at once, behind the queued events) are decided (Provisional).
