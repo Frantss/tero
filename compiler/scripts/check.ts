@@ -642,11 +642,18 @@ function printCounts(manifest: Manifest, leaves: string[]): void {
   const selected = plan(manifest, leaves, { slow: true, withSmoke: false });
   const counts = new Map<string, number>();
   const tagCounts = new Map<string, number>();
-  const count = (names: string[], tags: string[]) => {
-    for (const leaf of names) counts.set(leaf, (counts.get(leaf) ?? 0) + 1);
-    for (const tag of tags) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+  const count = (names: string[], tags: string[], weight = 1) => {
+    for (const leaf of names) counts.set(leaf, (counts.get(leaf) ?? 0) + weight);
+    for (const tag of tags) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + weight);
   };
-  for (const item of selected.items) count(item.leaves, item.tags);
+  for (const item of selected.items) {
+    if (item.axis?.spec.per_leaf) {
+      for (const leaf of item.leaves) {
+        const programs = item.axis.values.filter((value) => value.startsWith(leaf + "/")).length;
+        count([leaf], item.tags, programs);
+      }
+    } else count(item.leaves, item.tags);
+  }
   for (const entry of selected.web) count(entry.leaves, entry.tags);
   for (const entry of selected.chapters) count(entry.leaves, entry.tags);
   for (const leaf of leaves) console.log(leaf.padEnd(42) + String(counts.get(leaf) ?? 0).padStart(5) + "  " + manifest.category[leaf].about);

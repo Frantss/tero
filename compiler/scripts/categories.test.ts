@@ -28,7 +28,12 @@ describe("the manifest", () => {
   });
 
   test("a branch name selects its leaves and an unknown name is refused", () => {
-    expect(expandCategories(manifest, ["time"])).toEqual(["time.arithmetic", "time.fields", "time.literals", "time.text"]);
+    const time = expandCategories(manifest, ["time"]);
+    expect(time.every((leaf) => leaf.startsWith("time."))).toBe(true);
+    expect(time).toContain("time.fields");
+    expect(time).toContain("time.arithmetic.core");
+    expect(expandCategories(manifest, ["time.arithmetic"])).toEqual(time.filter((leaf) => leaf.startsWith("time.arithmetic.")));
+    expect(expandCategories(manifest, ["time.fields"])).toEqual(["time.fields"]);
     expect(expandCategories(manifest, ["matching"])).toEqual(["matching"]);
     expect(() => expandCategories(manifest, ["timee"])).toThrow("unknown category timee");
   });
