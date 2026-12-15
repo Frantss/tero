@@ -355,3 +355,50 @@ fn a_use_after_the_region_of_a_local_handler_is_rejected() {
         "{source}"
     );
 }
+
+#[test]
+fn a_test_that_returns_a_value_is_rejected_before_lowering() {
+    let source =
+        format!("{EXPECT}test \"return\" {{\n  try Expect.equal(1i, 1i);\n  return 1i;\n}}\n");
+    assert_eq!(
+        rejected(&source, PLAIN),
+        [("[types.literal.type]".to_string(), 5, 10)],
+        "{source}"
+    );
+}
+
+#[test]
+fn a_test_with_statements_around_its_return_or_fail_is_rejected_by_the_block_rules() {
+    let early =
+        format!("{EXPECT}test \"early\" {{\n  return 1i;\n  try Expect.equal(1i, 1i);\n}}\n");
+    assert_eq!(
+        rejected(&early, PLAIN),
+        [("[bindings.block.return.last]".to_string(), 4, 3)],
+        "{early}"
+    );
+    let unreachable = format!(
+        "{EXPECT}type Broken =\n  | Broken;\n\ntest \"unreachable\" {{\n  fail Broken.Broken;\n  try Expect.equal(1i, 1i);\n}}\n"
+    );
+    assert_eq!(
+        rejected(&unreachable, PLAIN),
+        [("[failures.fail.unreachable]".to_string(), 7, 3)],
+        "{unreachable}"
+    );
+}
+
+#[test]
+fn a_test_that_ends_with_fail_lowers_with_its_failure_listed() {
+    let source = format!(
+        "{EXPECT}type Broken =\n  | Broken;\n\ntest \"fails last\" {{\n  try Expect.equal(1i, 1i);\n  fail Broken.Broken;\n}}\n"
+    );
+    let compilation = lowered(&source, PLAIN);
+    let program = core(&compilation);
+    assert_eq!(tero_core::validate(program), Ok(()));
+    let function = function_named(program, "test \"fails last\"");
+    let failures: Vec<&str> = function
+        .fails
+        .iter()
+        .map(|ty| program.types[ty.0 as usize].name.as_str())
+        .collect();
+    assert_eq!(failures, ["Broken", "ExpectFailure"]);
+}

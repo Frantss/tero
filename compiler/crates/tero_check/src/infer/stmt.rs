@@ -1,15 +1,39 @@
-use tero_ast::{Block, Body, Expr, ExprKind, LetStmt, Stmt};
+use tero_ast::{Block, Body, CheckStmt, Expr, ExprKind, LetStmt, Stmt};
 
 use super::mismatch::Ctx;
 use super::{Checker, T};
 
+pub(super) enum Step<'a> {
+    Stmt(&'a Stmt),
+    Check(&'a CheckStmt),
+}
+
 impl Checker<'_> {
     pub(crate) fn block(&mut self, block: &Block, expected: Option<&T>, ctx: Ctx) -> T {
-        let count = block.statements.len();
+        let steps: Vec<Step> = block.statements.iter().map(Step::Stmt).collect();
+        self.steps(&steps, block.span, expected, ctx)
+    }
+
+    pub(super) fn steps(
+        &mut self,
+        steps: &[Step],
+        span: tero_base::Span,
+        expected: Option<&T>,
+        ctx: Ctx,
+    ) -> T {
+        let count = steps.len();
         let mut result: Option<T> = None;
-        let mut last_span = block.span;
-        for (index, stmt) in block.statements.iter().enumerate() {
+        let mut last_span = span;
+        for (index, step) in steps.iter().enumerate() {
             let last = index + 1 == count;
+            let stmt = match step {
+                Step::Stmt(stmt) => stmt,
+                Step::Check(check) => {
+                    self.check_statement(check);
+                    last_span = check.span;
+                    continue;
+                }
+            };
             match stmt {
                 Stmt::Let(binding) => {
                     self.let_stmt(binding);

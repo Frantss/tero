@@ -391,3 +391,75 @@ fn a_generated_argument_is_not_typed_but_the_plain_arguments_beside_it_are() {
         ],
     );
 }
+
+const BROKEN: &str = "type Broken =\n  | Broken;\n\n";
+
+#[test]
+fn a_test_body_that_ends_with_a_value_is_diagnosed_where_the_value_is() {
+    assert_diagnosed(
+        &format!("{EXPECT}test \"return\" {{\n  try Expect.equal(1i, 1i);\n  return 1i;\n}}\n"),
+        &["app/forms_test.tero:5:10: [types.literal.type]"],
+    );
+    assert_diagnosed(
+        &format!(
+            "{EXPECT}integration test \"return\" {{\n  try Expect.equal(1i, 1i);\n  return 1i;\n}}\n"
+        ),
+        &["app/forms_test.tero:5:10: [types.literal.type]"],
+    );
+    assert_diagnosed(
+        &format!(
+            "{EXPECT}suite Stages {{\n  \"return\" {{\n    try Expect.equal(1i, 1i);\n    return 1i;\n  }}\n}}\n"
+        ),
+        &["app/forms_test.tero:6:12: [types.literal.type]"],
+    );
+}
+
+#[test]
+fn a_return_that_is_not_the_last_statement_of_a_test_body_is_diagnosed() {
+    assert_diagnosed(
+        &format!("{EXPECT}test \"early\" {{\n  return 1i;\n  try Expect.equal(1i, 1i);\n}}\n"),
+        &["app/forms_test.tero:4:3: [bindings.block.return.last]"],
+    );
+    assert_diagnosed(
+        &format!("{EXPECT}{ALWAYS}test \"early\" {{\n  return 1i;\n  check Always;\n}}\n"),
+        &["app/forms_test.tero:10:3: [bindings.block.return.last]"],
+    );
+    assert_diagnosed(
+        &format!(
+            "{EXPECT}suite Stages {{\n  \"early\" {{\n    return 1i;\n    try Expect.equal(1i, 1i);\n  }}\n}}\n"
+        ),
+        &["app/forms_test.tero:5:5: [bindings.block.return.last]"],
+    );
+}
+
+#[test]
+fn a_statement_after_a_fail_in_a_test_body_is_diagnosed() {
+    assert_diagnosed(
+        &format!(
+            "{EXPECT}{BROKEN}test \"unreachable\" {{\n  fail Broken.Broken;\n  try Expect.equal(1i, 1i);\n}}\n"
+        ),
+        &["app/forms_test.tero:7:3: [failures.fail.unreachable]"],
+    );
+    assert_diagnosed(
+        &format!(
+            "{EXPECT}{BROKEN}{ALWAYS}test \"unreachable\" {{\n  fail Broken.Broken;\n  check Always;\n}}\n"
+        ),
+        &["app/forms_test.tero:13:3: [failures.fail.unreachable]"],
+    );
+    assert_diagnosed(
+        &format!(
+            "{EXPECT}{BROKEN}suite Stages {{\n  \"unreachable\" {{\n    fail Broken.Broken;\n    try Expect.equal(1i, 1i);\n  }}\n}}\n"
+        ),
+        &["app/forms_test.tero:8:5: [failures.fail.unreachable]"],
+    );
+}
+
+#[test]
+fn a_test_body_that_ends_with_a_fail_or_a_check_is_a_valid_block() {
+    assert_clean(&format!(
+        "{EXPECT}{BROKEN}test \"fails last\" {{\n  try Expect.equal(1i, 1i);\n  fail Broken.Broken;\n}}\n"
+    ));
+    assert_clean_but_unimplemented(&format!(
+        "{EXPECT}{ALWAYS}test \"check last\" {{\n  let _ = 1i;\n  check Always;\n}}\n"
+    ));
+}

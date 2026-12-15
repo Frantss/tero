@@ -2,6 +2,7 @@ use tero_ast::{Binder, CheckArg, CheckStmt, Item, TestStmt};
 use tero_resolve::{DefId, DefKind, Res};
 
 use super::mismatch::Ctx;
+use super::stmt::Step;
 use super::{BodyState, Checker, T, local_binder, res_of};
 
 impl Checker<'_> {
@@ -85,15 +86,19 @@ impl Checker<'_> {
     }
 
     fn test_body(&mut self, body: &tero_ast::TestBody) {
-        for stmt in &body.statements {
-            match stmt {
-                TestStmt::Stmt(stmt) => self.test_statement(stmt),
-                TestStmt::Check(check) => self.check_statement(check),
-            }
-        }
+        let steps: Vec<Step> = body
+            .statements
+            .iter()
+            .map(|statement| match statement {
+                TestStmt::Stmt(stmt) => Step::Stmt(stmt),
+                TestStmt::Check(check) => Step::Check(check),
+            })
+            .collect();
+        let unit = self.unit_t();
+        self.steps(&steps, body.span, Some(&unit), Ctx::Default);
     }
 
-    fn check_statement(&mut self, check: &CheckStmt) {
+    pub(super) fn check_statement(&mut self, check: &CheckStmt) {
         let sig = match res_of(self.input, check.suite.id) {
             Some(Res::Def(def)) if self.resolved.defs[def.0 as usize].kind == DefKind::Suite => {
                 self.sig(def)
@@ -124,19 +129,6 @@ impl Checker<'_> {
                 self.expr(value, Some(&T::Error));
             }
         }
-    }
-
-    fn test_statement(&mut self, stmt: &tero_ast::Stmt) {
-        let block = tero_ast::Block {
-            statements: vec![stmt.clone()],
-            span: match stmt {
-                tero_ast::Stmt::Let(binding) => binding.span,
-                tero_ast::Stmt::With(clause) => clause.span,
-                tero_ast::Stmt::Return { span, .. } | tero_ast::Stmt::Fail { span, .. } => *span,
-                tero_ast::Stmt::Expr(expr) => expr.span,
-            },
-        };
-        self.block(&block, None, Ctx::Default);
     }
 
     fn bind_params(&mut self, params: &[tero_ast::Param], owner: DefId) {
