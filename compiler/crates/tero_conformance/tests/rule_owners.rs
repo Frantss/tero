@@ -6,7 +6,7 @@ use tero_rules::{Kind, RuleId};
 const TRACKS: &[&str] = &[
     "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12", "T13", "T14",
 ];
-const MILESTONES: &[&str] = &["M1", "M2", "M3", "later"];
+const MILESTONES: &[&str] = &["M1", "M2", "M3", "M4", "later"];
 
 #[test]
 fn every_annex_b_rule_has_exactly_one_owner() {

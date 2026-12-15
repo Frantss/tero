@@ -2867,7 +2867,7 @@ Each track works in its own worktree and branch from `feat/compiler`. `rule-owne
 | T11 Harness | `tero_driver/**`, `tero_conformance/**`, `conformance/**`, `programs/**` | [notation.examples] | placement, wrappers, companions, snapshots | M1, M2 |
 | T12 Machines | `tero_check/src/machines.rs`, `tero_lower/src/machines.rs` | `machines.*` | | M3 |
 | T13 Tasks and Clock | `tero_check/src/tasks.rs`, `tero_lower/src/tasks.rs` | `tasks.*`, `host.clock.*` | | M3 |
-| T14 Tests | `tero_check/src/tests.rs` and later lowering files | `host.test.*` | | after M3 |
+| T14 Tests | `tero_check/src/tests.rs` and later lowering files | `host.test.*` | | M4, then later |
 
 Dependency order (who needs whose output, not who may start): T1 → T2 → T3 → T4 → T5 → {T6, T7, T8} → T10. T9 and T11 serve all.
 
@@ -2878,6 +2878,8 @@ Dependency order (who needs whose output, not who may start): T1 → T2 → T3 �
 **M2**: for chapters 3 to 12, every example passes or is excluded by a reviewed line of `examples.txt`; the 17 current exclusion lines are M3 or later work (machines, `Tasks`, package imports, tests) or Reference errors. The test `chapters_three_to_twelve_have_no_failure` is enabled. For each track: every Invalid example of a rule it owns passes, and every Valid example of its chapters passes once the M2 tracks are integrated. The Core tier of chapter 17 is declared and lowers.
 
 **M3**: `Clock`, `Tasks`, then machines, including the excluded examples of chapters 5 to 12.
+
+**M4**: plain tests: `test` and `suite` declarations, `check` and the `Expect` checks, from the checker to `Program.tests` and `Program.suites`. A `host.test.*` rule is M4 in `rule-owners.txt` only when the compiler reports that rule itself; the others stay `later`.
 
 ### 9.3 Pre-registered modules and frozen interfaces
 
