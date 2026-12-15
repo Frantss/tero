@@ -528,6 +528,81 @@ fn indirect_transfer_requires_an_owned_last_use_and_matching_entry() {
 }
 
 #[test]
+fn indirect_transfer_rejects_modes_on_a_suspending_call() {
+    let mut program = transfer_program("return next(n, built);", TRANSFER);
+    let apply = program
+        .functions
+        .iter_mut()
+        .find(|f| f.name == "apply")
+        .unwrap();
+    let BlockEnd::TailCall(tail) = &mut apply.body.end else {
+        panic!()
+    };
+    assert_eq!(tail.arg_modes, [ArgMode::Scalar, ArgMode::OwnedPassThrough]);
+    tail.call.suspends = true;
+    let error = tero_core::validate(&program).unwrap_err();
+    assert!(
+        error.ends_with("indirect transfer requires a synchronous caller and call"),
+        "{error}"
+    );
+}
+
+#[test]
+fn indirect_transfer_rejects_owned_entries_with_captures_or_deep_storage() {
+    for (item, value, offset, expected) in [
+        (
+            "Int",
+            "n",
+            "n",
+            "indirect transfer needs a capture-free target",
+        ),
+        (
+            "String",
+            "\"{n}\"",
+            "1i",
+            "indirect transfer needs one flat parameter",
+        ),
+    ] {
+        let mut program = lowered(&format!(
+            r#"fn apply(next: (Array<{item}>) => Int, items: Array<{item}>) -> Int {{
+  return next(items);
+}}
+fn launch(n: Int) -> Int {{
+  return apply((items) => Array.length(items) + {offset}, [{value}]);
+}}
+fn main() -> ExitCode {{
+  return ExitCode.Failure {{ code: launch(3i) }};
+}}"#
+        ));
+        tero_core::validate(&program).unwrap();
+        let apply = program
+            .functions
+            .iter_mut()
+            .find(|f| f.name == "apply")
+            .unwrap();
+        assert_eq!(
+            apply.locals[apply.params[1].0 as usize].ownership,
+            Ownership::Owned
+        );
+        let BlockEnd::TailCall(tail) = &mut apply.body.end else {
+            panic!()
+        };
+        assert!(tail.arg_modes.is_empty());
+        tail.arg_modes.push(ArgMode::OwnedPassThrough);
+        let target = program
+            .functions
+            .iter_mut()
+            .find(|f| f.kind == FunctionKind::FunctionValue)
+            .unwrap();
+        let param = &mut target.locals[target.params[0].0 as usize];
+        assert_eq!(param.ownership, Ownership::Borrowed);
+        param.ownership = Ownership::Owned;
+        let error = tero_core::validate(&program).unwrap_err();
+        assert_eq!(error, expected);
+    }
+}
+
+#[test]
 fn indirect_transfer_falls_back_for_aliases_mixed_sites_targets_and_captures() {
     for (body, step) in [
         (

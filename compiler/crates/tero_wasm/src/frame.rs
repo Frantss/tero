@@ -604,9 +604,32 @@ impl FunctionEmitter<'_, '_> {
             .into_iter()
             .map(|(root, v)| self.measure_root(root, v))
             .collect();
-        if cfg!(debug_assertions) && self.emitter.mutation.is_none() {
+        #[cfg(debug_assertions)]
+        self.check_root_floor(mark, &roots)?;
+        if deep.is_empty() {
+            self.slide_roots(mark, &roots, None)?;
+            self.measure_pinned(mark)?;
+        } else if incremental {
+            self.incremental(tail, mark, &roots, &deep)?;
+        } else {
+            let deep: Vec<(TypeId, u32)> = deep.iter().map(|&(ty, value, _)| (ty, value)).collect();
+            if let Some(clean) = pinned {
+                self.ins().local_get(clean).i32_eqz().if_(BlockType::Empty);
+            }
+            self.compact(mark, &roots, &deep, independent)?;
+            self.measure_pinned(mark)?;
+            if pinned.is_some() {
+                self.ins().end();
+            }
+        }
+        Ok(args)
+    }
+
+    #[cfg(debug_assertions)]
+    fn check_root_floor(&mut self, mark: u32, roots: &[KeptRoot]) -> Result<(), EmitError> {
+        if self.emitter.mutation.is_none() {
             let g = self.emitter.globals;
-            for r in &roots {
+            for r in roots {
                 let error = self
                     .emitter
                     .module
@@ -634,23 +657,7 @@ impl FunctionEmitter<'_, '_> {
                     .end();
             }
         }
-        if deep.is_empty() {
-            self.slide_roots(mark, &roots, None)?;
-            self.measure_pinned(mark)?;
-        } else if incremental {
-            self.incremental(tail, mark, &roots, &deep)?;
-        } else {
-            let deep: Vec<(TypeId, u32)> = deep.iter().map(|&(ty, value, _)| (ty, value)).collect();
-            if let Some(clean) = pinned {
-                self.ins().local_get(clean).i32_eqz().if_(BlockType::Empty);
-            }
-            self.compact(mark, &roots, &deep, independent)?;
-            self.measure_pinned(mark)?;
-            if pinned.is_some() {
-                self.ins().end();
-            }
-        }
-        Ok(args)
+        Ok(())
     }
 
     fn measure_root(&mut self, root: Root, value: u32) -> KeptRoot {
@@ -715,6 +722,8 @@ impl FunctionEmitter<'_, '_> {
             signature.extend_from_slice(repr.wasm());
         }
         self.observe_stack()?;
+        #[cfg(debug_assertions)]
+        self.check_root_floor(mark, &roots)?;
         self.compact(mark, &roots, &deep, false)?;
         let mut slot = 1 + i32::from(self.emitter.has_suspension);
         let bridge = continuation.is_none() && self.needs_never_bridge(call);

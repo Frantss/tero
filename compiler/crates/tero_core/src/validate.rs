@@ -309,19 +309,26 @@ impl Validator<'_> {
                     .iter()
                     .map(|p| &function.locals[p.0 as usize])
                     .filter(|p| p.ownership != Ownership::Scalar);
-                if !indirect_entry
-                    || constructions[index] == 0
-                    || !function.captures.is_empty()
-                    || !function.evidence.is_empty()
-                    || !function.fails.is_empty()
+                if !function.captures.is_empty() || !function.evidence.is_empty() {
+                    return fail("indirect transfer needs a capture-free target");
+                }
+                if !indirect_entry || constructions[index] == 0 {
+                    return fail(
+                        "indirect transfer needs a constructed target with an indirect entry",
+                    );
+                }
+                if !function.fails.is_empty()
                     || function.suspends
                     || matches!(self.kind_of(function.result), TypeKind::Never)
-                    || !storage.next().is_some_and(|p| flat[p.ty.0 as usize])
-                    || storage.next().is_some()
                 {
                     return fail(
-                        "indirect transfer needs one flat parameter and a capture-free target",
+                        "indirect transfer needs a synchronous, infallible target that can return",
                     );
+                }
+                if !storage.next().is_some_and(|p| flat[p.ty.0 as usize])
+                    || storage.next().is_some()
+                {
+                    return fail("indirect transfer needs one flat parameter");
                 }
             }
             ownership::check(
@@ -792,9 +799,10 @@ impl Validator<'_> {
             if let Some(&index) = self.transfers.get(&key) {
                 let target = &self.program.functions[index];
                 let ty = self.lookup_operand(context, operand)?;
-                if context.function.suspends
-                    || tail.call.suspends
-                    || tail.arg_modes.len() != target.params.len()
+                if context.function.suspends || tail.call.suspends {
+                    return fail("indirect transfer requires a synchronous caller and call");
+                }
+                if tail.arg_modes.len() != target.params.len()
                     || !matches!(self.kind_of(ty), TypeKind::Function { params, .. }
                         if params.iter().copied().eq(target.params.iter().map(|p| target.locals[p.0 as usize].ty)))
                 {
