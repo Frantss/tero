@@ -6,8 +6,8 @@ use tero_project::ModuleKind;
 use tero_resolve::{DefId, DefKind};
 use tero_types::{Ty, TypedProgram};
 
+use crate::CheckInput;
 use crate::capabilities::{Child, Ctx, children, clause_arguments};
-use crate::{CheckInput, Construct};
 
 pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &mut Diagnostics) {
     let ctx = Ctx::new(input, typed);
@@ -50,14 +50,33 @@ pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &
             }
         }
     }
-    if input.user_program_has(|construct| {
-        matches!(
-            construct,
-            Construct::Item(tero_ast::Item::Test(_) | tero_ast::Item::Suite(_))
-        )
-    }) {
-        input.not_implemented(Pass::Tests, diagnostics);
+    if let Some(span) = first_unsupported(input) {
+        diagnostics.push(Diagnostic {
+            message: "suites and `check` statements are not implemented yet".to_string(),
+            ..Diagnostic::not_implemented(Pass::Tests, span)
+        });
     }
+}
+
+fn first_unsupported(input: &CheckInput) -> Option<Span> {
+    input
+        .program
+        .files
+        .iter()
+        .filter(|file| input.is_user_file(file.file))
+        .flat_map(|file| &file.items)
+        .find_map(|item| match item {
+            Item::Suite(suite) => Some(suite.name.span),
+            Item::Test(test) => test
+                .body
+                .statements
+                .iter()
+                .find_map(|statement| match statement {
+                    TestStmt::Check(check) => Some(check.span),
+                    TestStmt::Stmt(_) => None,
+                }),
+            _ => None,
+        })
 }
 
 fn expect_failure(input: &CheckInput) -> Option<DefId> {

@@ -87,6 +87,12 @@ fn compile(
     mutation: Option<crate::Mutation>,
 ) -> Result<Vec<u8>, EmitError> {
     check_program(program)?;
+    if !program.tests.is_empty() || !program.suites.is_empty() {
+        return Err(EmitError::NotImplemented {
+            feature: "[host.test.run] running tests",
+            span: program.tests.first().map(|test| test.span),
+        });
+    }
     if crate::missing_machine_wait(program) {
         return Err(EmitError::NotImplemented {
             feature: "[machines.after.clock] Clock.wait was omitted from Core",

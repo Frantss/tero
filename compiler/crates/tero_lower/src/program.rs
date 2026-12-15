@@ -1,19 +1,21 @@
 use std::collections::HashMap;
 
 use tero_ast::Binder;
-use tero_base::Roots;
+use tero_ast::{Item, Stmt, TestStmt};
+use tero_base::{BuildMode, Origin, Roots};
 use tero_core::{
     CapabilityId, Function, FunctionId, FunctionKind, Handler, HandlerKind, InstanceKey, Program,
-    ScopeKind, TypeId, TypeKind,
+    ScopeKind, TestEntry, TypeId, TypeKind,
 };
 use tero_library::Intrinsic;
+use tero_resolve::DefKind;
 
 use crate::LowerInput;
 use crate::finish::remap_slots;
 use crate::function::FnLower;
 use crate::handlers::lower_pending_operations;
 use crate::roots::root_every_declaration;
-use crate::state::{LowerError, Lowered, Lowering, Oracle, Subst, Work, internal};
+use crate::state::{LowerError, Lowered, Lowering, Oracle, Subst, Work, internal, unsupported};
 use crate::suspension::{ClosureFacts, apply};
 
 pub fn lower_program(input: &LowerInput) -> Result<Program, LowerError> {
@@ -30,6 +32,33 @@ pub fn lower_program(input: &LowerInput) -> Result<Program, LowerError> {
 }
 
 type Outcome = (Program, Vec<tero_ast::NodeId>, Vec<String>);
+
+fn queue_tests(l: &mut Lowering) -> Vec<TestEntry> {
+    let BuildMode::Tests { integration } = l.input.mode else {
+        return Vec::new();
+    };
+    let mut entries = Vec::new();
+    for def in &l.input.resolved.defs {
+        if def.kind != DefKind::Test || l.input.sources.get(def.file).origin != Origin::User {
+            continue;
+        }
+        let Item::Test(decl) = l.item(def.id) else {
+            continue;
+        };
+        if decl.integration && !integration {
+            continue;
+        }
+        let id = l.reserve_function(None);
+        l.queue.push_back(Work::Test { id, def: def.id });
+        entries.push(TestEntry {
+            name: decl.name.clone(),
+            integration: decl.integration,
+            function: id,
+            span: decl.span,
+        });
+    }
+    entries
+}
 
 fn lower_once(input: &LowerInput, oracle: &Oracle) -> Lowered<Outcome> {
     let mut l = Lowering::new(input, oracle);
@@ -55,15 +84,18 @@ fn lower_once(input: &LowerInput, oracle: &Oracle) -> Lowered<Outcome> {
     if input.roots == Roots::Every {
         root_every_declaration(&mut l)?;
     }
+    let tests = queue_tests(&mut l);
     loop {
         while let Some(work) = l.queue.pop_front() {
-            let Work::Declared {
-                id,
-                def,
-                type_args,
-                bits,
-            } = work;
-            lower_declared(&mut l, id, def, type_args, bits, id == entry)?;
+            match work {
+                Work::Declared {
+                    id,
+                    def,
+                    type_args,
+                    bits,
+                } => lower_declared(&mut l, id, def, type_args, bits, id == entry)?,
+                Work::Test { id, def } => lower_test(&mut l, id, def)?,
+            }
         }
         let operations = lower_pending_operations(&mut l)?;
         let machines = crate::machines::lower_pending_machines(&mut l)?;
@@ -71,7 +103,7 @@ fn lower_once(input: &LowerInput, oracle: &Oracle) -> Lowered<Outcome> {
             break;
         }
     }
-    assemble(l, entry)
+    assemble(l, entry, tests)
 }
 
 fn lower_declared(
@@ -162,7 +194,64 @@ fn lower_declared(
     Ok(())
 }
 
-fn assemble(mut l: Lowering, entry: FunctionId) -> Lowered<Outcome> {
+fn lower_test(l: &mut Lowering, id: FunctionId, def: tero_resolve::DefId) -> Lowered<()> {
+    let Item::Test(decl) = l.item(def) else {
+        return internal(format!("definition {} is not a test", l.def(def).name));
+    };
+    let mut statements: Vec<Stmt> = Vec::new();
+    for statement in &decl.body.statements {
+        match statement {
+            TestStmt::Stmt(stmt) => statements.push(stmt.clone()),
+            TestStmt::Check(check) => {
+                return unsupported("a `check` statement", Some(check.span));
+            }
+        }
+    }
+    let body = tero_ast::Block {
+        statements,
+        span: decl.body.span,
+    };
+    let file = l.input.sources.get(decl.span.file);
+    let (line, column) = file.line_col(decl.span.start);
+    let source = format!("{}:{line}:{column} test {:?}", file.path, decl.name);
+    let subst = Subst::of(def, Vec::new());
+    let mut f = FnLower::new(l, def, id, source.clone(), subst.clone(), Vec::new());
+    let result = f.l.unit_type();
+    let failures: Vec<_> =
+        f.l.input
+            .typed
+            .bodies
+            .get(&def)
+            .map(|facts| facts.fails.iter().copied().collect())
+            .unwrap_or_default();
+    let fails = f.l.failures_in_order(&failures, &subst)?;
+    f.tail_failures = Some(fails.clone());
+    let block = f.lower_block(&body, ScopeKind::Source, true, result)?;
+    let locals = std::mem::take(&mut f.builder.locals);
+    let function = Function {
+        name: format!("test {:?}", decl.name),
+        instance: InstanceKey {
+            source,
+            type_args: Vec::new(),
+            callback_suspends: Vec::new(),
+        },
+        kind: FunctionKind::Test,
+        span: decl.span,
+        params: Vec::new(),
+        captures: Vec::new(),
+        evidence: Vec::new(),
+        result,
+        fails,
+        suspends: false,
+        tail_group: None,
+        locals,
+        body: block,
+    };
+    l.functions[id.0 as usize] = Some(function);
+    Ok(())
+}
+
+fn assemble(mut l: Lowering, entry: FunctionId, tests: Vec<TestEntry>) -> Lowered<Outcome> {
     let mut remap: Vec<Vec<u32>> = Vec::new();
     let mut capabilities = Vec::new();
     for capability in &mut l.capabilities {
@@ -277,7 +366,7 @@ fn assemble(mut l: Lowering, entry: FunctionId) -> Lowered<Outcome> {
         machines,
         constants: l.constants.clone(),
         entry,
-        tests: Vec::new(),
+        tests,
         suites: Vec::new(),
         undecided: l.undecided.clone(),
     };

@@ -716,6 +716,14 @@ target = "tero_driver/test_forms"
 categories = ["types.expressions"]
 
 [[unit]]
+target = "tero_driver/plain_tests"
+categories = ["programs", "failures"]
+
+[[unit]]
+target = "tero_wasm/plain_tests"
+categories = ["web-host.emitter"]
+
+[[unit]]
 target = "tero_driver/programs"
 categories = ["programs"]
 
@@ -1483,6 +1491,14 @@ tags = ["correctness", "diagnostics"]
 [[kind]]
 target = "tero_driver/test_forms"
 tags = ["correctness", "diagnostics"]
+
+[[kind]]
+target = "tero_driver/plain_tests"
+tags = ["correctness", "diagnostics"]
+
+[[kind]]
+target = "tero_wasm/plain_tests"
+tags = ["correctness"]
 [[kind]]
 target = "tero_driver/programs"
 tags = ["integration"]

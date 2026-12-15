@@ -17,21 +17,20 @@ fn compile_tests(test_file: &str, mode: BuildMode) -> Compilation {
     compile(&project, mode, Stop::AfterCheck)
 }
 
+fn compile_integration(test_file: &str) -> Compilation {
+    compile_tests(test_file, BuildMode::Tests { integration: true })
+}
+
+fn unimplemented_count(compilation: &Compilation) -> usize {
+    compilation
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.code == Code::NotImplemented(Pass::Tests))
+        .count()
+}
+
 fn diagnosed(test_file: &str) -> Vec<String> {
-    let compilation = compile_tests(test_file, BuildMode::Tests { integration: true });
-    assert!(
-        compilation.completed < Phase::Checked,
-        "the tests pass still reports that test execution is not implemented"
-    );
-    assert_eq!(
-        compilation
-            .diagnostics
-            .iter()
-            .filter(|diagnostic| diagnostic.code == Code::NotImplemented(Pass::Tests))
-            .count(),
-        1,
-        "{test_file}"
-    );
+    let compilation = compile_integration(test_file);
     compilation
         .diagnostics
         .iter()
@@ -64,6 +63,16 @@ fn diagnosed_before_checking(test_file: &str) -> Vec<String> {
 
 fn assert_clean(test_file: &str) {
     assert_eq!(diagnosed(test_file), Vec::<String>::new(), "{test_file}");
+    let compilation = compile_integration(test_file);
+    assert_eq!(compilation.completed, Phase::Checked, "{test_file}");
+    assert_eq!(unimplemented_count(&compilation), 0, "{test_file}");
+}
+
+fn assert_clean_but_unimplemented(test_file: &str) {
+    assert_eq!(diagnosed(test_file), Vec::<String>::new(), "{test_file}");
+    let compilation = compile_integration(test_file);
+    assert!(compilation.completed < Phase::Checked, "{test_file}");
+    assert_eq!(unimplemented_count(&compilation), 1, "{test_file}");
 }
 
 fn assert_diagnosed(test_file: &str, expected: &[&str]) {
@@ -130,7 +139,7 @@ fn building_a_function_value_that_holds_a_check_does_not_run_it() {
 
 #[test]
 fn a_suite_check_statement_counts_as_a_check() {
-    assert_clean(&format!(
+    assert_clean_but_unimplemented(&format!(
         "{EXPECT}suite Stages(days: Int) {{\n  \"works\" {{\n    try Expect.equal(days, days);\n  }}\n}}\n\ntest \"stages\" {{\n  check Stages(1i);\n}}\n"
     ));
 }
@@ -206,7 +215,7 @@ fn a_suite_case_whose_calls_use_the_parameters_and_cannot_fail_with_expect_failu
 
 #[test]
 fn a_suite_case_that_calls_a_helper_failing_with_expect_failure_has_a_check() {
-    assert_clean(&format!(
+    assert_clean_but_unimplemented(&format!(
         "{EXPECT_FAILURE}fails ExpectFailure\nfn same(left: Int, right: Int) -> Unit {{\n  try Expect.equal(left, right);\n}}\n\nsuite Stages(days: Int) {{\n  \"helper\" {{\n    try same(days, days);\n  }}\n}}\n"
     ));
 }
@@ -221,7 +230,7 @@ fn a_suite_case_that_calls_a_helper_failing_with_another_type_has_no_check() {
 
 #[test]
 fn a_suite_case_that_only_checks_another_suite_has_a_check() {
-    assert_clean(&format!(
+    assert_clean_but_unimplemented(&format!(
         "{EXPECT}suite Inner {{\n  \"works\" {{\n    try Expect.equal(1i, 1i);\n  }}\n}}\n\nsuite Outer {{\n  \"nests\" {{\n    check Inner;\n  }}\n}}\n"
     ));
 }
@@ -241,7 +250,7 @@ fn only_the_suite_cases_without_a_check_are_diagnosed() {
 
 #[test]
 fn every_suite_case_sees_the_parameters_and_keeps_its_locals() {
-    assert_clean(&format!(
+    assert_clean_but_unimplemented(&format!(
         "{EXPECT}suite Stages(days: Int, label: String) {{\n  \"number\" {{\n    let value = days + 1i;\n    try Expect.equal(value, 2i);\n  }}\n  \"text\" {{\n    let value = label;\n    try Expect.equal(value, \"text\");\n  }}\n}}\n"
     ));
 }
@@ -261,7 +270,7 @@ fn a_type_error_in_an_earlier_or_later_suite_case_is_reported_and_the_other_case
 
 #[test]
 fn a_suite_parameter_used_in_one_case_only_is_used() {
-    assert_clean(&format!(
+    assert_clean_but_unimplemented(&format!(
         "{EXPECT}suite Stages(days: Int, label: String) {{\n  \"first\" {{\n    try Expect.equal(days, days);\n  }}\n  \"second\" {{\n    try Expect.equal(label, label);\n  }}\n}}\n"
     ));
 }
@@ -293,14 +302,14 @@ fn checked_in_test(statements: &str) -> String {
 
 #[test]
 fn a_check_of_a_suite_with_matching_arguments_is_clean() {
-    assert_clean(&checked_in_test(
+    assert_clean_but_unimplemented(&checked_in_test(
         "  check StageFor(1i, \"one\");\n  check StageFor(2i + 3i, \"ab\");\n  check Always;\n",
     ));
 }
 
 #[test]
 fn a_check_argument_may_use_a_local_of_the_test() {
-    assert_clean(&checked_in_test(
+    assert_clean_but_unimplemented(&checked_in_test(
         "  let days = 4i;\n  check StageFor(days + 1i, \"day\");\n",
     ));
 }
@@ -348,7 +357,7 @@ fn a_type_error_inside_a_check_argument_is_diagnosed() {
 
 #[test]
 fn a_check_inside_a_suite_case_is_checked_against_the_suite_parameters() {
-    assert_clean(&format!(
+    assert_clean_but_unimplemented(&format!(
         "{EXPECT}{STAGE_FOR}suite Outer(days: Int, label: String) {{\n  \"nests\" {{\n    check StageFor(days, label);\n    check StageFor(days + 1i, \"nested\");\n  }}\n}}\n"
     ));
 }
@@ -369,7 +378,7 @@ fn a_check_inside_a_suite_case_reports_wrong_arguments() {
 
 #[test]
 fn a_generated_argument_is_not_typed_but_the_plain_arguments_beside_it_are() {
-    assert_clean(&checked_in_test(
+    assert_clean_but_unimplemented(&checked_in_test(
         "  check StageFor(any 1i..=5i, \"one\");\n  check StageFor(1i, \"x\");\n",
     ));
     assert_diagnosed(

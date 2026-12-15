@@ -103,6 +103,10 @@ pub enum Work {
         type_args: Vec<TypeId>,
         bits: Vec<bool>,
     },
+    Test {
+        id: FunctionId,
+        def: DefId,
+    },
 }
 
 pub struct Lowering<'a> {

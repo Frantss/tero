@@ -443,7 +443,6 @@ impl Pass<'_> {
 impl Visit for Pass<'_> {
     fn expr(&mut self, expr: &Expr) {
         if let ExprKind::Match(m) = &expr.kind {
-            debug_assert!(crate::is_match(crate::Construct::Expr(expr)));
             let Some(types) = m
                 .scrutinees
                 .iter()
