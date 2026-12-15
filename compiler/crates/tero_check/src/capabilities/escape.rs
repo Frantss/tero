@@ -1,8 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
 
 use tero_ast::{
-    Block, Body, Expr, ExprKind, FieldInit, FieldPatterns, Item, LetStmt, MatchExpr, Name, Pattern,
-    PatternKind, Stmt, TemplatePart, TransitionTarget,
+    Block, Body, Expr, ExprKind, FieldInit, FieldPatterns, Item, LetStmt, MatchExpr, Name, NodeId,
+    Pattern, PatternKind, Stmt, TemplatePart, TransitionTarget,
 };
 use tero_base::{Diagnostic, Diagnostics, Span};
 use tero_resolve::{DefId, LocalId, Res};
@@ -17,6 +17,7 @@ pub(super) fn check(ctx: &Ctx, diagnostics: &mut Diagnostics) {
             ctx,
             diagnostics,
             locals: HashMap::new(),
+            callbacks: HashMap::new(),
         };
         match site.item {
             Item::Function(function) => {
@@ -46,34 +47,65 @@ pub(super) fn check(ctx: &Ctx, diagnostics: &mut Diagnostics) {
 enum Flow {
     Discarded,
     Escapes,
-    LeavesRegion(BTreeSet<CapRef>),
+    Local {
+        region: BTreeSet<CapRef>,
+        callback: Option<NodeId>,
+    },
+}
+
+impl Flow {
+    fn leaving(self, provided: BTreeSet<CapRef>) -> Self {
+        match self {
+            Self::Discarded if !provided.is_empty() => Self::Local {
+                region: provided,
+                callback: None,
+            },
+            Self::Local {
+                mut region,
+                callback,
+            } => {
+                region.extend(provided);
+                Self::Local { region, callback }
+            }
+            other => other,
+        }
+    }
 }
 
 #[derive(Clone, Default)]
 struct Reach {
     capabilities: BTreeSet<CapRef>,
     parameter: bool,
+    callbacks: BTreeSet<NodeId>,
 }
 
 impl Reach {
     fn merge(&mut self, other: Reach) {
+        self.callbacks.extend(other.callbacks);
         self.capabilities.extend(other.capabilities);
         self.parameter |= other.parameter;
     }
 
-    fn is_empty(&self) -> bool {
-        self.capabilities.is_empty() && !self.parameter
+    fn may_use_capabilities(&self) -> bool {
+        !self.capabilities.is_empty() || self.parameter
     }
+}
+
+#[derive(Default)]
+struct Callback<'a> {
+    results: Vec<&'a Expr>,
+    returned: Reach,
 }
 
 struct Walker<'c, 'a> {
     ctx: &'c Ctx<'a>,
     diagnostics: &'c mut Diagnostics,
     locals: HashMap<LocalId, Reach>,
+    callbacks: HashMap<NodeId, Callback<'a>>,
 }
 
-impl Walker<'_, '_> {
-    fn block(&mut self, block: &Block, flow: Flow) {
+impl<'a> Walker<'_, 'a> {
+    fn block(&mut self, block: &'a Block, flow: Flow) {
         let flow = self.flow_out_of(block, flow);
         for stmt in &block.statements {
             match stmt {
@@ -99,18 +131,10 @@ impl Walker<'_, '_> {
                 provided.extend(self.provided_by(clause.id));
             }
         }
-        match flow {
-            Flow::Discarded if provided.is_empty() => Flow::Discarded,
-            Flow::Discarded => Flow::LeavesRegion(provided),
-            Flow::LeavesRegion(mut outer) => {
-                outer.extend(provided);
-                Flow::LeavesRegion(outer)
-            }
-            other => other,
-        }
+        flow.leaving(provided)
     }
 
-    fn provided_by(&self, clause: tero_ast::NodeId) -> BTreeSet<CapRef> {
+    fn provided_by(&self, clause: NodeId) -> BTreeSet<CapRef> {
         self.ctx
             .typed
             .withs
@@ -125,7 +149,7 @@ impl Walker<'_, '_> {
     }
 
     fn bind_reach(&mut self, patterns: &[Pattern], reach: &Reach) {
-        if reach.is_empty() {
+        if !reach.may_use_capabilities() && reach.callbacks.is_empty() {
             return;
         }
         for pattern in patterns {
@@ -148,13 +172,15 @@ impl Walker<'_, '_> {
             crate::work::work!(GUARDS);
             let Node::Expr(expr) = node else { return };
             let carries = match &expr.kind {
-                ExprKind::Name(_) => !self.reach(expr).is_empty(),
+                ExprKind::Name(_) => self.reach(expr).may_use_capabilities(),
                 ExprKind::Function { .. } => self
                     .captures(expr)
                     .iter()
-                    .any(|capture| !self.local_reach(capture.local).is_empty()),
+                    .any(|capture| self.local_reach(capture.local).may_use_capabilities()),
                 ExprKind::Call(_) => match self.ctx.call(expr.id).map(|info| &info.target) {
-                    Some(CallTarget::Value(local)) => !self.local_reach(*local).is_empty(),
+                    Some(CallTarget::Value(local)) => {
+                        self.local_reach(*local).may_use_capabilities()
+                    }
                     _ => false,
                 },
                 _ => false,
@@ -172,14 +198,14 @@ impl Walker<'_, '_> {
         }
     }
 
-    fn body(&mut self, body: &Body, flow: Flow) {
+    fn body(&mut self, body: &'a Body, flow: Flow) {
         match body {
             Body::Expr(expr) => self.expr(expr, flow),
             Body::Block(block) => self.block(block, flow),
         }
     }
 
-    fn expr(&mut self, expr: &Expr, flow: Flow) {
+    fn expr(&mut self, expr: &'a Expr, flow: Flow) {
         crate::work::work!(ESCAPE);
         match &expr.kind {
             ExprKind::Paren(inner) => self.expr(inner, flow),
@@ -188,14 +214,7 @@ impl Walker<'_, '_> {
                 for argument in super::shape::clause_arguments(clause) {
                     self.expr(argument, Flow::Discarded);
                 }
-                let flow = match flow {
-                    Flow::Discarded => Flow::LeavesRegion(self.provided_by(clause.id)),
-                    Flow::LeavesRegion(mut outer) => {
-                        outer.extend(self.provided_by(clause.id));
-                        Flow::LeavesRegion(outer)
-                    }
-                    other => other,
-                };
+                let flow = flow.leaving(self.provided_by(clause.id));
                 self.block(body, flow);
             }
             ExprKind::CatchBlock(block) => self.block(block, flow),
@@ -208,8 +227,16 @@ impl Walker<'_, '_> {
             }
             ExprKind::Name(_) => self.value_position(expr, &flow),
             ExprKind::Function { body, .. } => {
+                let result_flow = if self.returns_function(expr) {
+                    Flow::Local {
+                        region: BTreeSet::new(),
+                        callback: Some(expr.id),
+                    }
+                } else {
+                    Flow::Discarded
+                };
+                self.body(body, result_flow);
                 self.value_position(expr, &flow);
-                self.function_body(body);
             }
             ExprKind::Record { fields, .. } => self.stored_fields(fields),
             ExprKind::Variant { fields, .. } => {
@@ -264,7 +291,7 @@ impl Walker<'_, '_> {
         }
     }
 
-    fn computed(&mut self, expr: &Expr) {
+    fn computed(&mut self, expr: &'a Expr) {
         for child in children(expr) {
             match child {
                 Child::Expr(inner) => self.expr(inner, Flow::Discarded),
@@ -275,7 +302,7 @@ impl Walker<'_, '_> {
         self.argument_flows(expr);
     }
 
-    fn match_expr(&mut self, matched: &MatchExpr, flow: Flow) {
+    fn match_expr(&mut self, matched: &'a MatchExpr, flow: Flow) {
         for scrutinee in &matched.scrutinees {
             self.expr(scrutinee, Flow::Discarded);
         }
@@ -297,19 +324,31 @@ impl Walker<'_, '_> {
         }
     }
 
-    fn value_position(&mut self, expr: &Expr, flow: &Flow) {
+    fn value_position(&mut self, expr: &'a Expr, flow: &Flow) {
         match flow {
             Flow::Escapes => self.escaping_position(expr),
-            Flow::LeavesRegion(region) => self.region_exit(expr, region),
+            Flow::Local { region, callback } => {
+                if !region.is_empty() {
+                    self.region_exit(expr, region);
+                }
+                if let Some(id) = callback {
+                    let returned = self.reach(expr);
+                    let callback = self.callbacks.entry(*id).or_default();
+                    callback.results.push(expr);
+                    callback.returned.merge(returned);
+                }
+            }
             Flow::Discarded => {}
         }
     }
 
-    fn function_body(&mut self, body: &Body) {
-        match body {
-            Body::Expr(expr) => self.expr(expr, Flow::Discarded),
-            Body::Block(block) => self.block(block, Flow::Discarded),
-        }
+    fn returns_function(&self, function: &Expr) -> bool {
+        self.ctx
+            .typed
+            .expr_types
+            .get(&function.id)
+            .and_then(|ty| self.ctx.function_result(*ty))
+            .is_some_and(|ty| self.ctx.is_function_type(ty))
     }
 
     fn reach_body(&self, body: &Body) -> Reach {
@@ -381,21 +420,27 @@ impl Walker<'_, '_> {
         };
         let def = match info.target {
             CallTarget::Value(local) => {
-                let returns_function = match self
+                let result = self
                     .ctx
                     .typed
                     .local_types
                     .get(&local)
-                    .map(|ty| self.ctx.typed.types.get(*ty))
-                {
-                    Some(Ty::Function { result, .. }) => self.ctx.is_function_type(*result),
-                    _ => false,
+                    .and_then(|ty| self.ctx.function_result(*ty));
+                if !result.is_some_and(|ty| self.ctx.is_function_type(ty)) {
+                    return Reach::default();
+                }
+                let reach = self.local_reach(local);
+                if reach.callbacks.is_empty() {
+                    return reach;
+                }
+                let mut returned = Reach {
+                    parameter: reach.parameter,
+                    ..Reach::default()
                 };
-                return if returns_function {
-                    self.local_reach(local)
-                } else {
-                    Reach::default()
-                };
+                for id in reach.callbacks {
+                    returned.merge(self.callbacks[&id].returned.clone());
+                }
+                return returned;
             }
             CallTarget::Function(def) => def,
             CallTarget::Operation { operation, .. } => operation,
@@ -448,8 +493,8 @@ impl Walker<'_, '_> {
             .get(&local)
             .is_some_and(|ty| self.ctx.is_function_type(*ty));
         Reach {
-            capabilities: BTreeSet::new(),
             parameter: parameter && function_typed,
+            ..Reach::default()
         }
     }
 
@@ -459,7 +504,12 @@ impl Walker<'_, '_> {
             reach.capabilities.extend(facts.uses.iter().copied());
         }
         for capture in self.captures(function) {
-            reach.merge(self.local_reach(capture.local));
+            let captured = self.local_reach(capture.local);
+            reach.capabilities.extend(captured.capabilities);
+            reach.parameter |= captured.parameter;
+        }
+        if self.callbacks.contains_key(&function.id) {
+            reach.callbacks.insert(function.id);
         }
         reach
     }
@@ -499,7 +549,7 @@ impl Walker<'_, '_> {
         captured
     }
 
-    fn stored_fields(&mut self, fields: &[FieldInit]) {
+    fn stored_fields(&mut self, fields: &'a [FieldInit]) {
         for field in fields {
             match field {
                 FieldInit::Field {
@@ -592,7 +642,7 @@ impl Walker<'_, '_> {
         }
         let carried = captures
             .iter()
-            .find(|capture| !self.local_reach(capture.local).is_empty());
+            .find(|capture| self.local_reach(capture.local).may_use_capabilities());
         if let Some(capture) = carried {
             self.diagnostics.push(
                 Diagnostic::rule(
@@ -666,10 +716,15 @@ impl Walker<'_, '_> {
         let Some(parameter) = signature.params.get(index) else {
             return;
         };
-        if self.ctx.is_function_type(*parameter)
-            || matches!(self.ctx.typed.types.get(signature.result), Ty::Param { .. })
+        if let Some(output) = self.ctx.function_result(*parameter) {
+            if !reach.callbacks.is_empty() && self.stores_output(def, signature.result, output) {
+                self.stored_results(&reach.callbacks);
+            }
+            return;
+        }
+        if matches!(self.ctx.typed.types.get(signature.result), Ty::Param { .. })
             || !self.comes_back(*parameter, signature.result)
-            || reach.is_empty()
+            || !reach.may_use_capabilities()
         {
             return;
         }
@@ -682,6 +737,30 @@ impl Walker<'_, '_> {
 }
 
 impl Walker<'_, '_> {
+    fn stored_results(&mut self, callbacks: &BTreeSet<NodeId>) {
+        for id in callbacks {
+            let Some(callback) = self.callbacks.get_mut(id) else {
+                continue;
+            };
+            for result in std::mem::take(&mut callback.results) {
+                crate::work::work!(ESCAPE);
+                self.escaping_position(result);
+            }
+        }
+    }
+
+    fn stores_output(&self, callee: DefId, result: TyId, output: TyId) -> bool {
+        let Some(builtins) = self.ctx.typed.builtins else {
+            return false;
+        };
+        let Ty::Named { def, args } = self.ctx.typed.types.get(result) else {
+            return false;
+        };
+        [builtins.array, builtins.map, builtins.set].contains(def)
+            && self.ctx.def(callee).module == self.ctx.def(*def).module
+            && args.contains(&output)
+    }
+
     fn comes_back(&self, parameter: TyId, result: TyId) -> bool {
         let mut given = Vec::new();
         self.type_parameters(parameter, &mut given);

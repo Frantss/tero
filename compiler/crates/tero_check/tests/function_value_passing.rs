@@ -13,6 +13,66 @@ fn program(statements: &str) -> String {
 }
 
 #[test]
+fn map_stores_the_function_returned_by_its_callback() {
+    let source = console_program("", &format!("let _ = Array.map([1i], (_) => {PRINT});"));
+    let outcome = compile_app(&source, tero_driver::Stop::AfterCheck);
+    assert_eq!(outcome.findings, [STORED], "{}", outcome.rendered);
+    assert!(
+        outcome.rendered.contains("app/main.tero:5:34:"),
+        "{}",
+        outcome.rendered
+    );
+}
+
+#[test]
+fn map_tracks_callback_results_through_pipes_and_bindings() {
+    for statements in [
+        format!("let _ = [1i] |> Array.map(%, (_) => {PRINT}) |> Array.length(%);"),
+        format!("let _ = Array.map([1i], (_) => {{ return same({PRINT}); }});"),
+        format!("let make = () => {PRINT};\n  let _ = Array.map([1i], (_) => make());"),
+        format!("let _ = Array.map_indexed([1i], (_, _) => {PRINT});"),
+        format!("let _ = Array.zip_with([1i], [2i], (_, _) => {PRINT});"),
+        "let make = (text) => () => Console.print(text);\n  let _ = Array.map([\"hi\"], make);".into(),
+        "let make = (text) => () => Console.print(text);\n  let _ = make |> same(%) |> Array.map([\"hi\"], %);".into(),
+        "let say = () => Console.print(\"hi\");\n  let _ = Array.map([1i], (_) => () => say());".into(),
+        "let make = (text) => () => Console.print(text);\n  let _ = Array.map([\"hi\"], make);\n  let _ = Array.map([\"again\"], make);".into(),
+        "let make = () => (text) => () => Console.print(text);\n  let _ = Array.map([\"hi\"], make());".into(),
+        format!("let _ = Array.map([1i], (n) => match n {{ 0i => () => (), _ => {PRINT} }});"),
+    ] {
+        rejected(&program(&statements), &[STORED]);
+    }
+}
+
+#[test]
+fn map_cannot_store_a_function_parameter_returned_by_the_callback() {
+    rejected(
+        &pure_program(
+            "fn jobs(act: () => Unit) -> Array<() => Unit> {\n  return Array.map([1i], (_) => act);\n}\n",
+            "let _ = jobs(() => ());",
+        ),
+        &[STORED_PARAMETER],
+    );
+}
+
+#[test]
+fn map_can_run_effectful_callbacks_and_store_pure_results() {
+    for statements in [
+        "let _ = Array.map([1i], (n) => () => n);",
+        "let _ = Array.map([1i], (n) => Console.print(\"{n}\"));",
+        "let _ = Array.map([1i], (n) => { Console.print(\"hi\"); return () => n; });",
+        "let make = (text) => () => Console.print(text);\n  let say = make(\"hi\");\n  say();",
+        "let make = () => { Console.print(\"hi\"); return () => (); };\n  let _ = Array.map([1i], (_) => make());",
+        "let make = () => (text) => Console.print(text);\n  let _ = Array.map([\"hi\"], make());",
+    ] {
+        accepted(&program(statements));
+    }
+    accepted(&pure_program(
+        "from \"@tero/host\" import { Console };\n\nneeds Console, Tasks\nfn show(items: Array<Int>) -> Array<Unit> {\n  return Tasks.all(items, 2i, (n) => Console.print(\"{n}\"));\n}\n",
+        "",
+    ));
+}
+
+#[test]
 fn a_function_value_that_uses_capabilities_may_pass_through_a_generic_identity_and_be_called() {
     accepted(&program(&format!("let say = same({PRINT});\n  say();")));
     accepted(&program(&format!(

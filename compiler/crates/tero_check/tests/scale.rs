@@ -48,6 +48,18 @@ fn shape(name: &str, n: usize) -> String {
                 &format!("let _ = Array.append(Array.empty(), {open}() => 1i{close});"),
             )
         }
+        "mapped_results" => {
+            let arms: String = (0..n)
+                .map(|i| format!("    {} => () => {},\n", int(i), int(i)))
+                .collect();
+            let maps = "  let _ = Array.map([1i], make);\n".repeat(n);
+            main_with(
+                "",
+                &format!(
+                    "let make = (item) => match item + 1i {{\n{arms}    _ => () => item,\n  }};\n{maps}"
+                ),
+            )
+        }
         "guards" => {
             let arms: String = (0..n)
                 .map(|i| format!("    x when big(x) => {},\n", int(i)))
@@ -208,6 +220,7 @@ fn the_checks_grow_linearly_with_the_program() {
         .spawn(|| {
             for (name, index) in [
                 ("arms", 0),
+                ("mapped_results", 0),
                 ("guards", 1),
                 ("statements", 0),
                 ("tasks", 0),
