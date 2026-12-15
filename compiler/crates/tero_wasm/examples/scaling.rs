@@ -120,8 +120,17 @@ fn point_total(items: Array<Point>) -> Int {
 }
 "#;
 
+#[derive(PartialEq)]
+enum Mode {
+    Plain,
+    Clock,
+    Tasks,
+}
+
 struct Workload {
     name: &'static str,
+    extra: &'static str,
+    mode: Mode,
     setup: &'static str,
     work: &'static str,
     check: &'static str,
@@ -132,9 +141,87 @@ fn triangle(n: u64) -> u64 {
     n * (n + 1) / 2
 }
 
+const LISTS: &str = r#"
+type L = | Nil | Cons { head: Int, tail: L };
+
+fn build_list(n: Int, acc: L) -> L {
+  return match n { 0i => acc, _ => build_list(n - 1i, L.Cons { head: n, tail: acc }) };
+}
+
+fn list_len(list: L, total: Int) -> Int {
+  return match list { L.Nil => total, L.Cons { head: _, tail } => list_len(tail, total + 1i) };
+}
+
+type Twin = { first: L, second: L };
+
+fn twin(list: L) -> Twin {
+  return Twin { first: list, second: list };
+}
+"#;
+
+const WAITS: &str = r#"
+needs Clock
+fn waiting_sum(n: Int, total: Int) -> Int {
+  Clock.wait(Duration.nanoseconds(1i));
+  return match n { 0i => total, _ => waiting_sum(n - 1i, total + n) };
+}
+
+"#;
+
+const TURNSTILE: &str = r#"
+type TurnstileEvent = | Coin | Push;
+
+type TurnstileContext = { passes: Int };
+
+machine Turnstile() -> Machine<TurnstileContext, TurnstileEvent, Never> {
+  initial {
+    return TurnstileContext { passes: 0i };
+  }
+
+  start state Locked {
+    on TurnstileEvent.Coin => Unlocked;
+    on TurnstileEvent.Push => stay;
+  }
+
+  state Unlocked {
+    on TurnstileEvent.Coin => stay;
+    on TurnstileEvent.Push => Locked set { passes: context.passes + 1i };
+  }
+}
+
+needs Turnstile
+fn pump(gate: Address<Turnstile>, rounds: Int) -> Int {
+  let _ = catch Turnstile.send(gate, TurnstileEvent.Coin);
+  let _ = catch Turnstile.send(gate, TurnstileEvent.Push);
+  return match rounds {
+    1i => passes(gate),
+    _ => pump(gate, rounds - 1i),
+  };
+}
+
+needs Turnstile
+fn passes(gate: Address<Turnstile>) -> Int {
+  let snapshot = catch Turnstile.snapshot(gate);
+  return match snapshot {
+    Result.Ok { value } => value.context.passes,
+    Result.Err { error: MachineEnded.Ended } => 0i,
+  };
+}
+"#;
+
+const NAPS: &str = r#"
+needs Clock
+fn nap(n: Int) -> String {
+  Clock.wait(Duration.nanoseconds(n + 1i));
+  return "{n}";
+}
+"#;
+
 const WORKLOADS: &[Workload] = &[
     Workload {
         name: "Int sum",
+        extra: "",
+        mode: Mode::Plain,
         setup: "",
         work: "sum_to(n, 0i)",
         check: "answer",
@@ -142,6 +229,8 @@ const WORKLOADS: &[Workload] = &[
     },
     Workload {
         name: "Array<Int> append",
+        extra: "",
+        mode: Mode::Plain,
         setup: "",
         work: "descending(n, Array.empty<Int>())",
         check: "Int.sum(answer)",
@@ -149,6 +238,8 @@ const WORKLOADS: &[Workload] = &[
     },
     Workload {
         name: "record fold",
+        extra: "",
+        mode: Mode::Plain,
         setup: "",
         work: "tally(n, Tally { total: 0i, steps: 0i, last: 7i })",
         check: "answer.total + answer.steps + answer.last",
@@ -156,6 +247,8 @@ const WORKLOADS: &[Workload] = &[
     },
     Workload {
         name: "string by interpolation",
+        extra: "",
+        mode: Mode::Plain,
         setup: "",
         work: "pieces(n, \"\")",
         check: "String.length(answer)",
@@ -163,6 +256,8 @@ const WORKLOADS: &[Workload] = &[
     },
     Workload {
         name: "Map<Int, Int> insert",
+        extra: "",
+        mode: Mode::Plain,
         setup: "",
         work: "squares(n, Map.empty<Int, Int>())",
         check: "Map.size(answer) + Option.value_or(Map.get(answer, n), 0i)",
@@ -170,6 +265,8 @@ const WORKLOADS: &[Workload] = &[
     },
     Workload {
         name: "Array.map Int to Int",
+        extra: "",
+        mode: Mode::Plain,
         setup: "let input = descending(n, Array.empty<Int>());\n  let step = 1i;",
         work: "Array.map(input, (item) => item + step)",
         check: "Int.sum(answer)",
@@ -177,6 +274,8 @@ const WORKLOADS: &[Workload] = &[
     },
     Workload {
         name: "Array.filter Int",
+        extra: "",
+        mode: Mode::Plain,
         setup: "let input = descending(n, Array.empty<Int>());\n  let half = n / 2i;",
         work: "Array.filter(input, (item) => item > half)",
         check: "Array.length(answer)",
@@ -184,6 +283,8 @@ const WORKLOADS: &[Workload] = &[
     },
     Workload {
         name: "Array.map Int to record",
+        extra: "",
+        mode: Mode::Plain,
         setup: "let input = descending(n, Array.empty<Int>());\n  let step = 1i;",
         work: "Array.map(input, (item) => Point { x: item, y: step })",
         check: "point_total(answer)",
@@ -191,6 +292,8 @@ const WORKLOADS: &[Workload] = &[
     },
     Workload {
         name: "Array.sort Int",
+        extra: "",
+        mode: Mode::Plain,
         setup: "let input = descending(n, Array.empty<Int>());",
         work: "Array.sort(input, (left, right) => Int.compare(left, right))",
         check: "Option.value_or(Array.get(answer, 0i), 0i) + 2i * Option.value_or(Array.get(answer, n - 1i), 0i)",
@@ -198,6 +301,8 @@ const WORKLOADS: &[Workload] = &[
     },
     Workload {
         name: "Array<Point> append",
+        extra: "",
+        mode: Mode::Plain,
         setup: "",
         work: "points(n, Array.empty<Point>())",
         check: "point_total(answer)",
@@ -205,6 +310,8 @@ const WORKLOADS: &[Workload] = &[
     },
     Workload {
         name: "record of Array<String> with history",
+        extra: "",
+        mode: Mode::Plain,
         setup: "let rounds = versions(n);",
         work: "edit(rounds, Doc { names: [], count: 0i }, [])",
         check: "history_total(answer)",
@@ -215,6 +322,8 @@ const WORKLOADS: &[Workload] = &[
     },
     Workload {
         name: "G<String> list",
+        extra: "",
+        mode: Mode::Plain,
         setup: "",
         work: "names(n, G.Nil)",
         check: "name_total(answer, 0i)",
@@ -222,13 +331,71 @@ const WORKLOADS: &[Workload] = &[
     },
     Workload {
         name: "list with the recursive field first",
+        extra: "",
+        mode: Mode::Plain,
         setup: "",
         work: "chain(n, R.End)",
         check: "chain_total(answer, 0i)",
         expected: triangle,
     },
     Workload {
+        name: "deep list copy",
+        extra: LISTS,
+        mode: Mode::Plain,
+        setup: "let original = build_list(n, L.Nil);",
+        work: "twin(original)",
+        check: "list_len(answer.first, 0i) + list_len(answer.second, 0i)",
+        expected: |n| 2 * n,
+    },
+    Workload {
+        name: "deep list equality",
+        extra: LISTS,
+        mode: Mode::Plain,
+        setup: "let left = build_list(n, L.Nil);\n  let right = build_list(n, L.Nil);",
+        work: "left == right",
+        check: "match answer { true => n, false => 0i }",
+        expected: |n| n,
+    },
+    Workload {
+        name: "suspension sum",
+        extra: WAITS,
+        mode: Mode::Clock,
+        setup: "with fixture_clock();",
+        work: "waiting_sum(n, 0i)",
+        check: "answer",
+        expected: triangle,
+    },
+    Workload {
+        name: "machines",
+        extra: TURNSTILE,
+        mode: Mode::Plain,
+        setup: "with Turnstile.run();\n  let gate = Turnstile.start();",
+        work: "pump(gate, n)",
+        check: "answer",
+        expected: |n| n,
+    },
+    Workload {
+        name: "tasks",
+        extra: NAPS,
+        mode: Mode::Tasks,
+        setup: "let items = Array.range(0i, n);",
+        work: "Tasks.all(items, 16i, (item) => nap(item))",
+        check: "Array.length(answer)",
+        expected: |n| n,
+    },
+    Workload {
+        name: "timers",
+        extra: NAPS,
+        mode: Mode::Tasks,
+        setup: "let items = Array.range(0i, n);",
+        work: "Tasks.all(items, n, (item) => nap(item))",
+        check: "Array.length(answer)",
+        expected: |n| n,
+    },
+    Workload {
         name: "tree",
+        extra: "",
+        mode: Mode::Plain,
         setup: "",
         work: "tree(n, T.Leaf)",
         check: "tree_total(answer, 0i)",
@@ -237,11 +404,20 @@ const WORKLOADS: &[Workload] = &[
 ];
 
 fn source(workload: &Workload, n: u64) -> String {
+    let (prelude, entry) = match workload.mode {
+        Mode::Tasks => (
+            PRELUDE.split_once('\n').expect("a first line").1,
+            "needs Clock, Tasks, Console\nfn exercise() -> ExitCode {\n",
+        ),
+        _ => (
+            PRELUDE,
+            "fn main() -> ExitCode {\n  with native_console();\n",
+        ),
+    };
     format!(
-        r#"{PRELUDE}
-fn main() -> ExitCode {{
-  with native_console();
-  let n = {n}i;
+        r#"{prelude}
+{extra}
+{entry}  let n = {n}i;
   {setup}
   let begun = probe_begin();
   Console.print("start");
@@ -254,6 +430,7 @@ fn main() -> ExitCode {{
 }}
 "#,
         n = grouped(n),
+        extra = workload.extra,
         setup = workload.setup,
         work = workload.work,
         check = workload.check,
@@ -286,6 +463,20 @@ fn runtime() -> PathBuf {
         .expect("cargo runs");
     assert!(status.success(), "tero_rt builds");
     target.join("wasm32-unknown-unknown/web/tero_rt.wasm")
+}
+
+#[path = "../tests/support/clock.rs"]
+mod sample;
+#[path = "../tests/support/mod.rs"]
+mod support;
+#[path = "../tests/support/tasks.rs"]
+mod tasks;
+
+fn fixture_module(text: &str) -> Vec<u8> {
+    sample::fixture(&text.replace(
+        "{ Console, native_console }",
+        "{ Clock, Console, native_console }",
+    ))
 }
 
 fn module(text: &str) -> Vec<u8> {
@@ -340,29 +531,61 @@ fn measure(bytes: &[u8], runtime: &Path) -> Result<Measured, String> {
 }
 
 fn main() {
-    let only: Vec<String> = std::env::args().skip(1).collect();
+    let mut only: Vec<String> = Vec::new();
+    let mut tsv = false;
+    let mut sizes = vec![1_000u64, 10_000, 100_000, 1_000_000];
+    let mut arguments = std::env::args().skip(1);
+    while let Some(argument) = arguments.next() {
+        match argument.as_str() {
+            "--tsv" => tsv = true,
+            "--sizes" => {
+                sizes = arguments
+                    .next()
+                    .expect("--sizes needs a comma list")
+                    .split(',')
+                    .map(|size| size.parse().expect("a size"))
+                    .collect();
+            }
+            "--list" => {
+                for workload in WORKLOADS {
+                    println!("{}", workload.name);
+                }
+                return;
+            }
+            name => only.push(name.to_string()),
+        }
+    }
     let runtime = runtime();
-    println!("| workload | n | result ok | peak bytes | median ms | time ratio | peak ratio |");
-    println!("|---|---|---|---|---|---|---|");
+    if !tsv {
+        println!("| workload | n | result ok | peak bytes | median ms | time ratio | peak ratio |");
+        println!("|---|---|---|---|---|---|---|");
+    }
     for workload in WORKLOADS {
         if !only.is_empty() && !only.iter().any(|name| workload.name == name) {
             continue;
         }
         let mut previous: Option<Measured> = None;
-        for n in [1_000u64, 10_000, 100_000, 1_000_000] {
+        for &n in &sizes {
             if let Some(last) = &previous {
                 let projected = last.median_ms * 100.0;
                 if (n == 1_000_000 && last.median_ms * 10.0 > 6_000.0) || projected > 60_000.0 {
-                    println!(
-                        "| {} | {n} | skipped: projected {:.0} s per run at worst | | | | |",
-                        workload.name,
-                        projected / 1000.0
-                    );
+                    if !tsv {
+                        println!(
+                            "| {} | {n} | skipped: projected {:.0} s per run at worst | | | | |",
+                            workload.name,
+                            projected / 1000.0
+                        );
+                    }
                     break;
                 }
             }
             let started = Instant::now();
-            let bytes = module(&source(workload, n));
+            let text = source(workload, n);
+            let bytes = match workload.mode {
+                Mode::Plain => module(&text),
+                Mode::Clock => fixture_module(&text),
+                Mode::Tasks => tasks::native(&text),
+            };
             let compiled = started.elapsed();
             match measure(&bytes, &runtime) {
                 Ok(measured) => {
@@ -382,17 +605,27 @@ fn main() {
                                     ),
                                 )
                             });
-                    println!(
-                        "| {} | {n} | {} | {} | {:.2} | {time_ratio} | {peak_ratio} |",
-                        workload.name,
-                        if ok {
-                            "yes".to_string()
-                        } else {
-                            format!("NO: {} vs {}", measured.result, (workload.expected)(n))
-                        },
-                        measured.peak,
-                        measured.median_ms,
-                    );
+                    if tsv {
+                        println!(
+                            "{}\t{n}\t{:.2}\t{}\t{}",
+                            workload.name,
+                            measured.median_ms,
+                            measured.peak.div_ceil(65_536),
+                            if ok { "ok" } else { "wrong" }
+                        );
+                    } else {
+                        println!(
+                            "| {} | {n} | {} | {} | {:.2} | {time_ratio} | {peak_ratio} |",
+                            workload.name,
+                            if ok {
+                                "yes".to_string()
+                            } else {
+                                format!("NO: {} vs {}", measured.result, (workload.expected)(n))
+                            },
+                            measured.peak,
+                            measured.median_ms,
+                        );
+                    }
                     let slow = measured.median_ms > 60_000.0;
                     previous = Some(measured);
                     if slow {
@@ -400,7 +633,11 @@ fn main() {
                     }
                 }
                 Err(error) => {
-                    println!("| {} | {n} | failed: {error} | | | | |", workload.name);
+                    if tsv {
+                        eprintln!("{} {n}: {error}", workload.name);
+                    } else {
+                        println!("| {} | {n} | failed: {error} | | | | |", workload.name);
+                    }
                     break;
                 }
             }

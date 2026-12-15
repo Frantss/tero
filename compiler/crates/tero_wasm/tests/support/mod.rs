@@ -14,6 +14,10 @@ use tero_core::{
 use tero_library::HostCapability;
 use wasmparser::{Validator, WasmFeatures};
 
+pub fn scratch_folder() -> &'static Path {
+    Path::new(option_env!("CARGO_TARGET_TMPDIR").unwrap_or("target"))
+}
+
 pub const UNIT: TypeId = TypeId(0);
 pub const STRING: TypeId = TypeId(1);
 pub const INT: TypeId = TypeId(2);
@@ -432,7 +436,7 @@ pub fn javascript_runtimes() -> Vec<&'static str> {
 
 pub fn runtime_module() -> PathBuf {
     static BUILT: OnceLock<()> = OnceLock::new();
-    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("runtime-target");
+    let target = scratch_folder().join("runtime-target");
     BUILT.get_or_init(|| {
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
         let status = Command::new(cargo)
@@ -460,7 +464,7 @@ pub enum Host {
 }
 
 pub fn run_on(javascript: &str, name: &str, bytes: &[u8], host: &Host) -> Vec<String> {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("b2-{name}-{javascript}.wasm"));
+    let path = scratch_folder().join(format!("b2-{name}-{javascript}.wasm"));
     std::fs::write(&path, bytes).expect("the module is written");
     let mut command = Command::new(javascript);
     match host {
