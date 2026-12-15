@@ -251,15 +251,17 @@ fn session(name: String) -> Unit {
 fn main() -> ExitCode {
   with native_console();
   let good = catch session("ok");
-  Console.print(match good {
+  let good_text = match good {
     Result.Ok { ... } => "good done",
     Result.Err { error: OpenFailure.Refused { name } } => "refused {name}",
-  });
+  };
+  Console.print(good_text);
   let bad = catch session("bad");
-  Console.print(match bad {
+  let bad_text = match bad {
     Result.Ok { ... } => "bad done",
     Result.Err { error: OpenFailure.Refused { name } } => "refused {name}",
-  });
+  };
+  Console.print(bad_text);
   return ExitCode.Success;
 }
 "#;

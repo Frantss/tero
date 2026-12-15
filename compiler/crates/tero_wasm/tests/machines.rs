@@ -393,10 +393,11 @@ fn main() -> ExitCode {
   with Timer.run();
   let timer = Timer.start(Duration.nanoseconds(DURATION));
   let text = catch begin_and_look(timer);
-  Console.print(match text {
+  let text_text = match text {
     Result.Ok { value } => value,
     Result.Err { error: MachineEnded.Ended } => "ended",
-  });
+  };
+  Console.print(text_text);
   return ExitCode.Success;
 }
 "#;

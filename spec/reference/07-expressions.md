@@ -508,10 +508,13 @@ fn remind_all(invoices: Array<Invoice>) -> Array<Reminder> {
 ```tero
 // Valid
 fn Invoice.long_overdue(invoices: Array<Invoice>, today: Date) -> Array<Invoice> {
-  return Array.filter(invoices, (invoice) => {
-    let days = Invoice.days_overdue(invoice, today);
-    return days > 30i;
-  });
+  return Array.filter(
+    invoices,
+    (invoice) => {
+      let days = Invoice.days_overdue(invoice, today);
+      return days > 30i;
+    },
+  );
 }
 ```
 

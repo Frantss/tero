@@ -33,7 +33,7 @@ fn shape(name: &str, n: usize) -> String {
             main_with(
                 "",
                 &format!(
-                    "let _ = Array.append(Array.empty<() => Int>(), match {}  {{\n{arms}    _ => () => 0i,\n  }});",
+                    "let _ = Array.append(Array.empty<() => Int>(), match {}  {{\n{arms}    _ => () => 0i,\n  }},);",
                     int(n)
                 ),
             )

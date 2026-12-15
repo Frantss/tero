@@ -358,10 +358,11 @@ fn main() -> ExitCode {
   let pinger = Pinger.start(counter);
   let _ = Pinger.done(pinger);
   let seen = catch Counter.snapshot(counter);
-  Console.print(match seen {
+  let seen_text = match seen {
     Result.Ok { value } => "{value.context.count}",
     Result.Err { error: MachineEnded.Ended } => "ended",
-  });
+  };
+  Console.print(seen_text);
   return ExitCode.Success;
 }
 "#;

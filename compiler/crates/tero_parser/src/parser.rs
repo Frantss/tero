@@ -565,7 +565,9 @@ impl<'a> Parser<'a> {
         if !items.is_empty() {
             let behind = if last_comma.is_some() { 3 } else { 2 };
             let last_item = self.token_at(self.pos.saturating_sub(behind));
-            let multi_line = close_token.line > last_item.end_line;
+            // A list spans several lines when its closing bracket is on another line than its
+            // opening bracket ([lexical.comma.breaking]).
+            let multi_line = close_token.line > open_line;
             if multi_line && last_comma.is_none() && trailing == Trailing::Allowed {
                 self.soft(
                     tero_rules::lexical::comma::MULTI_LINE,
@@ -587,12 +589,6 @@ impl<'a> Parser<'a> {
                         tero_rules::notation::GRAMMAR,
                         comma.span,
                         "the grammar of this list has no trailing comma, even when the list spans several lines",
-                    );
-                } else {
-                    self.soft(
-                        tero_rules::lexical::comma::ONE_LINE,
-                        comma.span,
-                        "the closing bracket stands on the line of the last item, so the list ends there like a one-line list, which has no trailing comma",
                     );
                 }
             }

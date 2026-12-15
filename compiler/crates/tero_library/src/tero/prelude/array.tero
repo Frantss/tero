@@ -197,20 +197,28 @@ fn array_sort_merge<T>(left: Array<T>, right: Array<T>, compare: (T, T) => Order
 
 fn Array.min_by<T>(items: Array<T>, compare: (T, T) => Ordering) -> Option<T> {
   return match items {
-    [first, ...rest] => Option.Some { value: Array.reduce(rest, first, (best, item) => match compare(item, best) {
-      Ordering.Less => item,
-      Ordering.Equal | Ordering.Greater => best,
-    }) },
+    [first, ...rest] => Option.Some { value: Array.reduce(rest, first, (best, item) => array_lesser(compare, item, best)) },
     [] => Option.None,
+  };
+}
+
+fn array_lesser<T>(compare: (T, T) => Ordering, item: T, best: T) -> T {
+  return match compare(item, best) {
+    Ordering.Less => item,
+    Ordering.Equal | Ordering.Greater => best,
+  };
+}
+
+fn array_greater<T>(compare: (T, T) => Ordering, item: T, best: T) -> T {
+  return match compare(item, best) {
+    Ordering.Greater => item,
+    Ordering.Less | Ordering.Equal => best,
   };
 }
 
 fn Array.max_by<T>(items: Array<T>, compare: (T, T) => Ordering) -> Option<T> {
   return match items {
-    [first, ...rest] => Option.Some { value: Array.reduce(rest, first, (best, item) => match compare(item, best) {
-      Ordering.Greater => item,
-      Ordering.Less | Ordering.Equal => best,
-    }) },
+    [first, ...rest] => Option.Some { value: Array.reduce(rest, first, (best, item) => array_greater(compare, item, best)) },
     [] => Option.None,
   };
 }

@@ -245,10 +245,14 @@ from "@tero/host" import { Fs, FsFailure };
 needs Fs
 fails FsFailure
 fn count_errors(path: String) -> Int {
-  return try Fs.fold_lines(path, 0i, (count, line) => match String.contains(line, "ERROR") {
-    true => count + 1i,
-    false => count,
-  });
+  return try Fs.fold_lines(
+    path,
+    0i,
+    (count, line) => match String.contains(line, "ERROR") {
+      true => count + 1i,
+      false => count,
+    },
+  );
 }
 ```
 

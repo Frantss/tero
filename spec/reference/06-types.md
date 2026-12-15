@@ -166,14 +166,14 @@ Status: Provisional.
 ```
 TypeDecl      = [ "opaque" ] "type" type_name [ TypeParams ] "=" TypeBody ";" .
 TypeBody      = RecordType | SumType | BrandType .
-TypeParams    = "<" type_name { "," type_name } ">" .
+TypeParams    = "<" type_name { "," type_name } [ "," ] ">" .
 
 Type          = NamedType | FunctionType .
 NamedType     = type_name [ TypeArgs ] .
-TypeArgs      = "<" TypeArg { "," TypeArg } ">" .
+TypeArgs      = "<" TypeArg { "," TypeArg } [ "," ] ">" .
 TypeArg       = Type | UnionType .
 UnionType     = NamedType "|" NamedType { "|" NamedType } .
-FunctionType  = "(" [ Type { "," Type } ] ")" "=>" Type .
+FunctionType  = "(" [ Type { "," Type } [ "," ] ] ")" "=>" Type .
 ```
 
 `RecordType` is in 6.5, `SumType` in 6.6 and `BrandType` in 6.8.

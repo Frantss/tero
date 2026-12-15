@@ -40,7 +40,7 @@ impl<'a> Parser<'a> {
 
     fn parse_function_type(&mut self) -> PResult<TypeExpr> {
         let open = self.bump();
-        let (params, _) = self.parse_list(Punct::RParen, Trailing::Forbidden, |parser| {
+        let (params, _) = self.parse_list(Punct::RParen, Trailing::Allowed, |parser| {
             parser.parse_type_plain()
         })?;
         self.expect_punct(
@@ -97,7 +97,7 @@ impl<'a> Parser<'a> {
 
     pub(crate) fn parse_type_args(&mut self) -> PResult<Vec<TypeExpr>> {
         let open = self.bump();
-        let (args, close) = self.parse_list(Punct::Greater, Trailing::Forbidden, |parser| {
+        let (args, close) = self.parse_list(Punct::Greater, Trailing::Allowed, |parser| {
             parser.parse_type_arg()
         })?;
         if args.is_empty() {
@@ -144,7 +144,7 @@ impl<'a> Parser<'a> {
 
     pub(crate) fn parse_type_params(&mut self) -> PResult<Vec<Name>> {
         let open = self.bump();
-        let (params, close) = self.parse_list(Punct::Greater, Trailing::Forbidden, |parser| {
+        let (params, close) = self.parse_list(Punct::Greater, Trailing::Allowed, |parser| {
             parser.expect_name("a type parameter name", tero_rules::types::generic::PARAMS)
         })?;
         if params.is_empty() {

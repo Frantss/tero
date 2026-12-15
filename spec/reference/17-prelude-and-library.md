@@ -688,10 +688,13 @@ fn by_due_date(invoices: Array<Invoice>) -> Array<Invoice> {
 }
 
 fn by_amount_then_id(invoices: Array<Invoice>) -> Array<Invoice> {
-  return Array.sort(invoices, (first, second) => {
-    let by_amount = Decimal.compare(first.amount, second.amount);
-    return Ordering.then(by_amount, String.compare(first.id.value, second.id.value));
-  });
+  return Array.sort(
+    invoices,
+    (first, second) => {
+      let by_amount = Decimal.compare(first.amount, second.amount);
+      return Ordering.then(by_amount, String.compare(first.id.value, second.id.value));
+    },
+  );
 }
 ```
 

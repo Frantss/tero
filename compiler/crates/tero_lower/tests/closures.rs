@@ -174,7 +174,7 @@ fn main() -> ExitCode {
   let result = apply((n) => {
     let inner = (m) => m + base + n;
     return inner(2i);
-  }, 3i);
+  }, 3i,);
   return ExitCode.Failure { code: result };
 }
 "#,

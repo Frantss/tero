@@ -537,7 +537,7 @@ impl<'a> Parser<'a> {
             tero_rules::capabilities::handler::FORM,
             "`(` and the parameters of the operation",
         )?;
-        let (params, _) = self.parse_list(Punct::RParen, Trailing::Forbidden, |parser| {
+        let (params, _) = self.parse_list(Punct::RParen, Trailing::Allowed, |parser| {
             let binder = parser.parse_value_parameter()?;
             if parser.at_punct(Punct::Colon) {
                 let span = parser.peek().span;

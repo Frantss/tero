@@ -62,7 +62,7 @@ fn shape(name: &str, n: usize) -> String {
                 .collect::<Vec<_>>()
                 .join(", ");
             main_with(&format!(
-                "{defs}let picked = match add(1i, 2i) {{ {arms} _ => 0i }};\nlet result = picked + Array.length([{suffix}]);"
+                "{defs}let picked = match add(1i, 2i) {{ {arms} _ => 0i, }};\nlet result = picked + Array.length([{suffix}]);"
             ))
         }
         "parts" => {
@@ -84,7 +84,7 @@ fn shape(name: &str, n: usize) -> String {
                 .map(|i| format!("_ when x == {} => 1i,\n", int(i)))
                 .collect();
             format!(
-                "fn pick(x: Int) -> Int {{ return match x {{ {arms} _ => 0i }}; }}\nfn main() -> ExitCode {{ return ExitCode.Failure {{ code: pick(1i) }}; }}"
+                "fn pick(x: Int) -> Int {{ return match x {{ {arms} _ => 0i, }}; }}\nfn main() -> ExitCode {{ return ExitCode.Failure {{ code: pick(1i) }}; }}"
             )
         }
         "fields" | "arguments" => {

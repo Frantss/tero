@@ -784,10 +784,11 @@ fn main() -> ExitCode {
   let pinger = Pinger.start(counter);
   let _ = Pinger.done(pinger);
   let seen = catch Counter.snapshot(counter);
-  Console.print(match seen {
+  let shown = match seen {
     Result.Ok { value } => "{value.context.count}",
     Result.Err { error: MachineEnded.Ended } => "ended",
-  });
+  };
+  Console.print(shown);
   return ExitCode.Success;
 }
 ```
@@ -901,10 +902,11 @@ fn main() -> ExitCode {
   with Timer.run();
   let timer = Timer.start(Duration.seconds(0i));
   let text = catch begin_and_look(timer);
-  Console.print(match text {
+  let shown = match text {
     Result.Ok { value } => value,
     Result.Err { error: MachineEnded.Ended } => "ended",
-  });
+  };
+  Console.print(shown);
   return ExitCode.Success;
 }
 ```
@@ -1404,10 +1406,11 @@ fn main() -> ExitCode {
   let first = Timer.start(Duration.seconds(1i));
   let second = Timer.start(Duration.seconds(1i));
   let same = catch same_state(first, second);
-  Console.print(match same {
+  let shown = match same {
     Result.Ok { value } => "{value}",
     Result.Err { error: MachineEnded.Ended } => "ended",
-  });
+  };
+  Console.print(shown);
   return ExitCode.Success;
 }
 ```

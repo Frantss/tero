@@ -64,17 +64,35 @@ fn a_list_on_one_line_has_no_trailing_comma() {
 }
 
 #[test]
-fn an_item_that_spans_lines_does_not_make_the_list_multi_line() {
-    accepts("fn f ( ) -> Unit { return g ( a , ( x ) => {\n return x ;\n} ) ; }");
+fn an_item_that_spans_lines_makes_the_list_multi_line_when_the_closing_bracket_is_on_a_later_line()
+{
+    rejects(
+        "fn f ( ) -> Unit { return g ( a , ( x ) => {\n return x ;\n} ) ; }",
+        "lexical.comma.multi_line",
+    );
+    accepts("fn f ( ) -> Unit { return g ( a , ( x ) => {\n return x ;\n} , ) ; }");
+    accepts("fn f ( ) -> Unit { return g ( a , ( x ) => { return x ; } ) ; }");
 }
 
 #[test]
-fn a_list_is_on_one_line_when_the_closing_bracket_stands_on_the_line_of_the_last_item() {
-    accepts("fn f ( ) -> Unit { return g ( a ,\n b ) ; }");
-    accepts("fn f ( ) -> Unit { return g (\n a , b ) ; }");
+fn a_list_spans_lines_when_the_closing_bracket_is_on_another_line_than_the_opening_one() {
+    rejects(
+        "fn f ( ) -> Unit { return g ( a ,\n b ) ; }",
+        "lexical.comma.multi_line",
+    );
+    rejects(
+        "fn f ( ) -> Unit { return g (\n a , b ) ; }",
+        "lexical.comma.multi_line",
+    );
     rejects(
         "fn f ( ) -> Unit { return g ( a ,\n b\n) ; }",
         "lexical.comma.multi_line",
+    );
+    accepts("fn f ( ) -> Unit { return g ( a ,\n b ,\n) ; }");
+    accepts("fn f ( ) -> Unit { return g ( a , b ) ; }");
+    rejects(
+        "fn f ( ) -> Unit { return g ( a , b , ) ; }",
+        "lexical.comma.one_line",
     );
 }
 
@@ -101,7 +119,7 @@ fn an_empty_list_has_no_comma() {
 
 #[test]
 fn a_trailing_comma_after_the_rest_of_a_pattern_is_allowed_on_several_lines() {
-    accepts("fn f ( ) -> Unit { return match x { Invoice {\n id ,\n ... ,\n} => 1i } ; }");
+    accepts("fn f ( ) -> Unit { return match x { Invoice {\n id ,\n ... ,\n} => 1i , } ; }");
 }
 
 #[test]

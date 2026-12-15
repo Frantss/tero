@@ -275,7 +275,7 @@ fn interpolation_reads_field_paths() {
 #[test]
 fn function_values_take_their_types_from_context() {
     accepts_with_data(
-        "fn ids(invoices: Array<Invoice>) -> Array<InvoiceId> {\n  return Array.map(invoices, (invoice) => invoice.id);\n}\n\nfn large(invoices: Array<Invoice>, limit: Decimal) -> Array<Invoice> {\n  return Array.filter(invoices, (invoice) => {\n    let big = invoice.amount > limit;\n    return big;\n  });\n}\n",
+        "fn ids(invoices: Array<Invoice>) -> Array<InvoiceId> {\n  return Array.map(invoices, (invoice) => invoice.id);\n}\n\nfn large(invoices: Array<Invoice>, limit: Decimal) -> Array<Invoice> {\n  return Array.filter(invoices, (invoice) => {\n    let big = invoice.amount > limit;\n    return big;\n  },);\n}\n",
     );
 }
 

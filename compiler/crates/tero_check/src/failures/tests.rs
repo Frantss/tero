@@ -147,11 +147,11 @@ fn the_statements_of_a_block_inside_a_statement_are_counted_on_their_own() {
 #[test]
 fn a_function_value_is_counted_apart_from_the_statement_that_holds_it() {
     app(
-        "needs Mailer\nfn price() -> Unit {\n  let sent = catch Mailer.send(\"a\");\n  apply(() => {\n    let _ = catch Mailer.send(\"b\");\n  });\n}",
+        "needs Mailer\nfn price() -> Unit {\n  let sent = catch Mailer.send(\"a\");\n  apply(() => {\n    let _ = catch Mailer.send(\"b\");\n  },);\n}",
         &[],
     );
     app(
-        "needs Mailer\nfn price() -> Unit {\n  apply(() => {\n    let _ = catch Mailer.send(\"b\");\n    let _ = catch Mailer.send(\"c\");\n  });\n}",
+        "needs Mailer\nfn price() -> Unit {\n  apply(() => {\n    let _ = catch Mailer.send(\"b\");\n    let _ = catch Mailer.send(\"c\");\n  },);\n}",
         &[],
     );
 }
@@ -223,7 +223,7 @@ fn a_function_value_can_not_fail() {
         &[(MARKED, "Mailer.send(\"x\")")],
     );
     app(
-        "needs Mailer\nfn each() -> Unit {\n  apply(() => {\n    let _ = catch Mailer.send(\"x\");\n  });\n}",
+        "needs Mailer\nfn each() -> Unit {\n  apply(() => {\n    let _ = catch Mailer.send(\"x\");\n  },);\n}",
         &[],
     );
 }

@@ -198,7 +198,7 @@ Status: Open.
 ```
 HandlerDecl   = [ NeedsLine ] [ FailsLine ] "handler" handler_name "(" [ ParameterList ] ")" "->" capability_name HandlerBody .
 HandlerBody   = "{" { LetStatement } { OperationImpl } [ Cleanup ] "}" .
-OperationImpl = operation_name "(" [ ValueParameter { "," ValueParameter } ] ")" Block .
+OperationImpl = operation_name "(" [ ValueParameter { "," ValueParameter } [ "," ] ] ")" Block .
 Cleanup       = "cleanup" Block .
 ```
 

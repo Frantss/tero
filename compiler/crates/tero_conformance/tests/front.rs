@@ -307,30 +307,30 @@ fn single_diagnostic_in(text: &str) -> tero_base::Diagnostic {
 }
 
 #[test]
-fn a_trailing_comma_in_a_multi_line_list_the_grammar_closes_without_one_does_not_claim_one_line() {
-    let diagnostic = single_diagnostic_in("type Page<\n  T,\n  E,\n> = { item: T, error: E };\n");
-    assert_eq!(
-        diagnostic.code,
-        tero_base::Code::Rule(tero_rules::notation::GRAMMAR)
-    );
+fn a_trailing_comma_in_a_multi_line_type_parameter_list_is_accepted() {
+    let compilation = compile_files(&[(
+        "app/values.tero",
+        "type Page<\n  T,\n  E,\n> = { item: T, error: E };\n",
+    )]);
     assert!(
-        !diagnostic.message.contains("one line"),
-        "{}",
-        diagnostic.message
+        compilation.diagnostics.is_empty(),
+        "{:?}",
+        rendered(&compilation)
     );
 }
 
 #[test]
-fn a_trailing_comma_before_a_bracket_on_the_last_items_line_says_what_the_compiler_reads() {
-    let diagnostic = single_diagnostic_in("let highest = Int.max(1i,\n  2i,);\n");
+fn a_list_whose_closing_bracket_is_on_another_line_ends_every_item_with_a_comma() {
+    let compilation = compile_files(&[("app/values.tero", "let highest = Int.max(1i,\n  2i,);\n")]);
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "{:?}",
+        rendered(&compilation)
+    );
+    let diagnostic = single_diagnostic_in("let highest = Int.max(1i,\n  2i);\n");
     assert_eq!(
         diagnostic.code,
-        tero_base::Code::Rule(tero_rules::lexical::comma::ONE_LINE)
-    );
-    assert!(
-        diagnostic.message.contains("closing bracket"),
-        "{}",
-        diagnostic.message
+        tero_base::Code::Rule(tero_rules::lexical::comma::MULTI_LINE)
     );
 }
 

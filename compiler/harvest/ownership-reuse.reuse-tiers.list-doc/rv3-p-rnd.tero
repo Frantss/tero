@@ -8,6 +8,6 @@ fn go(n: Int, seed: Int, m: Map<Int, Array<Int>>, total: Int) -> Int {
     let j = Array.length(junk);
     let key = Int.remainder(s1, 8i);
     return go(n - 1i, step(s1), Map.insert(m, key, Array.repeat(1i, size)), total + j);
-  } };
+  }, };
 }
 fn main() -> ExitCode { with native_console(); let r = go(3_000i, 7i, Map.empty(), 0i); Console.print("{r}"); return ExitCode.Success; }

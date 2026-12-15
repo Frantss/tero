@@ -87,13 +87,13 @@ A top-level `let` is a `ConstantDecl` ([bindings.constant.form]). `MainDecl` is 
 ```
 TypeDecl      = [ "opaque" ] "type" type_name [ TypeParams ] "=" TypeBody ";" .
 TypeBody      = RecordType | SumType | BrandType .
-TypeParams    = "<" type_name { "," type_name } ">" .
+TypeParams    = "<" type_name { "," type_name } [ "," ] ">" .
 Type          = NamedType | FunctionType .
 NamedType     = type_name [ TypeArgs ] .
-TypeArgs      = "<" TypeArg { "," TypeArg } ">" .
+TypeArgs      = "<" TypeArg { "," TypeArg } [ "," ] ">" .
 TypeArg       = Type | UnionType .
 UnionType     = NamedType "|" NamedType { "|" NamedType } .
-FunctionType  = "(" [ Type { "," Type } ] ")" "=>" Type .
+FunctionType  = "(" [ Type { "," Type } [ "," ] ] ")" "=>" Type .
 RecordType   = "{" [ FieldDecl { "," FieldDecl } [ "," ] ] "}" .
 FieldDecl    = field_name ":" Type .
 SumType  = Variant { Variant } .
@@ -186,7 +186,7 @@ OperationDecl = [ FailsLine ] operation_name [ TypeParams ] "(" [ ParameterList 
 CapabilityRef = capability_name [ "<" tag_name ">" ] .
 HandlerDecl   = [ NeedsLine ] [ FailsLine ] "handler" handler_name "(" [ ParameterList ] ")" "->" capability_name HandlerBody .
 HandlerBody   = "{" { LetStatement } { OperationImpl } [ Cleanup ] "}" .
-OperationImpl = operation_name "(" [ ValueParameter { "," ValueParameter } ] ")" Block .
+OperationImpl = operation_name "(" [ ValueParameter { "," ValueParameter } [ "," ] ] ")" Block .
 Cleanup       = "cleanup" Block .
 HandlerGroupDecl = [ NeedsLine ] [ FailsLine ] "handler" handler_name "(" [ ParameterList ] ")" "{" WithStatement { WithStatement } "}" .
 WithStatement = "with" [ "try" ] HandlerCall [ "for" CapabilityRef ] ";" .

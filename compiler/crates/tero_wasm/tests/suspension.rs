@@ -132,11 +132,11 @@ fn main() -> ExitCode {
   let sum = Array.reduce([1i,2i,3i],0i,(acc,n) => {
     let _ = Console.read_line();
     return acc + n + more;
-  });
+  },);
   let out = Result.map(catch get(sum), (n) => {
     let _ = Console.read_line();
     return n + more;
-  });
+  },);
   let value = match out {
     Result.Ok { value } => value,
     Result.Err { error: Stop.End } => -1i,
