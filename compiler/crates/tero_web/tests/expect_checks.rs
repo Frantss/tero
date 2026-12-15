@@ -769,6 +769,79 @@ fn main() -> ExitCode {
 }
 
 #[test]
+fn the_comparison_checks_in_a_routine_that_suspends_pass_and_fail_the_same_after_it_resumes() {
+    let main = format!(
+        "{}{}",
+        REPORT.replace(
+            "{ Console, native_console }",
+            "{ Clock, Console, native_clock, native_console }"
+        ),
+        r#"needs Clock
+fn waited(value: Int) -> Int {
+  Clock.wait(Duration.seconds(0i));
+  return value;
+}
+
+needs Clock, Console
+fails ExpectFailure
+fn checked(total: Int, other: Int) -> Int {
+  try Expect.at_most(waited(total), waited(10i));
+  Clock.wait(Duration.seconds(0i));
+  try Expect.at_least(total, 5i);
+  Clock.wait(Duration.seconds(0i));
+  try Expect.not_equal(total, waited(other));
+  Console.print("kept {total}");
+  return total;
+}
+
+needs Clock, Console
+fails ExpectFailure
+fn through(total: Int, other: Int) -> Int {
+  let value = try checked(total, other);
+  Console.print("through {value}");
+  return value;
+}
+
+fn describe(outcome: Result<Int, ExpectFailure>) -> String {
+  return match outcome {
+    Result.Ok { value } => "ok {value}",
+    Result.Err { error: ExpectFailure.Mismatch { path, expected, actual } } => "caught <{path}> <{expected}> <{actual}>",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  Console.print(describe(catch through(11i, 0i)));
+  Console.print(describe(catch through(4i, 0i)));
+  Console.print(describe(catch through(7i, 7i)));
+  Console.print(describe(catch through(7i, 8i)));
+  return ExitCode.Success;
+}
+"#
+    );
+    let bytes = compile_valid(&project(&main));
+    let run = run_everywhere("expect-checks-suspending", &bytes);
+    assert_eq!(
+        run.stdout,
+        lines(&[
+            "caught <> <10i> <11i>",
+            "caught <> <5i> <4i>",
+            "caught <> <7i> <7i>",
+            "kept 7",
+            "through 7",
+            "ok 7",
+        ])
+    );
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+    assert_eq!(
+        count_calls("expect-checks-suspending", &bytes, &["rt_wait"]),
+        [15]
+    );
+}
+
+#[test]
 fn the_other_checks_on_a_type_without_a_lowering_are_refused_at_their_call() {
     for (name, declarations, call, feature) in [
         (
