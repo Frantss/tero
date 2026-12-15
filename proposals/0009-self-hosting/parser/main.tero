@@ -28,32 +28,16 @@ fn show(ts: Array<Token>, tree: Node) -> Unit {
   Array.each(tree.children, (child) => show(ts, child));
 }
 
-fails Syntax
-fn constant(ts: Array<Token>, i: Int) -> Node {
-  let name = try expect(ts, i, "let", "bindings.constant.form");
-  let equals = try name_end(ts, name, Kind.SnakeName, "bindings.constant.form");
-  let start = try expect(ts, equals, "=", "bindings.constant.form");
-  let value = try expression(ts, start);
-  let stop = try terminator(ts, value.stop);
-  return node("Constant", i, stop, [value]);
-}
-
 needs Console
-fn parse(ts: Array<Token>, i: Int) -> Unit {
-  match token(ts, i) {
-    "" => (),
-    _ => match catch declaration(ts, i) {
-      Result.Ok { value } => {
-        show(ts, value);
-        parse(ts, value.stop);
-      },
-      Result.Err { error: Syntax.Invalid { rule, index } } => {
-        let site = peek(ts, index);
-        Console.print("rule {rule} {site.start} {site.end}");
-        parse(ts, synchronize(ts, i + 1i, 0i));
-      },
+fn render_file(ts: Array<Token>) -> Unit {
+  let items = parse_file(ts);
+  Array.each(items, (item) => match item {
+    FilePart.Parsed { tree } => show(ts, tree),
+    FilePart.Rejected { error: Syntax.Invalid { rule, index } } => {
+      let site = peek(ts, index);
+      Console.print("rule {rule} {site.start} {site.end}");
     },
-  };
+  });
 }
 
 fn main() -> ExitCode {
@@ -65,7 +49,7 @@ fn main() -> ExitCode {
     Event.Token { ... } => false,
   });
   match Array.is_empty(problems) {
-    true => parse(tokens(events, input.close), 0i),
+    true => render_file(tokens(events, input.close)),
     false => Array.each(problems, (entry) => match entry.event {
       Event.Problem { rule, open } => {
         let label = match open {

@@ -108,3 +108,10 @@ suite Values(x: Int) {
 test "range" { check Values(any 1i..=9i); }
 integration test "array" { check Items(any Array<Decimal>, 1i); }
 `, undefined, "test"));
+
+test("[lexical.end.semicolon] retain good declarations between errors", async () => {
+  const input = "let first = 1i\nfn ok() -> Unit { return (); }\nlet last = 2i";
+  const rows = await parse(input);
+  assert.deepEqual(rows, ["rule lexical.end.semicolon 12 14", "FunctionDecl 15 45",
+    "Return 33 43", "Literal 40 42", "rule lexical.end.semicolon 57 59"]);
+});

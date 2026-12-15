@@ -189,3 +189,35 @@ fn synchronize(ts: Array<Token>, i: Int, depth: Int) -> Int {
     _ => synchronize(ts, i + 1i, depth),
   };
 }
+
+fails Syntax
+fn constant(ts: Array<Token>, i: Int) -> Node {
+  let name = try expect(ts, i, "let", "bindings.constant.form");
+  let equals = try name_end(ts, name, Kind.SnakeName, "bindings.constant.form");
+  let start = try expect(ts, equals, "=", "bindings.constant.form");
+  let value = try expression(ts, start);
+  let stop = try terminator(ts, value.stop);
+  return node("Constant", i, stop, [value]);
+}
+
+type FilePart = | Parsed { tree: Node } | Rejected { error: Syntax };
+
+fn parse_file(ts: Array<Token>) -> Array<FilePart> {
+  return parse_items(ts, 0i, []);
+}
+
+fn parse_items(ts: Array<Token>, i: Int, items: Array<FilePart>) -> Array<FilePart> {
+  return match token(ts, i) {
+    "" => items,
+    _ => match catch declaration(ts, i) {
+      Result.Ok { value } => {
+        let item = FilePart.Parsed { tree: value };
+        return parse_items(ts, value.stop, Array.append(items, item));
+      },
+      Result.Err { error } => {
+        let next = synchronize(ts, i + 1i, 0i);
+        return parse_items(ts, next, Array.append(items, FilePart.Rejected { error }));
+      },
+    },
+  };
+}
