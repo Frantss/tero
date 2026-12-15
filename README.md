@@ -13,3 +13,4 @@ The specification is a draft.
 
 - `spec/`: the Tero Reference, every rule of the language. Start with `spec/README.md`.
 - `examples/`: six example programs written from the Reference, with their tests.
+- [`proposals/`](proposals/README.md): design proposals and their status.

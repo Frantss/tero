@@ -7,6 +7,11 @@
 - Never decide an Open or Draft rule in code. Ask, or follow the Draft and say so.
 - Cite rule IDs: every compile error, every defect and every conformance test names the rule it checks, such as `[failures.try.marked]`.
 
+## Design proposals
+
+- Follow [the proposal process](proposals/README.md) for changes spanning several chapters, compiler subsystems or delivery stages.
+- Keep the index and proposal status in sync. Record acceptance only after explicit approval. An accepted proposal does not override the Reference.
+
 ## Writing the Reference
 
 - Follow `spec/reference/02-notation.md`: rule IDs, statuses, "A program must" / "It's a compile error" / "An implementation must" / "is a defect", never "should".

@@ -1,0 +1,30 @@
+# Tero design proposals
+
+Use a proposal for a change that spans several Reference chapters, compiler subsystems or delivery stages. Small language decisions can go directly into the [Reference](../spec/README.md).
+
+## Index
+
+| ID | Proposal | Status |
+|---|---|---|
+
+## Writing a proposal
+
+Take the next unused four-digit number and add a directory named `NNNN-short-name`. Add one row to the index. Keep the number and path stable so links survive changes in status.
+
+Start with `README.md`. State the status, the decision requested, a concrete example, the limits of the change and the relevant Reference rules. Link to `architecture.md`, `implementation.md` and `verification.md` when the design, stages and checks need their own pages.
+
+## Decisions and delivery
+
+| Status | Meaning |
+|---|---|
+| Draft | The design is being written. |
+| Proposed | The author is asking for review. |
+| Accepted | The design has been approved. |
+| Implementing | Work has started. |
+| Implemented | The delivery checks have passed. |
+| Rejected | The proposal was declined. |
+| Superseded | Another proposal replaces this one. |
+
+Update the index and the proposal together. Record the date and reason for each decision in the proposal. Keep rejected and superseded proposals, and link replacements in both directions.
+
+The Reference decides language behaviour. Acceptance records design intent. Commit any language changes to the Reference separately before implementing them. Keep backend details in the compiler’s contracts once implemented.
