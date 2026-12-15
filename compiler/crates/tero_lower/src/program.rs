@@ -270,6 +270,7 @@ fn assemble(mut l: Lowering, entry: FunctionId) -> Lowered<Outcome> {
     }
     let mut program = Program {
         types: l.types.clone(),
+        brands: l.brands.clone(),
         capabilities,
         functions,
         handlers,

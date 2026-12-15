@@ -258,6 +258,7 @@ mod tests {
     fn program(types: Vec<TypeDef>) -> Program {
         Program {
             types,
+            brands: Vec::new(),
             capabilities: Vec::new(),
             functions: Vec::new(),
             handlers: Vec::new(),

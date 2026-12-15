@@ -183,14 +183,14 @@ impl<'a, 'p> Gen<'a, 'p> {
     }
 
     pub(super) fn literal_time(&mut self, kind: TimeKind, value: u32) -> Result<(), EmitError> {
-        if !has_literal(kind) {
-            return Err(self.unsupported(NO_LITERAL_FORM));
-        }
         let write_time = self
             .emitter
             .module
             .import_runtime(RuntimeImport::WriteTime)?;
-        self.put_byte(b'@');
+        match from_name(kind) {
+            Some(name) => self.put_text(&format!("{name}.from(\"")),
+            None => self.put_byte(b'@'),
+        }
         self.sync_out();
         self.ins()
             .i32_const(abi_kind(kind))
@@ -198,6 +198,9 @@ impl<'a, 'p> Gen<'a, 'p> {
             .i32_const(NO_SITE)
             .call(write_time);
         self.sync_in();
+        if from_name(kind).is_some() {
+            self.put_text("\")");
+        }
         Ok(())
     }
 
@@ -206,20 +209,21 @@ impl<'a, 'p> Gen<'a, 'p> {
         kind: TimeKind,
         total: u32,
     ) -> Result<(), EmitError> {
-        if !has_literal(kind) {
-            return Err(self.unsupported(NO_LITERAL_FORM));
-        }
-        self.add_to(total, i64::from(TIME_TEXT_MAX_BYTES) + 1);
+        let around =
+            from_name(kind).map_or(1, |name| name.len() as i64 + ".from(\"\")".len() as i64);
+        self.add_to(total, i64::from(TIME_TEXT_MAX_BYTES) + around);
         Ok(())
     }
 }
 
-const NO_LITERAL_FORM: &str =
-    "the literal text of Duration, YearMonth, MonthDay, TimeZone and ZonedDateTime values";
-
-fn has_literal(kind: TimeKind) -> bool {
-    matches!(
-        kind,
-        TimeKind::Instant | TimeKind::Date | TimeKind::DateTime | TimeKind::Time
-    )
+/// The types with no literal are written as a call of their `from` on their text ([host.test.report]).
+fn from_name(kind: TimeKind) -> Option<&'static str> {
+    match kind {
+        TimeKind::Duration => Some("Duration"),
+        TimeKind::TimeZone => Some("TimeZone"),
+        TimeKind::YearMonth => Some("YearMonth"),
+        TimeKind::MonthDay => Some("MonthDay"),
+        TimeKind::ZonedDateTime => Some("ZonedDateTime"),
+        TimeKind::Instant | TimeKind::Date | TimeKind::DateTime | TimeKind::Time => None,
+    }
 }

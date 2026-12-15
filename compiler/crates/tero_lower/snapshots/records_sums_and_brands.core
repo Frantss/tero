@@ -1,12 +1,13 @@
 types
   t0 sum ExitCode = Success | Failure { code: Int }
   t1 Int
-  t2 record Invoice { id: String, amount: Int, paid: Bool }
+  t2 record Invoice { id: InvoiceId, amount: Int, paid: Bool }
   t3 String
-  t4 Bool
-  t5 sum Stage = NotDue | Late { days: Int }
-  t6 sum Option = Some { value: Int } | None
-  t7 Unit
+  t4 InvoiceId
+  t5 Bool
+  t6 sum Stage = NotDue | Late { days: Int }
+  t7 sum Option = Some { value: Int } | None
+  t8 Unit
 capabilities
   c0 Console host Console
     slot 0 print<>(String) -> Unit
@@ -56,12 +57,12 @@ fn f2 describe(l0: Invoice) -> String
   instance describe <> []
   evidence []; captures []; fails []
   local l0 invoice: Invoice borrowed
-  local l1 id: String borrowed
+  local l1 id: InvoiceId borrowed
   local l2 amount: Int scalar
   local l3 _text: String owned
   body source {
     let l1 = field l0.0 of Invoice
     let l2 = field l0.1 of Invoice
-    let l3 = interpolate {l1!: String} " owes " {l2!: Int}
+    let l3 = interpolate {l1!: InvoiceId} " owes " {l2!: Int}
     yield l3!
   }

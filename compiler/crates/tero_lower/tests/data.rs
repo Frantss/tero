@@ -45,7 +45,20 @@ fn main() -> ExitCode {{
         .find(|t| t.name == "Invoice")
         .expect("a record");
     assert!(matches!(invoice.kind, tero_core::TypeKind::Record { .. }));
-    assert!(program.types.iter().all(|t| t.name != "InvoiceId"));
+    let brand = program
+        .types
+        .iter()
+        .position(|t| t.name == "InvoiceId")
+        .expect("a brand has a type of its own");
+    let (_, inner) = program
+        .brands
+        .iter()
+        .find(|(id, _)| id.0 as usize == brand)
+        .expect("the brand is listed");
+    assert!(matches!(
+        program.types[inner.0 as usize].kind,
+        tero_core::TypeKind::String
+    ));
 }
 
 #[test]

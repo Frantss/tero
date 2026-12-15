@@ -2537,7 +2537,7 @@ pub const UNIVERSAL_DEFECTS: [RuleId; 2] = [
 
 ### 6.1 Program, types and names
 
-- Whole program, no generics. Every generic declaration is specialised once per `InstanceKey` (6.7). Brands and `NonZero<T>` are their inner type. No unused function remains ([modules.program.drop_unused]).
+- Whole program, no generics. Every generic declaration is specialised once per `InstanceKey` (6.7). `NonZero<T>` is its inner type. A brand has a Core type of its own, with the kind and layout of its inner type, and `Program.brands` lists each brand with its inner type, so a report can write `Code { value: 7i }` ([host.test.report]); the validator treats a brand and its inner type as one type, and the lowering converts nothing. No unused function remains ([modules.program.drop_unused]).
 - `TypeDef.name` is the name a program writes in a literal, without type arguments and without a module path: `Option`, `Invoice`, `ExitCode`. `VariantDef.name` is the variant's own name (`Some`) and `FieldDef.name` the field's. A backend prints a value in literal syntax from these names ([host.test.report], [host.entry.signature]). Names are not unique: two types of different modules may share one; use `TypeId` for identity. Types with no declaration have their prelude names (`Array`, `Map`, `Set`, `Int` …).
 - `Program.entry` is `main`. `Program.tests` and `Program.suites` are empty in `BuildMode::Program`.
 - `tero_core::validate` checks the invariants of this section; lowering calls it on every program it produces.

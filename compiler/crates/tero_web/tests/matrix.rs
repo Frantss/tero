@@ -395,7 +395,7 @@ const SHAPES: &[Shape] = &[
         probe: "  return \"{x}\";",
         first_text: "PT1H",
         second_text: "PT2H",
-        literal: "",
+        literal: "Duration.from(\"PT1H\")",
         shown: "PT1H",
         distinct: true,
         constant: true,
@@ -409,7 +409,7 @@ const SHAPES: &[Shape] = &[
         probe: "  return \"{x}\";",
         first_text: "Europe/Madrid",
         second_text: "America/Lima",
-        literal: "",
+        literal: "TimeZone.from(\"Europe/Madrid\")",
         shown: "Europe/Madrid",
         distinct: true,
         constant: true,
@@ -423,7 +423,7 @@ const SHAPES: &[Shape] = &[
         probe: "  return \"{x}\";",
         first_text: "2026-12",
         second_text: "2027-01",
-        literal: "",
+        literal: "YearMonth.from(\"2026-12\")",
         shown: "2026-12",
         distinct: true,
         constant: true,
@@ -437,7 +437,7 @@ const SHAPES: &[Shape] = &[
         probe: "  return \"{x}\";",
         first_text: "12-14",
         second_text: "03-04",
-        literal: "",
+        literal: "MonthDay.from(\"12-14\")",
         shown: "12-14",
         distinct: true,
         constant: true,
@@ -666,7 +666,6 @@ enum Expect {
     Prints(Vec<String>),
     Fails(String),
     Rejected(&'static str),
-    NotImplemented(&'static str),
 }
 
 fn matches(expect: &Expect, outcome: &Outcome) -> bool {
@@ -674,7 +673,6 @@ fn matches(expect: &Expect, outcome: &Outcome) -> bool {
         (Expect::Prints(want), Outcome::Prints(found)) => want == found,
         (Expect::Fails(want), Outcome::Fails(found)) => want == found,
         (Expect::Rejected(want), Outcome::Rejected(found)) => want == found,
-        (Expect::NotImplemented(want), Outcome::NotImplemented(found)) => found.contains(want),
         _ => false,
     }
 }
@@ -748,20 +746,10 @@ fn expected(shape: &Shape, operation: Operation, constants: bool) -> Expect {
             }
             _ => printed(shape.shown),
         },
-        Operation::Report if name.ends_with("(constant)") => {
-            Expect::NotImplemented("the literal text of Duration, YearMonth")
-        }
         Operation::Report if name == "Function value" => {
-            Expect::NotImplemented("the literal text of function values")
+            Expect::Fails("Boom.Raised { payload: <function> }".to_string())
         }
-        Operation::Report => Expect::Fails(format!(
-            "Boom.Raised {{ payload: {} }}",
-            match name {
-                "Brand over Int" => "7i",
-                "Brand over String" => "\"ada\"",
-                _ => shape.literal,
-            }
-        )),
+        Operation::Report => Expect::Fails(format!("Boom.Raised {{ payload: {} }}", shape.literal)),
         Operation::Element => Expect::Prints(vec![
             format!("{} +1", shape.first_text),
             shape.second_text.to_string(),

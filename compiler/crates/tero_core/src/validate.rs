@@ -128,7 +128,16 @@ impl Validator<'_> {
     }
 
     fn compatible(&self, actual: TypeId, expected: TypeId) -> bool {
-        actual == expected || matches!(self.kind_of(actual), TypeKind::Never)
+        actual == expected
+            || matches!(self.kind_of(actual), TypeKind::Never)
+            || self.unbranded(actual) == self.unbranded(expected)
+    }
+
+    fn unbranded(&self, mut ty: TypeId) -> TypeId {
+        while let Some((_, inner)) = self.program.brands.iter().find(|(brand, _)| *brand == ty) {
+            ty = *inner;
+        }
+        ty
     }
 
     fn function_in_range(&self, id: FunctionId, what: &str) -> Checked {

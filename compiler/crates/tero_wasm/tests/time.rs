@@ -8,7 +8,6 @@ use tero_core::{
     BlockEnd, DefectSite, EvidenceRef, Expr, FieldDef, Function, FunctionKind, Literal, Operand,
     PrimOp, Program, RegionId, Stmt, TextPart, TimeKind, TypeDef, TypeId, TypeKind,
 };
-use tero_wasm::EmitError;
 
 const INSTANT: TypeId = TypeId(6);
 const ZONED: TypeId = TypeId(7);
@@ -693,36 +692,27 @@ fn the_literal_text_of_a_time_value_is_its_literal_where_the_language_has_one() 
 }
 
 #[test]
-fn the_literal_text_of_a_time_type_without_a_literal_stops_at_the_construct() {
-    for ty in [ZONED, YEAR_MONTH, MONTH_DAY, DURATION, ZONE] {
-        let value = samples()
-            .into_iter()
-            .find(|value| type_of(value) == ty)
-            .expect("a sample");
-        let mut main = Main::new();
-        let call_span = span(3, 9);
-        let text = main.bind_at(
-            STRING,
-            Expr::Call({
-                let mut probed = call(
-                    function_index(ty, LITERAL),
-                    vec![literal(&value)],
-                    vec![],
-                    STRING,
-                );
-                probed.span = call_span;
-                probed
-            }),
-            main_span(),
-        );
-        main.show(vec![string_part(text)]);
-        let error = tero_wasm::emit(&main.finish(), &sources()).expect_err("no literal form");
-        let EmitError::NotImplemented { feature, span } = error else {
-            panic!("an unsupported feature, not {error:?}");
+fn the_literal_text_of_a_time_type_without_a_literal_is_a_call_of_its_from() {
+    let mut main = Main::new();
+    let mut expected = Vec::new();
+    for value in samples() {
+        let ty = type_of(&value);
+        let name = match ty {
+            ZONED => "ZonedDateTime",
+            YEAR_MONTH => "YearMonth",
+            MONTH_DAY => "MonthDay",
+            DURATION => "Duration",
+            ZONE => "TimeZone",
+            _ => continue,
         };
-        assert!(feature.contains("literal text"), "{feature}");
-        assert_eq!(span, Some(call_span), "{ty:?}");
+        let text = main.probe_call(LITERAL, ty, vec![literal(&value)], STRING);
+        main.show(vec![string_part(text)]);
+        expected.push(format!("{name}.from(\\\"{}\\\")", time_value_text(&value)));
     }
+    assert!(expected.len() >= 5);
+    let (written, rest) = run(main, "time-from-text");
+    assert_eq!(lines(&written), expected);
+    assert_eq!(rest, [exit_line(0)]);
 }
 
 fn stack_top(main: &mut Main) -> Operand {

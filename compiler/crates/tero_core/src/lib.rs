@@ -85,6 +85,8 @@ ids!(
 #[derive(Clone, Debug, PartialEq)]
 pub struct Program {
     pub types: Vec<TypeDef>,
+    /// `(brand, inner)`: a brand has its own type, laid out like its inner type, so a report can name it.
+    pub brands: Vec<(TypeId, TypeId)>,
     pub capabilities: Vec<Capability>,
     pub functions: Vec<Function>,
     pub handlers: Vec<Handler>,

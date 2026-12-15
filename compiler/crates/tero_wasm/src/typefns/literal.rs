@@ -77,7 +77,7 @@ impl<'a, 'p> Gen<'a, 'p> {
             .collect()
     }
 
-    fn put_text(&mut self, text: &str) {
+    pub(super) fn put_text(&mut self, text: &str) {
         if text.is_empty() {
             return;
         }
@@ -289,7 +289,23 @@ impl<'a, 'p> Gen<'a, 'p> {
             .local_set(total);
     }
 
+    fn brand_inner(&self, ty: TypeId) -> Option<TypeId> {
+        self.emitter
+            .program
+            .brands
+            .iter()
+            .find(|(brand, _)| *brand == ty)
+            .map(|(_, inner)| *inner)
+    }
+
     pub(super) fn literal(&mut self, ty: TypeId) -> Result<(), EmitError> {
+        if let Some(inner) = self.brand_inner(ty) {
+            let name = self.type_name(ty);
+            self.put_text(&format!("{name} {{ value: "));
+            self.literal(inner)?;
+            self.put_text(" }");
+            return Ok(());
+        }
         let layout = self.emitter.layouts.get(ty).clone();
         let value = 0;
         match (layout.repr, &layout.shape) {
@@ -364,9 +380,7 @@ impl<'a, 'p> Gen<'a, 'p> {
                     .collect();
                 self.write_sequence(value, "#{", "}", true, &fields, entry.size)?
             }
-            (_, Shape::Function) => {
-                return Err(self.unsupported("the literal text of function values"));
-            }
+            (_, Shape::Function) => self.put_text("<function>"),
             (_, Shape::Time(kind)) => self.literal_time(*kind, value)?,
             (_, Shape::Address) => {
                 return Err(self.unsupported("the literal text of machine addresses"));
@@ -430,6 +444,12 @@ impl<'a, 'p> Gen<'a, 'p> {
     }
 
     pub(super) fn literal_bound(&mut self, ty: TypeId) -> Result<(), EmitError> {
+        if let Some(inner) = self.brand_inner(ty) {
+            let extra = self.type_name(ty).len() as i64 + " { value:  }".len() as i64;
+            self.literal_bound(inner)?;
+            self.ins().i64_const(extra).i64_add();
+            return Ok(());
+        }
         let layout = self.emitter.layouts.get(ty).clone();
         let value = 0;
         let total = self.local(ValType::I64);
@@ -519,9 +539,7 @@ impl<'a, 'p> Gen<'a, 'p> {
                     .collect();
                 self.bound_sequence(value, total, 5, 4, &fields, entry.size)?
             }
-            (_, Shape::Function) => {
-                return Err(self.unsupported("the literal text of function values"));
-            }
+            (_, Shape::Function) => self.add_to(total, "<function>".len() as i64),
             (_, Shape::Time(kind)) => self.literal_time_bound(*kind, total)?,
             (_, Shape::Address) => {
                 return Err(self.unsupported("the literal text of machine addresses"));

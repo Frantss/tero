@@ -204,6 +204,7 @@ pub fn program_with(functions: Vec<Function>) -> Program {
     all.extend(functions);
     Program {
         types: types(),
+        brands: vec![],
         capabilities: vec![],
         functions: all,
         handlers: vec![],

@@ -342,7 +342,8 @@ Each Core type has one **representation** (`Repr` in `layout.rs`): the wasm valu
 | `Union` | a failure union (`A \| B`) | i64: member index in bits 32 to 63, the member's i32 in bits 0 to 31 | 8, 8 |
 | `Address` | the address of a machine | i64: machine slot in bits 0 to 31, generation in bits 32 to 63 | 8, 8 |
 
-- Brands and `NonZero<T>` are their inner type: the Core IR has already removed them.
+- `NonZero<T>` is its inner type. A brand is a Core type of its own with the layout of its inner type (`Program.brands`): every operation takes the layout and the kind of the inner type, and only `literal_T` writes the brand's name.
+
 - `Option`, `Result`, `Ordering` and `ExitCode` are ordinary sum types. `Option<T>`, `Result` and `ExitCode` are `Pointer`; `Ordering` is a `Tag`.
 - Decimal is `coefficient × 10^-scale` ([types.decimal.precision]): `low` holds coefficient bits 0 to 63; `high` holds coefficient bits 64 to 95 in its bits 0 to 31, the scale (0 to 28) in bits 32 to 39, and the sign in bit 63. Equality compares values, not scales ([types.equality.decimal]).
 
@@ -417,7 +418,7 @@ The emitter writes these on demand, once for each Core type that needs them. `T`
 | `compare_T` | `(T, T) -> i32` (-1, 0, 1) | Ordering ([expressions.comparison.ordering]). |
 | `hash_T` | `(T, seed: i64) -> i64` | Map and set keys. Equal values give equal hashes. |
 | `text_T` | `(T)` | Append the interpolation text at the stack top ([lexical.interpolation.text]). |
-| `literal_T` | `(T)` | Append the value in Tero literal syntax at the stack top ([host.test.report]): `Stage.Firm`, `Line { amount: 12.50d }`, `3i`. |
+| `literal_T` | `(T)` | Append the value in Tero literal syntax at the stack top ([host.test.report]): `Stage.Firm`, `Line { amount: 12.50d }`, `3i`, a brand as its constructor `Code { value: 7i }`, a function value as `<function>`, and `Duration`, `TimeZone`, `YearMonth`, `MonthDay` and `ZonedDateTime` as a call of their `from`: `Duration.from("PT1H")`. |
 
 **Collections ([expressions.comparison.collections]).** `eq_T` of an Array compares the lengths, then the items in order. Items that hold no address are compared in a loop; items that do are one range job on the walk stack, whose `remaining` word holds the count left, shifted by one, with the low bit set for an 8-byte item, so the job steps both arrays without a second slot. `eq_T` of a Map or a Set compares the lengths, then looks up each key of the left value in the right one with `rt_map_find` (one lookup per item) and compares the values of a map: a value that holds addresses is a job. `hash_T` of an Array mixes the length and then the items in order. `hash_T` of a Map or a Set adds the hashes of its entries, so values that are equal in any insertion order hash equal.
 

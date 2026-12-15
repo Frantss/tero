@@ -122,6 +122,7 @@ pub struct Lowering<'a> {
     pub constants: Vec<Constant>,
     constant_ids: HashMap<DefId, ConstantId>,
     pub undecided: Vec<UndecidedUse>,
+    pub brands: Vec<(TypeId, TypeId)>,
     pub closures: HashMap<FunctionId, ClosureInfo>,
     pub reachable: HashSet<(DefId, Vec<TypeId>)>,
     pub handler_environment: HashMap<HandlerId, Vec<crate::handlers::EnvironmentField>>,
@@ -149,6 +150,7 @@ impl<'a> Lowering<'a> {
             constants: Vec::new(),
             constant_ids: HashMap::new(),
             undecided: Vec::new(),
+            brands: Vec::new(),
             closures: HashMap::new(),
             reachable: HashSet::new(),
             handler_environment: HashMap::new(),
@@ -519,8 +521,11 @@ impl<'a> Lowering<'a> {
         match info.kind {
             TypeDefKind::Brand(inner) => {
                 let inner = self.ty(inner, &subst)?;
-                self.named.insert((def, args), inner);
-                Ok(inner)
+                let kind = self.types[inner.0 as usize].kind.clone();
+                let id = self.push_type(&name, kind, None);
+                self.brands.push((id, inner));
+                self.named.insert((def, args), id);
+                Ok(id)
             }
             TypeDefKind::Intrinsic => {
                 internal(format!("type {name} is intrinsic without a table entry"))

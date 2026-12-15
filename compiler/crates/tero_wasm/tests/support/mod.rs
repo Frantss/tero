@@ -83,6 +83,7 @@ fn operation(name: &str, index: u32, params: &[TypeId], result: TypeId) -> Opera
 
 pub fn program(functions: Vec<Function>, entry: u32) -> Program {
     let mut built = Program {
+        brands: Vec::new(),
         types: vec![
             type_def("Unit", TypeKind::Unit),
             type_def("String", TypeKind::String),

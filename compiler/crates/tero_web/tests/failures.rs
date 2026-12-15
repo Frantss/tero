@@ -13,8 +13,13 @@ fn assert_runs(name: &str, main: &str, stdout: &[&str], stderr: &[&str], exit: i
     let lines =
         |lines: &[&str]| -> String { lines.iter().map(|line| format!("{line}\n")).collect() };
     assert_eq!(run.stdout, lines(stdout), "{name} stdout");
-    assert_eq!(run.stderr, lines(stderr), "{name} stderr");
-    assert_eq!(run.end, exit_line(exit), "{name}");
+    assert_eq!(
+        run.stderr,
+        lines(stderr),
+        "{name} stderr, ended {}",
+        run.end
+    );
+    assert_eq!(run.end, exit_line(exit), "{name} end");
 }
 
 #[test]
@@ -274,5 +279,81 @@ fn a_tail_call_that_passes_the_same_failures_on_keeps_its_status() {
         &["ok 0", "ok 0", "small -2", "relayed 5", "refused 0"],
         &[],
         0,
+    );
+}
+
+const MAIN_FAILS_WITH_BRAND: &str = r#"type Code = brand Int;
+type Name = brand String;
+type Refused =
+  | Declined { code: Code, name: Name };
+
+fails Refused
+fn main() -> ExitCode {
+  fail Refused.Declined { code: Code { value: 7i }, name: Name { value: "ada" } };
+}
+"#;
+
+#[test]
+fn a_brand_in_a_failure_is_reported_as_its_constructor() {
+    assert_runs(
+        "main-fails-brand",
+        MAIN_FAILS_WITH_BRAND,
+        &[],
+        &["Refused.Declined { code: Code { value: 7i }, name: Name { value: \"ada\" } }"],
+        1,
+    );
+}
+
+const MAIN_FAILS_WITH_TIMES: &str = r#"type Span = {
+  length: Duration,
+  month: YearMonth,
+};
+
+type Booked =
+  | Within { spans: Array<Span>, zone: TimeZone, day: MonthDay }
+  | Later { run: () => Int };
+
+fails Booked, TemporalFailure
+fn main() -> ExitCode {
+  let zone = try TimeZone.from("UTC");
+  let span = Span { length: Duration.hours(1i), month: Date.to_year_month(@2026-12-14) };
+  fail Booked.Within {
+    spans: [span],
+    zone,
+    day: Date.to_month_day(@2026-03-04),
+  };
+}
+"#;
+
+#[test]
+fn values_with_no_literal_are_reported_as_a_call_of_from_wherever_they_sit() {
+    assert_runs(
+        "main-fails-times",
+        MAIN_FAILS_WITH_TIMES,
+        &[],
+        &[
+            "Booked.Within { spans: [Span { length: Duration.from(\"PT1H\"), month: YearMonth.from(\"2026-12\") }], zone: TimeZone.from(\"UTC\"), day: MonthDay.from(\"03-04\") }",
+        ],
+        1,
+    );
+}
+
+const MAIN_FAILS_WITH_FUNCTION: &str = r#"type Booked =
+  | Later { run: () => Int };
+
+fails Booked
+fn main() -> ExitCode {
+  fail Booked.Later { run: () => 1i };
+}
+"#;
+
+#[test]
+fn a_function_value_in_a_failure_is_reported_as_function() {
+    assert_runs(
+        "main-fails-function",
+        MAIN_FAILS_WITH_FUNCTION,
+        &[],
+        &["Booked.Later { run: <function> }"],
+        1,
     );
 }
