@@ -261,6 +261,14 @@ fn the_unsupported_construct_is_where_the_diagnostic_points() {
 }
 
 fn rejected(test_file: &str, mode: BuildMode) -> Vec<(String, u32, u32)> {
+    rejected_beside_fallbacks(test_file, mode, 0)
+}
+
+fn rejected_beside_fallbacks(
+    test_file: &str,
+    mode: BuildMode,
+    fallbacks: usize,
+) -> Vec<(String, u32, u32)> {
     let compilation = lowered(test_file, mode);
     assert!(compilation.core.is_none(), "{test_file}");
     assert!(compilation.completed < Phase::Checked, "{test_file}");
@@ -269,16 +277,16 @@ fn rejected(test_file: &str, mode: BuildMode) -> Vec<(String, u32, u32)> {
         .iter()
         .map(|diagnostic| diagnostic.render(&compilation.sources))
         .collect();
-    assert!(
-        compilation
-            .diagnostics
-            .iter()
-            .all(|diagnostic| diagnostic.rule_id().is_some()),
-        "{rendered:?}"
-    );
-    compilation
+    let (fallback, real): (Vec<_>, Vec<_>) = compilation
         .diagnostics
         .iter()
+        .partition(|diagnostic| diagnostic.code == Code::NotImplemented(Pass::Tests));
+    assert_eq!(fallback.len(), fallbacks, "{rendered:?}");
+    assert!(
+        real.iter().all(|diagnostic| diagnostic.rule_id().is_some()),
+        "{rendered:?}"
+    );
+    real.into_iter()
         .map(|diagnostic| {
             let file = compilation.sources.get(diagnostic.span.file);
             let (line, column) = file.line_col(diagnostic.span.start);
@@ -416,4 +424,137 @@ fn a_test_that_ends_with_fail_lowers_with_its_failure_listed() {
         .map(|ty| program.types[ty.0 as usize].name.as_str())
         .collect();
     assert_eq!(failures, ["Broken", "ExpectFailure"]);
+}
+
+const CACHE: &str = "effect Cache {\n  get(key: String) -> Int;\n}\n\nhandler memory_cache() -> Cache {\n  get(key) {\n    let _ = key;\n    return 0i;\n  }\n}\n\n";
+const USED: &str = "[capabilities.needs.used]";
+const HANDLER_NEEDS: &str = "[capabilities.with.handler_needs]";
+
+fn rejected_suite(test_file: &str, mode: BuildMode) -> Vec<(String, u32, u32)> {
+    rejected_beside_fallbacks(test_file, mode, 1)
+}
+
+fn suite_source(prelude: &str, suite: &str, test_body: &str) -> String {
+    format!(
+        "{EXPECT}{JOURNAL}{prelude}{suite}\ntest \"checks\" {{\n{test_body}  check Subject;\n}}\n"
+    )
+}
+
+#[test]
+fn a_suite_whose_need_the_checking_test_does_not_provide_is_rejected_at_the_check() {
+    let suite = "needs Journal\nsuite Subject {\n  \"writes\" {\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n}\n";
+    assert_eq!(
+        rejected_suite(&suite_source("", suite, ""), PLAIN),
+        [(COMPLETE.to_string(), 27, 3)]
+    );
+}
+
+#[test]
+fn a_suite_whose_needs_the_checking_test_provides_keeps_the_unsupported_runner_fallback() {
+    let suite = "needs Journal\nsuite Subject {\n  \"writes\" {\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n}\n";
+    stops_as_not_implemented(&suite_source("", suite, "  with memory_journal();\n"));
+}
+
+#[test]
+fn a_provider_in_the_test_covers_a_check_of_a_parameterised_suite_with_generated_input() {
+    let source = format!(
+        "{EXPECT}{JOURNAL}needs Journal\nsuite Subject(count: Int) {{\n  \"writes\" {{\n    Journal.write(\"x\");\n    try Expect.equal(count, count);\n  }}\n}}\n\ntest \"checks\" {{\n  with memory_journal();\n  check Subject(any 1i..=5i);\n}}\n"
+    );
+    stops_as_not_implemented(&source);
+    let unprovided = source.replace("  with memory_journal();\n", "");
+    assert_eq!(
+        rejected_suite(&unprovided, PLAIN),
+        [(COMPLETE.to_string(), 27, 3)]
+    );
+}
+
+#[test]
+fn a_suite_that_uses_a_capability_its_needs_line_does_not_list_is_rejected_at_the_use() {
+    let suite = "suite Subject {\n  \"writes\" {\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n}\n";
+    assert_eq!(
+        rejected_suite(&suite_source("", suite, ""), PLAIN),
+        [(COMPLETE.to_string(), 20, 5)]
+    );
+}
+
+#[test]
+fn a_handler_put_in_place_in_one_case_does_not_provide_the_capability_in_another() {
+    let suite = "suite Subject {\n  \"provided\" {\n    with memory_journal();\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n  \"bare\" {\n    Journal.write(\"y\");\n    try Expect.equal(2i, 2i);\n  }\n}\n";
+    assert_eq!(
+        rejected_suite(&suite_source("", suite, ""), PLAIN),
+        [(COMPLETE.to_string(), 25, 5)]
+    );
+}
+
+#[test]
+fn needs_used_in_different_cases_are_aggregated_for_the_suite_and_the_check() {
+    let suite = "needs Cache, Journal\nsuite Subject {\n  \"journal\" {\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n  \"cache\" {\n    try Expect.equal(Cache.get(\"k\"), 0i);\n  }\n}\n";
+    stops_as_not_implemented(&suite_source(
+        CACHE,
+        suite,
+        "  with memory_journal();\n  with memory_cache();\n",
+    ));
+    assert_eq!(
+        rejected_suite(
+            &suite_source(CACHE, suite, "  with memory_journal();\n"),
+            PLAIN
+        ),
+        [(COMPLETE.to_string(), 42, 3)]
+    );
+}
+
+#[test]
+fn a_need_that_no_case_uses_is_rejected_as_unused() {
+    let suite = "needs Cache, Journal\nsuite Subject {\n  \"journal\" {\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n}\n";
+    assert_eq!(
+        rejected_suite(
+            &suite_source(
+                CACHE,
+                suite,
+                "  with memory_journal();\n  with memory_cache();\n"
+            ),
+            PLAIN
+        ),
+        [(USED.to_string(), 29, 7)]
+    );
+}
+
+#[test]
+fn a_handler_dependency_installed_in_a_case_is_a_need_of_the_suite() {
+    let suite = "suite Subject {\n  \"cached\" {\n    with logging_cache();\n    try Expect.equal(Cache.get(\"k\"), 0i);\n  }\n}\n";
+    assert_eq!(
+        rejected_suite(
+            &format!(
+                "{EXPECT}{JOURNAL}{LOGGING_CACHE}{suite}\ntest \"checks\" {{\n  check Subject;\n}}\n"
+            ),
+            PLAIN
+        ),
+        [(HANDLER_NEEDS.to_string(), 32, 5)]
+    );
+    let declared = suite.replace("suite Subject", "needs Journal\nsuite Subject");
+    let source = format!(
+        "{EXPECT}{JOURNAL}{LOGGING_CACHE}{declared}\ntest \"checks\" {{\n  check Subject;\n}}\n"
+    );
+    assert_eq!(
+        rejected_suite(&source, PLAIN),
+        [(COMPLETE.to_string(), 39, 3)]
+    );
+    stops_as_not_implemented(&source.replace(
+        "  check Subject;",
+        "  with memory_journal();\n  check Subject;",
+    ));
+}
+
+#[test]
+fn a_suite_that_checks_another_suite_needs_what_the_inner_suite_needs() {
+    let inner = "needs Journal\nsuite Inner {\n  \"writes\" {\n    Journal.write(\"x\");\n    try Expect.equal(1i, 1i);\n  }\n}\n\n";
+    let bare = format!(
+        "{EXPECT}{JOURNAL}{inner}suite Subject {{\n  \"nested\" {{\n    check Inner;\n  }}\n}}\n"
+    );
+    assert_eq!(
+        rejected_suite(&bare, PLAIN),
+        [(COMPLETE.to_string(), 28, 5)]
+    );
+    let listed = bare.replace("suite Subject", "needs Journal\nsuite Subject");
+    stops_as_not_implemented(&listed);
 }

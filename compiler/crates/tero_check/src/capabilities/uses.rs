@@ -1,8 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
 
 use tero_ast::{
-    Block, Body, CheckArg, Expr, ExprKind, Item, LetStmt, NodeId, Stmt, TestBody, TestStmt,
-    WithClause,
+    Block, Body, CheckArg, CheckStmt, Expr, ExprKind, Item, LetStmt, NodeId, Stmt, TestBody,
+    TestStmt, WithClause,
 };
 use tero_base::{Diagnostic, Diagnostics, Span};
 use tero_resolve::{DefId, MachineOp};
@@ -16,6 +16,7 @@ use super::shape::{Child, Position, children, clause_arguments};
 pub(super) enum Origin {
     Direct,
     HandlerNeeds,
+    SuiteNeeds,
     MachineRunNeeds,
     FunctionValue(Span),
 }
@@ -128,10 +129,29 @@ impl<'c, 'a> Collector<'c, 'a> {
                             self.expr(value);
                         }
                     }
+                    self.suite_needs(check);
                 }
             }
         }
         self.end_region(mark);
+    }
+
+    fn suite_needs(&mut self, check: &CheckStmt) {
+        let declared = self
+            .ctx
+            .resolved_def(check.suite.id)
+            .and_then(|def| self.ctx.item_of(self.ctx.def(def)))
+            .and_then(|item| match item {
+                Item::Suite(suite) => self.ctx.declared_caps(&suite.needs),
+                _ => None,
+            });
+        let Some(declared) = declared else {
+            self.collected.exact = false;
+            return;
+        };
+        for (cap, _) in declared {
+            self.record(cap, check.span, Origin::SuiteNeeds);
+        }
     }
 
     pub fn with_clause(&mut self, clause: &WithClause) {
@@ -385,17 +405,26 @@ pub(super) fn compare(
         }
         missing.push(used.cap);
         let shown = ctx.display(used.cap);
+        let direct_rule = if crate::tasks::is_tasks(ctx.typed, used.cap.capability) {
+            tero_rules::tasks::capability::NEEDS
+        } else if ctx.typed.machines.contains_key(&used.cap.capability) {
+            tero_rules::machines::capability::NEEDS
+        } else {
+            subject.missing_rule
+        };
         let (rule, message, label) = match used.origin {
             Origin::Direct => (
-                if crate::tasks::is_tasks(ctx.typed, used.cap.capability) {
-                    tero_rules::tasks::capability::NEEDS
-                } else if ctx.typed.machines.contains_key(&used.cap.capability) {
-                    tero_rules::machines::capability::NEEDS
-                } else {
-                    subject.missing_rule
-                },
+                direct_rule,
                 format!(
                     "`{}` uses `{shown}` but its `needs` line doesn't list it",
+                    subject.name
+                ),
+                None,
+            ),
+            Origin::SuiteNeeds => (
+                direct_rule,
+                format!(
+                    "this suite needs `{shown}`, which isn't in place here and isn't in the `needs` line of `{}`",
                     subject.name
                 ),
                 None,
@@ -664,6 +693,20 @@ pub(super) fn analyse(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Results {
                     collector.test_body(&case.body);
                 }
                 let collected = std::mem::take(&mut collector.collected);
+                let suite_name = format!("suite {name}");
+                if let Some(declared) = ctx.declared_caps(&suite.needs) {
+                    compare(
+                        ctx,
+                        Subject {
+                            name: &suite_name,
+                            missing_rule: tero_rules::capabilities::needs::COMPLETE,
+                            with_rule: tero_rules::capabilities::with::HANDLER_NEEDS,
+                            declared,
+                        },
+                        &collected,
+                        diagnostics,
+                    );
+                }
                 report_unused(ctx, &collected, diagnostics);
                 results.add(def, collected);
             }
