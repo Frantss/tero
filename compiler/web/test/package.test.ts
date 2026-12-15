@@ -42,6 +42,7 @@ describe("compiler worker", () => {
         expect(diagnostic.labels).toBeArray();
       }
       const first = results[0];
+      expect(compiler.memoryBytes).toBeGreaterThan(0);
       if (first.ok) throw new Error("expected diagnostics");
       expect(first.diagnostics[0].rule).toBe("lexical.name.letters");
       expect(first.diagnostics[0].kind).toBe("rule");
@@ -124,7 +125,9 @@ describe("run workers and the shared runtime", () => {
     const output: [string, string][] = [];
     const bytes = fixture();
     const handle = runModule(bytes, (stream, text) => output.push([stream, text]));
+    expect(handle.memoryBytes).toBeUndefined();
     expect(await handle.done).toEqual({ kind: "exit", code: 0 });
+    expect(handle.memoryBytes).toBe(64 * 65536);
     expect(output).toEqual([["stdout", "Hello, Tero\n"]]);
     expect(bytes.byteLength).toBeGreaterThan(0);
     handle.stop();

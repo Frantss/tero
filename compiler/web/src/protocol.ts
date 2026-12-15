@@ -23,7 +23,7 @@ export type RunEnd =
   | { kind: "error"; message: string };
 
 export type CompileRequest = { type: "compile"; id: number; files: Record<string, string> };
-export type CompileReply = { type: "compiled"; id: number; result: CompileResult; discard?: true };
+export type CompileReply = { type: "compiled"; id: number; result: CompileResult; discard?: true; memoryBytes?: number };
 
 export type RunRequest =
   | { type: "run"; program: Uint8Array; runtime: WebAssembly.Module | null; fuel: number }
@@ -31,4 +31,4 @@ export type RunRequest =
 
 export type RunMessage =
   | { type: "output"; stream: OutputStream; text: string }
-  | { type: "end"; end: RunEnd };
+  | { type: "end"; end: RunEnd; memoryBytes?: number };

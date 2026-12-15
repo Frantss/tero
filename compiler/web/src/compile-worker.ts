@@ -30,7 +30,7 @@ scope.onmessage = (event) => {
     (exports) => {
       try {
         const result = compileWith(exports, request.files);
-        scope.postMessage({ type: "compiled", id: request.id, result });
+        scope.postMessage({ type: "compiled", id: request.id, result, memoryBytes: exports.memory.buffer.byteLength });
       } catch (error) {
         scope.postMessage({
           type: "compiled", id: request.id, result: internalFailure(messageOf(error)), discard: true,

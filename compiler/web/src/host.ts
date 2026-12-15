@@ -77,6 +77,7 @@ class Wake {
 }
 
 export interface RunOptions {
+  onMemory?: (bytes: number) => void;
   clock?: Clock;
   operations?: HostOperations;
   stop: AbortSignal;
@@ -227,12 +228,13 @@ export function endOf(error: unknown): RunEnd {
 }
 
 export async function runProgram(options: RunOptions): Promise<RunEnd> {
+  let memory: WebAssembly.Memory | undefined;
   try {
     if (!Number.isInteger(options.fuel) || options.fuel < 1 || options.fuel > 2_147_483_647) {
       return { kind: "error", message: "fuel must be a positive signed 32-bit integer" };
     }
     const link = readLink(options.program);
-    const memory = new WebAssembly.Memory({ initial: INITIAL_PAGES, maximum: MAXIMUM_PAGES });
+    memory = new WebAssembly.Memory({ initial: INITIAL_PAGES, maximum: MAXIMUM_PAGES });
     const table = new WebAssembly.Table({
       initial: options.runtime ? RUNTIME_TABLE_RESERVE : 0,
       element: "anyfunc",
@@ -306,5 +308,7 @@ export async function runProgram(options: RunOptions): Promise<RunEnd> {
     }
   } catch (error) {
     return endOf(error);
+  } finally {
+    if (memory) options.onMemory?.(memory.buffer.byteLength);
   }
 }

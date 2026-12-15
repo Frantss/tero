@@ -984,12 +984,14 @@ type RunEnd =
 Compile worker (`compile-worker.ts`), one per `Compiler`:
 
 - page → worker: `{ type: "compile", id, files }`
-- worker → page: `{ type: "compiled", id, result: CompileResult }`
+- worker → page: `{ type: "compiled", id, result: CompileResult, memoryBytes?: number }`
 
 Run worker (`run-worker.ts`), one per run:
 
 - page → worker: `{ type: "run", program, runtime: WebAssembly.Module | null, fuel }`, `{ type: "stop" }` (soft stop)
-- worker → page: `{ type: "output", stream, text }` for every write, then exactly one `{ type: "end", end: RunEnd }`
+- worker → page: `{ type: "output", stream, text }` for every write, then exactly one `{ type: "end", end: RunEnd, memoryBytes?: number }`
+
+`Compiler.memoryBytes` and `RunHandle.memoryBytes` report allocated linear memory at completion, including any pages retained by the compiler from previous calls. They exclude browser and engine overhead. A hard stop or failure before allocation has no measurement.
 
 `RunHandle.stop()` is the hard stop: it terminates the worker and resolves `done` with `stopped`. Output is posted as it is written, so a program in a long pure computation still shows its output.
 

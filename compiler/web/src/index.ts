@@ -18,6 +18,7 @@ export type {
 export const DEFAULT_FUEL = 100_000;
 
 export interface Compiler {
+  readonly memoryBytes?: number;
   compile(files: Record<string, string>): Promise<CompileResult>;
   dispose(): void;
 }
@@ -57,6 +58,7 @@ export function createCompiler(options: CompilerOptions = {}): Compiler {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let disposed: Error | null = null;
   let next = 0;
+  let memoryBytes: number | undefined;
 
   const retire = () => {
     clearTimeout(timer);
@@ -69,6 +71,7 @@ export function createCompiler(options: CompilerOptions = {}): Compiler {
     created.onmessage = (event) => {
       const job = current;
       if (created !== worker || !job || event.data.id !== job.id) return;
+      memoryBytes = event.data.memoryBytes;
       if (event.data.discard) {
         retire();
       } else {
@@ -101,6 +104,7 @@ export function createCompiler(options: CompilerOptions = {}): Compiler {
     try {
       worker ??= start();
       current = job;
+      memoryBytes = undefined;
       timer = setTimeout(() => {
         if (current !== job) return;
         retire();
@@ -115,6 +119,7 @@ export function createCompiler(options: CompilerOptions = {}): Compiler {
     }
   };
   return {
+    get memoryBytes() { return memoryBytes; },
     compile(files) {
       if (disposed) return Promise.reject(disposed);
       return new Promise((resolve, reject) => {
@@ -132,6 +137,7 @@ export function createCompiler(options: CompilerOptions = {}): Compiler {
 }
 
 export interface RunHandle {
+  readonly memoryBytes?: number;
   stop(): void;
   done: Promise<RunEnd>;
 }
@@ -146,6 +152,7 @@ export function runModule(
   }
   const worker = new Worker(new URL("./run-worker.ts", import.meta.url), { type: "module" });
   let settled = false;
+  let memoryBytes: number | undefined;
   let resolveDone: (end: RunEnd) => void = () => {};
   const done = new Promise<RunEnd>((resolve) => { resolveDone = resolve; });
   const finish = (end: RunEnd) => {
@@ -158,6 +165,7 @@ export function runModule(
     if (settled) return;
     const message = event.data;
     if (message.type === "end") {
+      memoryBytes = message.memoryBytes;
       finish(message.end);
     } else {
       try {
@@ -178,5 +186,9 @@ export function runModule(
   } catch (error) {
     finish({ kind: "error", message: error instanceof Error ? error.message : String(error) });
   }
-  return { stop: () => finish({ kind: "stopped" }), done };
+  return {
+    get memoryBytes() { return memoryBytes; },
+    stop: () => finish({ kind: "stopped" }),
+    done,
+  };
 }
