@@ -339,8 +339,9 @@ fn a_brand_of_a_type_without_a_lowering_is_refused_at_its_call_like_the_type_its
         );
         let diagnostics = diagnostics(&project(&main));
         assert!(
-            diagnostics
-                .contains("Expect.equal on a type other than Int, Bool, String and the time types"),
+            diagnostics.contains(
+                "Expect.equal on a type other than Int, Bool, String, Unit and the time types"
+            ),
             "{name}: {diagnostics}"
         );
         assert!(
@@ -361,8 +362,9 @@ fn a_check_on_a_type_that_has_no_lowering_yet_is_refused_at_its_call() {
         );
         let diagnostics = diagnostics(&project(&main));
         assert!(
-            diagnostics
-                .contains("Expect.equal on a type other than Int, Bool, String and the time types"),
+            diagnostics.contains(
+                "Expect.equal on a type other than Int, Bool, String, Unit and the time types"
+            ),
             "{name}: {diagnostics}"
         );
         assert!(
@@ -850,19 +852,19 @@ fn the_other_checks_on_a_type_without_a_lowering_are_refused_at_their_call() {
             "not_equal float",
             "",
             "Expect.not_equal(1.5f, 2.5f)",
-            "Expect.not_equal on a type other than Int, Bool, String and the time types",
+            "Expect.not_equal on a type other than Int, Bool, String, Unit and the time types",
         ),
         (
             "not_equal array",
             "",
             "Expect.not_equal([1i], [2i])",
-            "Expect.not_equal on a type other than Int, Bool, String and the time types",
+            "Expect.not_equal on a type other than Int, Bool, String, Unit and the time types",
         ),
         (
             "not_equal brand of float",
             "type Ratio = brand Float;",
             "Expect.not_equal(Ratio { value: 1.5f }, Ratio { value: 2.5f })",
-            "Expect.not_equal on a type other than Int, Bool, String and the time types",
+            "Expect.not_equal on a type other than Int, Bool, String, Unit and the time types",
         ),
         (
             "at_most float",
@@ -1351,6 +1353,193 @@ fn the_ordering_checks_on_the_time_types_without_an_order_are_a_compile_error() 
     ] {
         let main = format!(
             "from \"@tero/test\" import {{ Expect, ExpectFailure }};\n\nfails ExpectFailure, TemporalFailure\nfn main() -> ExitCode {{\n  try {call};\n  return ExitCode.Success;\n}}\n"
+        );
+        let diagnostics = diagnostics(&project(&main));
+        assert!(
+            diagnostics.contains("host.test.expect_ordered"),
+            "{name}: {diagnostics}"
+        );
+    }
+}
+
+#[test]
+fn the_equality_checks_on_unit_evaluate_each_argument_once_in_order_and_fail_only_not_equal() {
+    let main = format!(
+        "{}{}",
+        REPORT,
+        r#"needs Console
+fn noted(label: String) -> Unit {
+  Console.print(label);
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  report("equal", catch Expect.equal(noted("a1"), noted("a2")));
+  report("equal literal", catch Expect.equal((), ()));
+  report("equal mixed", catch Expect.equal(noted("m1"), ()));
+  report("not equal", catch Expect.not_equal(noted("b1"), noted("b2")));
+  report("not equal literal", catch Expect.not_equal((), ()));
+  report("not equal mixed", catch Expect.not_equal((), noted("n1")));
+  return ExitCode.Success;
+}
+"#
+    );
+    let run = run_source("expect-unit", &main);
+    assert_eq!(
+        run.stdout,
+        lines(&[
+            "a1",
+            "a2",
+            "equal: pass",
+            "equal literal: pass",
+            "m1",
+            "equal mixed: pass",
+            "b1",
+            "b2",
+            "not equal: path=<> expected=<()> actual=<()>",
+            "not equal literal: path=<> expected=<()> actual=<()>",
+            "n1",
+            "not equal mixed: path=<> expected=<()> actual=<()>",
+        ])
+    );
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+}
+
+#[test]
+fn the_equality_checks_on_unit_and_on_a_brand_of_unit_behave_the_same_through_a_generic_wrapper() {
+    let main = with_report(
+        r#"type Nothing = brand Unit;
+
+needs Console
+fn noted(label: String) -> Unit {
+  Console.print(label);
+}
+
+needs Console
+fn nothing(label: String) -> Nothing {
+  return Nothing { value: noted(label) };
+}
+
+fn same<T>(actual: T, expected: T) -> Result<Unit, ExpectFailure> {
+  return catch Expect.equal(actual, expected);
+}
+
+fn different<T>(actual: T, expected: T) -> Result<Unit, ExpectFailure> {
+  return catch Expect.not_equal(actual, expected);
+}
+
+fn different_again<T>(actual: T, expected: T) -> Result<Unit, ExpectFailure> {
+  return different(actual, expected);
+}
+
+needs Console
+fn through_helper(actual: Nothing, expected: Nothing) -> Unit {
+  report("helper", catch Expect.not_equal(actual, expected));
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  report("brand equal", catch Expect.equal(nothing("e1"), nothing("e2")));
+  report("brand not equal", catch Expect.not_equal(nothing("f1"), nothing("f2")));
+  report("brand literal", catch Expect.not_equal(Nothing { value: () }, Nothing { value: () }));
+  through_helper(nothing("h1"), nothing("h2"));
+  report("generic unit equal", same((), ()));
+  report("generic unit not equal", different((), ()));
+  report("nested generic unit", different_again(noted("g1"), noted("g2")));
+  report("generic brand equal", same(Nothing { value: () }, Nothing { value: () }));
+  report("generic brand not equal", different(Nothing { value: () }, Nothing { value: () }));
+  report("nested generic brand", different_again(nothing("k1"), nothing("k2")));
+  return ExitCode.Success;
+}
+"#,
+    );
+    let run = run_source("expect-unit-brand", &main);
+    assert_eq!(
+        run.stdout,
+        lines(&[
+            "e1",
+            "e2",
+            "brand equal: pass",
+            "f1",
+            "f2",
+            "brand not equal: path=<> expected=<Nothing { value: () }> actual=<Nothing { value: () }>",
+            "brand literal: path=<> expected=<Nothing { value: () }> actual=<Nothing { value: () }>",
+            "h1",
+            "h2",
+            "helper: path=<> expected=<Nothing { value: () }> actual=<Nothing { value: () }>",
+            "generic unit equal: pass",
+            "generic unit not equal: path=<> expected=<()> actual=<()>",
+            "g1",
+            "g2",
+            "nested generic unit: path=<> expected=<()> actual=<()>",
+            "generic brand equal: pass",
+            "generic brand not equal: path=<> expected=<Nothing { value: () }> actual=<Nothing { value: () }>",
+            "k1",
+            "k2",
+            "nested generic brand: path=<> expected=<Nothing { value: () }> actual=<Nothing { value: () }>",
+        ])
+    );
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+}
+
+#[test]
+fn the_equality_checks_on_unit_in_a_routine_that_suspends_pass_and_fail_the_same_after_it_resumes()
+{
+    let main = format!(
+        "{}{}",
+        REPORT.replace(
+            "{ Console, native_console }",
+            "{ Clock, Console, native_clock, native_console }"
+        ),
+        r#"needs Clock, Console
+fn waited(label: String) -> Unit {
+  Clock.wait(Duration.seconds(0i));
+  Console.print(label);
+}
+
+needs Clock, Console
+fails ExpectFailure
+fn checked() -> Unit {
+  try Expect.equal(waited("a"), waited("b"));
+  Clock.wait(Duration.seconds(0i));
+  try Expect.not_equal(waited("c"), waited("d"));
+  Console.print("unreachable");
+}
+
+fn describe(outcome: Result<Unit, ExpectFailure>) -> String {
+  return match outcome {
+    Result.Ok { value: _ } => "ok",
+    Result.Err { error: ExpectFailure.Mismatch { path, expected, actual } } => "caught <{path}> <{expected}> <{actual}>",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  with native_clock();
+  Console.print(describe(catch checked()));
+  return ExitCode.Success;
+}
+"#
+    );
+    let run = run_everywhere("expect-unit-suspending", &compile_valid(&project(&main)));
+    assert_eq!(
+        run.stdout,
+        lines(&["a", "b", "c", "d", "caught <> <()> <()>"])
+    );
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+}
+
+#[test]
+fn the_ordering_checks_on_unit_are_a_compile_error() {
+    for (name, call) in [
+        ("unit at_most", "Expect.at_most((), ())"),
+        ("unit at_least", "Expect.at_least((), ())"),
+    ] {
+        let main = format!(
+            "from \"@tero/test\" import {{ Expect, ExpectFailure }};\n\nfails ExpectFailure\nfn main() -> ExitCode {{\n  try {call};\n  return ExitCode.Success;\n}}\n"
         );
         let diagnostics = diagnostics(&project(&main));
         assert!(

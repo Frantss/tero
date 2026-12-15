@@ -651,21 +651,25 @@ fn the_expect_checks_are_reported_as_not_lowered_yet_with_their_span() {
 #[test]
 fn a_comparison_check_of_a_type_without_a_lowering_is_reported_with_its_span() {
     use tero_library::IntrinsicFunction as Check;
-    for (check, feature) in [
+    for (check, ty, feature) in [
         (
             Check::ExpectEqual,
-            "Expect.equal on a type other than Int, Bool, String and the time types",
+            OPTION_STRING,
+            "Expect.equal on a type other than Int, Bool, String, Unit and the time types",
         ),
         (
             Check::ExpectNotEqual,
-            "Expect.not_equal on a type other than Int, Bool, String and the time types",
+            OPTION_STRING,
+            "Expect.not_equal on a type other than Int, Bool, String, Unit and the time types",
         ),
         (
             Check::ExpectAtMost,
+            UNIT,
             "Expect.at_most on a type other than Int, String and the ordered time types",
         ),
         (
             Check::ExpectAtLeast,
+            UNIT,
             "Expect.at_least on a type other than Int, String and the ordered time types",
         ),
     ] {
@@ -676,7 +680,7 @@ fn a_comparison_check_of_a_type_without_a_lowering_is_reported_with_its_span() {
                 Operand::Literal(Literal::Unit),
             ],
             evidence: vec![],
-            type_args: vec![UNIT],
+            type_args: vec![ty],
             result: INT,
             on_failure: vec![],
             suspends: false,

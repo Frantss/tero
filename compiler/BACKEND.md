@@ -62,7 +62,7 @@ Files inside `tero_wasm/src/` and their owners (section 10):
 | `closures.rs` | B6 | `Closure`, closure calls, closure descriptors |
 | `arith.rs` | B7 | `Prim` on Int, Float, Decimal and Bool, checked Int arithmetic |
 | `intrinsics.rs` | B8 | `Callee::Intrinsic`, `Grow`, `MatchTemplate`, map and set literals |
-| `expect.rs` | B8 | `Expect.equal` and `Expect.not_equal` on Int, Bool, String and the time types, `Expect.at_most` and `Expect.at_least` on Int, String and the ordered time types, and their brands: the compared type is `Call.type_args[0]`, ordinary equality or comparison, a defect ([expressions.comparison.duration_order]) at the call when a duration comparison is unordered, and `literal_T` of both values only on a failure |
+| `expect.rs` | B8 | `Expect.equal` and `Expect.not_equal` on Int, Bool, String, Unit and the time types, `Expect.at_most` and `Expect.at_least` on Int, String and the ordered time types, and their brands: the compared type is `Call.type_args[0]`, ordinary equality or comparison, a defect ([expressions.comparison.duration_order]) at the call when a duration comparison is unordered, and `literal_T` of both values only on a failure |
 | `frame.rs` | B9 | returns, `BlockEnd::TailCall`, self tail calls as loops, the mapper chain |
 | `suspend.rs` | B10 | suspendable functions: frames, resume points, cancellation paths |
 | `machines.rs` | B13 | machine callbacks |
