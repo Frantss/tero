@@ -385,7 +385,7 @@ fn a_let_pattern_is_judged_by_the_matching_pass_not_by_its_syntax() {
 }
 #[test]
 fn a_handler_reached_only_through_a_handler_group_is_reachable() {
-    let main = "fn main() -> ExitCode {\n  with both();\n  return ExitCode.Success;\n}\n";
+    let main = "fn main() -> ExitCode {\n  with both();\n  let _ = Log.size() + Mail.count();\n  return ExitCode.Success;\n}\n";
     let case = "effect Log {\n  size() -> Int;\n}\n\neffect Mail {\n  count() -> Int;\n}\n\nhandler log_one() -> Log {\n  size() {\n    return 1i;\n  }\n}\n\nhandler mail_one() -> Mail {\n  count() {\n    return 1i;\n  }\n}\n\nhandler both() {\n  with log_one();\n  with mail_one();\n}\n";
     let names = reachable_names(main, case);
     for expected in ["main", "both", "log_one", "mail_one"] {

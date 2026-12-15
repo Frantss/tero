@@ -72,13 +72,14 @@ fn resumes_three_callers_at_their_own_continuations() {
 fn cancelling_bypasses_the_body_but_waits_for_each_cleanup() {
     let bytes = emit(
         r#"
-effect Count { number() -> Int; }
+effect Count { number() -> Int; size() -> Int; }
 needs Console
 handler counter(step: Int) -> Count {
   number() {
     let _ = Console.read_line();
     return step;
   }
+  size() { return step; }
   cleanup {
     Console.print("closing {step}");
     let _ = Console.read_line();
@@ -98,6 +99,7 @@ fn main() -> ExitCode {
   with counter(1i);
   let _ = inside();
   Console.print("finished");
+  let _ = Count.size();
   return ExitCode.Success;
 }
 "#,
@@ -113,7 +115,7 @@ fn main() -> ExitCode {
     );
     assert_eq!(
         run(&bytes, 0),
-        "10:value 2|closing 2|closed 2|finished|closing 1|closed 1"
+        "11:value 2|closing 2|closed 2|finished|closing 1|closed 1"
     );
 }
 
@@ -262,6 +264,7 @@ fn main() -> ExitCode {
   };
   let steps = probe_state_steps();
   Console.print("{result} {steps}");
+  let _ = Observe.count();
   return ExitCode.Success;
 }
 "#;
@@ -270,7 +273,7 @@ fn main() -> ExitCode {
         let result = run(&bytes, 0);
         let expected = (1..=depth).fold(0, |acc, n| 2 * acc + n);
         let steps = result
-            .strip_prefix(&format!("{}:{expected} ", depth + 1))
+            .strip_prefix(&format!("{}:{expected} ", depth + 2))
             .and_then(|s| s.strip_suffix("|mappers 0"))
             .unwrap_or_else(|| panic!("{result}"));
         assert_eq!(
@@ -390,13 +393,15 @@ handler track(n:Int) -> Guard {{
 needs Console
 fn descend(n:Int) -> Int {{
   with track(n);
-  return match n {{
+  let total = match n {{
     0i => match Console.read_line() {{
       Option.None => 0i,
       Option.Some {{ value }} => String.length(value),
     }},
     _ => descend(n - 1i) + n,
   }};
+  let _ = Guard.number();
+  return total;
 }}
 fn main() -> ExitCode {{
   with native_console();

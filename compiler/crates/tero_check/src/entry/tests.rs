@@ -92,7 +92,7 @@ fn a_handler_declaration_can_not_put_a_host_handler_in_place() {
 #[test]
 fn an_integration_test_may_put_a_host_handler_in_place_and_a_plain_test_may_not() {
     let source = format!("{WORLD}\nfn main() -> ExitCode {{\n  return ExitCode.Success;\n}}");
-    let tests = "from \"@tero/host\" import { Console, native_console };\n\nintegration test \"prints\" {\n  with native_console();\n  Console.print(\"hello\");\n}\n\ntest \"fakes only\" {\n  with native_console();\n}\n";
+    let tests = "from \"@tero/host\" import { Console, native_console };\n\nintegration test \"prints\" {\n  with native_console();\n  Console.print(\"hello\");\n}\n\ntest \"fakes only\" {\n  with native_console();\n  Console.print(\"fake\");\n}\n";
     expect(
         analyse(&[("app/main.tero", &source), ("app/main_test.tero", tests)]),
         &[(REAL_HANDLERS, "with native_console()")],
@@ -106,7 +106,10 @@ fn a_host_handler_that_a_wasm_host_does_not_provide_is_rejected() {
     );
     expect(
         analyse(&[("app/main.tero", &source)]),
-        &[(WASM, "with native_fs()")],
+        &[
+            ("[capabilities.with.unused]", "with native_fs()"),
+            (WASM, "with native_fs()"),
+        ],
     );
 }
 
@@ -138,6 +141,7 @@ fn library_code_is_held_to_the_entry_point_rules_like_user_code() {
             &[(StdModule::Host, "@tero/host/extra.tero", &library)],
         ),
         &[
+            ("[capabilities.with.unused]", "with native_console()"),
             (REAL_HANDLERS, "with native_console()"),
             (SERVER_MAIN, SERVE),
         ],

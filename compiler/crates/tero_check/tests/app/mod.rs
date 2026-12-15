@@ -67,7 +67,11 @@ pub fn pure_program(declarations: &str, statements: &str) -> String {
 }
 
 pub fn console_program(declarations: &str, statements: &str) -> String {
-    let host = host_import(&format!("{declarations}{statements}"));
+    let body = format!("{declarations}{statements}");
+    if !body.contains("Console") {
+        return pure_program(declarations, statements);
+    }
+    let host = host_import(&body);
     format!(
         "{host}{declarations}\nfn main() -> ExitCode {{\n  with native_console();\n  {statements}\n  return ExitCode.Success;\n}}\n"
     )

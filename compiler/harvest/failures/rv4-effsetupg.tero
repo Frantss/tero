@@ -1,7 +1,8 @@
 from "@tero/host" import { Console, native_console };
 effect Source { read() -> Int; }
+effect Other { read() -> Int; }
 needs Console
-handler fixed(n: Int) -> Source { let _ = Console.print("open {n}"); read() { return n; } cleanup { Console.print("close {n}"); } }
+handler fixed(n: Int) -> Other { let _ = Console.print("open {n}"); read() { return n; } cleanup { Console.print("close {n}"); } }
 type A = | Bad { x: Int };
 type B = | Bad { y: Int };
 fails A
@@ -18,5 +19,5 @@ fails A
 handler batch() { with fixed(1i); with try broken(); }
 needs Console
 fails A
-fn attempt() -> Int { with try batch(); return Source.read(); }
+fn attempt() -> Int { with try batch(); let _ = Other.read(); return Source.read(); }
 fn main() -> ExitCode { with native_console(); let _ = catch attempt(); Console.print("done"); return ExitCode.Success; }

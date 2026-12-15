@@ -53,6 +53,6 @@ fn every_other_host_handler_is_rejected_for_a_wasm_host() {
         let source = format!(
             "from \"@tero/host\" import {{ {handler} }};\n\nfn main() -> ExitCode {{\n  with {handler}();\n  return ExitCode.Success;\n}}\n"
         );
-        rejected(&source, &["[host.wasm]"]);
+        rejected(&source, &["[capabilities.with.unused]", "[host.wasm]"]);
     }
 }

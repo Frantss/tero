@@ -362,7 +362,7 @@ handler quiet() -> Greeter {
 
 ## 11.6 Putting handlers in place
 
-Status: Open.
+Status: Draft.
 
 ```
 WithStatement = "with" [ "try" ] HandlerCall [ "for" CapabilityRef ] ";" .
@@ -396,7 +396,7 @@ HandlerCall   = handler_name "(" [ ArgumentList ] ")" | MachineRun .
 
 [capabilities.with.placement] **Provisional.** A `with` statement can stand in every block of [bindings.block.uses]: a function body, a match arm block, a function-value body, a `with` block and a `catch` block. It can't stand in handler setup. Follows [capabilities.handler.setup_statements].
 
-[capabilities.with.unused] **Open.** Is it a compile error to put a handler in place when nothing in its region uses its capability?
+[capabilities.with.unused] **Provisional.** It's a compile error to put a handler in place when nothing in its region uses its capability. A use is a call to an operation of the capability, a call to a function or a machine that needs it, or a handler put in place in the region that needs it, where the handler in place for the capability is this one. A use after an inner `with` for the same capability belongs to the inner handler. A call through a function value written outside the region belongs to the handlers in place where it was written ([capabilities.with.region]). A handler group puts each of its handlers in place as if its lines stood at the `with` ([capabilities.group.install]), so each is checked. A handler for a capability that has no operation and that has a `cleanup` block is not checked: it exists for its cleanup ([capabilities.cleanup.runs]). Follows [names.unused.binding] and [names.unused.parameter].
 
 ```tero
 // Valid
@@ -456,6 +456,65 @@ fn send_test_mail(email: Email) -> Unit {
 ```
 
 ```tero
+// Valid
+effect Trace {}
+
+needs Console
+handler traced(label: String) -> Trace {
+  cleanup {
+    Console.print("end {label}");
+  }
+}
+
+needs Console
+fn traced_total(invoice: Invoice) -> Decimal {
+  with traced("total");
+  return invoice.amount;
+}
+```
+
+```tero
+// Invalid: [capabilities.with.unused]
+fn quiet_total(invoice: Invoice) -> Decimal {
+  with single_invoice_store(invoice);
+  return invoice.amount;
+}
+```
+
+```tero
+// Invalid: [capabilities.with.unused]
+fails DbFailure
+fn shadowed_total(invoice: Invoice) -> Decimal {
+  with single_invoice_store(invoice);
+  with single_invoice_store(invoice);
+  return try invoice_total(invoice.id);
+}
+```
+
+```tero
+// Invalid: [capabilities.with.unused]
+needs Postgres
+fails DbFailure
+fn stored_quiet(url: String, invoice: Invoice) -> Decimal {
+  with try postgres_store(url);
+  return invoice.amount;
+}
+```
+
+```tero
+// Invalid: [capabilities.with.unused]
+effect Mark {}
+
+handler marked() -> Mark {
+}
+
+fn marked_total(invoice: Invoice) -> Decimal {
+  with marked();
+  return invoice.amount;
+}
+```
+
+```tero
 // Invalid: [capabilities.with.fails_form]
 needs Postgres
 fails DbFailure
@@ -467,7 +526,7 @@ fn stored_total(url: String, id: InvoiceId) -> Decimal {
 
 ```tero
 // Valid
-// heard() gives "hi..."
+// heard() gives "ho!..."
 effect Voice {
   speak(word: String) -> String;
 }
@@ -488,7 +547,8 @@ fn heard() -> String {
   with quiet();
   let say = (word) => Voice.speak(word);
   let result = with loud() {
-    return say("hi");
+    let shout = Voice.speak("ho");
+    return say(shout);
   };
   return result;
 }

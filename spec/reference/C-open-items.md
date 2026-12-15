@@ -2,7 +2,7 @@
 
 Status: Open.
 
-This annex lists every rule whose status is Open, Draft or On hold: 19 Open and 126 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
+This annex lists every rule whose status is Open, Draft or On hold: 18 Open and 126 Draft. None is On hold. For an Open rule it gives the question; for a Draft rule it gives the proposal. The rule text in its chapter is normative. After each chapter's table come the notes in that chapter that leave a feature for later.
 
 The column **Blocks a first compiler** is "yes" when a first compiler can't be written without the answer, because the answer is needed for the grammar, names, types, checking of `needs` and `fails`, exhaustiveness, evaluation order, or numbers and strings, and no safe default exists. A first compiler here means one project with no packages, built to C. A Draft rule never blocks, because an implementation may follow its proposal. No rule blocks.
 
@@ -155,7 +155,6 @@ None. Every rule that blocked a first compiler has an answer (review/cleanup.md,
 | [capabilities.with.statement_cleanup] | Draft | For a `with` statement, the handler's cleanup runs when the enclosing block ends. | no |
 | [capabilities.with.setup] | Draft | Handler setup runs when the `with` is reached, before any code in its region. | no |
 | [capabilities.with.handler_needs] | Draft | A handler's needed capabilities must be available where `with` is written, by handler or `needs`. | no |
-| [capabilities.with.unused] | Open | Is putting a handler in place whose capability goes unused in its region a compile error? | no |
 | [capabilities.lambda.receiver] | Draft | A function receiving and calling a function value doesn't list that value's capabilities. | no |
 
 ### Chapter 12. Failures

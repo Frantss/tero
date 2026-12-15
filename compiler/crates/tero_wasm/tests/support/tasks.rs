@@ -47,7 +47,7 @@ fn main() -> ExitCode {{
     with native_console();
     with native_clock();
     with native_tasks();
-    return ExitCode.Success;
+    return exercise();
 }}
 "#
     );

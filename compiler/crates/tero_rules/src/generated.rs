@@ -515,7 +515,7 @@ pub static RULES: [RuleInfo; RULE_COUNT] = [
     RuleInfo { id: "capabilities.with.same_capability", status: Status::Provisional, kind: Kind::Uncatalogued, section: "11.6 Putting handlers in place" },
     RuleInfo { id: "capabilities.with.block_value", status: Status::Provisional, kind: Kind::CompileError, section: "11.6 Putting handlers in place" },
     RuleInfo { id: "capabilities.with.placement", status: Status::Provisional, kind: Kind::CompileError, section: "11.6 Putting handlers in place" },
-    RuleInfo { id: "capabilities.with.unused", status: Status::Open, kind: Kind::Uncatalogued, section: "11.6 Putting handlers in place" },
+    RuleInfo { id: "capabilities.with.unused", status: Status::Provisional, kind: Kind::CompileError, section: "11.6 Putting handlers in place" },
     RuleInfo { id: "capabilities.group.form", status: Status::Approved, kind: Kind::Uncatalogued, section: "11.6a Handler groups" },
     RuleInfo { id: "capabilities.group.not_empty", status: Status::Provisional, kind: Kind::CompileError, section: "11.6a Handler groups" },
     RuleInfo { id: "capabilities.group.install", status: Status::Approved, kind: Kind::Uncatalogued, section: "11.6a Handler groups" },

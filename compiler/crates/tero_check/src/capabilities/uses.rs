@@ -29,6 +29,7 @@ pub(super) struct Use {
 
 pub(super) struct Collected {
     pub exact: bool,
+    pub unused: Vec<(CapRef, Span)>,
     pub uses: Vec<Use>,
     pub function_values: Vec<(NodeId, BodyFacts)>,
     pub machine_starts: Vec<Span>,
@@ -38,11 +39,19 @@ impl Default for Collected {
     fn default() -> Collected {
         Collected {
             exact: true,
+            unused: Vec::new(),
             uses: Vec::new(),
             function_values: Vec::new(),
             machine_starts: Vec::new(),
         }
     }
+}
+
+struct Provided {
+    cap: CapRef,
+    span: Span,
+    used: bool,
+    cleanup_only: bool,
 }
 
 struct Frame {
@@ -53,7 +62,7 @@ struct Frame {
 pub(super) struct Collector<'c, 'a> {
     ctx: &'c Ctx<'a>,
     diagnostics: &'c mut Diagnostics,
-    provided: Vec<CapRef>,
+    provided: Vec<Provided>,
     frames: Vec<Frame>,
     pub collected: Collected,
 }
@@ -80,7 +89,7 @@ impl<'c, 'a> Collector<'c, 'a> {
         for stmt in &block.statements {
             self.stmt(stmt, forbidden);
         }
-        self.provided.truncate(mark);
+        self.end_region(mark);
     }
 
     pub fn body(&mut self, body: &Body, forbidden: Option<&'static str>) {
@@ -117,7 +126,7 @@ impl<'c, 'a> Collector<'c, 'a> {
                 }
             }
         }
-        self.provided.truncate(mark);
+        self.end_region(mark);
     }
 
     pub fn with_clause(&mut self, clause: &WithClause) {
@@ -144,7 +153,23 @@ impl<'c, 'a> Collector<'c, 'a> {
         for cap in needs {
             self.record(cap, clause.span, origin);
         }
-        self.provided.extend(info.provides.iter().copied());
+        self.provided
+            .extend(info.provides.iter().map(|cap| Provided {
+                cap: *cap,
+                span: clause.span,
+                used: false,
+                cleanup_only: is_cleanup_only(self.ctx, info.source, *cap),
+            }));
+    }
+
+    /// The regions that end here: a handler that nothing in its region used is reported once the
+    /// whole body is known ([capabilities.with.unused]).
+    fn end_region(&mut self, mark: usize) {
+        for entry in self.provided.split_off(mark) {
+            if !entry.used && !entry.cleanup_only {
+                self.collected.unused.push((entry.cap, entry.span));
+            }
+        }
     }
 
     fn forbid_expression(&mut self, expr: &Expr, forbidden: Option<&'static str>) {
@@ -184,7 +209,7 @@ impl<'c, 'a> Collector<'c, 'a> {
                 let mark = self.provided.len();
                 self.with_clause(clause);
                 self.block(body, None);
-                self.provided.truncate(mark);
+                self.end_region(mark);
             }
             ExprKind::Function { body, .. } => {
                 self.frames.push(Frame {
@@ -255,7 +280,13 @@ impl<'c, 'a> Collector<'c, 'a> {
         for frame in &mut self.frames {
             frame.uses.insert(cap);
         }
-        if self.provided.contains(&cap) {
+        if let Some(entry) = self
+            .provided
+            .iter_mut()
+            .rev()
+            .find(|entry| entry.cap == cap)
+        {
+            entry.used = true;
             return;
         }
         let origin = match self.frames.first() {
@@ -263,6 +294,48 @@ impl<'c, 'a> Collector<'c, 'a> {
             None => origin,
         };
         self.collected.uses.push(Use { cap, span, origin });
+    }
+}
+
+fn is_cleanup_only(ctx: &Ctx, source: WithSource, cap: CapRef) -> bool {
+    match source {
+        WithSource::Handler(def) => {
+            let operation_free = matches!(
+                ctx.item_of(ctx.def(cap.capability)),
+                Some(Item::Effect(effect)) if effect.operations.is_empty()
+            );
+            let has_cleanup = matches!(
+                ctx.item_of(ctx.def(def)),
+                Some(Item::Handler(handler))
+                    if handler.body.as_ref().is_some_and(|body| body.cleanup.is_some())
+            );
+            operation_free && has_cleanup
+        }
+        WithSource::HandlerGroup(def) => match ctx.item_of(ctx.def(def)) {
+            Some(Item::HandlerGroup(group)) => group.installs.iter().any(|install| {
+                ctx.typed.withs.get(&install.id).is_some_and(|info| {
+                    info.provides.contains(&cap) && is_cleanup_only(ctx, info.source, cap)
+                })
+            }),
+            _ => false,
+        },
+        WithSource::MachineRun(_) => false,
+    }
+}
+
+fn report_unused(ctx: &Ctx, collected: &Collected, diagnostics: &mut Diagnostics) {
+    if !collected.exact {
+        return;
+    }
+    for (cap, span) in &collected.unused {
+        diagnostics.push(Diagnostic::rule(
+            tero_rules::capabilities::with::UNUSED,
+            *span,
+            format!(
+                "nothing in the region of this `with` uses `{}`",
+                ctx.display(*cap)
+            ),
+        ));
     }
 }
 
@@ -458,6 +531,7 @@ pub(super) fn analyse(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Results {
                     ),
                     None => {}
                 }
+                report_unused(ctx, &collected, diagnostics);
                 results.add(def, collected);
             }
             Item::Handler(handler) => {
@@ -523,6 +597,7 @@ pub(super) fn analyse(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Results {
                         diagnostics,
                     );
                 }
+                report_unused(ctx, &collected, diagnostics);
                 results.add(def, collected);
             }
             Item::HandlerGroup(group) => {
@@ -550,6 +625,7 @@ pub(super) fn analyse(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Results {
                 let mut collector = Collector::new(ctx, diagnostics);
                 collector.test_body(&test.body);
                 let collected = std::mem::take(&mut collector.collected);
+                report_unused(ctx, &collected, diagnostics);
                 results.add(def, collected);
             }
             Item::Suite(suite) => {
@@ -558,6 +634,7 @@ pub(super) fn analyse(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Results {
                     collector.test_body(&case.body);
                 }
                 let collected = std::mem::take(&mut collector.collected);
+                report_unused(ctx, &collected, diagnostics);
                 results.add(def, collected);
             }
             _ => {}

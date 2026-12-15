@@ -1,2 +1,7 @@
 12-failures#35
 12-failures#36
+11-capabilities-and-handlers#24
+11-capabilities-and-handlers#25
+11-capabilities-and-handlers#26
+11-capabilities-and-handlers#27
+11-capabilities-and-handlers#28

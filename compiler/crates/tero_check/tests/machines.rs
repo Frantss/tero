@@ -222,10 +222,13 @@ fn a_region_runs_a_machine_and_names_what_the_machine_needs() {
     let timer = "type TimerContext = {\n  limit: Duration,\n};\n\nneeds Clock\nmachine Timer(limit: Duration) -> Machine<TimerContext, LampEvent, Never> {\n  initial {\n    return TimerContext { limit };\n  }\n\n  start state Idle {\n    on LampEvent.Toggle => Running;\n  }\n\n  state Running {\n    after context.limit => Idle;\n    on LampEvent.Toggle => stay;\n  }\n}\n\n";
     accepted(&program(
         timer,
-        "needs Clock\nfn run() -> Unit {\n  with Timer.run();\n}\n",
+        "needs Clock\nfn run() -> Unit {\n  with Timer.run();\n  let _ = Timer.start(Duration.seconds(1i));\n}\n",
     ));
     rejected(
-        &program(timer, "fn run() -> Unit {\n  with Timer.run();\n}\n"),
+        &program(
+            timer,
+            "fn run() -> Unit {\n  with Timer.run();\n  let _ = Timer.start(Duration.seconds(1i));\n}\n",
+        ),
         &["[machines.capability.run_needs]"],
     );
 }

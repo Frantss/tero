@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 468 rules that a program can break, so that each one gets a diagnostic: 431 compile errors and 37 defects at run time. By status, 255 are Approved, 136 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 469 rules that a program can break, so that each one gets a diagnostic: 432 compile errors and 37 defects at run time. By status, 255 are Approved, 137 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -354,6 +354,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [capabilities.with.fails_form] | Provisional | compile error | A handler whose setup can fail is put in place with with try; try with and catch on with are errors |
 | [capabilities.with.block_value] | Provisional | compile error | A with block used as a statement must end with ; |
 | [capabilities.with.placement] | Provisional | compile error | A with must not stand in handler setup |
+| [capabilities.with.unused] | Provisional | compile error | A handler must not be put in place when nothing in its region uses its capability, unless the capability has no operation and the handler has a `cleanup` block |
 | [capabilities.lambda.escape] | Approved | compile error | A function value stored in a record, a collection or a machine's context or state, or returned from a function, must not use capabilities |
 | [capabilities.lambda.escape_check] | Approved | compile error | A parameter of function type must not be stored or returned; only a function value written in place can be |
 | [capabilities.group.not_empty] | Provisional | compile error | A handler group must hold at least one with line |

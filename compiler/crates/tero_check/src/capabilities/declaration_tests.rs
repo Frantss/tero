@@ -75,10 +75,16 @@ fn a_tag_is_an_empty_record_type() {
 fn a_for_clause_names_the_capability_the_handler_implements() {
     expect_app(
         "fn install() -> Unit {\n  with memory_cache() for Db<Primary>;\n}",
-        &[(TAG_INSTALL, "Db<Primary>")],
+        &[
+            (TAG_INSTALL, "Db<Primary>"),
+            (
+                "[capabilities.with.unused]",
+                "with memory_cache() for Db<Primary>",
+            ),
+        ],
     );
     expect_app(
-        "fn install() -> Unit {\n  with memory_cache() for Cache<Primary>;\n}",
+        "fn install() -> Unit {\n  with memory_cache() for Cache<Primary>;\n  let _ = Cache<Primary>.get(\"k\");\n}",
         &[],
     );
 }

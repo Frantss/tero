@@ -45,11 +45,12 @@
 11-capabilities-and-handlers#7 6a0cbacd import @tero/host Clock
 11-capabilities-and-handlers#8 b27b9a4c import @tero/host Clock
 11-capabilities-and-handlers#9 b7b96dee import @tero/host Clock
-11-capabilities-and-handlers#26 aea4b8cc exclude later uses test declarations and fake_clock; the test track starts after M3
-11-capabilities-and-handlers#28 5fcaae7b import @tero/host Clock
-11-capabilities-and-handlers#29 22c10371 import @tero/host Clock
-11-capabilities-and-handlers#32 09ae4f7b import @tero/host Console, native_console
-11-capabilities-and-handlers#33 4df889d5 import @tero/host native_console
+11-capabilities-and-handlers#24 f1a83fea import @tero/host Console
+11-capabilities-and-handlers#31 aea4b8cc exclude later uses test declarations and fake_clock; the test track starts after M3
+11-capabilities-and-handlers#33 5fcaae7b import @tero/host Clock
+11-capabilities-and-handlers#34 22c10371 import @tero/host Clock
+11-capabilities-and-handlers#37 09ae4f7b import @tero/host Console, native_console
+11-capabilities-and-handlers#38 4df889d5 import @tero/host native_console
 12-failures#9 8d80c334 wrap db_notice_fails
 12-failures#10 d5d89edd wrap db_notice_fails
 12-failures#11 e8cd6861 reference-error Sql, Row, Store and StoreFailure.from_sql are never declared, so fn Store.rows has no declared type namespace [functions.namespace.owner_module]

@@ -244,6 +244,7 @@ needs Console
 fails OpenFailure
 fn session(name: String) -> Unit {
   with audit_log("outer");
+  Audit.record("before");
   with try strict_log(name);
   Audit.record("inside");
 }
@@ -272,10 +273,12 @@ fn a_failing_setup_ends_the_earlier_regions_and_skips_its_own_cleanup() {
         "failing-setup",
         FAILING_SETUP,
         &[
+            "audit outer: before",
             "strict ok: inside",
             "closing strict ok",
             "closing audit outer",
             "good done",
+            "audit outer: before",
             "closing audit outer",
             "refused bad",
         ],
@@ -597,7 +600,8 @@ fn heard() -> String {
   with quiet();
   let say = (word) => Voice.speak(word);
   let result = with loud() {
-    return say("hi");
+    let shout = Voice.speak("ho");
+    return say(shout);
   };
   return result;
 }
@@ -614,7 +618,7 @@ fn a_function_value_called_inside_another_handlers_region_uses_the_handlers_wher
     assert_runs(
         "function-value-handlers",
         FUNCTION_VALUE_HANDLERS,
-        &["hi..."],
+        &["ho!..."],
         &[],
         0,
     );

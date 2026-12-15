@@ -49,7 +49,7 @@ fn main() -> ExitCode {
     with native_clock();
     with prices();
     with native_tasks();
-    return ExitCode.Success;
+    return exercise();
 }
 "#;
 

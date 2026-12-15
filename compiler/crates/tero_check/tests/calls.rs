@@ -41,7 +41,7 @@ fn a_tagged_capability_call_names_its_tag() {
 
 #[test]
 fn a_handler_group_provides_every_capability_of_its_installs() {
-    let source = "effect Log {\n  size() -> Int;\n}\n\neffect Mail {\n  count() -> Int;\n}\n\nhandler log_one() -> Log {\n  size() {\n    return 1i;\n  }\n}\n\nhandler mail_one() -> Mail {\n  count() {\n    return 1i;\n  }\n}\n\nhandler both() {\n  with log_one();\n  with mail_one();\n}\n\nfn run_all() -> Int {\n  with both();\n  return 1i;\n}\n";
+    let source = "effect Log {\n  size() -> Int;\n}\n\neffect Mail {\n  count() -> Int;\n}\n\nhandler log_one() -> Log {\n  size() {\n    return 1i;\n  }\n}\n\nhandler mail_one() -> Mail {\n  count() {\n    return 1i;\n  }\n}\n\nhandler both() {\n  with log_one();\n  with mail_one();\n}\n\nfn run_all() -> Int {\n  with both();\n  return Log.size() + Mail.count();\n}\n";
     let outcome = check_source(source);
     assert!(outcome.diagnostics.is_empty(), "{}", outcome.render());
     let group = outcome
@@ -62,7 +62,7 @@ fn a_with_block_gives_its_value() {
 
 #[test]
 fn a_failing_handler_setup_is_recorded() {
-    let source = "type Down =\n  | Offline;\n\neffect Log {\n  size() -> Int;\n}\n\nfails Down\nfn probe() -> Int {\n  fail Down.Offline;\n}\n\nfails Down\nhandler remote_log() -> Log {\n  let seed = try probe();\n\n  size() {\n    return seed;\n  }\n}\n\nfails Down\nfn run_all() -> Int {\n  with try remote_log();\n  return 1i;\n}\n";
+    let source = "type Down =\n  | Offline;\n\neffect Log {\n  size() -> Int;\n}\n\nfails Down\nfn probe() -> Int {\n  fail Down.Offline;\n}\n\nfails Down\nhandler remote_log() -> Log {\n  let seed = try probe();\n\n  size() {\n    return seed;\n  }\n}\n\nfails Down\nfn run_all() -> Int {\n  with try remote_log();\n  return Log.size();\n}\n";
     let outcome = check_source(source);
     assert!(outcome.diagnostics.is_empty(), "{}", outcome.render());
     let with = outcome.typed.withs.values().next().expect("with");

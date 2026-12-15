@@ -119,7 +119,10 @@ fn a_with_block_carries_a_function_value_out_of_its_region() {
         "{carried:?}"
     );
     rejected(
-        &parameter("", "with quiet_greeter() { return f; }"),
+        &parameter(
+            "",
+            "with quiet_greeter() { Greeter.greet(\"x\"); return f; }",
+        ),
         &[ESCAPE],
     );
 }

@@ -493,3 +493,138 @@ fn main() -> ExitCode {
         "[host.clock.not_positive] [tasks.within.late_value]"
     );
 }
+
+const CLEANUP_ONLY_GUARD: &str = r#"from "@tero/host" import { Clock, Console, native_clock, native_console, native_tasks };
+
+type Refusal =
+    | Declined;
+
+effect Guard {}
+
+needs Console
+handler guard(name: String) -> Guard {
+    cleanup {
+        Console.print("closed {name}");
+    }
+}
+"#;
+
+fn cleanup_only_output(name: &str, program: &str) -> (String, Vec<String>) {
+    let source = format!("{CLEANUP_ONLY_GUARD}{program}");
+    printed(&run_everywhere(
+        name,
+        &sample::fixture(&source),
+        &Host::FakeClock,
+    ))
+}
+
+#[test]
+fn a_cleanup_only_handler_runs_its_cleanup_once_when_its_block_ends() {
+    let (out, events) = cleanup_only_output(
+        "cleanup-only-normal",
+        r#"
+needs Console
+fn work() -> Unit {
+    with guard("work");
+    Console.print("body");
+}
+fn main() -> ExitCode {
+    with native_console();
+    work();
+    Console.print("after");
+    return ExitCode.Success;
+}"#,
+    );
+    assert_eq!(events.last(), Some(&exit_line(0)), "{events:?}");
+    assert_eq!(
+        out, "body\nclosed work\nafter\n",
+        "[capabilities.cleanup.runs] [capabilities.with.unused]"
+    );
+}
+
+#[test]
+fn a_cleanup_only_handler_runs_its_cleanup_once_when_a_failure_ends_its_region() {
+    let (out, events) = cleanup_only_output(
+        "cleanup-only-failure",
+        r#"
+needs Console
+fails Refusal
+fn work() -> Unit {
+    with guard("work");
+    Console.print("body");
+    fail Refusal.Declined;
+}
+fn main() -> ExitCode {
+    with native_console();
+    let result = catch work();
+    let text = match result {
+        Result.Ok { ... } => "done",
+        Result.Err { error: Refusal.Declined } => "refused",
+    };
+    Console.print(text);
+    return ExitCode.Success;
+}"#,
+    );
+    assert_eq!(events.last(), Some(&exit_line(0)), "{events:?}");
+    assert_eq!(
+        out, "body\nclosed work\nrefused\n",
+        "[capabilities.cleanup.runs] [capabilities.with.unused]"
+    );
+}
+
+#[test]
+fn a_cleanup_only_handler_runs_its_cleanup_once_when_its_task_is_cancelled() {
+    let (out, events) = cleanup_only_output(
+        "cleanup-only-cancel",
+        r#"
+needs Clock, Console
+fn slow() -> Int {
+    with guard("slow");
+    Console.print("waiting");
+    Clock.wait(Duration.seconds(5i));
+    Console.print("late");
+    return 1i;
+}
+fn main() -> ExitCode {
+    with native_console();
+    with native_clock();
+    with native_tasks();
+    let result = catch Tasks.within(Duration.seconds(1i), () => slow());
+    let text = match result {
+        Result.Ok { ... } => "finished",
+        Result.Err { error: TimedOut.After { ... } } => "timed out",
+    };
+    Console.print(text);
+    return ExitCode.Success;
+}"#,
+    );
+    assert_eq!(events.last(), Some(&exit_line(0)), "{events:?}");
+    assert_eq!(
+        out, "waiting\nclosed slow\ntimed out\n",
+        "[capabilities.cleanup.runs] [tasks.cancel.cleanup]"
+    );
+}
+
+#[test]
+fn nested_cleanup_only_handlers_clean_up_once_each_in_reverse_order() {
+    let (out, events) = cleanup_only_output(
+        "cleanup-only-nested",
+        r#"
+needs Console
+fn work() -> Unit {
+    with guard("outer");
+    with guard("inner");
+    Console.print("body");
+}
+fn main() -> ExitCode {
+    with native_console();
+    work();
+    return ExitCode.Success;
+}"#,
+    );
+    assert_eq!(events.last(), Some(&exit_line(0)), "{events:?}");
+    assert_eq!(
+        out, "body\nclosed inner\nclosed outer\n",
+        "[capabilities.cleanup.order] [capabilities.with.unused]"
+    );
+}

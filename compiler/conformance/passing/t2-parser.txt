@@ -33,8 +33,8 @@
 10-functions#3
 10-functions#4
 11-capabilities-and-handlers#15
-11-capabilities-and-handlers#24
-11-capabilities-and-handlers#27
+11-capabilities-and-handlers#29
+11-capabilities-and-handlers#32
 11-capabilities-and-handlers#3
 11-capabilities-and-handlers#4
 12-failures#21

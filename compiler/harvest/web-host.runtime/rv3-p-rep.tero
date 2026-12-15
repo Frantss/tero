@@ -1,10 +1,8 @@
-from "@tero/host" import { native_console };
 type T = | Leaf | Node { left: T, val: Int, right: T };
 type Bad = | Deep { tree: T };
 fn build(n: Int, acc: T) -> T { return match n { 0i => acc, _ => build(n - 1i, T.Node { left: acc, val: n, right: T.Node { left: T.Leaf, val: 0i - n, right: T.Leaf } }) }; }
 fails Bad
 fn main() -> ExitCode {
-  with native_console();
   let t = build(20_000i, T.Leaf);
   fail Bad.Deep { tree: t };
 }

@@ -56,7 +56,7 @@ fn reachability_goes_through_a_generic_caller() {
 #[test]
 fn handlers_put_in_place_are_reachable() {
     let outcome = check_source(
-        "effect Log {\n  size() -> Int;\n}\n\nhandler fixed_log() -> Log {\n  size() {\n    return 1i;\n  }\n}\n\nfn main() -> ExitCode {\n  with fixed_log();\n  return ExitCode.Success;\n}\n",
+        "effect Log {\n  size() -> Int;\n}\n\nhandler fixed_log() -> Log {\n  size() {\n    return 1i;\n  }\n}\n\nfn main() -> ExitCode {\n  with fixed_log();\n  let _ = Log.size();\n  return ExitCode.Success;\n}\n",
     );
     assert!(outcome.diagnostics.is_empty(), "{}", outcome.render());
     assert!(

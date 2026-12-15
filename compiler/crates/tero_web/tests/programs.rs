@@ -97,6 +97,7 @@ fn shout() -> Unit {
 fn main() -> ExitCode {
   with native_console();
   shout();
+  Console.print("done");
   return ExitCode.Success;
 }
 "#;

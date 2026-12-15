@@ -300,6 +300,7 @@ capabilities.with.fails T7 M2
 capabilities.with.fails_form T2 M1
 capabilities.with.block_value T7 M2
 capabilities.with.placement T7 M2
+capabilities.with.unused T7 M2
 capabilities.group.not_empty T7 M2
 capabilities.lambda.escape T7 M2
 capabilities.lambda.escape_check T7 M2

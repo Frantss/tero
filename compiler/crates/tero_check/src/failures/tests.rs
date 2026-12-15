@@ -282,15 +282,15 @@ fn a_handler_operation_fails_only_with_the_failures_of_its_declaration() {
 #[test]
 fn putting_in_place_a_handler_whose_setup_can_fail_is_marked() {
     app(
-        "needs Archive\nfails StoreFailure\nfn install() -> Unit {\n  with try archived();\n}",
+        "needs Archive\nfails StoreFailure\nfn install() -> Unit {\n  with try archived();\n  Journal.write(\"x\");\n}",
         &[],
     );
     app(
-        "needs Archive\nfails StoreFailure\nfn install() -> Unit {\n  with archived();\n}",
+        "needs Archive\nfails StoreFailure\nfn install() -> Unit {\n  with archived();\n  Journal.write(\"x\");\n}",
         &[(WITH_FAILS, "with archived()")],
     );
     app(
-        "needs Archive\nfn install() -> Unit {\n  with try archived();\n}",
+        "needs Archive\nfn install() -> Unit {\n  with try archived();\n  Journal.write(\"x\");\n}",
         &[(COMPLETE, "with try archived()")],
     );
 }
@@ -306,7 +306,7 @@ fn a_handler_group_lists_the_failures_of_its_with_try_lines() {
         &[(COMPLETE, "with try archived()")],
     );
     app(
-        "needs Archive\nfails StoreFailure\nfn install() -> Unit {\n  with try world();\n}\nneeds Archive\nfails StoreFailure\nhandler world() {\n  with try archived();\n}",
+        "needs Archive\nfails StoreFailure\nfn install() -> Unit {\n  with try world();\n  Journal.write(\"x\");\n}\nneeds Archive\nfails StoreFailure\nhandler world() {\n  with try archived();\n}",
         &[],
     );
 }

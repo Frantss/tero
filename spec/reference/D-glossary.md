@@ -94,7 +94,7 @@ The glossary isn't normative. Each entry names the chapter or section that defin
 
 ## D.2 Rule index
 
-Every rule ID, in the order of the chapters: 995 rules, 529 Approved, 321 Provisional, 126 Draft and 19 Open. None is On hold.
+Every rule ID, in the order of the chapters: 995 rules, 529 Approved, 322 Provisional, 126 Draft and 18 Open. None is On hold.
 
 | Rule | Status | Section |
 |---|---|---|
@@ -610,7 +610,7 @@ Every rule ID, in the order of the chapters: 995 rules, 529 Approved, 321 Provis
 | [capabilities.with.same_capability] | Provisional | 11.6 Putting handlers in place |
 | [capabilities.with.block_value] | Provisional | 11.6 Putting handlers in place |
 | [capabilities.with.placement] | Provisional | 11.6 Putting handlers in place |
-| [capabilities.with.unused] | Open | 11.6 Putting handlers in place |
+| [capabilities.with.unused] | Provisional | 11.6 Putting handlers in place |
 | [capabilities.group.form] | Approved | 11.6a Handler groups |
 | [capabilities.group.not_empty] | Provisional | 11.6a Handler groups |
 | [capabilities.group.install] | Approved | 11.6a Handler groups |

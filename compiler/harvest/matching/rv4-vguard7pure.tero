@@ -1,3 +1,2 @@
-from "@tero/host" import { native_console };
 fn run(f: () => Bool) -> Bool { return f(); }
-fn main() -> ExitCode { with native_console(); let f = () => true; let k = match true { _ => () => f() }; match true { _ when run(k) => (), _ => () }; return ExitCode.Success; }
+fn main() -> ExitCode { let f = () => true; let k = match true { _ => () => f() }; match true { _ when run(k) => (), _ => () }; return ExitCode.Success; }

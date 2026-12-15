@@ -11,13 +11,16 @@ fn excerpt<'a>(text: &'a str, from: &str, to: &str) -> &'a str {
 }
 
 fn native(name: &str, defs: &str, body: &str) -> (String, Vec<String>) {
+    let handlers: String = [("Console", "native_console"), ("Clock", "native_clock")]
+        .iter()
+        .filter(|(capability, _)| defs.contains(capability) || body.contains(capability))
+        .map(|(_, handler)| format!("    with {handler}();\n"))
+        .collect();
     let source = format!(
         r#"from "@tero/host" import {{ Clock, Console, native_clock, native_console }};
 {defs}
 fn main() -> ExitCode {{
-    with native_console();
-    with native_clock();
-    {body}
+{handlers}    {body}
     return ExitCode.Success;
 }}"#
     );
@@ -836,13 +839,18 @@ fn local() -> Bool {{
 "#,
         excerpt(REFERENCE, "type TimerEvent =", "```")
     );
-    let (out, events) = native(
-        "installed",
-        &defs,
-        r#"
+    let source = format!(
+        r#"from "@tero/host" import {{ Clock, Console, native_console }};
+{defs}
+fn main() -> ExitCode {{
+    with native_console();
     let ok=local();
-    Console.print("{ok}");"#,
+    Console.print("{{ok}}");
+    return ExitCode.Success;
+}}"#
     );
+    let bytes = sample::emit_source(&source, tero_base::Roots::Every, |_| {});
+    let (out, events) = printed(&run_everywhere("installed", &bytes, &Host::FakeClock));
     assert_eq!(
         events.last(),
         Some(&exit_line(0)),

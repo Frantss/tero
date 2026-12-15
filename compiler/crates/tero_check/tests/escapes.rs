@@ -129,7 +129,7 @@ fn a_function_value_may_use_a_handler_inside_its_region_or_leave_a_region_it_doe
         "fn main() -> ExitCode {\n  with native_console();\n  with console_greeter() {\n    let now = () => Greeter.greet(\"in\");\n    now();\n  };\n  return ExitCode.Success;\n}\n",
     );
     accepted(
-        "fn main() -> ExitCode {\n  with native_console();\n  let later = with console_greeter() { return () => Console.print(\"outer handler\"); };\n  later();\n  return ExitCode.Success;\n}\n",
+        "fn main() -> ExitCode {\n  with native_console();\n  let later = with console_greeter() {\n    Greeter.greet(\"in\");\n    return () => Console.print(\"outer handler\");\n  };\n  later();\n  return ExitCode.Success;\n}\n",
     );
 }
 

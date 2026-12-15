@@ -121,7 +121,7 @@ fn a_with_block_gives_the_value_of_its_block() {
     );
     rejected(
         "[capabilities.with.block_value]",
-        "fn read() -> Int {\n  return with fixed_quiet() { return \"text\"; };\n}\n",
+        "fn read() -> Int {\n  return with fixed_quiet() { let _ = Quiet.peek(); return \"text\"; };\n}\n",
         &["[types.literal.type]"],
     );
 }
