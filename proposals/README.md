@@ -12,6 +12,7 @@ Use a proposal for a change that spans several Reference chapters, compiler subs
 | 0004 | [Declarative components and typed events](0004-declarative-components/README.md) | Draft |
 | 0005 | [One Tero API for RPC and REST](0005-web-api/README.md) | Draft |
 | 0006 | [Web servers as Tero’s first real-world workload](0006-web-servers/README.md) | Draft |
+| 0007 | [A typed CLI builder in Tero](0007-cli-builder/README.md) | Draft |
 
 ## Writing a proposal
 

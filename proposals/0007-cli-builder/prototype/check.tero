@@ -1,0 +1,100 @@
+from "@tero/host" import { Console, native_console };
+
+type Format = | Table | Json;
+type CheckOptions = { format: Format, verbose: Bool };
+
+fn check_command() -> Command<CheckOptions> {
+  return Command {
+    name: "check",
+    initial: CheckOptions { format: Format.Table, verbose: false },
+    options: [
+      Spec {
+        long: "--format",
+        short: "-f",
+        kind: Kind.Choice { values: [
+          Choice { label: "table", apply: (opts) => CheckOptions { ...opts, format: Format.Table } },
+          Choice { label: "json", apply: (opts) => CheckOptions { ...opts, format: Format.Json } },
+        ] },
+      },
+      Spec {
+        long: "--verbose",
+        short: "-v",
+        kind: Kind.Flag { apply: (opts) => CheckOptions { ...opts, verbose: true } },
+      },
+    ],
+  };
+}
+
+type Command<T> = { name: String, initial: T, options: Array<Spec<T>> };
+type Spec<T> = { long: String, short: String, kind: Kind<T> };
+type Kind<T> =
+  | Flag { apply: (T) => T }
+  | Choice { values: Array<Choice<T>> };
+type Choice<T> = { label: String, apply: (T) => T };
+type Usage =
+  | Unknown
+  | Duplicate { name: String }
+  | Missing { name: String }
+  | Invalid { name: String };
+
+fails Usage
+fn parse<T>(command: Command<T>, args: Array<String>) -> T {
+  return try consume(command.options, command.initial, args, []);
+}
+
+fails Usage
+fn consume<T>(specs: Array<Spec<T>>, current: T, args: Array<String>, seen: Array<String>) -> T {
+  return match args {
+    [] => current,
+    [token, ...rest] => match Array.find(specs, (opt) => token == opt.long or token == opt.short) {
+      Option.None => fail Usage.Unknown,
+      Option.Some { value } when Array.contains(seen, value.long) => fail Usage.Duplicate { name: value.long },
+      Option.Some { value } => {
+        let next = Array.append(seen, value.long);
+        return match value.kind {
+          Kind.Flag { apply } => {
+            return try consume(specs, apply(current), rest, next);
+          },
+          Kind.Choice { values } => match rest {
+            [] => fail Usage.Missing { name: value.long },
+            [raw, ...tail] => match Array.find(values, (choice) => choice.label == raw) {
+              Option.None => fail Usage.Invalid { name: value.long },
+              Option.Some { value: Choice { label: _, apply } } => {
+                return try consume(specs, apply(current), tail, next);
+              },
+            },
+          },
+        };
+      },
+    },
+  };
+}
+
+fn describe(command: Command<CheckOptions>, args: Array<String>) -> String {
+  return match catch parse(command, args) {
+    Result.Ok { value } => {
+      let format = match value.format {
+        Format.Table => "table",
+        Format.Json => "json",
+      };
+      return "{command.name} {format} {value.verbose}";
+    },
+    Result.Err { error: Usage.Unknown } => "unknown option",
+    Result.Err { error: Usage.Missing { name } } => "missing {name}",
+    Result.Err { error: Usage.Duplicate { name } } => "duplicate {name}",
+    Result.Err { error: Usage.Invalid { name } } => "invalid {name}",
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let command = check_command();
+  Console.print(describe(command, []));
+  Console.print(describe(command, ["--format", "json", "-v"]));
+  Console.print(describe(command, ["-v", "-f", "table"]));
+  Console.print(describe(command, ["-f"]));
+  Console.print(describe(command, ["--format", "private-value"]));
+  Console.print(describe(command, ["--verbose", "-v"]));
+  Console.print(describe(command, ["--unknown"]));
+  return ExitCode.Success;
+}
