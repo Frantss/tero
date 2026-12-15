@@ -2671,9 +2671,9 @@ Every machine callback takes the machine's evidence (`Machine.evidence`, bound b
 
 In a test build, `Program.tests` lists every `test` (`integration` ones only when asked) and `Program.suites` every suite; `Expr::Check` runs a suite's cases with the handlers in place ([host.test.check_suite]).
 
-- `SuiteId` is the position in `Program.suites`, which follows declaration order. `SuiteDef.params` are the parameter types of the suite and `cases` its cases in source order.
-- A case function has kind `SuiteCase` and takes exactly `SuiteDef.params` as its parameters, with no evidence and no captures. Its `fails` are the failures of that case alone. Each case has its own locals.
-- `Check.args` has one operand for each parameter, evaluated once, where the `check` stands; every case receives the same values. A `Check` appears only in a `Test` or `SuiteCase` function, also inside the region of a `with` statement, and has no failure routes: a failed case is reported on its own line, not passed on. A suite case may check another suite.
+- `SuiteId` is the position in `Program.suites`, which follows declaration order. `SuiteDef.params` are the parameter types of the suite, `SuiteDef.needs` the capabilities of its `needs` line in the order of `Function.evidence` ([6.6]) and `cases` its cases in source order.
+- A case function has kind `SuiteCase` and takes exactly `SuiteDef.params` as its parameters and no captures. Its `evidence` is `SuiteDef.needs`, so evidence parameter `i` is the provider of the capability `SuiteDef.needs[i]`. Its `fails` are the failures of that case alone. Each case has its own locals.
+- `Check.args` has one operand for each parameter, evaluated once, where the `check` stands; every case receives the same values. `Check.evidence` has one `EvidenceRef` for each entry of `SuiteDef.needs`, in order, as a call has for `Function.evidence`: the validator refuses a different count, a reference that is not in scope where the `check` stands, and a reference to another capability. A `Check` appears only in a `Test` or `SuiteCase` function, also inside the region of a `with` statement, and has no failure routes: a failed case is reported on its own line, not passed on. A suite case may check another suite.
 - A function that contains a `Check` suspends when any case of that suite suspends.
 - Lowering does not yet build a suite that has a `needs` line, nor a `check` of one, nor a generated argument (`any`). The checker reports each with `Diagnostic::not_implemented` for `Pass::Tests` and the build stops before lowering.
 

@@ -220,7 +220,13 @@ impl Printer<'_> {
                 .iter()
                 .map(|case| format!("{:?} f{}", case.name, case.function.0))
                 .collect();
-            self.line(&format!("suite {} [{}]", suite.name, cases.join(", ")));
+            let needs: Vec<String> = suite.needs.iter().map(|c| format!("c{}", c.0)).collect();
+            self.line(&format!(
+                "suite {} needs [{}] [{}]",
+                suite.name,
+                needs.join(", "),
+                cases.join(", ")
+            ));
         }
         for undecided in &self.program.undecided {
             self.line(&format!("undecided {}", undecided.rule.as_str()));
@@ -722,9 +728,17 @@ impl Printer<'_> {
                 self.evidence_list(evidence)
             ),
             Expr::Call(call) => self.call_text(call),
-            Expr::Check { suite, args, .. } => {
-                format!("check suite {} ({})", suite.0, self.operands(args))
-            }
+            Expr::Check {
+                suite,
+                args,
+                evidence,
+                ..
+            } => format!(
+                "check suite {} ({}) evidence [{}]",
+                suite.0,
+                self.operands(args),
+                self.evidence_list(evidence)
+            ),
             Expr::Switch(_)
             | Expr::If { .. }
             | Expr::Block(_)

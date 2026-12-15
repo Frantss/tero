@@ -733,6 +733,7 @@ fn test_and_suite_entries_name_functions_of_their_kind() {
     program.suites.push(SuiteDef {
         name: "s".into(),
         params: vec![],
+        needs: vec![],
         cases: vec![SuiteCase {
             name: "c".into(),
             function: FunctionId(0),
@@ -1208,6 +1209,7 @@ fn program_with_suite(case_params: Vec<(&str, TypeId)>, args: Vec<Operand>) -> P
                 value: Expr::Check {
                     suite: SuiteId(0),
                     args,
+                    evidence: vec![],
                     span: span(),
                 },
                 span: span(),
@@ -1225,6 +1227,7 @@ fn program_with_suite(case_params: Vec<(&str, TypeId)>, args: Vec<Operand>) -> P
     program.suites.push(SuiteDef {
         name: "Same".into(),
         params: vec![INT],
+        needs: vec![],
         cases: vec![SuiteCase {
             name: "c".into(),
             function: FunctionId(1),
@@ -1297,6 +1300,7 @@ fn a_check_of_a_suspending_suite_suspends_the_suite_case() {
     program.suites.push(SuiteDef {
         name: "Outer".into(),
         params: vec![],
+        needs: vec![],
         cases: vec![SuiteCase {
             name: "o".into(),
             function: FunctionId(2),
@@ -1319,4 +1323,222 @@ fn only_a_test_or_a_suite_case_checks_a_suite() {
         function: FunctionId(2),
     });
     refused(&program, "takes 0 parameters, the suite 1");
+}
+
+fn other_console() -> Capability {
+    Capability {
+        name: "Other".into(),
+        ..console()
+    }
+}
+
+fn do_check(suite: u32, evidence: Vec<EvidenceRef>) -> Stmt {
+    Stmt::Do {
+        value: Expr::Check {
+            suite: SuiteId(suite),
+            args: vec![],
+            evidence,
+            span: span(),
+        },
+        span: span(),
+    }
+}
+
+struct NeedySuites {
+    inner_needs: Vec<CapabilityId>,
+    inner_case_evidence: Vec<CapabilityId>,
+    outer_needs: Vec<CapabilityId>,
+    outer_forwards: Vec<EvidenceRef>,
+    test_statements: Vec<Stmt>,
+}
+
+impl NeedySuites {
+    fn forwarding() -> NeedySuites {
+        NeedySuites {
+            inner_needs: vec![CapabilityId(0)],
+            inner_case_evidence: vec![CapabilityId(0)],
+            outer_needs: vec![CapabilityId(0)],
+            outer_forwards: vec![EvidenceRef::Param(0)],
+            test_statements: vec![],
+        }
+    }
+
+    fn checked_in_a_with(mut self, evidence: Vec<EvidenceRef>) -> NeedySuites {
+        let mut with = with_expr(0, 0, ScopeKind::Source, false);
+        with.body.statements.push(do_check(0, evidence));
+        self.test_statements = vec![let_(0, Expr::With(with))];
+        self
+    }
+
+    fn checked_bare(mut self, evidence: Vec<EvidenceRef>) -> NeedySuites {
+        self.test_statements = vec![do_check(0, evidence)];
+        self
+    }
+
+    fn program(self) -> Program {
+        let mut inner = function(
+            "inner",
+            FunctionKind::SuiteCase,
+            vec![],
+            UNIT,
+            vec![],
+            block(vec![], unit_end()),
+        );
+        inner.evidence = self.inner_case_evidence;
+        let mut outer = function(
+            "outer",
+            FunctionKind::SuiteCase,
+            vec![],
+            UNIT,
+            vec![],
+            block(vec![do_check(0, self.outer_forwards)], unit_end()),
+        );
+        outer.evidence = self.outer_needs.clone();
+        let mut test = function(
+            "test",
+            FunctionKind::Test,
+            vec![],
+            UNIT,
+            vec![scalar("r", INT)],
+            block(self.test_statements, unit_end()),
+        );
+        test.evidence = vec![];
+        let mut program = with_console(program_with(vec![inner, outer, test]));
+        program.capabilities.push(other_console());
+        program.tests.push(TestEntry {
+            name: "t".into(),
+            integration: false,
+            function: FunctionId(3),
+            span: span(),
+        });
+        program.suites.push(SuiteDef {
+            name: "Inner".into(),
+            params: vec![],
+            needs: self.inner_needs,
+            cases: vec![SuiteCase {
+                name: "c".into(),
+                function: FunctionId(1),
+            }],
+        });
+        program.suites.push(SuiteDef {
+            name: "Outer".into(),
+            params: vec![],
+            needs: self.outer_needs,
+            cases: vec![SuiteCase {
+                name: "c".into(),
+                function: FunctionId(2),
+            }],
+        });
+        program
+    }
+}
+
+#[test]
+fn a_suite_case_forwards_the_evidence_it_was_given_to_the_suite_it_checks() {
+    validate(&NeedySuites::forwarding().program()).unwrap();
+}
+
+#[test]
+fn a_check_inside_a_with_takes_the_installed_region_as_evidence() {
+    let suites =
+        NeedySuites::forwarding().checked_in_a_with(vec![EvidenceRef::Installed(RegionId(0))]);
+    validate(&suites.program()).unwrap();
+}
+
+#[test]
+fn a_check_gives_one_evidence_for_each_capability_its_suite_needs() {
+    let mut suites = NeedySuites::forwarding();
+    suites.outer_forwards = vec![];
+    refused(
+        &suites.program(),
+        "suite Inner needs 1 capabilities, the check gives 0 evidence",
+    );
+    let mut suites = NeedySuites::forwarding();
+    suites.outer_forwards = vec![EvidenceRef::Param(0), EvidenceRef::Param(0)];
+    refused(
+        &suites.program(),
+        "suite Inner needs 1 capabilities, the check gives 2 evidence",
+    );
+    let mut suites = NeedySuites::forwarding();
+    suites.inner_needs = vec![];
+    suites.inner_case_evidence = vec![];
+    refused(
+        &suites.program(),
+        "suite Inner needs 0 capabilities, the check gives 1 evidence",
+    );
+}
+
+#[test]
+fn the_evidence_of_a_check_is_for_the_capability_the_suite_needs() {
+    let mut suites = NeedySuites::forwarding();
+    suites.outer_needs = vec![CapabilityId(1)];
+    refused(
+        &suites.program(),
+        "evidence is for another capability than suite Inner needs",
+    );
+}
+
+#[test]
+fn the_evidence_of_a_check_is_in_scope_where_the_check_stands() {
+    refused(
+        &NeedySuites::forwarding()
+            .checked_bare(vec![EvidenceRef::Installed(RegionId(0))])
+            .program(),
+        "region 0 is not installed here",
+    );
+    refused(
+        &NeedySuites::forwarding()
+            .checked_bare(vec![EvidenceRef::Param(0)])
+            .program(),
+        "evidence parameter 0 does not exist",
+    );
+    let mut with = with_expr(0, 0, ScopeKind::Source, false);
+    with.body
+        .statements
+        .push(do_check(0, vec![EvidenceRef::Installed(RegionId(0))]));
+    let mut suites = NeedySuites::forwarding();
+    suites.test_statements = vec![
+        let_(0, Expr::With(with)),
+        do_check(0, vec![EvidenceRef::Installed(RegionId(0))]),
+    ];
+    refused(&suites.program(), "region 0 is not installed here");
+}
+
+#[test]
+fn a_case_takes_the_evidence_its_suite_needs_in_the_same_order() {
+    let mut suites = NeedySuites::forwarding();
+    suites.inner_case_evidence = vec![];
+    refused(
+        &suites.program(),
+        "the case \"c\" takes other evidence than the suite needs",
+    );
+    let mut suites = NeedySuites::forwarding();
+    suites.inner_needs = vec![CapabilityId(0), CapabilityId(1)];
+    suites.inner_case_evidence = vec![CapabilityId(1), CapabilityId(0)];
+    suites.outer_needs = vec![CapabilityId(0), CapabilityId(1)];
+    suites.outer_forwards = vec![EvidenceRef::Param(0), EvidenceRef::Param(1)];
+    refused(
+        &suites.program(),
+        "takes other evidence than the suite needs",
+    );
+}
+
+#[test]
+fn a_suite_needs_only_capabilities_the_program_has() {
+    let mut suites = NeedySuites::forwarding();
+    suites.inner_needs = vec![CapabilityId(7)];
+    suites.inner_case_evidence = vec![CapabilityId(7)];
+    suites.outer_forwards = vec![EvidenceRef::Param(0)];
+    refused(&suites.program(), "needed capability is out of range");
+}
+
+#[test]
+fn the_printer_shows_what_a_suite_needs_and_the_evidence_of_a_check() {
+    let text = print_program(&NeedySuites::forwarding().program());
+    assert!(text.contains("suite Inner needs [c0] [\"c\" f1]"), "{text}");
+    assert!(text.contains("suite Outer needs [c0] [\"c\" f2]"), "{text}");
+    assert!(
+        text.contains("do check suite 0 () evidence [param 0]"),
+        "{text}"
+    );
 }

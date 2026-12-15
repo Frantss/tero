@@ -110,6 +110,7 @@ pub struct TestEntry {
 pub struct SuiteDef {
     pub name: String,
     pub params: Vec<TypeId>,
+    pub needs: Vec<CapabilityId>,
     pub cases: Vec<SuiteCase>,
 }
 
@@ -471,6 +472,7 @@ pub enum Expr {
     Check {
         suite: SuiteId,
         args: Vec<Operand>,
+        evidence: Vec<EvidenceRef>,
         span: Span,
     },
     Undecided {

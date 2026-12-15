@@ -47,6 +47,7 @@ pub fn queue_suites(l: &mut Lowering) -> Lowered<()> {
         l.suites.push(SuiteDef {
             name: decl.name.text.clone(),
             params,
+            needs: Vec::new(),
             cases,
         });
     }
@@ -139,6 +140,7 @@ impl FnLower<'_, '_> {
             CoreExpr::Check {
                 suite,
                 args,
+                evidence: Vec::new(),
                 span: check.span,
             },
             check.span,

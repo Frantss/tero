@@ -219,11 +219,25 @@ impl Validator<'_> {
             for ty in &suite.params {
                 self.type_in_range(*ty, "suite")?;
             }
+            for capability in &suite.needs {
+                if capability.0 as usize >= program.capabilities.len() {
+                    return fail(format!(
+                        "suite {}: a needed capability is out of range",
+                        suite.name
+                    ));
+                }
+            }
             for case in &suite.cases {
                 self.function_in_range(case.function, "suite case")?;
                 let function = program.function(case.function);
                 if function.kind != FunctionKind::SuiteCase {
                     return fail("a suite case function is not of kind SuiteCase");
+                }
+                if function.evidence != suite.needs {
+                    return fail(format!(
+                        "suite {}: the case {:?} takes other evidence than the suite needs",
+                        suite.name, case.name
+                    ));
                 }
                 if function.params.len() != suite.params.len() {
                     return fail(format!(
@@ -1588,7 +1602,12 @@ impl Validator<'_> {
             Expr::Block(block) => self.block(context, block, tail_ok),
             Expr::With(with) => self.with(context, with),
             Expr::Catch(catch) => self.catch(context, catch),
-            Expr::Check { suite, args, .. } => {
+            Expr::Check {
+                suite,
+                args,
+                evidence,
+                ..
+            } => {
                 let Some(definition) = self.program.suites.get(suite.0 as usize) else {
                     return fail("check: suite is out of range");
                 };
@@ -1615,6 +1634,22 @@ impl Validator<'_> {
                         .get(case.function.0 as usize)
                         .is_some_and(|function| function.suspends)
                 });
+                if evidence.len() != definition.needs.len() {
+                    return fail(format!(
+                        "check: suite {} needs {} capabilities, the check gives {} evidence",
+                        definition.name,
+                        definition.needs.len(),
+                        evidence.len()
+                    ));
+                }
+                for (reference, capability) in evidence.iter().zip(&definition.needs) {
+                    if self.evidence(context, reference)? != *capability {
+                        return fail(format!(
+                            "check: evidence is for another capability than suite {} needs",
+                            definition.name
+                        ));
+                    }
+                }
                 Ok(None)
             }
             Expr::Undecided {

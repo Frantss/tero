@@ -121,12 +121,12 @@ fn a_check_prints_with_its_suite_and_the_operands_of_its_arguments() {
     let compilation = lowered(&source, PLAIN);
     let text = tero_core::print_program(core(&compilation));
     assert!(
-        text.contains("suite Pair [\"first\" f3, \"second\" f4]"),
+        text.contains("suite Pair needs [] [\"first\" f3, \"second\" f4]"),
         "{text}"
     );
     assert!(
         text.contains(
-            "fn f1 test \"first\"() -> Unit\n  kind Test; suspends false; tail_group -\n  instance app/suites_test.tero:12:1 test \"first\" <> []\n  evidence []; captures []; fails []\n  body source {\n    do check suite 0 (1i, \"x\")\n    yield ()\n  }"
+            "fn f1 test \"first\"() -> Unit\n  kind Test; suspends false; tail_group -\n  instance app/suites_test.tero:12:1 test \"first\" <> []\n  evidence []; captures []; fails []\n  body source {\n    do check suite 0 (1i, \"x\") evidence []\n    yield ()\n  }"
         ),
         "{text}"
     );
