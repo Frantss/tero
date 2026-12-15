@@ -43,6 +43,25 @@ fn diagnosed(test_file: &str) -> Vec<String> {
         .collect()
 }
 
+fn diagnosed_before_checking(test_file: &str) -> Vec<String> {
+    let compilation = compile_tests(test_file, BuildMode::Tests { integration: true });
+    assert!(
+        !compilation
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == Code::NotImplemented(Pass::Tests)),
+        "{test_file}"
+    );
+    compilation
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            let rendered = diagnostic.render(&compilation.sources);
+            rendered[..=rendered.find(']').expect("a rule in brackets")].to_string()
+        })
+        .collect()
+}
+
 fn assert_clean(test_file: &str) {
     assert_eq!(diagnosed(test_file), Vec::<String>::new(), "{test_file}");
 }
@@ -162,5 +181,105 @@ fn both_rules_and_an_unrelated_error_in_the_same_file_are_all_reported() {
             "app/forms_test.tero:6:11: [host.test.no_match]",
             "app/forms_test.tero:5:6: [host.test.check_required]",
         ],
+    );
+}
+
+const DOUBLE: &str = "fn double(value: Int) -> Int {\n  return value * 2i;\n}\n\n";
+
+#[test]
+fn a_suite_case_with_no_statement_is_diagnosed_at_its_name() {
+    assert_diagnosed(
+        "suite Stages {\n  \"empty\" {\n  }\n}\n",
+        &["app/forms_test.tero:2:3: [host.test.check_required]"],
+    );
+}
+
+#[test]
+fn a_suite_case_whose_calls_use_the_parameters_and_cannot_fail_with_expect_failure_is_diagnosed() {
+    assert_diagnosed(
+        &format!(
+            "{DOUBLE}suite Stages(days: Int) {{\n  \"no check\" {{\n    let _ = double(days);\n  }}\n}}\n"
+        ),
+        &["app/forms_test.tero:6:3: [host.test.check_required]"],
+    );
+}
+
+#[test]
+fn a_suite_case_that_calls_a_helper_failing_with_expect_failure_has_a_check() {
+    assert_clean(&format!(
+        "{EXPECT_FAILURE}fails ExpectFailure\nfn same(left: Int, right: Int) -> Unit {{\n  try Expect.equal(left, right);\n}}\n\nsuite Stages(days: Int) {{\n  \"helper\" {{\n    try same(days, days);\n  }}\n}}\n"
+    ));
+}
+
+#[test]
+fn a_suite_case_that_calls_a_helper_failing_with_another_type_has_no_check() {
+    assert_diagnosed(
+        "type Broken =\n  | Broken;\n\nfails Broken\nfn explode() -> Unit {\n  fail Broken.Broken;\n}\n\nsuite Stages {\n  \"other failure\" {\n    try explode();\n  }\n}\n",
+        &["app/forms_test.tero:10:3: [host.test.check_required]"],
+    );
+}
+
+#[test]
+fn a_suite_case_that_only_checks_another_suite_has_a_check() {
+    assert_clean(&format!(
+        "{EXPECT}suite Inner {{\n  \"works\" {{\n    try Expect.equal(1i, 1i);\n  }}\n}}\n\nsuite Outer {{\n  \"nests\" {{\n    check Inner;\n  }}\n}}\n"
+    ));
+}
+
+#[test]
+fn only_the_suite_cases_without_a_check_are_diagnosed() {
+    assert_diagnosed(
+        &format!(
+            "{EXPECT}{DOUBLE}suite Stages(days: Int) {{\n  \"first\" {{\n    let _ = double(days);\n  }}\n  \"second\" {{\n    try Expect.equal(double(days), 2i);\n  }}\n  \"third\" {{\n    let _ = double(days);\n  }}\n}}\n"
+        ),
+        &[
+            "app/forms_test.tero:8:3: [host.test.check_required]",
+            "app/forms_test.tero:14:3: [host.test.check_required]",
+        ],
+    );
+}
+
+#[test]
+fn every_suite_case_sees_the_parameters_and_keeps_its_locals() {
+    assert_clean(&format!(
+        "{EXPECT}suite Stages(days: Int, label: String) {{\n  \"number\" {{\n    let value = days + 1i;\n    try Expect.equal(value, 2i);\n  }}\n  \"text\" {{\n    let value = label;\n    try Expect.equal(value, \"text\");\n  }}\n}}\n"
+    ));
+}
+
+#[test]
+fn a_type_error_in_an_earlier_or_later_suite_case_is_reported_and_the_other_cases_stay_typed() {
+    assert_diagnosed(
+        &format!(
+            "{EXPECT}suite Stages(days: Int) {{\n  \"early\" {{\n    let _ = days + \"text\";\n    try Expect.equal(days, days);\n  }}\n  \"middle\" {{\n    try Expect.equal(days, days);\n  }}\n  \"late\" {{\n    let _ = days + true;\n    try Expect.equal(days, days);\n  }}\n}}\n"
+        ),
+        &[
+            "app/forms_test.tero:5:20: [expressions.arithmetic.same_type]",
+            "app/forms_test.tero:12:20: [expressions.arithmetic.same_type]",
+        ],
+    );
+}
+
+#[test]
+fn a_suite_parameter_used_in_one_case_only_is_used() {
+    assert_clean(&format!(
+        "{EXPECT}suite Stages(days: Int, label: String) {{\n  \"first\" {{\n    try Expect.equal(days, days);\n  }}\n  \"second\" {{\n    try Expect.equal(label, label);\n  }}\n}}\n"
+    ));
+}
+
+#[test]
+fn a_suite_parameter_used_in_no_case_is_diagnosed_once() {
+    assert_eq!(
+        diagnosed_before_checking(&format!(
+            "{EXPECT}suite Stages(days: Int, label: String) {{\n  \"first\" {{\n    try Expect.equal(days, days);\n  }}\n  \"second\" {{\n    try Expect.equal(days, days);\n  }}\n}}\n"
+        )),
+        ["app/forms_test.tero:3:25: [names.unused.parameter]"],
+    );
+}
+
+#[test]
+fn a_suite_without_cases_with_a_parameter_is_diagnosed_only_as_unused() {
+    assert_eq!(
+        diagnosed_before_checking("suite Stages(days: Int) {\n}\n"),
+        ["app/forms_test.tero:1:14: [names.unused.parameter]"],
     );
 }

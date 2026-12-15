@@ -1,6 +1,6 @@
 use tero_ast::visit::{Visit, walk_test_body};
-use tero_ast::{Expr, ExprKind, Item, Stmt, TestDecl, TestStmt};
-use tero_base::{Diagnostic, Diagnostics, Pass};
+use tero_ast::{Expr, ExprKind, Item, Stmt, TestBody, TestStmt};
+use tero_base::{Diagnostic, Diagnostics, Pass, Span};
 use tero_library::StdModule;
 use tero_project::ModuleKind;
 use tero_resolve::{DefId, DefKind};
@@ -20,8 +20,33 @@ pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &
     {
         for item in &file.items {
             check_no_match(item, diagnostics);
-            if let Item::Test(test) = item {
-                check_required(&ctx, expect_failure, test, diagnostics);
+            match item {
+                Item::Test(test) => {
+                    check_required(
+                        &ctx,
+                        expect_failure,
+                        &test.body,
+                        &test.name_span,
+                        format!("the test \"{}\"", test.name),
+                        diagnostics,
+                    );
+                }
+                Item::Suite(suite) => {
+                    for case in &suite.cases {
+                        check_required(
+                            &ctx,
+                            expect_failure,
+                            &case.body,
+                            &case.name_span,
+                            format!(
+                                "the case \"{}\" of the suite {}",
+                                case.name, suite.name.text
+                            ),
+                            diagnostics,
+                        );
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -74,9 +99,8 @@ struct Checks<'c, 'a> {
 }
 
 impl Checks<'_, '_> {
-    fn test_body(&self, test: &TestDecl) -> Found {
-        test.body
-            .statements
+    fn test_body(&self, body: &TestBody) -> Found {
+        body.statements
             .iter()
             .fold(Found::Nothing, |found, statement| {
                 found.or(|| match statement {
@@ -152,18 +176,20 @@ impl Checks<'_, '_> {
 fn check_required(
     ctx: &Ctx,
     expect_failure: Option<DefId>,
-    test: &TestDecl,
+    body: &TestBody,
+    name_span: &Span,
+    subject: String,
     diagnostics: &mut Diagnostics,
 ) {
     let checks = Checks {
         ctx,
         expect_failure,
     };
-    if checks.test_body(test) == Found::Nothing {
+    if checks.test_body(body) == Found::Nothing {
         diagnostics.push(Diagnostic::rule(
             tero_rules::host::test::CHECK_REQUIRED,
-            test.name_span,
-            format!("the test \"{}\" contains no check", test.name),
+            *name_span,
+            format!("{subject} contains no check"),
         ));
     }
 }

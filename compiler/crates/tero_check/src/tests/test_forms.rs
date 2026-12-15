@@ -56,7 +56,7 @@ fn a_match_in_an_integration_test_is_rejected() {
 #[test]
 fn a_match_in_a_suite_case_is_rejected() {
     assert_rejected(
-        "suite Stages {\n  \"branches\" {\n    let value = match true {\n      true => 1i,\n      false => 2i,\n    };\n  }\n}\n",
+        "suite Stages {\n  \"branches\" {\n    try Expect.equal(1i, 1i);\n    let value = match true {\n      true => 1i,\n      false => 2i,\n    };\n  }\n}\n",
     );
 }
 
@@ -156,5 +156,31 @@ fn a_suite_check_statement_counts_as_a_check() {
 fn a_test_with_only_a_failing_value_is_not_a_check() {
     assert_check_required(
         "test \"fail\" {\n  fail ExpectFailure.Mismatch { path: \"\", expected: \"1i\", actual: \"2i\" };\n}\n",
+    );
+}
+
+#[test]
+fn a_suite_case_with_no_statement_has_no_check() {
+    assert_check_required("suite Stages {\n  \"empty\" {\n  }\n}\n");
+}
+
+#[test]
+fn a_suite_case_with_a_check_statement_has_a_check() {
+    assert_accepted(
+        "suite Inner {\n  \"works\" {\n    try Expect.equal(1i, 1i);\n  }\n}\n\nsuite Outer {\n  \"nests\" {\n    check Inner;\n  }\n}\n",
+    );
+}
+
+#[test]
+fn only_the_suite_cases_without_a_check_are_rejected() {
+    assert_check_required(
+        "suite Stages(days: Int) {\n  \"empty\" {\n  }\n  \"checks\" {\n    try Expect.equal(days, days);\n  }\n}\n",
+    );
+    assert_check_required(
+        "suite Stages(days: Int) {\n  \"checks\" {\n    try Expect.equal(days, days);\n  }\n  \"empty\" {\n  }\n}\n",
+    );
+    assert_rules(
+        "suite Stages {\n  \"first\" {\n  }\n  \"second\" {\n  }\n}\n",
+        &[CHECK_REQUIRED, CHECK_REQUIRED],
     );
 }

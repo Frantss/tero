@@ -54,15 +54,19 @@ impl Checker<'_> {
                     }
                     Item::Test(test) => {
                         self.begin_body(def);
-                        for stmt in &test.body.statements {
-                            if let TestStmt::Stmt(stmt) = stmt {
-                                self.test_statement(stmt);
-                            }
-                        }
+                        self.test_body(&test.body);
                         self.finish_body();
                     }
+                    Item::Suite(suite) => {
+                        for case in &suite.cases {
+                            self.begin_body(def);
+                            self.bind_params(&suite.params, def);
+                            self.test_body(&case.body);
+                            self.finish_body();
+                        }
+                    }
                     Item::Machine(decl) => self.check_machine(def, decl),
-                    Item::Type(_) | Item::Effect(_) | Item::Suite(_) => {}
+                    Item::Type(_) | Item::Effect(_) => {}
                 }
             }
         }
@@ -76,6 +80,14 @@ impl Checker<'_> {
                 {
                     existing.push(obligation);
                 }
+            }
+        }
+    }
+
+    fn test_body(&mut self, body: &tero_ast::TestBody) {
+        for stmt in &body.statements {
+            if let TestStmt::Stmt(stmt) = stmt {
+                self.test_statement(stmt);
             }
         }
     }
