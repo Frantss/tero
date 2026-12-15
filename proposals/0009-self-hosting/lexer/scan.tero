@@ -1,0 +1,137 @@
+type Mode = | Source | Build | Test;
+type Input = { points: Array<String>, close: String, carriage: String, mode: Mode };
+type Kind =
+  | SnakeName | PascalName | Underscore | Keyword | Punct
+  | Integer | Floating | Fixed | Quoted | Temporal | Eof;
+type Event =
+  | Token { kind: Kind, space: Bool, line: Int, last: Int }
+  | Problem { rule: String, open: Bool };
+type Located = { event: Event, start: Int, end: Int };
+type Step =
+  | Emit { kind: Kind, stop: Int }
+  | Skip { stop: Int }
+  | Reject { rule: String, open: Bool, start: Int, end: Int, stop: Int, trivia: Bool };
+
+fn at(input: Input, i: Int) -> String {
+  return Option.value_or(Array.get(input.points, i), "");
+}
+
+fn part(input: Input, start: Int, end: Int) -> String {
+  return String.join(Array.slice(input.points, start, end), "");
+}
+
+fn width(input: Input, c: String) -> Int {
+  return match c {
+    _ when c == input.close or c == input.carriage or c <= "~" => 1i,
+    _ when c < "ࠀ" => 2i,
+    _ when c < "𐀀" => 3i,
+    _ => 4i,
+  };
+}
+
+type Position = { index: Int, byte: Int, line: Int };
+
+fn advance(input: Input, pos: Position, stop: Int) -> Position {
+  return match pos.index == stop {
+    true => pos,
+    false => {
+      let c = at(input, pos.index);
+      let line = match c == "\n" {
+        true => pos.line + 1i,
+        false => pos.line,
+      };
+      return advance(input, Position {
+        index: pos.index + 1i, byte: pos.byte + width(input, c), line,
+      }, stop);
+    },
+  };
+}
+
+fn reject(rule: String, open: Bool, start: Int, end: Int) -> Step {
+  return Step.Reject { rule, open, start, end, stop: end, trivia: false };
+}
+
+fn until(input: Input, i: Int, target: String) -> Int {
+  let c = at(input, i);
+  return match c == "" or c == target {
+    true => i,
+    false => until(input, i + 1i, target),
+  };
+}
+
+fn block_end(input: Input, i: Int) -> Int {
+  return match at(input, i) {
+    "" => i,
+    "*" when at(input, i + 1i) == "/" => i + 2i,
+    _ => block_end(input, i + 1i),
+  };
+}
+
+fn scan(input: Input, i: Int) -> Step {
+  let c = at(input, i);
+  let next = at(input, i + 1i);
+  let pair = "{c}{next}";
+  return match c {
+    "" => Step.Emit { kind: Kind.Eof, stop: i },
+    " " | "\n" => Step.Skip { stop: i + 1i },
+    "\t" => {
+      let stop = run_end(input, i, (point) => point == "\t");
+      return Step.Reject { rule: "lexical.space.tab", open: true, start: i, end: stop, stop, trivia: true };
+    },
+    _ when c == input.carriage => Step.Reject {
+      rule: "lexical.source.line_end", open: true, start: i, end: i + 1i, stop: i + 1i, trivia: true,
+    },
+    _ when pair == "//" => {
+      let stop = until(input, i + 2i, "\n");
+      return match at(input, stop - 1i) == input.carriage {
+        true => Step.Reject {
+          rule: "lexical.source.line_end", open: true, start: stop - 1i, end: stop, stop, trivia: true,
+        },
+        false => Step.Skip { stop },
+      };
+    },
+    _ when pair == "/*" => Step.Reject {
+      rule: "lexical.comment.no_block", open: false, start: i, end: i + 2i,
+      stop: block_end(input, i + 2i), trivia: true,
+    },
+    _ when i == 0i and c == "﻿" => reject("lexical.source.encoding", false, i, i + 1i),
+    "@" => time_literal(input, i),
+    _ when digit(c) => number(input, i),
+    _ when word_char(c) => word(input, i),
+    "\"" | "`" => quoted(input, i, i + 1i, c, false),
+    _ when pair == ".." and (at(input, i + 2i) == "." or at(input, i + 2i) == "=") =>
+      Step.Emit { kind: Kind.Punct, stop: i + 3i },
+    _ when Array.contains(["..", "==", "!=", "=>", "->", "|>", "<=", ">=", "#\{", "#["], pair) =>
+      Step.Emit { kind: Kind.Punct, stop: i + 2i },
+    "#" when next == "" or String.contains(" \n\t", next) or next == input.carriage =>
+      reject("lexical.token.hash", true, i, i + 1i),
+    _ when c == input.close or String.contains("+-*/%<>=|.,;:()\{[]", c) =>
+      Step.Emit { kind: Kind.Punct, stop: i + 1i },
+    _ => reject("lexical.token.list", false, i, i + 1i),
+  };
+}
+
+fn walk(input: Input, pos: Position, space: Bool, events: Array<Located>) -> Array<Located> {
+  return match scan(input, pos.index) {
+    Step.Skip { stop } => walk(input, advance(input, pos, stop), true, events),
+    Step.Reject { rule, open, start, end, stop, trivia } => {
+      let first = advance(input, pos, start);
+      let last = advance(input, first, end);
+      let issue = Located { event: Event.Problem { rule, open }, start: first.byte, end: last.byte };
+      return walk(input, advance(input, last, stop), trivia, Array.append(events, issue));
+    },
+    Step.Emit { kind, stop } => {
+      let next = advance(input, pos, stop);
+      let event = Event.Token { kind, space, line: pos.line, last: next.line };
+      let output = Array.append(events, Located { event, start: pos.byte, end: next.byte });
+      return match kind == Kind.Eof {
+        true => output,
+        false => walk(input, next, false, output),
+      };
+    },
+  };
+}
+
+fn lex(input: Input) -> Array<Located> {
+  return walk(input, Position { index: 0i, byte: 0i, line: 0i }, false, []);
+}

@@ -1,0 +1,138 @@
+fn digit(c: String) -> Bool {
+  return c >= "0" and c <= "9";
+}
+
+fn upper(c: String) -> Bool {
+  return c >= "A" and c <= "Z";
+}
+
+fn letter(c: String) -> Bool {
+  return upper(c) or (c >= "a" and c <= "z");
+}
+
+fn run_end(input: Input, i: Int, accepts: (String) => Bool) -> Int {
+  let c = at(input, i);
+  return match c != "" and accepts(c) {
+    true => run_end(input, i + 1i, accepts),
+    false => i,
+  };
+}
+
+fn keyword(text: String, mode: Mode) -> Bool {
+  return match text {
+    "project" | "module" => mode == Mode.Build,
+    "test" | "integration" | "suite" | "check" | "any" => mode == Mode.Test,
+    "and" | "as" | "brand" | "catch" | "cleanup" | "effect" | "fail" | "fails" |
+    "false" | "fn" | "from" | "handler" | "import" | "let" | "machine" | "match" |
+    "needs" | "not" | "opaque" | "or" | "return" | "true" | "try" | "type" |
+    "when" | "with" | "else" | "for" => true,
+    _ => false,
+  };
+}
+
+fn snake(text: String) -> Bool {
+  return text != "" and not digit(String.slice(text, 0i, 1i)) and
+    not String.starts_with(text, "_") and not String.ends_with(text, "_") and
+    not String.contains(text, "__") and Array.all(String.code_points(text), (c) =>
+      (c >= "a" and c <= "z") or digit(c) or c == "_");
+}
+
+fn non_ascii_letter(c: String) -> Bool {
+  return c > "~" and String.to_lower(c) != String.to_upper(c);
+}
+
+fn word_char(c: String) -> Bool {
+  return letter(c) or digit(c) or c == "_" or non_ascii_letter(c);
+}
+
+fn word(input: Input, i: Int) -> Step {
+  let stop = run_end(input, i, (c) => word_char(c));
+  let text = part(input, i, stop);
+  return match text {
+    "_" => Step.Emit { kind: Kind.Underscore, stop },
+    _ when Array.any(String.code_points(text), (c) => non_ascii_letter(c)) =>
+      reject("lexical.name.letters", true, i, stop),
+    _ when keyword(text, input.mode) => Step.Emit { kind: Kind.Keyword, stop },
+    _ when snake(text) => Step.Emit { kind: Kind.SnakeName, stop },
+    _ when upper(at(input, i)) and not String.contains(text, "_") => {
+      let acronym = Array.any(Array.range(i, stop - 1i), (j) => upper(at(input, j)) and upper(at(input, j + 1i)));
+      return match acronym {
+        true => reject("lexical.name.acronym", true, i, stop),
+        false => Step.Emit { kind: Kind.PascalName, stop },
+      };
+    },
+    _ => reject("lexical.name.forms", false, i, stop),
+  };
+}
+
+fn digits_end(input: Input, i: Int) -> Int {
+  return run_end(input, i, (c) => digit(c) or c == "_");
+}
+
+fn suffix_ok(text: String) -> Bool {
+  return text == "i" or text == "f" or text == "d";
+}
+
+fn missing_suffix(input: Input, i: Int, end: Int) -> Step {
+  let next = run_end(input, end, (c) => String.contains(" \n\t", c) or c == input.carriage);
+  return match next > end and suffix_ok(at(input, next)) and not word_char(at(input, next + 1i)) {
+    true => reject("lexical.number.no_space", false, i, next + 1i),
+    false => reject("lexical.number.suffix", false, i, end),
+  };
+}
+
+fn decimal_fits(digits: String, fraction: String) -> Bool {
+  let all_digits = String.code_points("{digits}{fraction}");
+  let significant = Array.drop_while(all_digits, (c) => c == "0");
+  return Array.length(significant) <= 28i and String.length(fraction) <= 255i;
+}
+
+fn number(input: Input, i: Int) -> Step {
+  let whole = digits_end(input, i);
+  let fraction = at(input, whole) == "." and digit(at(input, whole + 1i));
+  let end = match fraction {
+    true => digits_end(input, whole + 1i),
+    false => whole,
+  };
+  let stop = run_end(input, end, (c) => word_char(c));
+  let suffix = part(input, end, stop);
+  let first = at(input, end);
+  let after = at(input, end + 1i);
+  let exponent = match after {
+    "+" | "-" => end + 2i,
+    _ => end + 1i,
+  };
+  let integer = part(input, i, whole);
+  let groups = String.split(integer, "_");
+  let grouped = String.length(Option.value_or(Array.first(groups), "")) <= 3i and
+    Array.all(Array.drop(groups, 1i), (group) => String.length(group) == 3i);
+  let digits = String.replace(integer, "_", "");
+  return match suffix {
+    _ when first == "." and (after == "f" or after == "d") and not word_char(at(input, end + 2i)) =>
+      reject("lexical.number.fraction_form", false, i, end + 2i),
+    "" => missing_suffix(input, i, end),
+    _ when not fraction and integer == "0" and String.contains("xXbBoO", first) and stop > end + 1i =>
+      reject("lexical.number.bases", true, i, stop),
+    _ when (first == "e" or first == "E") and digit(at(input, exponent)) =>
+      reject("lexical.number.exponent", true, i, run_end(input, exponent, (c) => word_char(c))),
+    _ when not suffix_ok(suffix) and not fraction => reject("lexical.name.digits", false, i, stop),
+    _ when not suffix_ok(suffix) => reject("lexical.number.suffix", false, i, stop),
+    "i" when fraction => reject("types.literal.int.fraction", false, i, stop),
+    "f" | "d" when not fraction => reject("lexical.number.fraction_form", false, i, stop),
+    _ when not grouped => Step.Reject {
+      rule: "lexical.number.grouping", open: false, start: i, end: whole, stop, trivia: false,
+    },
+    _ when fraction and String.contains(part(input, whole, end), "_") => Step.Reject {
+      rule: "lexical.number.fraction_grouping", open: true, start: whole + 1i, end, stop, trivia: false,
+    },
+    _ when String.length(digits) > 1i and String.starts_with(digits, "0") => Step.Reject {
+      rule: "lexical.number.leading_zero", open: true, start: i, end: whole, stop, trivia: false,
+    },
+    "i" when String.length(digits) > 19i or (String.length(digits) == 19i and digits > "9223372036854775808") =>
+      reject("lexical.number.range", false, i, stop),
+    "d" when not decimal_fits(digits, part(input, whole + 1i, end)) => reject("lexical.number.range", false, i, stop),
+    "i" => Step.Emit { kind: Kind.Integer, stop },
+    "f" => Step.Emit { kind: Kind.Floating, stop },
+    _ => Step.Emit { kind: Kind.Fixed, stop },
+  };
+}

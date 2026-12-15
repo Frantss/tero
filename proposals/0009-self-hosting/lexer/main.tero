@@ -1,0 +1,51 @@
+from "@tero/host" import { Console, native_console };
+
+fn label(kind: Kind) -> String {
+  return match kind {
+    Kind.SnakeName => "SnakeName",
+    Kind.PascalName => "PascalName",
+    Kind.Keyword => "Keyword",
+    Kind.Underscore => "Underscore",
+    Kind.Punct => "Punct",
+    Kind.Integer => "Int",
+    Kind.Floating => "Float",
+    Kind.Fixed => "Decimal",
+    Kind.Quoted => "String",
+    Kind.Temporal => "Time",
+    Kind.Eof => "Eof",
+  };
+}
+
+fn render(entry: Located) -> String {
+  return match entry.event {
+    Event.Token { kind, space, line, last } => {
+      let name = label(kind);
+      return "{name} {entry.start} {entry.end} {space} {line} {last}";
+    },
+    Event.Problem { rule, open } => {
+      let category = match open {
+        true => "undecided",
+        false => "rule",
+      };
+      return "{category} {rule} {entry.start} {entry.end}";
+    },
+  };
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  let args = arguments();
+  let mode = match Option.value_or(Array.get(args, 0i), "") {
+    "build" => Mode.Build,
+    "test" => Mode.Test,
+    _ => Mode.Source,
+  };
+  let input = Input {
+    mode, close: Option.value_or(Array.get(args, 1i), ""),
+    carriage: Option.value_or(Array.get(args, 2i), ""),
+    points: String.code_points(Option.value_or(Array.get(args, 3i), "")),
+  };
+  let events = lex(input);
+  Array.each(events, (entry) => Console.print(render(entry)));
+  return ExitCode.Success;
+}

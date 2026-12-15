@@ -1,0 +1,56 @@
+fn recover_quote(input: Input, i: Int, delimiter: String) -> Int {
+  return match at(input, i) {
+    "" => i,
+    "\\" when at(input, i + 1i) != "" => recover_quote(input, i + 2i, delimiter),
+    _ when at(input, i) == delimiter => i + 1i,
+    _ => recover_quote(input, i + 1i, delimiter),
+  };
+}
+
+fn string_error(input: Input, delimiter: String, rule: String, open: Bool, start: Int, end: Int) -> Step {
+  return Step.Reject { rule, open, start, end, stop: recover_quote(input, end, delimiter), trivia: false };
+}
+
+fn interpolation_end(input: Input, i: Int, delimiter: String) -> Int {
+  let c = at(input, i);
+  return match c == "" or c == input.close or c == delimiter or c == "\n" {
+    true => i,
+    false => interpolation_end(input, i + 1i, delimiter),
+  };
+}
+
+fn quoted(input: Input, start: Int, i: Int, delimiter: String, multiline: Bool) -> Step {
+  let c = at(input, i);
+  let next = at(input, i + 1i);
+  return match c {
+    "" => {
+      let rule = match delimiter == "`" {
+        true => "lexical.multi_line.backtick",
+        false => "lexical.string.quotes",
+      };
+      return Step.Reject { rule, open: false, start, end: start + 1i, stop: i, trivia: false };
+    },
+    "`" when delimiter == "`" and not multiline => reject("lexical.multi_line.span", false, start, i + 1i),
+    _ when c == delimiter => Step.Emit { kind: Kind.Quoted, stop: i + 1i },
+    "\n" when delimiter == "\"" => string_error(input, delimiter, "lexical.string.one_line", false, start, i),
+    "\n" => quoted(input, start, i + 1i, delimiter, true),
+    "\\" when delimiter == "`" => string_error(input, delimiter, "lexical.multi_line.escapes", true, i, i + 1i),
+    "\\" when next == "" or next == "\n" => string_error(input, delimiter, "lexical.string.escape_closed", false, i, i + 1i),
+    "\\" when String.contains("nt\"\\\{", next) => quoted(input, start, i + 2i, delimiter, multiline),
+    "\\" => string_error(input, delimiter, "lexical.string.escape_closed", false, i, i + 2i),
+    _ when c == input.close => string_error(input, delimiter, "lexical.string.close_brace", true, i, i + 1i),
+    "\{" => {
+      let end = interpolation_end(input, i + 1i, delimiter);
+      let body = part(input, i + 1i, end);
+      return match at(input, end) == input.close {
+        false => string_error(input, delimiter, "lexical.string.brace", false, i, i + 1i),
+        true when String.trim(body) != body and Array.all(String.split(String.trim(body), "."), (name) => snake(name)) =>
+          string_error(input, delimiter, "lexical.interpolation.spacing", true, i, end + 1i),
+        true when not Array.all(String.split(body, "."), (name) => snake(name)) =>
+          string_error(input, delimiter, "lexical.interpolation.form", false, i, end + 1i),
+        true => quoted(input, start, end + 1i, delimiter, multiline),
+      };
+    },
+    _ => quoted(input, start, i + 1i, delimiter, multiline),
+  };
+}

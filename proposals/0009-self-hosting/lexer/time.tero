@@ -1,0 +1,76 @@
+fn time_end(input: Input, i: Int) -> Int {
+  let c = at(input, i);
+  return match c {
+    _ when letter(c) or digit(c) or c == ":" => time_end(input, i + 1i),
+    "." | "-" | "+" when digit(at(input, i + 1i)) => time_end(input, i + 1i),
+    _ => i,
+  };
+}
+
+fn time_literal(input: Input, i: Int) -> Step {
+  let start = i + 1i;
+  let stop = time_end(input, start);
+  let text = part(input, start, stop);
+  let shape = String.join(Array.map(String.code_points(text), (c) => match digit(c) {
+    true => "0",
+    false => c,
+  }), "");
+  let pieces = String.split(shape, "T");
+  let first = Option.value_or(Array.first(pieces), "");
+  let date = first == "0000-00-00";
+  let clock = Option.value_or(Array.get(pieces, 1i), first);
+  let size = String.length(clock);
+  let zone = match clock {
+    _ when String.ends_with(clock, "Z") => 1i,
+    _ when String.ends_with(clock, "+00:00") or String.ends_with(clock, "-00:00") => 6i,
+    _ => 0i,
+  };
+  let local = String.slice(clock, 0i, size - zone);
+  let fraction = String.starts_with(local, "00:00:00.") and String.length(local) > 9i and
+    Array.all(String.code_points(String.slice(local, 9i, String.length(local))), (c) => c == "0");
+  let valid_clock = local == "00:00" or local == "00:00:00" or fraction;
+  let valid_date = date and Array.length(pieces) == 1i;
+  let valid_time = not date and Array.length(pieces) == 1i and zone == 0i and valid_clock;
+  let combined = date and Array.length(pieces) == 2i and valid_clock;
+  return match text {
+    _ when not digit(at(input, start)) => Step.Reject {
+      rule: "lexical.time.at_digit", open: false, start: i, end: start, stop, trivia: false,
+    },
+    _ when not (valid_date or valid_time or combined) => reject("lexical.time.forms_only", false, i, stop),
+    _ when fraction and String.length(local) > 18i => Step.Reject {
+      rule: "lexical.time.fraction", open: false, start: stop - size + 8i, end: stop - zone, stop, trivia: false,
+    },
+    _ when at(input, stop) == "[" => {
+      let close = until(input, stop + 1i, "]");
+      let end = match at(input, close) == "]" {
+        true => close + 1i,
+        false => close,
+      };
+      return reject("lexical.time.no_zoned", false, stop, end);
+    },
+    _ => {
+      let valid = match text {
+        _ when valid_time => {
+          let parsed = catch Time.from(text);
+          return Result.is_ok(parsed);
+        },
+        _ when valid_date => {
+          let parsed = catch Date.from(text);
+          return Result.is_ok(parsed);
+        },
+        _ when zone != 0i => {
+          let parsed = catch Instant.from(text);
+          return Result.is_ok(parsed);
+        },
+        _ => {
+          let parsed = catch DateTime.from(text);
+          return Result.is_ok(parsed);
+        },
+      };
+      return match valid {
+        true => Step.Emit { kind: Kind.Temporal, stop },
+        false => reject("lexical.time.checked", false, i, stop),
+      };
+    },
+  };
+}

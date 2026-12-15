@@ -12,6 +12,8 @@ The compiler gives us a workload that [Tracker](../0006-web-servers/README.md) d
 
 ## First comparison
 
+[Run the lexer spike](lexer/README.md) to compare the Tero scanner with the Rust lexer.
+
 Give both lexers the exact UTF-8 bytes of this source fragment:
 
 ```text
