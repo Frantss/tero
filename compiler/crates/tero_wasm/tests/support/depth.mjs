@@ -51,8 +51,9 @@ if (report === "true") {
     if (!out.startsWith(text, offset)) throw Error("wrong literal at " + offset + ": " + out.slice(offset, offset+80));
     offset += text.length;
   }
+  const grouped = (value) => String(value).replace(/\B(?=(\d{3})+(?!\d))/g, "_");
   expect("Bad.Deep { list: ");
-  for (let i = 1; i <= Number(depth); i++) expect("L.Cons { head: " + i + "i, tail: ");
+  for (let i = 1; i <= Number(depth); i++) expect("L.Cons { head: " + grouped(i) + "i, tail: ");
   expect("L.Nil");
   expect(" }".repeat(Number(depth) + 1) + "\n");
   if (offset !== out.length) throw Error("trailing output");

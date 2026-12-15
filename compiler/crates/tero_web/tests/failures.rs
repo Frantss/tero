@@ -195,6 +195,36 @@ fn an_uncaught_failure_of_main_prints_its_literal_to_stderr_and_exits_with_1() {
     );
 }
 
+#[test]
+fn the_literal_of_an_int_groups_its_integer_part_in_threes() {
+    for (index, (written, literal)) in [
+        ("999i", "999i"),
+        ("1_000i", "1_000i"),
+        ("-12_345i", "-12_345i"),
+        ("-123_456i", "-123_456i"),
+        ("1_234_567i", "1_234_567i"),
+        ("9_223_372_036_854_775_807i", "9_223_372_036_854_775_807i"),
+        (
+            "-9_223_372_036_854_775_807i - 1i",
+            "-9_223_372_036_854_775_808i",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let main = format!(
+            "type Low = | TooSmall {{ value: Int }};\n\nfails Low\nfn main() -> ExitCode {{\n  fail Low.TooSmall {{ value: {written} }};\n}}\n"
+        );
+        assert_runs(
+            &format!("int-literal-{index}"),
+            &main,
+            &[],
+            &[&format!("Low.TooSmall {{ value: {literal} }}")],
+            1,
+        );
+    }
+}
+
 const MAIN_FAILS_WITH_TAG: &str = r#"type Stop =
   | Halt
   | Hold { reason: String };
