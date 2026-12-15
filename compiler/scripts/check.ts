@@ -37,6 +37,7 @@ type Options = {
   tags: string[];
   excludeTags: string[];
   byTag: boolean;
+  slowOnly: boolean;
 };
 
 type Item = {
@@ -65,6 +66,7 @@ const usage = [
   "check.sh --timings [category]...   run each leaf alone and print its wall time",
   "check.sh --lint [--cases]          fail when a test target, case or source path has no category",
   "check.sh --slow <category>...      include the slow tier of the selection",
+  "check.sh --slow-only               run only the slow tier (the harvested slow programs included)",
   "check.sh --tag a,b [--exclude-tag c]   select by kind tag (correctness, regression, performance, conformance,",
   "                                   diagnostics, soundness, robustness, integration, benchmark); combines with",
   "                                   categories, --changed and --sample; --tag benchmark runs scripts/bench.sh",
@@ -88,6 +90,7 @@ function parseArguments(argv: string[]): Options {
     tags: [],
     excludeTags: [],
     byTag: false,
+    slowOnly: false,
   };
   for (let at = 0; at < argv.length; at++) {
     const argument = argv[at];
@@ -108,6 +111,7 @@ function parseArguments(argv: string[]): Options {
     else if (argument === "--slow") options.slow = true;
     else if (argument === "--keep-going") options.keepGoing = true;
     else if (argument === "--by-tag") options.byTag = true;
+    else if (argument === "--slow-only") options.slowOnly = true;
     else if (argument === "--tag") options.tags.push(...next().split(","));
     else if (argument === "--exclude-tag") options.excludeTags.push(...next().split(","));
     else if (argument === "--seed") options.seed = Number(next()) >>> 0;
@@ -680,6 +684,12 @@ async function main(): Promise<number> {
     printCounts(manifest, leaves);
     return 0;
   }
+  if (options.slowOnly) {
+    const selected = plan(manifest, leaves, { slow: true, withSmoke: false });
+    const slowOnly: Plan = { ...selected, items: selected.items.filter((item) => item.slow), web: [], chapters: [] };
+    console.log("slow tier: " + slowOnly.items.length + " test(s)");
+    return report(executeCases(slowOnly, "slow")) ? 0 : 1;
+  }
   if (options.full || options.release) {
     const problems = lintManifest(manifest, false);
     if (problems.length > 0) {
@@ -725,7 +735,7 @@ async function main(): Promise<number> {
     if (runTests && !report(formatAndClippy(found.crates, found.workspace))) return 1;
   } else if (options.categories.length > 0) {
     chosen = expandCategories(manifest, options.categories);
-  } else if (options.tags.length > 0 || options.excludeTags.length > 0) {
+  } else if (options.tags.length > 0 || options.excludeTags.length > 0 || options.byTag) {
     chosen = leaves;
   } else {
     console.log(usage);
@@ -741,7 +751,7 @@ async function main(): Promise<number> {
       const started = performance.now();
       const outcomes = [...executeCases(selected, "fast"), ...executeWeb(selected, browserRequired), ...executeChapters(selected)];
       const seconds = (performance.now() - started) / 1000;
-      const count = selected.items.length + selected.web.length + selected.chapters.length;
+      const count = countUnits(selected);
       table.push(row.name.padEnd(42) + String(count).padStart(5) + "  " + seconds.toFixed(1).padStart(7) + "s" + (outcomes.every((o) => o.ok) ? "" : "  FAILED"));
     }
     console.log(table.join("\n"));
@@ -757,7 +767,7 @@ async function main(): Promise<number> {
       console.log("sample seed: " + seed + "   rerun the same sample: check.sh " + describeSample(options, seed));
       selected = applySample(selected, chosen, options.sample, mulberry32(seed));
     }
-    const total = selected.items.length + selected.web.length + selected.chapters.length;
+    const total = countUnits(selected);
     console.log("running " + total + " test unit(s) of " + chosen.length + " categor" + (chosen.length === 1 ? "y" : "ies"));
     ok = report([...executeCases(selected, options.slow ? "slow" : "fast"), ...executeWeb(selected, browserRequired), ...executeChapters(selected)]);
   }
@@ -769,6 +779,12 @@ async function main(): Promise<number> {
   }
   console.log((ok ? "passed" : "FAILED") + " in " + ((performance.now() - started) / 1000).toFixed(1) + "s");
   return ok ? 0 : 1;
+}
+
+function countUnits(selected: Plan): number {
+  let total = selected.web.length + selected.chapters.length;
+  for (const item of selected.items) total += item.axis?.spec.per_leaf ? item.axis.values.length : 1;
+  return total;
 }
 
 function describeSample(options: Options, seed: number): string {
