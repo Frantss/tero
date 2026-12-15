@@ -211,4 +211,19 @@ fn too_large_factorial() -> Int {
 
 *Note:* The second example compiles. It stops the program at run time, because 21! is larger than the largest Int. `factorial` is defined in 15.6.
 
+```tero
+// Valid
+fn first_id(ids: Array<Int>) -> Int {
+  return match Array.get(ids, 0i) {
+    Option.Some { value } => value,
+    Option.None => Never.unreachable("expected at least one id"),
+  };
+}
+```
+
+```tero
+// Invalid: [bindings.constant.compile_time]
+let missing_id = Never.unreachable("missing id");
+```
+
 *Note:* The reference compiler outputs C and guarantees tail calls with clang's `musttail`. This is not normative.

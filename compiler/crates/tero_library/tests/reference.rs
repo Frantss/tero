@@ -147,7 +147,7 @@ fn every_core_row_of_chapter_17_has_a_declaration_with_the_same_signature() {
         .into_iter()
         .filter(|row| row.tier == "Core")
         .collect();
-    assert_eq!(core.len(), 141);
+    assert_eq!(core.len(), 142);
     let missing: Vec<&str> = core
         .iter()
         .filter(|row| !declared.contains(&row.signature))

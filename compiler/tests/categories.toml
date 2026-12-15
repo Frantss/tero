@@ -727,6 +727,10 @@ target = "tero_web/every_program"
 categories = ["programs"]
 
 [[unit]]
+target = "tero_web/explicit_defect"
+categories = ["web-host.runtime", "library.prelude"]
+
+[[unit]]
 target = "tero_web/handlers"
 categories = ["effects-handlers.handlers"]
 
@@ -1091,6 +1095,10 @@ target = "tero_check/machine_typing"
 tags = ["correctness"]
 [[kind]]
 target = "tero_check/constants"
+cases = "^explicit_defect_"
+tags = ["conformance", "regression"]
+[[kind]]
+target = "tero_check/constants"
 tags = ["correctness"]
 [[kind]]
 target = "tero_check/whole_program"
@@ -1411,6 +1419,9 @@ tags = ["correctness"]
 [[kind]]
 target = "tero_web/closures"
 tags = ["correctness"]
+[[kind]]
+target = "tero_web/explicit_defect"
+tags = ["conformance", "correctness", "regression"]
 [[kind]]
 target = "tero_web/handlers"
 tags = ["correctness"]

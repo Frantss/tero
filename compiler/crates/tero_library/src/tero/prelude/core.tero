@@ -12,6 +12,8 @@ type Unit;
 
 type Never;
 
+fn Never.unreachable(reason: String) -> Never;
+
 type Array<T>;
 
 type Map<K, V>;

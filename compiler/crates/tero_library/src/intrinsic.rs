@@ -44,6 +44,7 @@ pub enum IntrinsicType {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum IntrinsicFunction {
+    NeverUnreachable,
     MatchTemplate,
     ArrayEmpty,
     ArrayRange,
@@ -260,6 +261,12 @@ pub static INTRINSICS: &[IntrinsicEntry] = &[
     entry(Prelude, "String", Type(Ty::String)),
     entry(Prelude, "Unit", Type(Ty::Unit)),
     entry(Prelude, "Never", Type(Ty::Never)),
+    checked(
+        Prelude,
+        "Never.unreachable",
+        Function(Fun::NeverUnreachable),
+        &[tero_rules::memory::defect::EXPLICIT],
+    ),
     entry(Prelude, "Array", Type(Ty::Array)),
     entry(Prelude, "Map", Type(Ty::Map)),
     entry(Prelude, "Set", Type(Ty::Set)),

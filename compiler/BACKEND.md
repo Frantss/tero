@@ -307,7 +307,7 @@ The emitter finds the variants of `ExitCode` by name in the `TypeDef` of `main`'
 - `internal_error(code)` reports a bug: `NotImplemented`, `Unreachable` (`BlockEnd::Unreachable` was reached), `AbiMismatch`, `Corrupt`. Any other trap is also reported as an internal error.
 - No cleanup runs after a defect.
 
-The playground shows a defect as `defect [<rule ID>] at path:line:column`. What a native host prints and its exit status are Open ([memory.defect.report]).
+The playground shows a defect as `defect [<rule ID>] at path:line:column`. For [memory.defect.explicit] it appends `: ` and the exact reason. What a native host prints and its exit status are Open ([memory.defect.report]).
 
 ### 2.11 Registers
 
@@ -535,6 +535,8 @@ Input: `BlockEnd::TailCall { call, arg_modes }`, `Function.tail_group` and `Loca
 5. **Transfer:**
    - A **self** tail call stores the arguments in the parameter locals and does `br` to the loop of `f$inner`.
    - A call to another member `g` does `return_call g$inner(args..., evidence..., base)`.
+
+A synchronous transfer from a function with a wasm result to a `Never` function has incompatible wasm result lists. After compaction, call the inner entry with the same base. Only a failure can return, in which case forward its status with zero result slots. The transfer can occur at most once in a tail chain: from `Never` only another `Never` result fits. Recursive transfers still use `return_call` or `return_call_indirect`.
 
 **Failure lists.** When the caller's and the callee's ordered failure lists are identical, there are no routes, and the status passes through unchanged. Otherwise every failure has a `Map` route, which is either an explicit `else` or an identity forwarder, and 4.6 applies.
 

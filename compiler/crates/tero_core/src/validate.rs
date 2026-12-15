@@ -231,14 +231,9 @@ impl Validator<'_> {
             self.function(&mut context)
                 .map_err(|message| format!("f{index} {}: {message}", function.name))?;
             undecided.extend(context.undecided);
-            if !context.indirect_arities.is_empty() {
-                indirect_entries.extend(
-                    context
-                        .indirect_arities
-                        .into_iter()
-                        .map(|arity| (function.result, arity)),
-                );
-                let caller = *indirect.entry(function.result).or_insert(index);
+            for (result, arity) in context.indirect_calls {
+                indirect_entries.insert((result, arity));
+                let caller = *indirect.entry(result).or_insert(index);
                 edges[index].push(caller);
                 edges[caller].push(index);
             }
@@ -729,10 +724,15 @@ impl Validator<'_> {
             if !tail.arg_modes.is_empty() || !tail.frontiers.is_empty() {
                 return fail("an indirect tail call cannot transfer ownership");
             }
-            if tail.call.result != context.function.result {
+            self.type_in_range(tail.call.result, "indirect tail call")?;
+            if tail.call.result != context.function.result
+                && !matches!(self.kind_of(tail.call.result), TypeKind::Never)
+            {
                 return fail("an indirect tail call must return the enclosing result type");
             }
-            context.indirect_arities.push(tail.call.args.len());
+            context
+                .indirect_calls
+                .push((tail.call.result, tail.call.args.len()));
             return self.call(context, &tail.call);
         }
         let Callee::Function(target) = &tail.call.callee else {
@@ -1481,7 +1481,7 @@ struct FunctionContext<'a> {
     in_scope: HashSet<LocalId>,
     ever_defined: HashSet<LocalId>,
     tail_targets: Vec<usize>,
-    indirect_arities: Vec<usize>,
+    indirect_calls: Vec<(TypeId, usize)>,
     regions: HashSet<RegionId>,
     installed: HashMap<RegionId, CapabilityId>,
     catches: HashMap<RegionId, HashSet<TypeId>>,
@@ -1498,7 +1498,7 @@ impl<'a> FunctionContext<'a> {
             in_scope: HashSet::new(),
             ever_defined: HashSet::new(),
             tail_targets: Vec::new(),
-            indirect_arities: Vec::new(),
+            indirect_calls: Vec::new(),
             regions: HashSet::new(),
             installed: HashMap::new(),
             catches: HashMap::new(),

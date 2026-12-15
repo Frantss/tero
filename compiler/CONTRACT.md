@@ -1605,7 +1605,7 @@ Every place that can stop the program names its rule in the Core IR:
 - `tero_core::UNIVERSAL_DEFECTS` ([memory.defect.memory], [functions.recursion.stack]) can happen at any `Stmt::Let` or `Call`; the backend reports the span of the nearest one.
 - [host.entry.exit_code] is reported at the span of the entry function.
 
-`tero_core::validate` checks that every intrinsic call carries its catalogue defects. What else a backend prints, and the exit status, are Open ([memory.defect.report]).
+`tero_core::validate` checks that every intrinsic call carries its catalogue defects. For `Never.unreachable`, report [memory.defect.explicit], the exact String argument and `Call.span`. What else a backend prints, and the exit status, are Open ([memory.defect.report]).
 
 ### 3.4 Keywords after a dot
 

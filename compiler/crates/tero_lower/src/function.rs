@@ -117,7 +117,10 @@ impl<'l, 'a> FnLower<'l, 'a> {
         value: CoreExpr,
         span: Span,
     ) -> Operand {
-        if discard {
+        if matches!(self.l.types[ty.0 as usize].kind, tero_core::TypeKind::Never) {
+            b.diverge(value, span);
+            self.l.literal_operand(Literal::Unit)
+        } else if discard {
             b.run(value, span);
             self.l.literal_operand(Literal::Unit)
         } else {

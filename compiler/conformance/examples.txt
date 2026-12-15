@@ -125,6 +125,7 @@
 15-memory-and-execution#3 f96b0251 wrap stage_of
 15-memory-and-execution#4 fa53cdff wrap overdue_ids
 15-memory-and-execution#9 5fcaae7b import @tero/host Clock
+15-memory-and-execution#13 5a607b7f place app/example.tero
 16-host-interface#2 756899d9 import @tero/host Clock
 16-host-interface#3 81801d72 import @tero/host Clock
 16-host-interface#4 4b153caa import @tero/host Clock

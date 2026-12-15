@@ -710,12 +710,15 @@ impl FunctionEmitter<'_, '_> {
         }
         self.compact(mark, &[], &roots, false)?;
         let mut slot = 1 + i32::from(self.emitter.has_suspension);
+        let bridge = continuation.is_none() && self.needs_never_bridge(call);
         let results = if let Some((result, parent)) = continuation {
             self.restore_parent(parent);
             inputs.extend([result, parent]);
             signature.extend([ValType::I32; 2]);
             slot += 1;
             vec![ValType::I32]
+        } else if bridge {
+            vec![ValType::I32; usize::from(self.emitter.group_status(self.function))]
         } else {
             self.emitter.inner_results(self.function)
         };
@@ -727,8 +730,12 @@ impl FunctionEmitter<'_, '_> {
             .local_get(block)
             .i32_load(memory_argument(offset::CLOSURE_CODE, 2))
             .i32_const(slot)
-            .i32_add()
-            .return_call_indirect(0, sig);
+            .i32_add();
+        if bridge {
+            self.ins().call_indirect(0, sig).unreachable();
+        } else {
+            self.ins().return_call_indirect(0, sig);
+        }
         Ok(())
     }
 

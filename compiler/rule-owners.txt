@@ -405,7 +405,7 @@ memory.scope.lifetime T10 M2
 memory.defect.definition T10 M2
 memory.defect.overflow T10 M2
 memory.defect.memory T10 M2
-memory.defect.explicit T10 M3
+memory.defect.explicit T9 M3
 host.reach.capability T7 M2
 host.reach.foreign T7 M2
 host.clock.exact_duration T13 M3

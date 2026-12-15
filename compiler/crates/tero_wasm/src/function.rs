@@ -806,10 +806,27 @@ impl<'e, 'p> FunctionEmitter<'e, 'p> {
                 let inner = entry.inner.ok_or_else(|| {
                     EmitError::Internal("a tail group member has no inner function".to_string())
                 })?;
-                self.ins().return_call(inner);
+                if self.needs_never_bridge(call) {
+                    self.ins().call(inner);
+                    if call.on_failure.is_empty() {
+                        self.ins().unreachable();
+                    } else {
+                        self.push_zeros(self.emitter.layouts.repr(self.function.result));
+                        self.ins().return_();
+                    }
+                } else {
+                    self.ins().return_call(inner);
+                }
             }
         }
         Ok(())
+    }
+
+    pub(super) fn needs_never_bridge(&self, call: &Call) -> bool {
+        matches!(
+            self.emitter.program.type_def(call.result).kind,
+            tero_core::TypeKind::Never
+        ) && self.emitter.layouts.repr(self.function.result) != Repr::Empty
     }
 
     pub fn sync_out(&mut self) {

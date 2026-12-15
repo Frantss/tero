@@ -10,6 +10,7 @@ export interface Site {
 export interface DefectReport {
   rule: string;
   site: Site | null;
+  reason?: string;
 }
 
 export type OutputStream = "stdout" | "stderr";

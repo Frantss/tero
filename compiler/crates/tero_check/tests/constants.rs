@@ -69,6 +69,29 @@ fn a_constant_is_built_from_literals_constructors_constants_and_pure_prelude_cal
 }
 
 #[test]
+fn explicit_defect_during_constant_evaluation() {
+    let source = r#"let bad = Never.unreachable("missing record");"#;
+    let outcome = check_source(source);
+    assert_eq!(outcome.rules(), [COMPILE_TIME], "{}", outcome.render());
+    assert_eq!(
+        outcome.diagnostics[0].span.start as usize,
+        source.find("Never").unwrap()
+    );
+    assert!(
+        outcome
+            .render()
+            .contains("[memory.defect.explicit]): missing record")
+    );
+    assert_eq!(
+        only(
+            r#"let ok = true or Never.unreachable("not evaluated");"#,
+            "ok"
+        ),
+        Value::Bool(true)
+    );
+}
+
+#[test]
 fn a_constant_cannot_call_a_user_function() {
     rejects(
         "fn twice(value: Int) -> Int {\n  return value + value;\n}\nlet four = twice(2i);\n",

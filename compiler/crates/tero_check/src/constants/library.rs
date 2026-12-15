@@ -97,6 +97,9 @@ pub(super) fn call(machine: &mut Machine, function: Fun, args: Vec<Value>) -> Ou
         return result;
     }
     match (function, args.as_slice()) {
+        (Fun::NeverUnreachable, [Value::String(reason)]) => Err(Failure::compile_time(format!(
+            "Never.unreachable in a constant ([memory.defect.explicit]): {reason}"
+        ))),
         (Fun::IntToString, [Value::Int(number)]) => Ok(string(text::int_text(*number).as_str())),
         (Fun::IntParse, [Value::String(text)]) => {
             let digits = text.strip_prefix('-').unwrap_or(text);

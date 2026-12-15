@@ -1,4 +1,4 @@
-use tero_abi::{RuntimeImport, TimeOp, VIEW_MAX_LEN, search, trim};
+use tero_abi::{HostImport, RuntimeImport, TimeOp, VIEW_MAX_LEN, search, trim};
 use tero_core::{Call, Operand};
 use tero_library::IntrinsicFunction;
 use wasm_encoder::{BlockType, ValType};
@@ -19,6 +19,25 @@ impl FunctionEmitter<'_, '_> {
         let site = self.emitter.site(call.span);
         let args = &call.args;
         match function {
+            F::NeverUnreachable => {
+                let reason = self.new_local(ValType::I64);
+                self.operand(&args[0])?;
+                self.ins().local_set(reason);
+                let defect = self
+                    .emitter
+                    .module
+                    .import_host(HostImport::ExplicitDefect)?;
+                let rule = self
+                    .emitter
+                    .module
+                    .link
+                    .rule(tero_rules::memory::defect::EXPLICIT);
+                self.ins().i32_const(rule).i32_const(site);
+                self.push_view_address(reason);
+                self.push_view_length(reason);
+                self.ins().call(defect).unreachable();
+                Ok(None)
+            }
             F::ArrayLength | F::SetSize | F::MapSize => {
                 self.operand(&args[0])?;
                 self.ins()

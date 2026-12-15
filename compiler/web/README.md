@@ -66,7 +66,7 @@ interface RunHandle {
 }
 type RunEnd =
   | { kind: "exit"; code: number }
-  | { kind: "defect"; defect: { rule: string; site: Site | null } }
+  | { kind: "defect"; defect: { rule: string; site: Site | null; reason?: string } }
   | { kind: "stopped" }
   | { kind: "error"; message: string };
 interface Site { path: string; line: number; column: number }
@@ -78,6 +78,9 @@ yields. `stop()` terminates its fresh worker immediately, with no cleanup
 ([host.cancel.signal], [capabilities.cleanup.defect], BACKEND.md §9).
 Calling it again, or after completion, has no effect. Output is delivered before
 the final result and is not buffered until execution finishes.
+
+`Never.unreachable` reports `memory.defect.explicit` with the call site and the exact
+String argument in `reason`, including an empty string. Other defects omit `reason`.
 
 An uncaught failure of main is the emitter's literal-form stderr output and exit
 1 ([host.entry.signature]); it is not a separate protocol event. An invalid

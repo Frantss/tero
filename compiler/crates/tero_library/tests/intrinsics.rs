@@ -112,6 +112,10 @@ fn the_defects_of_the_reference_are_in_the_catalogue() {
             .defects
             .to_vec()
     };
+    assert_eq!(
+        defects("Never.unreachable"),
+        vec![tero_rules::memory::defect::EXPLICIT]
+    );
     assert_eq!(defects("Int.abs"), vec![tero_rules::prelude::int::DEFECTS]);
     assert_eq!(defects("Int.sum"), vec![tero_rules::prelude::int::DEFECTS]);
     assert_eq!(

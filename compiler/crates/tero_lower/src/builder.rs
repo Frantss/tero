@@ -55,6 +55,7 @@ impl FunctionBuilder {
 pub struct BlockBuilder {
     scope: ScopeKind,
     statements: Vec<Stmt>,
+    diverged: Option<Span>,
     span: Span,
 }
 
@@ -63,6 +64,7 @@ impl BlockBuilder {
         BlockBuilder {
             scope,
             statements: Vec::new(),
+            diverged: None,
             span,
         }
     }
@@ -77,19 +79,28 @@ impl BlockBuilder {
         span: Span,
     ) -> LocalId {
         let local = function.local(name, ty, ownership, span);
-        self.statements.push(Stmt::Let { local, value, span });
+        if self.diverged.is_none() {
+            self.statements.push(Stmt::Let { local, value, span });
+        }
         local
     }
 
     pub fn run(&mut self, value: Expr, span: Span) {
-        self.statements.push(Stmt::Do { value, span });
+        if self.diverged.is_none() {
+            self.statements.push(Stmt::Do { value, span });
+        }
+    }
+
+    pub fn diverge(&mut self, value: Expr, span: Span) {
+        self.run(value, span);
+        self.diverged.get_or_insert(span);
     }
 
     pub fn finish(self, end: BlockEnd) -> Block {
         Block {
             scope: self.scope,
             statements: self.statements,
-            end,
+            end: self.diverged.map_or(end, BlockEnd::Unreachable),
             span: self.span,
         }
     }

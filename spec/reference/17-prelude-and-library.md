@@ -59,6 +59,12 @@ fn line_amount(quantity: Int, price: Decimal) -> Decimal {
 }
 ```
 
+### Never
+
+| Function | Meaning | Tier |
+|---|---|---|
+| `fn Never.unreachable(reason: String) -> Never` | Stops the program with the given reason and the call's source position ([memory.defect.explicit]) | Core |
+
 ## 17.2 Bool
 
 Status: Provisional.

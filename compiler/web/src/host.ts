@@ -153,13 +153,14 @@ function hostImports(
   clock: Clock, wake: Wake, program: () => Record<string, (...args: number[]) => number>,
 ) {
   const decoder = new TextDecoder();
-  function stop(kind: "defect" | "undecided", rule: number, site: number): never {
+  function stop(kind: "defect" | "undecided", rule: number, site: number, reason?: string): never {
     if (link.rules[rule] === undefined || (site !== -1 && link.sites[site] === undefined)) {
       throw new InternalSignal(InternalError.Corrupt);
     }
     throw new RuleSignal(kind, {
       rule: link.rules[rule],
       site: link.sites[site] ?? null,
+      ...(reason === undefined ? {} : { reason }),
     });
   }
   return {
@@ -172,6 +173,13 @@ function hostImports(
       options.output(stream === Stream.Stderr ? "stderr" : "stdout", text);
     },
     defect: (rule: number, site: number) => stop("defect", rule, site),
+    explicit_defect(rule: number, site: number, address: number, len: number): never {
+      if (address < 0 || len < 0 || address + len > memory.buffer.byteLength) {
+        throw new InternalSignal(InternalError.Corrupt);
+      }
+      const bytes = new Uint8Array(memory.buffer, address, len);
+      return stop("defect", rule, site, new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
+    },
     undecided: (rule: number, site: number) => stop("undecided", rule, site),
     internal_error(code: number): void {
       if (code === InternalError.ZoneRules) throw new Error("unsupported [prelude.time_zone.rules]: named zone data is unavailable");

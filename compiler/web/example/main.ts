@@ -44,7 +44,9 @@ function describe(end: RunEnd): string {
     case "undecided":
     case "defect": {
       const { rule, site } = end.kind === "defect" ? end.defect : end.undecided;
-      return `${end.kind} [${rule}]${site ? ` at ${site.path}:${site.line}:${site.column}` : ""}`;
+      const reason = end.kind === "defect" ? end.defect.reason : undefined;
+      const location = site ? ` at ${site.path}:${site.line}:${site.column}` : "";
+      return `${end.kind} [${rule}]${location}${reason === undefined ? "" : `: ${reason}`}`;
     }
     case "error": return `error: ${end.message}`;
     default: return end.kind;

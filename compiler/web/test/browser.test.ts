@@ -91,6 +91,12 @@ test.skipIf(!executablePath)("Vite example: real source, diagnostics, stdout, de
       expect({ name, output: await outputText() }).toEqual({ name, output: `${wanted.stdout}${wanted.stderr}${ending(wanted.end)}\n` });
     }
 
+    await compileAndRun(withMain(`fn main() -> ExitCode {
+  let id = 7i;
+  return Never.unreachable("café {id} 🐦");
+}`));
+    expect(await outputText()).toBe("defect [memory.defect.explicit] at app/main.tero:3:10: café 7 🐦\n");
+
     await compileAndRun(withMain(deep));
     expect(await outputText()).toBe("diving\ndefect [functions.recursion.stack]\n");
     await compileAndRun(withMain(hoard));
