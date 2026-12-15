@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+let a = @2026-12-14T09:00; let b = @2026-12-14T09:00:00.01;
+fn main() -> ExitCode { with native_console(); let eq = a == b; let ne = a != b; let lt = a < b; let le = a <= b; let gt = a > b; let ge = a >= b; let c = match DateTime.compare(a, b) { Ordering.Less => "L", Ordering.Equal => "E", Ordering.Greater => "G" }; Console.print("{a} {b} {eq} {ne} {lt} {le} {gt} {ge} {c}"); return ExitCode.Success; }

@@ -101,8 +101,12 @@ about = "maps and sets"
 about = "strings, templates, code points"
 [category."time.literals"]
 about = "time literals and their text in the lexer and the emitter"
-[category."time.arithmetic"]
+[category."time.arithmetic.core"]
 about = "time arithmetic, ordering, equality"
+[category."time.arithmetic.calendar-compare"]
+about = "harvested reviewer programs: calendar compare"
+[category."time.arithmetic.duration-ops"]
+about = "harvested reviewer programs: duration ops"
 [category."time.fields"]
 about = "time fields and getters"
 [category."time.text"]
@@ -561,7 +565,7 @@ categories = ["machines"]
 [[unit]]
 target = "tero_wasm/time"
 cases = "^(?!the_literal_text|a_copy|a_record_that_holds|every_time_type|interpolating)"
-categories = ["time.arithmetic"]
+categories = ["time.arithmetic.core"]
 
 [[unit]]
 target = "tero_wasm/time"
@@ -774,7 +778,7 @@ categories = ["time.literals"]
 [[unit]]
 target = "tero_web/times"
 cases = "(arithmetic|limits|equal_and_ordered|until_since)"
-categories = ["time.arithmetic"]
+categories = ["time.arithmetic.core"]
 
 [[unit]]
 target = "tero_web/times"

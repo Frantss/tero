@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console();  let answer = Instant.compare(@2026-12-14T09:00:00+01:00, @2026-12-14T08:00:00Z) == Ordering.Equal; Console.print("{answer}"); return ExitCode.Success; }

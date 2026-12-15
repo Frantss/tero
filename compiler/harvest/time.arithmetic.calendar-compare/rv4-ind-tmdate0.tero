@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+let a = @2026-12-14; let b = @2026-12-15;
+fn main() -> ExitCode { with native_console(); let eq = a == b; let ne = a != b;  Console.print("{a} {b} {eq} {ne}"); return ExitCode.Success; }

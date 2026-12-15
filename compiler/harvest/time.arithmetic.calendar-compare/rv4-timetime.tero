@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+
+fn main() -> ExitCode { with native_console();  let answer = Time.compare(@09:00:00.1, @09:00:00.01) == Ordering.Greater; Console.print("{answer}"); return ExitCode.Success; }

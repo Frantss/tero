@@ -1,0 +1,2 @@
+let compared = DateTime.compare(@2026-01-01T12:00, @2026-01-02T10:00);
+fn main() -> ExitCode { let _ = compared == Ordering.Less; return ExitCode.Success; }

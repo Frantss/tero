@@ -1,0 +1,5 @@
+
+fn main() -> ExitCode {
+  let _ = #[@09:00, @09:00:00.000000001];
+  return ExitCode.Success;
+}

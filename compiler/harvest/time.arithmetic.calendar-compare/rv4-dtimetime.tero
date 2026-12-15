@@ -1,0 +1,2 @@
+let compared = Time.compare(@09:00:00.1, @09:00:00.01);
+fn main() -> ExitCode { let _ = compared == Ordering.Greater; return ExitCode.Success; }

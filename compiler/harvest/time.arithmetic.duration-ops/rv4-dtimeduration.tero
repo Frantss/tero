@@ -1,0 +1,2 @@
+let compared = Duration.compare(Duration.hours(1i), Duration.minutes(60i));
+fn main() -> ExitCode { let _ = compared == Ordering.Equal; return ExitCode.Success; }

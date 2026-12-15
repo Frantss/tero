@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+let a = Duration.minutes(60i); let b = Duration.minutes(60i);
+fn main() -> ExitCode { with native_console(); let eq = a == b; let ne = a != b; Console.print("{a} {b} {eq} {ne}"); let lt = a < b; let le = a <= b; let gt = a > b; let ge = a >= b; let cmp = Duration.compare(a,b) == Ordering.Less; Console.print("{lt} {le} {gt} {ge} {cmp}"); let present = Set.contains(#[a], b); Console.print("{present}"); return ExitCode.Success; }

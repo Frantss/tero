@@ -1,0 +1,2 @@
+let compared = Instant.compare(@2026-12-14T09:00:00+01:00, @2026-12-14T08:00:00Z);
+fn main() -> ExitCode { let _ = compared == Ordering.Equal; return ExitCode.Success; }

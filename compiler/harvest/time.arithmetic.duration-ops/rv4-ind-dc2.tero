@@ -1,0 +1,3 @@
+from "@tero/host" import { Console, native_console };
+let a = Duration.weeks(1i); let b = Duration.days(7i);
+fn main() -> ExitCode { with native_console(); let eq = a == b; let ne = a != b; let lt = a < b; let le = a <= b; let gt = a > b; let ge = a >= b;  Console.print("{a} {b} {eq} {ne} {lt} {le} {gt} {ge}"); return ExitCode.Success; }

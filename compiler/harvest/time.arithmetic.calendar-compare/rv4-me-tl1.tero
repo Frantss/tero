@@ -1,0 +1,31 @@
+from "@tero/host" import { Console, native_console };
+fn main() -> ExitCode {
+  with native_console();
+  let d = @2026-12-14;
+  let t = @09:00:30.250;
+  let t0 = @09:00;
+  let t5 = @09:00:30.500000000;
+  let tz = @00:00:00.000000001;
+  let dt = @2026-12-14T09:00;
+  let dts = @2026-12-14T09:00:05.10;
+  let i = @2026-12-14T08:00:00Z;
+  let j = @2026-12-14T09:00:00+01:00;
+  let k = @2026-12-14T08:00:00.000000001Z;
+  Console.print("{d}|{t}|{t0}|{t5}|{tz}|{dt}|{dts}|{i}|{j}|{k}");
+  let a1 = i == j;
+  let a2 = i != j;
+  let a3 = i < k;
+  let a4 = k > j;
+  let a5 = i <= j;
+  let a6 = i >= j;
+  let a7 = d < @2026-12-15;
+  let a8 = t0 < t;
+  let a9 = dt > @2026-12-14T08:59;
+  let b1 = @2026-12-31 > @2026-01-01;
+  let b2 = @09:00 == @09:00:00.000;
+  let b3 = @2026-12-14T09:00 == @2026-12-14T09:00:00;
+  let b4 = @0001-01-01 < @9999-12-31;
+  let b5 = @2026-12-14T23:59:59.999999999 < @2026-12-15T00:00;
+  Console.print("{a1} {a2} {a3} {a4} {a5} {a6} {a7} {a8} {a9} {b1} {b2} {b3} {b4} {b5}");
+  return ExitCode.Success;
+}
