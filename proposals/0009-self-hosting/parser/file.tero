@@ -1,0 +1,178 @@
+fails Syntax
+fn name_end(ts: Array<Token>, i: Int, kind: Kind, rule: String) -> Int {
+  return match peek(ts, i).kind == kind {
+    true => i + 1i,
+    false => fail Syntax.Invalid { rule, index: i },
+  };
+}
+
+fails Syntax
+fn parameters(ts: Array<Token>, i: Int, close: String, style: String) -> Int {
+  return match token(ts, i) == close {
+    true => i + 1i,
+    false => {
+      let end = try parameter(ts, i, style);
+      let next = try separator(ts, end, close);
+      return match token(ts, next) == close {
+        true => {
+          return try list_end(ts, next);
+        },
+        false => {
+          return try parameters(ts, next, close, style);
+        },
+      };
+    },
+  };
+}
+
+fails Syntax
+fn parameter(ts: Array<Token>, i: Int, style: String) -> Int {
+  let kind = peek(ts, i).kind;
+  return match style {
+    "import" when kind == Kind.SnakeName or kind == Kind.PascalName => match token(ts, i + 1i) {
+      "as" => {
+        return try name_end(ts, i + 2i, kind, "modules.import.rename");
+      },
+      _ => i + 1i,
+    },
+    "binder" when kind == Kind.SnakeName or kind == Kind.Underscore => i + 1i,
+    "field" | "param" when kind == Kind.SnakeName or (style == "param" and kind == Kind.Underscore) => {
+      let start = try expect(ts, i + 1i, ":", "functions.parameter.form");
+      return try type_ref(ts, start);
+    },
+    _ => fail Syntax.Invalid { rule: "functions.parameter.form", index: i },
+  };
+}
+
+fails Syntax
+fn import_decl(ts: Array<Token>, i: Int) -> Node {
+  let end = try name_end(ts, i + 1i, Kind.Quoted, "modules.import.by_name");
+  let brace = try expect(ts, end, "import", "modules.import.by_name");
+  let start = try expect(ts, brace, "\{", "modules.import.by_name");
+  let after = try parameters(ts, start, "<close>", "import");
+  let stop = try terminator(ts, after);
+  return node("Import", i, stop, []);
+}
+
+fails Syntax
+fn variants(ts: Array<Token>, i: Int, items: Array<Node>) -> Node {
+  let end = try name_end(ts, i + 1i, Kind.PascalName, "types.sum.form");
+  let stop = match token(ts, end) {
+    "\{" => {
+      return try parameters(ts, end + 1i, "<close>", "field");
+    },
+    _ => end,
+  };
+  let more = Array.append(items, node("Case", i, stop, []));
+  return match token(ts, stop) {
+    "|" => {
+      return try variants(ts, stop, more);
+    },
+    _ => node("Sum", i, stop, more),
+  };
+}
+
+fails Syntax
+fn type_decl(ts: Array<Token>, i: Int) -> Node {
+  let intro = match token(ts, i) {
+    "opaque" => i + 1i,
+    _ => i,
+  };
+  let name = try expect(ts, intro, "type", "types.decl.form");
+  let end = try name_end(ts, name, Kind.PascalName, "types.decl.form");
+  let equals = try type_args(ts, end);
+  let start = try expect(ts, equals, "=", "types.decl.form");
+  let body = match token(ts, start) {
+    "\{" => {
+      let stop = try parameters(ts, start + 1i, "<close>", "field");
+      return node("RecordType", start, stop, []);
+    },
+    "|" => {
+      return try variants(ts, start, []);
+    },
+    "brand" => {
+      let stop = try type_ref(ts, start + 1i);
+      return node("Brand", start, stop, []);
+    },
+    _ => fail Syntax.Invalid { rule: "types.alias.none", index: start },
+  };
+  let stop = try terminator(ts, body.stop);
+  return node("Type", i, stop, [body]);
+}
+
+fails Syntax
+fn annotations(ts: Array<Token>, i: Int) -> Int {
+  let end = try type_ref(ts, i);
+  return match token(ts, end) {
+    "," => {
+      return try annotations(ts, end + 1i);
+    },
+    _ => end,
+  };
+}
+
+fails Syntax
+fn signature(ts: Array<Token>, i: Int) -> Int {
+  let name = match peek(ts, i).kind == Kind.PascalName {
+    true => {
+      return try expect(ts, i + 1i, ".", "functions.declaration.form");
+    },
+    false => i,
+  };
+  let end = match token(ts, name) {
+    "module" | "project" => name + 1i,
+    _ => {
+      return try name_end(ts, name, Kind.SnakeName, "functions.declaration.form");
+    },
+  };
+  let open = try type_args(ts, end);
+  let start = try expect(ts, open, "(", "functions.declaration.form");
+  let arrow = try parameters(ts, start, ")", "param");
+  let result = try expect(ts, arrow, "->", "functions.declaration.form");
+  return try type_ref(ts, result);
+}
+
+fails Syntax
+fn declaration(ts: Array<Token>, i: Int) -> Node {
+  let after = match token(ts, i) {
+    "needs" => {
+      return try annotations(ts, i + 1i);
+    },
+    _ => i,
+  };
+  let head = match token(ts, after) {
+    "fails" => {
+      return try annotations(ts, after + 1i);
+    },
+    _ => after,
+  };
+  return match token(ts, head) {
+    "from" => {
+      return try import_decl(ts, i);
+    },
+    "let" => {
+      return try constant(ts, i);
+    },
+    "type" | "opaque" => {
+      return try type_decl(ts, i);
+    },
+    "fn" => {
+      let start = try signature(ts, head + 1i);
+      let body = try block(ts, start);
+      return node("FunctionDecl", i, body.stop, [body]);
+    },
+    ";" => fail Syntax.Invalid { rule: "lexical.end.block_declaration", index: i },
+    _ => fail Syntax.Invalid { rule: "notation.grammar", index: head },
+  };
+}
+
+fn synchronize(ts: Array<Token>, i: Int, depth: Int) -> Int {
+  return match token(ts, i) {
+    "" => i,
+    "type" | "opaque" | "from" | "fn" | "needs" | "fails" | "effect" | "handler" => i,
+    "let" when depth == 0i => i,
+    "\{" | "#\{" => synchronize(ts, i + 1i, depth + 1i),
+    "<close>" when depth > 0i => synchronize(ts, i + 1i, depth - 1i),
+    _ => synchronize(ts, i + 1i, depth),
+  };
+}

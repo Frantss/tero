@@ -15,8 +15,28 @@ impl Visit for Tree {
     fn item(&mut self, item: &Item) {
         match item {
             Item::Constant(c) => emit("Constant", c.span),
+            Item::Function(f) => emit("FunctionDecl", f.span),
+            Item::Type(t) => emit("Type", t.span),
             _ => panic!("unhandled declaration {item:?}"),
         }
+    }
+
+    fn stmt(&mut self, stmt: &Stmt) {
+        match stmt {
+            Stmt::Let(l) => emit("Let", l.span),
+            Stmt::Return { span, .. } => emit("Return", *span),
+            Stmt::Fail { span, .. } => emit("FailStmt", *span),
+            Stmt::With(_) | Stmt::Expr(_) => {}
+        }
+    }
+
+    fn pattern(&mut self, p: &Pattern) {
+        let tag = match &p.kind {
+            PatternKind::Bind(_) => "Bind",
+            PatternKind::Wildcard => "Wildcard",
+            _ => panic!("unhandled pattern {p:?}"),
+        };
+        emit(tag, p.span);
     }
 
     fn expr(&mut self, expr: &Expr) {
@@ -58,6 +78,9 @@ fn main() {
     let mut diagnostics = Diagnostics::new();
     let tokens = tero_lexer::lex(file, &mut diagnostics);
     let ast = tero_parser::parse(file, &tokens, &mut NodeIdGen::default(), &mut diagnostics);
+    for import in &ast.imports {
+        emit("Import", import.span);
+    }
     walk_file(&mut Tree, &ast);
     for issue in diagnostics.into_vec() {
         let (category, rule) = match issue.code {

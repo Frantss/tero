@@ -41,3 +41,15 @@ for (const [rule, expr] of [
   ["lexical.comma.one_line", "read(a,)"],
   ["lexical.comma.multi_line", "[\n  1i\n]"],
 ]) test(`[${rule}] ${expr}`, () => compare(`let value = ${expr};`, rule));
+for (const source of [
+  'from "x" import { Example };\ntype Box<T> = { value: T };\nfn example(x: Int) -> Int { let a = x; return a; }',
+  'type Id = brand String; type Maybe<T> = | Some { value: T } | None;',
+  'needs Console fails Bad fn Box.map<T, U>(x: T, f: (T) => U) -> U { return f(x); }',
+  'fn run() -> Unit { let _ = { return 2i; }; log(); }',
+]) test(`[functions.declaration.form] ${source.slice(0, 32)}`, () => compare(source));
+
+test("[lexical.end.semicolon] recover at the next declaration", async () => {
+  const text = "fn bad() -> Int { return 1i } fn good() -> Int { return 2i; }";
+  await compare(text, "lexical.end.semicolon");
+  assert.ok((await parse(text)).includes(`FunctionDecl ${text.indexOf("fn good")} ${text.length}`));
+});

@@ -18,7 +18,7 @@ fn show(ts: Array<Token>, tree: Node) -> Unit {
   let start = peek(ts, tree.first).start;
   let end = peek(ts, tree.stop - 1i).end;
   match tree.tag {
-    "Init" | "Entry" | "Spread" => (),
+    "Init" | "Entry" | "Spread" | "Block" | "Statement" | "RecordType" | "Sum" | "Case" | "Brand" => (),
     _ => Console.print("{tree.tag} {start} {end}"),
   };
   Array.each(tree.children, (child) => show(ts, child));
@@ -27,7 +27,8 @@ fn show(ts: Array<Token>, tree: Node) -> Unit {
 fails Syntax
 fn constant(ts: Array<Token>, i: Int) -> Node {
   let name = try expect(ts, i, "let", "bindings.constant.form");
-  let start = try expect(ts, name + 1i, "=", "bindings.constant.form");
+  let equals = try name_end(ts, name, Kind.SnakeName, "bindings.constant.form");
+  let start = try expect(ts, equals, "=", "bindings.constant.form");
   let value = try expression(ts, start);
   let stop = try terminator(ts, value.stop);
   return node("Constant", i, stop, [value]);
@@ -37,7 +38,7 @@ needs Console
 fn parse(ts: Array<Token>, i: Int) -> Unit {
   match token(ts, i) {
     "" => (),
-    _ => match catch constant(ts, i) {
+    _ => match catch declaration(ts, i) {
       Result.Ok { value } => {
         show(ts, value);
         parse(ts, value.stop);
@@ -45,6 +46,7 @@ fn parse(ts: Array<Token>, i: Int) -> Unit {
       Result.Err { error: Syntax.Invalid { rule, index } } => {
         let site = peek(ts, index);
         Console.print("rule {rule} {site.start} {site.end}");
+        parse(ts, synchronize(ts, i + 1i, 0i));
       },
     },
   };
