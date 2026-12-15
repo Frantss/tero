@@ -2,6 +2,7 @@ mod support;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use support::*;
@@ -136,6 +137,32 @@ fn project_of(id: &str) -> VirtualProject {
     project
 }
 
+fn shipped_runtime() -> PathBuf {
+    static BUILT: OnceLock<()> = OnceLock::new();
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("runtime-target-web");
+    BUILT.get_or_init(|| {
+        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
+        let status = Command::new(cargo)
+            .args([
+                "build",
+                "-q",
+                "-p",
+                "tero_rt",
+                "--profile",
+                "web",
+                "--target",
+                "wasm32-unknown-unknown",
+            ])
+            .arg("--target-dir")
+            .arg(&target)
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .status()
+            .expect("cargo runs");
+        assert!(status.success(), "tero_rt builds for wasm32");
+    });
+    target.join("wasm32-unknown-unknown/web/tero_rt.wasm")
+}
+
 struct Job {
     id: String,
     module: PathBuf,
@@ -188,7 +215,7 @@ fn run_batch(ids: &[String], seconds: u32) -> Vec<String> {
         std::fs::write(&list_path, format!("[{list}]")).expect("jobs");
         let mut host = Command::new(javascript)
             .arg(&runner)
-            .arg(runtime_module())
+            .arg(shipped_runtime())
             .arg(&list_path)
             .arg(seconds.to_string())
             .stdout(Stdio::null())
