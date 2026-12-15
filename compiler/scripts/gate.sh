@@ -19,6 +19,10 @@ cargo build
 cargo clippy --all-targets -- -D warnings
 cargo test
 
+step "Test categories: every target and case has one, the runner works"
+bun scripts/check.ts --lint --cases
+bun test scripts
+
 step "Rust: wasm32 build of the shipped crates"
 cargo build --target wasm32-unknown-unknown -p tero_driver -p tero_wasm -p tero_rt -p tero_web
 

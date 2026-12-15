@@ -1,0 +1,1994 @@
+# Test categories for the Tero compiler.
+#
+# Every test target, every case of every Rust test binary, every sample program,
+# every harvested program, every web test file and every Reference chapter belongs
+# to at least one leaf category. scripts/check.sh reads this file; "check.sh --lint"
+# fails when something has none. TESTING.md explains the tiers and the commands.
+#
+# Names are dotted: "time" selects every "time.*" leaf. A leaf holds fewer than
+# about forty test targets and runs in about thirty seconds or less.
+#
+# [tag.*]      the kind tags: correctness, regression, performance, conformance, diagnostics,
+#               soundness, robustness, integration, benchmark.
+# [[kind]]      the kind tags of a test binary or of the cases of one that match a regular
+#               expression; every case needs one. check.sh --tag selects by them.
+# [[unit]]      one Rust test binary (crate/target; "lib" is the library's unit tests),
+#               optionally narrowed by a regular expression over the case names.
+#               target may use * (tero_wasm/frame_*). A case or a binary may sit in
+#               several categories. New test files: add a line here.
+# [[web]]       one bun test file under web/test.
+# [[chapter]]   one Reference chapter, run through tero_conformance.
+# [[path]]      source paths (globs under compiler/, or spec/reference files from the
+#               repository root) and the categories "check.sh --changed" runs for them.
+# [[seeded]]    a test that loops over generated seeds and honours TERO_SEEDS, so
+#               --sample can run single seeds.
+# [[slow]]      a case marked #[ignore = "slow"]; only "check.sh --release" runs it.
+# [[blocked]]   a case marked #[ignore] until the language owner decides a rule.
+# [programs]    directories of programs with expected output and the cases that run them.
+# [smoke]       the cases "check.sh --changed" always runs.
+
+[category."lexer-parser.lexer"]
+about = "tokens, numbers, strings, names, trivia, time literals"
+[category."lexer-parser.parser"]
+about = "declarations, expressions, patterns, statements, layout, recovery"
+[category."lexer-parser.robustness"]
+about = "hostile and very deep input to the front end"
+[category."names-modules.resolve"]
+about = "scopes, shadowing, imports, unused names, cases"
+[category."names-modules.project"]
+about = "project and module files, layers, cycles, imports between files"
+[category."types.declarations"]
+about = "type declarations, brands, records, sums, generics, non-zero"
+[category."types.expressions"]
+about = "expressions, bindings, calls, functions, whole-program checks"
+[category."matching"]
+about = "usefulness, intervals, templates, guards, lowering of matches"
+[category."effects-handlers.capabilities"]
+about = "needs lines, with, escape rules, function values and capabilities"
+[category."effects-handlers.handlers"]
+about = "handlers, groups, closures, evidence at run time"
+[category."failures"]
+about = "fails, try, catch, mappers, reports of failures"
+[category."constants"]
+about = "constant evaluation and constant data in the module"
+[category."ownership-reuse.core-facts"]
+about = "ownership, last use and frontier analysis of Core"
+[category."ownership-reuse.validator"]
+about = "the Core validator and generated differential programs"
+[category."ownership-reuse.frames.addresses"]
+about = "frame addresses, shapes of appended items, depth of values"
+[category."ownership-reuse.frames.pinned"]
+about = "pinned regions and peak memory under tail loops"
+[category."ownership-reuse.frames.mutations"]
+about = "mutations, the collection library on frames, spikes"
+[category."ownership-reuse.frames.generated"]
+about = "generated programs against the Core evaluator on the emitted module"
+[category."ownership-reuse.reuse-tiers"]
+about = "in-place appends, storage reuse, snapshots"
+[category."numbers-text.int"]
+about = "Int arithmetic and defects"
+[category."numbers-text.float"]
+about = "Float arithmetic, comparison, text"
+[category."numbers-text.decimal"]
+about = "Decimal arithmetic, scale, rounding"
+[category."numbers-text.text"]
+about = "text of numbers and of values, interpolation"
+[category."collections-strings.arrays"]
+about = "arrays and their storage"
+[category."collections-strings.maps-sets"]
+about = "maps and sets"
+[category."collections-strings.strings"]
+about = "strings, templates, code points"
+[category."time.literals"]
+about = "time literals and their text in the lexer and the emitter"
+[category."time.arithmetic"]
+about = "time arithmetic, ordering, equality"
+[category."time.fields"]
+about = "time fields and getters"
+[category."time.text"]
+about = "printing and parsing of time values"
+[category."tasks-clock.clock"]
+about = "Clock, waits, deadlines, within"
+[category."tasks-clock.suspension"]
+about = "suspension, resume, cancellation"
+[category."tasks-clock.tasks"]
+about = "Tasks, all, first, timers"
+[category."machines"]
+about = "machines, states, events, queues"
+[category."web-host.runtime"]
+about = "the runtime module: pool, stack, run loop, operations, walks"
+[category."web-host.emitter"]
+about = "the emitted module, its ABI and link section"
+[category."web-host.worker"]
+about = "the TypeScript host and compile and run workers"
+[category."web-host.browser"]
+about = "the browser test (needs a Chromium in TERO_BROWSER)"
+[category."conformance.harness"]
+about = "the conformance harness and the rule table"
+[category."conformance.chapters"]
+about = "the examples of the Reference, chapter by chapter"
+[category."library"]
+about = "the prelude and standard modules"
+[category."programs"]
+about = "the sample programs in compiler/programs"
+
+[smoke]
+cases = [
+  { target = "tero_driver/walking_skeleton" },
+  { target = "tero_driver/phases" },
+  { target = "tero_check/stage1" },
+  { target = "tero_lower/stage1" },
+  { target = "tero_wasm/programs", cases = "^hello_" },
+  { target = "tero_rules/table" },
+  { target = "tero_conformance/rule_owners" },
+]
+
+[[unit]]
+target = "tero_lexer/lib"
+cases = "^(?!tests::time::|tests::conformance::)"
+categories = ["lexer-parser.lexer"]
+
+[[unit]]
+target = "tero_lexer/lib"
+cases = "^tests::time::"
+categories = ["lexer-parser.lexer", "time.literals"]
+
+[[unit]]
+target = "tero_lexer/lib"
+cases = "^tests::conformance::"
+categories = ["lexer-parser.lexer"]
+
+[[unit]]
+target = "tero_parser/lib"
+categories = ["lexer-parser.parser"]
+
+[[unit]]
+target = "tero_parser/lib"
+cases = "machines"
+categories = ["machines"]
+
+[[unit]]
+target = "tero_conformance/hostile"
+categories = ["lexer-parser.robustness"]
+
+[[unit]]
+target = "tero_conformance/nesting"
+categories = ["lexer-parser.robustness"]
+
+[[unit]]
+target = "tero_conformance/depth"
+categories = ["lexer-parser.robustness"]
+
+[[unit]]
+target = "tero_conformance/front"
+categories = ["names-modules.project"]
+
+[[unit]]
+target = "tero_resolve/*"
+categories = ["names-modules.resolve"]
+
+[[unit]]
+target = "tero_resolve/machines"
+categories = ["machines"]
+
+[[unit]]
+target = "tero_project/lib"
+categories = ["names-modules.project"]
+
+[[unit]]
+target = "tero_check/lib"
+cases = "^(?!matching::|capabilities::|failures::|constants::)"
+categories = ["types.expressions"]
+
+[[unit]]
+target = "tero_check/lib"
+cases = "^matching::"
+categories = ["matching"]
+
+[[unit]]
+target = "tero_check/lib"
+cases = "^capabilities::"
+categories = ["effects-handlers.capabilities"]
+
+[[unit]]
+target = "tero_check/lib"
+cases = "^failures::"
+categories = ["failures"]
+
+[[unit]]
+target = "tero_check/lib"
+cases = "^constants::"
+categories = ["constants"]
+
+[[unit]]
+target = "tero_check/types"
+categories = ["types.declarations"]
+
+[[unit]]
+target = "tero_check/recursive_types"
+categories = ["types.declarations"]
+
+[[unit]]
+target = "tero_check/type_argument_counts"
+categories = ["types.declarations"]
+
+[[unit]]
+target = "tero_check/literal_duplicates"
+categories = ["types.declarations"]
+
+[[unit]]
+target = "tero_check/nonzero_obligation"
+categories = ["types.declarations"]
+
+[[unit]]
+target = "tero_check/expressions"
+categories = ["types.expressions"]
+
+[[unit]]
+target = "tero_check/bindings"
+categories = ["types.expressions"]
+
+[[unit]]
+target = "tero_check/calls"
+categories = ["types.expressions"]
+
+[[unit]]
+target = "tero_check/functions"
+categories = ["types.expressions"]
+
+[[unit]]
+target = "tero_check/function_inference"
+categories = ["types.expressions"]
+
+[[unit]]
+target = "tero_check/stage1"
+categories = ["types.expressions"]
+
+[[unit]]
+target = "tero_check/whole_program"
+categories = ["types.expressions"]
+
+[[unit]]
+target = "tero_check/review_fb"
+categories = ["types.expressions"]
+
+[[unit]]
+target = "tero_check/one_fault"
+categories = ["types.expressions", "failures"]
+
+[[unit]]
+target = "tero_check/scale"
+categories = ["types.expressions", "effects-handlers.capabilities"]
+
+[[unit]]
+target = "tero_check/effect_rules"
+categories = ["effects-handlers.capabilities", "failures"]
+
+[[unit]]
+target = "tero_check/escapes"
+categories = ["effects-handlers.capabilities"]
+
+[[unit]]
+target = "tero_check/escape_carriers"
+categories = ["effects-handlers.capabilities"]
+
+[[unit]]
+target = "tero_check/guards"
+categories = ["effects-handlers.capabilities", "matching"]
+
+[[unit]]
+target = "tero_check/function_value_passing"
+categories = ["effects-handlers.capabilities"]
+
+[[unit]]
+target = "tero_check/host_wasm"
+categories = ["effects-handlers.capabilities", "web-host.emitter"]
+
+[[unit]]
+target = "tero_check/constants"
+categories = ["constants"]
+
+[[unit]]
+target = "tero_check/tasks"
+categories = ["tasks-clock.tasks"]
+
+[[unit]]
+target = "tero_check/machines"
+categories = ["machines"]
+
+[[unit]]
+target = "tero_check/machine_typing"
+categories = ["machines"]
+
+[[unit]]
+target = "tero_check/library"
+categories = ["library"]
+
+[[unit]]
+target = "tero_check/examples"
+categories = ["conformance.harness"]
+
+[[unit]]
+target = "tero_lower/matching"
+categories = ["matching"]
+
+[[unit]]
+target = "tero_lower/handlers"
+categories = ["effects-handlers.handlers"]
+
+[[unit]]
+target = "tero_lower/closures"
+categories = ["effects-handlers.handlers"]
+
+[[unit]]
+target = "tero_lower/generic_function_values"
+categories = ["effects-handlers.handlers"]
+
+[[unit]]
+target = "tero_lower/failures"
+categories = ["failures"]
+
+[[unit]]
+target = "tero_lower/machines"
+categories = ["machines"]
+
+[[unit]]
+target = "tero_lower/tasks"
+categories = ["tasks-clock.tasks"]
+
+[[unit]]
+target = "tero_lower/suspension"
+categories = ["tasks-clock.suspension"]
+
+[[unit]]
+target = "tero_lower/soundness"
+categories = ["ownership-reuse.core-facts"]
+
+[[unit]]
+target = "tero_lower/tail"
+categories = ["ownership-reuse.core-facts", "ownership-reuse.reuse-tiers"]
+
+[[unit]]
+target = "tero_lower/scale"
+categories = ["ownership-reuse.core-facts"]
+
+[[unit]]
+target = "tero_lower/ownership"
+categories = ["ownership-reuse.validator"]
+
+[[unit]]
+target = "tero_lower/lib"
+categories = ["ownership-reuse.validator"]
+
+[[unit]]
+target = "tero_lower/stage1"
+categories = ["types.expressions"]
+
+[[unit]]
+target = "tero_lower/data"
+categories = ["types.expressions"]
+
+[[unit]]
+target = "tero_lower/literal_types"
+categories = ["types.declarations"]
+
+[[unit]]
+target = "tero_lower/time_fields"
+categories = ["time.fields"]
+
+[[unit]]
+target = "tero_lower/programs"
+categories = ["programs"]
+
+[[unit]]
+target = "tero_core/lib"
+cases = "^(analysis|host_table_tests)"
+categories = ["ownership-reuse.core-facts"]
+
+[[unit]]
+target = "tero_core/lib"
+cases = "^(?!analysis|host_table_tests)"
+categories = ["ownership-reuse.validator"]
+
+[[unit]]
+target = "tero_base/lib"
+cases = "^calendar::"
+categories = ["time.text"]
+
+[[unit]]
+target = "tero_base/lib"
+cases = "^text::"
+categories = ["numbers-text.text"]
+
+[[unit]]
+target = "tero_base/lib"
+cases = "^(keys|value)::"
+categories = ["types.expressions"]
+
+[[unit]]
+target = "tero_num/lib"
+cases = "^decimal::"
+categories = ["numbers-text.decimal"]
+
+[[unit]]
+target = "tero_num/lib"
+cases = "^time::"
+categories = ["time.text"]
+
+[[unit]]
+target = "tero_rules/*"
+categories = ["conformance.harness"]
+
+[[unit]]
+target = "tero_abi/lib"
+categories = ["web-host.emitter"]
+
+[[unit]]
+target = "tero_rt/lib"
+cases = "^(pool|stack|run|ops|walk)::"
+categories = ["web-host.runtime"]
+
+[[unit]]
+target = "tero_rt/lib"
+cases = "^decimal::"
+categories = ["numbers-text.decimal"]
+
+[[unit]]
+target = "tero_rt/lib"
+cases = "^float::"
+categories = ["numbers-text.float"]
+
+[[unit]]
+target = "tero_rt/lib"
+cases = "^int::"
+categories = ["numbers-text.int"]
+
+[[unit]]
+target = "tero_rt/lib"
+cases = "^int_text::"
+categories = ["numbers-text.text"]
+
+[[unit]]
+target = "tero_rt/lib"
+cases = "^map::"
+categories = ["collections-strings.maps-sets"]
+
+[[unit]]
+target = "tero_rt/lib"
+cases = "^string::"
+categories = ["collections-strings.strings"]
+
+[[unit]]
+target = "tero_rt/lib"
+cases = "^storage::"
+categories = ["ownership-reuse.reuse-tiers", "collections-strings.arrays"]
+
+[[unit]]
+target = "tero_rt/lib"
+cases = "^(time|time_parse)::"
+categories = ["time.text"]
+
+[[unit]]
+target = "tero_rt/lib"
+cases = "^(tasks|timers)::"
+categories = ["tasks-clock.tasks"]
+
+[[unit]]
+target = "tero_rt/lib"
+cases = "^machines::"
+categories = ["machines"]
+
+[[unit]]
+target = "tero_rt/snapshots"
+categories = ["ownership-reuse.reuse-tiers"]
+
+[[unit]]
+target = "tero_rt/program"
+categories = ["web-host.runtime"]
+
+[[unit]]
+target = "tero_wasm/lib"
+categories = ["web-host.emitter"]
+
+[[unit]]
+target = "tero_wasm/toolchain"
+categories = ["web-host.emitter"]
+
+[[unit]]
+target = "tero_wasm/spans"
+categories = ["web-host.emitter"]
+
+[[unit]]
+target = "tero_wasm/programs"
+categories = ["web-host.emitter"]
+
+[[unit]]
+target = "tero_wasm/numbers"
+categories = ["numbers-text.int"]
+
+[[unit]]
+target = "tero_wasm/values"
+categories = ["collections-strings.arrays"]
+
+[[unit]]
+target = "tero_wasm/typefns"
+categories = ["collections-strings.arrays", "types.declarations"]
+
+[[unit]]
+target = "tero_wasm/storage"
+categories = ["ownership-reuse.reuse-tiers"]
+
+[[unit]]
+target = "tero_wasm/constants"
+categories = ["constants"]
+
+[[unit]]
+target = "tero_wasm/closures"
+categories = ["effects-handlers.handlers"]
+
+[[unit]]
+target = "tero_wasm/clock"
+categories = ["tasks-clock.clock"]
+
+[[unit]]
+target = "tero_wasm/suspension"
+categories = ["tasks-clock.suspension"]
+
+[[unit]]
+target = "tero_wasm/machines"
+categories = ["machines"]
+
+[[unit]]
+target = "tero_wasm/time"
+cases = "^(?!the_literal_text|a_copy|a_record_that_holds|every_time_type|interpolating)"
+categories = ["time.arithmetic"]
+
+[[unit]]
+target = "tero_wasm/time"
+cases = "^(the_literal_text)"
+categories = ["time.literals"]
+
+[[unit]]
+target = "tero_wasm/time"
+cases = "^(a_copy|a_record_that_holds|every_time_type|interpolating)"
+categories = ["time.text"]
+
+[[unit]]
+target = "tero_wasm/time_fields"
+categories = ["time.fields"]
+
+[[unit]]
+target = "tero_wasm/frame_generated"
+categories = ["ownership-reuse.frames.generated"]
+
+[[unit]]
+target = "tero_wasm/frame_reuse"
+categories = ["ownership-reuse.reuse-tiers"]
+
+[[unit]]
+target = "tero_wasm/frame_addresses"
+categories = ["ownership-reuse.frames.addresses"]
+
+[[unit]]
+target = "tero_wasm/frame_shapes"
+categories = ["ownership-reuse.frames.addresses"]
+
+[[unit]]
+target = "tero_wasm/frame_depth"
+categories = ["ownership-reuse.frames.addresses"]
+
+[[unit]]
+target = "tero_wasm/frame_pinned"
+categories = ["ownership-reuse.frames.pinned"]
+
+[[unit]]
+target = "tero_wasm/frame_mutations"
+categories = ["ownership-reuse.frames.mutations"]
+
+[[unit]]
+target = "tero_wasm/frame_library"
+categories = ["ownership-reuse.frames.mutations"]
+
+[[unit]]
+target = "tero_wasm/frame_spikes"
+categories = ["ownership-reuse.frames.mutations"]
+
+[[unit]]
+target = "tero_library/files"
+categories = ["library"]
+
+[[unit]]
+target = "tero_library/internal"
+categories = ["library"]
+
+[[unit]]
+target = "tero_library/intrinsics"
+categories = ["library"]
+
+[[unit]]
+target = "tero_library/reference"
+categories = ["library", "conformance.harness"]
+
+[[unit]]
+target = "tero_library/strict"
+categories = ["library"]
+
+[[unit]]
+target = "tero_library/callbacks"
+categories = ["library", "collections-strings.arrays"]
+
+[[unit]]
+target = "tero_library/reuse"
+categories = ["library", "ownership-reuse.reuse-tiers"]
+
+[[unit]]
+target = "tero_library/fields"
+categories = ["time.fields", "library"]
+
+[[unit]]
+target = "tero_driver/walking_skeleton"
+categories = ["programs"]
+
+[[unit]]
+target = "tero_driver/phases"
+categories = ["programs"]
+
+[[unit]]
+target = "tero_driver/programs"
+categories = ["programs"]
+
+[[unit]]
+target = "tero_conformance/harness_lies"
+categories = ["conformance.harness"]
+
+[[unit]]
+target = "tero_conformance/rule_owners"
+categories = ["conformance.harness"]
+
+[[unit]]
+target = "tero_conformance/fixtures"
+categories = ["conformance.harness"]
+
+[[unit]]
+target = "tero_conformance/rooted"
+categories = ["conformance.harness"]
+
+[[unit]]
+target = "tero_conformance/rule_citations"
+categories = ["conformance.harness"]
+
+[[unit]]
+target = "tero_conformance/conformance"
+categories = ["conformance.harness"]
+
+[[unit]]
+target = "tero_web/lib"
+categories = ["web-host.emitter"]
+
+[[unit]]
+target = "tero_web/programs"
+categories = ["programs"]
+
+[[unit]]
+target = "tero_web/every_program"
+categories = ["programs"]
+
+[[unit]]
+target = "tero_web/handlers"
+categories = ["effects-handlers.handlers"]
+
+[[unit]]
+target = "tero_web/closures"
+categories = ["effects-handlers.handlers"]
+
+[[unit]]
+target = "tero_web/failures"
+categories = ["failures"]
+
+[[unit]]
+target = "tero_web/constants"
+categories = ["constants"]
+
+[[unit]]
+target = "tero_web/machines"
+categories = ["machines"]
+
+[[unit]]
+target = "tero_web/frame"
+categories = ["ownership-reuse.frames.addresses"]
+
+[[unit]]
+target = "tero_web/matrix"
+categories = ["web-host.emitter", "collections-strings.arrays"]
+
+[[unit]]
+target = "tero_web/values"
+cases = "^(a_match|integer_ranges|option_and_result|a_self_tail_call)"
+categories = ["matching"]
+
+[[unit]]
+target = "tero_web/values"
+cases = "^(?!a_match|integer_ranges|option_and_result|a_self_tail_call)"
+categories = ["collections-strings.arrays"]
+
+[[unit]]
+target = "tero_web/storage"
+cases = "(map|set|keys)"
+categories = ["collections-strings.maps-sets"]
+
+[[unit]]
+target = "tero_web/storage"
+cases = "(string|text|template)"
+categories = ["collections-strings.strings"]
+
+[[unit]]
+target = "tero_web/storage"
+cases = "^(?!.*(map|set|keys|string|text|template))"
+categories = ["collections-strings.arrays", "ownership-reuse.reuse-tiers"]
+
+[[unit]]
+target = "tero_web/numbers"
+cases = "decimal"
+categories = ["numbers-text.decimal"]
+
+[[unit]]
+target = "tero_web/numbers"
+cases = "float|nan"
+categories = ["numbers-text.float"]
+
+[[unit]]
+target = "tero_web/numbers"
+cases = "^(?!.*(decimal|float|nan|text))"
+categories = ["numbers-text.int"]
+
+[[unit]]
+target = "tero_web/numbers"
+cases = "text"
+categories = ["numbers-text.text"]
+
+[[unit]]
+target = "tero_web/times"
+cases = "^(literals_of)"
+categories = ["time.literals"]
+
+[[unit]]
+target = "tero_web/times"
+cases = "(arithmetic|limits|equal_and_ordered|until_since)"
+categories = ["time.arithmetic"]
+
+[[unit]]
+target = "tero_web/times"
+cases = "^(a_failure|a_handler|invalid_text|parsed_times|time_values_live)"
+categories = ["time.text"]
+
+[[web]]
+file = "package.test.ts"
+categories = ["web-host.worker"]
+tags = ["integration"]
+
+[[web]]
+file = "recovery.test.ts"
+categories = ["web-host.worker"]
+tags = ["robustness", "integration"]
+
+[[web]]
+file = "stack-overflow.test.ts"
+categories = ["web-host.worker"]
+tags = ["robustness"]
+
+[[web]]
+file = "programs.test.ts"
+categories = ["web-host.worker", "programs"]
+tags = ["integration", "robustness"]
+
+[[web]]
+file = "browser.test.ts"
+categories = ["web-host.browser"]
+tags = ["integration"]
+
+[[chapter]]
+file = "03-lexical-structure"
+categories = ["conformance.chapters", "lexer-parser.lexer"]
+tags = ["conformance"]
+
+[[chapter]]
+file = "04-modules-and-projects"
+categories = ["conformance.chapters", "names-modules.project"]
+tags = ["conformance"]
+
+[[chapter]]
+file = "05-names-and-scopes"
+categories = ["conformance.chapters", "names-modules.resolve"]
+tags = ["conformance"]
+
+[[chapter]]
+file = "06-types"
+categories = ["conformance.chapters", "types.declarations"]
+tags = ["conformance"]
+
+[[chapter]]
+file = "07-expressions"
+categories = ["conformance.chapters", "types.expressions"]
+tags = ["conformance"]
+
+[[chapter]]
+file = "08-bindings"
+categories = ["conformance.chapters", "types.expressions"]
+tags = ["conformance"]
+
+[[chapter]]
+file = "09-matching"
+categories = ["conformance.chapters", "matching"]
+tags = ["conformance"]
+
+[[chapter]]
+file = "10-functions"
+categories = ["conformance.chapters", "types.expressions"]
+tags = ["conformance"]
+
+[[chapter]]
+file = "11-capabilities-and-handlers"
+categories = ["conformance.chapters", "effects-handlers.capabilities"]
+tags = ["conformance"]
+
+[[chapter]]
+file = "12-failures"
+categories = ["conformance.chapters", "failures"]
+tags = ["conformance"]
+
+[[chapter]]
+file = "13-machines"
+categories = ["conformance.chapters", "machines"]
+tags = ["conformance"]
+
+[[chapter]]
+file = "14-concurrency"
+categories = ["conformance.chapters", "tasks-clock.tasks"]
+tags = ["conformance"]
+
+[[chapter]]
+file = "15-memory-and-execution"
+categories = ["conformance.chapters", "ownership-reuse.core-facts"]
+tags = ["conformance"]
+
+[[chapter]]
+file = "16-host-interface"
+categories = ["conformance.chapters", "web-host.emitter"]
+tags = ["conformance"]
+
+[[chapter]]
+file = "17-prelude-and-library"
+categories = ["conformance.chapters", "library"]
+tags = ["conformance"]
+
+[[chapter]]
+file = "18-testing"
+categories = ["conformance.chapters"]
+tags = ["conformance"]
+
+[[chapter]]
+file = "19-standard-modules"
+categories = ["conformance.chapters", "library"]
+tags = ["conformance"]
+
+
+[tag.correctness]
+about = "output against the Reference"
+[tag.regression]
+about = "pins a bug that was fixed"
+[tag.performance]
+about = "work counts, memory ceilings, growth ratios"
+[tag.conformance]
+about = "Reference examples and rule tables"
+[tag.diagnostics]
+about = "error messages, rules and spans"
+[tag.soundness]
+about = "validator, mutation table, differential, ownership obligations"
+[tag.robustness]
+about = "hostile programs, stack and memory defects, Stop, large sources"
+[tag.integration]
+about = "sample programs, browser, host protocol"
+[tag.benchmark]
+about = "the timed suite (scripts/bench.sh), never in the gate"
+
+[[kind]]
+target = "tero_lexer/lib"
+cases = "^(?!tests::conformance::)"
+tags = ["correctness", "diagnostics"]
+[[kind]]
+target = "tero_lexer/lib"
+cases = "^tests::conformance::"
+tags = ["conformance"]
+[[kind]]
+target = "tero_parser/lib"
+tags = ["correctness", "diagnostics"]
+[[kind]]
+target = "tero_parser/lib"
+cases = "recovery"
+tags = ["robustness"]
+[[kind]]
+target = "tero_conformance/hostile"
+tags = ["robustness"]
+[[kind]]
+target = "tero_conformance/nesting"
+tags = ["robustness", "diagnostics"]
+[[kind]]
+target = "tero_conformance/depth"
+tags = ["conformance"]
+[[kind]]
+target = "tero_conformance/front"
+tags = ["diagnostics", "regression"]
+[[kind]]
+target = "tero_conformance/harness_lies"
+tags = ["soundness"]
+[[kind]]
+target = "tero_conformance/rule_owners"
+tags = ["conformance"]
+[[kind]]
+target = "tero_conformance/fixtures"
+tags = ["correctness"]
+[[kind]]
+target = "tero_conformance/rooted"
+tags = ["correctness"]
+[[kind]]
+target = "tero_conformance/rooted"
+cases = "work"
+tags = ["performance"]
+[[kind]]
+target = "tero_conformance/conformance"
+tags = ["conformance"]
+[[kind]]
+target = "tero_conformance/rule_citations"
+tags = ["conformance"]
+[[kind]]
+target = "tero_resolve/*"
+tags = ["correctness", "diagnostics"]
+[[kind]]
+target = "tero_project/lib"
+tags = ["correctness", "diagnostics"]
+[[kind]]
+target = "tero_check/lib"
+tags = ["correctness", "diagnostics"]
+[[kind]]
+target = "tero_check/lib"
+cases = "scale::|work"
+tags = ["performance"]
+[[kind]]
+target = "tero_check/types"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/recursive_types"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/type_argument_counts"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/nonzero_obligation"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/escapes"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/escape_carriers"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/guards"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/function_value_passing"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/effect_rules"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/calls"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/host_wasm"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/tasks"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/recursive_types"
+tags = ["robustness"]
+[[kind]]
+target = "tero_check/types"
+tags = ["correctness"]
+[[kind]]
+target = "tero_check/expressions"
+tags = ["correctness"]
+[[kind]]
+target = "tero_check/bindings"
+tags = ["correctness"]
+[[kind]]
+target = "tero_check/functions"
+tags = ["correctness"]
+[[kind]]
+target = "tero_check/function_inference"
+tags = ["correctness"]
+[[kind]]
+target = "tero_check/literal_duplicates"
+tags = ["correctness"]
+[[kind]]
+target = "tero_check/machines"
+tags = ["correctness"]
+[[kind]]
+target = "tero_check/machine_typing"
+tags = ["correctness"]
+[[kind]]
+target = "tero_check/constants"
+tags = ["correctness"]
+[[kind]]
+target = "tero_check/whole_program"
+tags = ["correctness"]
+[[kind]]
+target = "tero_check/stage1"
+tags = ["correctness"]
+[[kind]]
+target = "tero_check/library"
+tags = ["correctness"]
+[[kind]]
+target = "tero_check/calls"
+tags = ["correctness"]
+[[kind]]
+target = "tero_check/expressions"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/bindings"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/functions"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/machines"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/machine_typing"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/constants"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/whole_program"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_check/one_fault"
+tags = ["diagnostics", "regression"]
+[[kind]]
+target = "tero_check/review_fb"
+tags = ["regression", "diagnostics"]
+[[kind]]
+target = "tero_check/scale"
+tags = ["performance"]
+[[kind]]
+target = "tero_check/examples"
+tags = ["conformance"]
+[[kind]]
+target = "tero_check/function_inference"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_lower/matching"
+tags = ["correctness"]
+[[kind]]
+target = "tero_lower/handlers"
+tags = ["correctness"]
+[[kind]]
+target = "tero_lower/closures"
+tags = ["correctness"]
+[[kind]]
+target = "tero_lower/generic_function_values"
+tags = ["correctness"]
+[[kind]]
+target = "tero_lower/failures"
+tags = ["correctness"]
+[[kind]]
+target = "tero_lower/machines"
+tags = ["correctness"]
+[[kind]]
+target = "tero_lower/tasks"
+tags = ["correctness"]
+[[kind]]
+target = "tero_lower/suspension"
+tags = ["correctness"]
+[[kind]]
+target = "tero_lower/data"
+tags = ["correctness"]
+[[kind]]
+target = "tero_lower/literal_types"
+tags = ["correctness"]
+[[kind]]
+target = "tero_lower/stage1"
+tags = ["correctness"]
+[[kind]]
+target = "tero_lower/time_fields"
+tags = ["correctness"]
+[[kind]]
+target = "tero_lower/time_fields"
+cases = "scales"
+tags = ["performance"]
+[[kind]]
+target = "tero_lower/machines"
+cases = "scales"
+tags = ["performance"]
+[[kind]]
+target = "tero_lower/soundness"
+tags = ["soundness"]
+[[kind]]
+target = "tero_lower/tail"
+tags = ["soundness", "correctness"]
+[[kind]]
+target = "tero_lower/ownership"
+tags = ["soundness"]
+[[kind]]
+target = "tero_lower/scale"
+tags = ["performance"]
+[[kind]]
+target = "tero_lower/programs"
+tags = ["integration"]
+[[kind]]
+target = "tero_lower/lib"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_core/lib"
+cases = "^(analysis|host_table)"
+tags = ["correctness", "soundness"]
+[[kind]]
+target = "tero_core/lib"
+cases = "^(?!analysis|host_table)"
+tags = ["soundness"]
+[[kind]]
+target = "tero_core/lib"
+cases = "work_is_linear"
+tags = ["performance"]
+[[kind]]
+target = "tero_base/lib"
+tags = ["correctness"]
+[[kind]]
+target = "tero_base/lib"
+cases = "^value::"
+tags = ["performance"]
+[[kind]]
+target = "tero_num/lib"
+tags = ["correctness"]
+[[kind]]
+target = "tero_rules/*"
+tags = ["conformance", "correctness"]
+[[kind]]
+target = "tero_abi/lib"
+tags = ["correctness"]
+[[kind]]
+target = "tero_rt/lib"
+tags = ["correctness"]
+[[kind]]
+target = "tero_rt/lib"
+cases = "(linear|work|grows|costs|independent_of|one_lookup|heap_work)"
+tags = ["performance"]
+[[kind]]
+target = "tero_rt/lib"
+cases = "(memory_defect|corrupt|rejects|refuse|address_limit|maximum|beyond|cannot_be_addressed|stops_at)"
+tags = ["robustness"]
+[[kind]]
+target = "tero_rt/snapshots"
+tags = ["correctness", "performance"]
+[[kind]]
+target = "tero_rt/program"
+tags = ["integration", "robustness"]
+[[kind]]
+target = "tero_wasm/closures"
+tags = ["correctness"]
+[[kind]]
+target = "tero_wasm/constants"
+tags = ["correctness"]
+[[kind]]
+target = "tero_wasm/machines"
+tags = ["correctness"]
+[[kind]]
+target = "tero_wasm/numbers"
+tags = ["correctness"]
+[[kind]]
+target = "tero_wasm/storage"
+tags = ["correctness"]
+[[kind]]
+target = "tero_wasm/typefns"
+tags = ["correctness"]
+[[kind]]
+target = "tero_wasm/values"
+tags = ["correctness"]
+[[kind]]
+target = "tero_wasm/time"
+tags = ["correctness"]
+[[kind]]
+target = "tero_wasm/time_fields"
+tags = ["correctness"]
+[[kind]]
+target = "tero_wasm/clock"
+tags = ["correctness"]
+[[kind]]
+target = "tero_wasm/suspension"
+tags = ["correctness"]
+[[kind]]
+target = "tero_wasm/lib"
+tags = ["correctness"]
+[[kind]]
+target = "tero_wasm/constants"
+cases = "(doubling|hundred_thousand|once)"
+tags = ["performance"]
+[[kind]]
+target = "tero_wasm/values"
+cases = "memory_limit"
+tags = ["robustness"]
+[[kind]]
+target = "tero_wasm/numbers"
+cases = "overflow|smallest"
+tags = ["robustness"]
+[[kind]]
+target = "tero_wasm/suspension"
+cases = "scale"
+tags = ["performance"]
+[[kind]]
+target = "tero_wasm/clock"
+cases = "ten_thousand"
+tags = ["performance"]
+[[kind]]
+target = "tero_wasm/time"
+cases = "linearly"
+tags = ["performance"]
+[[kind]]
+target = "tero_wasm/storage"
+tags = ["soundness"]
+[[kind]]
+target = "tero_wasm/frame_addresses"
+tags = ["soundness"]
+[[kind]]
+target = "tero_wasm/frame_shapes"
+tags = ["soundness", "regression"]
+[[kind]]
+target = "tero_wasm/frame_depth"
+tags = ["robustness", "correctness"]
+[[kind]]
+target = "tero_wasm/frame_pinned"
+tags = ["performance"]
+[[kind]]
+target = "tero_wasm/frame_reuse"
+tags = ["performance"]
+[[kind]]
+target = "tero_wasm/frame_spikes"
+tags = ["performance"]
+[[kind]]
+target = "tero_wasm/frame_mutations"
+tags = ["soundness"]
+[[kind]]
+target = "tero_wasm/frame_library"
+tags = ["correctness", "soundness"]
+[[kind]]
+target = "tero_wasm/frame_generated"
+tags = ["soundness"]
+[[kind]]
+target = "tero_wasm/programs"
+tags = ["integration", "correctness"]
+[[kind]]
+target = "tero_wasm/spans"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_wasm/toolchain"
+tags = ["integration"]
+[[kind]]
+target = "tero_library/files"
+tags = ["correctness"]
+[[kind]]
+target = "tero_library/internal"
+tags = ["diagnostics"]
+[[kind]]
+target = "tero_library/intrinsics"
+tags = ["correctness"]
+[[kind]]
+target = "tero_library/reference"
+tags = ["conformance"]
+[[kind]]
+target = "tero_library/strict"
+tags = ["correctness"]
+[[kind]]
+target = "tero_library/callbacks"
+tags = ["correctness", "performance"]
+[[kind]]
+target = "tero_library/reuse"
+tags = ["performance"]
+[[kind]]
+target = "tero_library/fields"
+tags = ["correctness"]
+[[kind]]
+target = "tero_driver/walking_skeleton"
+tags = ["integration"]
+[[kind]]
+target = "tero_driver/phases"
+tags = ["correctness"]
+[[kind]]
+target = "tero_driver/programs"
+tags = ["integration"]
+[[kind]]
+target = "tero_web/values"
+tags = ["correctness"]
+[[kind]]
+target = "tero_web/storage"
+tags = ["correctness"]
+[[kind]]
+target = "tero_web/numbers"
+tags = ["correctness"]
+[[kind]]
+target = "tero_web/closures"
+tags = ["correctness"]
+[[kind]]
+target = "tero_web/handlers"
+tags = ["correctness"]
+[[kind]]
+target = "tero_web/failures"
+tags = ["correctness"]
+[[kind]]
+target = "tero_web/machines"
+tags = ["correctness"]
+[[kind]]
+target = "tero_web/times"
+tags = ["correctness"]
+[[kind]]
+target = "tero_web/constants"
+tags = ["correctness"]
+[[kind]]
+target = "tero_web/matrix"
+tags = ["correctness"]
+[[kind]]
+target = "tero_web/lib"
+tags = ["correctness"]
+[[kind]]
+target = "tero_web/lib"
+cases = "(invalid|bad_input|truncated|empty)"
+tags = ["robustness"]
+[[kind]]
+target = "tero_web/storage"
+cases = "memory_defect"
+tags = ["robustness"]
+[[kind]]
+target = "tero_web/numbers"
+cases = "(overflow|defect)"
+tags = ["robustness"]
+[[kind]]
+target = "tero_web/frame"
+tags = ["performance", "robustness"]
+[[kind]]
+target = "tero_web/programs"
+tags = ["integration", "diagnostics"]
+[[kind]]
+target = "tero_web/every_program"
+tags = ["integration"]
+[[kind]]
+target = "tero_web/harvest"
+cases = "^(a_harvest_selection|every_harvested_program_states)"
+tags = ["integration"]
+[[kind]]
+target = "tero_web/harvest"
+cases = "^harvested_"
+tags = ["regression", "correctness"]
+
+
+[[slow]]
+target = "tero_lower/ownership"
+case = "eval::generate::extended_programs"
+
+[[slow]]
+target = "tero_wasm/frame_generated"
+case = "eval::generate::extended_programs"
+
+[[slow]]
+target = "tero_web/matrix"
+case = "every_type_shape_meets_every_operation_the_emitter_generates"
+
+[[slow]]
+target = "tero_web/matrix"
+case = "every_type_shape_meets_every_operation_as_a_constant"
+
+[[slow]]
+target = "tero_wasm/frame_pinned"
+case = "a_reset_accumulator_releases_what_it_dropped"
+
+[[slow]]
+target = "tero_web/harvest"
+case = "harvested_slow_programs_print_and_end_as_expected"
+
+[[blocked]]
+target = "tero_check/host_wasm"
+case = "clock_is_accepted_when_the_wasm_host_provides_it"
+
+[[blocked]]
+target = "tero_check/host_wasm"
+case = "clock_is_rejected_when_the_wasm_host_does_not_provide_it"
+
+[[blocked]]
+target = "tero_check/host_wasm"
+case = "tasks_is_accepted_when_the_wasm_host_provides_it"
+
+[[blocked]]
+target = "tero_check/host_wasm"
+case = "tasks_is_rejected_when_the_wasm_host_does_not_provide_it"
+
+[[axis]]
+target = "tero_lower/ownership"
+cases = "^eval::generate::generated_programs$"
+env = "TERO_SEEDS"
+values = "seeds 0..2048"
+
+[[axis]]
+target = "tero_lower/ownership"
+cases = "^eval::generate::extended_programs$"
+env = "TERO_SEEDS"
+values = "seeds 2048..34816"
+
+[[axis]]
+target = "tero_wasm/frame_generated"
+cases = "^eval::generate::generated_programs$"
+env = "TERO_SEEDS"
+values = "seeds 0..2048"
+
+[[axis]]
+target = "tero_wasm/frame_generated"
+cases = "^eval::generate::extended_programs$"
+env = "TERO_SEEDS"
+values = "seeds 2048..34816"
+
+[[axis]]
+target = "tero_wasm/frame_generated"
+cases = "^eval::suspension_at_random_depths_matches_the_evaluator$"
+env = "TERO_SEEDS"
+values = "seeds 0..256"
+
+[[axis]]
+target = "tero_driver/programs"
+cases = "^every_program_"
+env = "TERO_PROGRAMS"
+values = "programs"
+
+[[axis]]
+target = "tero_web/every_program"
+cases = "^every_program_"
+env = "TERO_PROGRAMS"
+values = "programs"
+
+[[unit]]
+target = "tero_web/harvest"
+cases = "^(a_harvest_selection|every_harvested_program_states)"
+categories = ["programs"]
+
+[[unit]]
+target = "tero_web/harvest"
+cases = "^harvested_(slow_)?programs_print"
+categories = ["programs"]
+harvest = true
+
+[[axis]]
+target = "tero_web/harvest"
+cases = "^harvested_programs_print"
+env = "TERO_HARVEST"
+per_leaf = "harvest"
+
+[[axis]]
+target = "tero_web/harvest"
+cases = "^harvested_slow_programs_print"
+env = "TERO_HARVEST"
+per_leaf = "harvest"
+
+[programs]
+dir = "programs"
+categories = ["programs"]
+tags = ["integration"]
+ignore_chapters = ["00", "01", "02"]
+
+[harvest]
+dir = "harvest"
+tags = ["regression", "correctness"]
+
+[[path]]
+glob = "compiler/crates/tero_lexer/**"
+categories = ["lexer-parser.lexer", "lexer-parser.robustness", "time.literals"]
+[[path]]
+glob = "compiler/crates/tero_parser/**"
+categories = ["lexer-parser.parser", "lexer-parser.robustness", "machines"]
+[[path]]
+glob = "compiler/crates/tero_ast/**"
+categories = ["lexer-parser.parser"]
+[[path]]
+glob = "compiler/crates/tero_resolve/**"
+categories = ["names-modules.resolve", "machines"]
+[[path]]
+glob = "compiler/crates/tero_project/**"
+categories = ["names-modules.project"]
+[[path]]
+glob = "compiler/crates/tero_types/**"
+categories = ["types.declarations"]
+[[path]]
+glob = "compiler/crates/tero_rules/**"
+categories = ["conformance.harness", "names-modules.project"]
+[[path]]
+glob = "compiler/crates/tero_abi/**"
+categories = ["web-host.emitter", "web-host.runtime"]
+[[path]]
+glob = "compiler/crates/tero_driver/**"
+categories = ["programs", "conformance.harness"]
+[[path]]
+glob = "compiler/crates/tero_web/**"
+categories = ["web-host.emitter", "web-host.worker", "programs"]
+[[path]]
+glob = "compiler/crates/tero_check/src/matching.rs"
+categories = ["matching"]
+[[path]]
+glob = "compiler/crates/tero_check/src/matching/**"
+categories = ["matching"]
+[[path]]
+glob = "compiler/crates/tero_check/src/capabilities.rs"
+categories = ["effects-handlers.capabilities"]
+[[path]]
+glob = "compiler/crates/tero_check/src/capabilities/**"
+categories = ["effects-handlers.capabilities"]
+[[path]]
+glob = "compiler/crates/tero_check/src/failures.rs"
+categories = ["failures"]
+[[path]]
+glob = "compiler/crates/tero_check/src/failures/**"
+categories = ["failures"]
+[[path]]
+glob = "compiler/crates/tero_check/src/constants.rs"
+categories = ["constants"]
+[[path]]
+glob = "compiler/crates/tero_check/src/constants/**"
+categories = ["constants"]
+[[path]]
+glob = "compiler/crates/tero_check/src/tasks.rs"
+categories = ["tasks-clock.tasks"]
+[[path]]
+glob = "compiler/crates/tero_check/src/machines.rs"
+categories = ["machines"]
+[[path]]
+glob = "compiler/crates/tero_check/src/entry.rs"
+categories = ["effects-handlers.capabilities", "types.expressions"]
+[[path]]
+glob = "compiler/crates/tero_check/src/entry/**"
+categories = ["effects-handlers.capabilities", "types.expressions"]
+[[path]]
+glob = "compiler/crates/tero_check/src/collect.rs"
+categories = ["types.declarations", "types.expressions"]
+[[path]]
+glob = "compiler/crates/tero_check/src/collect/**"
+categories = ["types.declarations", "types.expressions"]
+[[path]]
+glob = "compiler/crates/tero_check/src/infer.rs"
+categories = ["types.declarations", "types.expressions"]
+[[path]]
+glob = "compiler/crates/tero_check/src/infer/**"
+categories = ["types.declarations", "types.expressions"]
+[[path]]
+glob = "compiler/crates/tero_check/src/whole_program.rs"
+categories = ["types.expressions"]
+[[path]]
+glob = "compiler/crates/tero_check/src/work.rs"
+categories = ["types.expressions", "effects-handlers.capabilities"]
+[[path]]
+glob = "compiler/crates/tero_check/src/tests.rs"
+categories = ["types.expressions"]
+[[path]]
+glob = "compiler/crates/tero_check/src/lib.rs"
+categories = ["types.declarations", "types.expressions", "matching", "effects-handlers.capabilities", "failures", "constants"]
+[[path]]
+glob = "compiler/crates/tero_check/Cargo.toml"
+categories = ["types.declarations", "types.expressions", "matching", "effects-handlers.capabilities", "failures", "constants", "machines", "tasks-clock.tasks"]
+[[path]]
+glob = "compiler/crates/tero_core/src/analysis.rs"
+categories = ["ownership-reuse.core-facts"]
+[[path]]
+glob = "compiler/crates/tero_core/src/analysis/**"
+categories = ["ownership-reuse.core-facts"]
+[[path]]
+glob = "compiler/crates/tero_core/src/analysis_tests.rs"
+categories = ["ownership-reuse.core-facts"]
+[[path]]
+glob = "compiler/crates/tero_core/src/validate.rs"
+categories = ["ownership-reuse.validator"]
+[[path]]
+glob = "compiler/crates/tero_core/src/validate/**"
+categories = ["ownership-reuse.validator"]
+[[path]]
+glob = "compiler/crates/tero_core/src/validate_tests.rs"
+categories = ["ownership-reuse.validator"]
+[[path]]
+glob = "compiler/crates/tero_core/src/print.rs"
+categories = ["ownership-reuse.core-facts", "ownership-reuse.validator"]
+[[path]]
+glob = "compiler/crates/tero_core/src/tests.rs"
+categories = ["ownership-reuse.validator"]
+[[path]]
+glob = "compiler/crates/tero_core/src/lib.rs"
+categories = ["ownership-reuse.core-facts", "ownership-reuse.validator"]
+[[path]]
+glob = "compiler/crates/tero_core/Cargo.toml"
+categories = ["ownership-reuse.core-facts", "ownership-reuse.validator"]
+[[path]]
+glob = "compiler/crates/tero_base/src/calendar.rs"
+categories = ["time.text"]
+[[path]]
+glob = "compiler/crates/tero_base/src/text.rs"
+categories = ["numbers-text.text", "time.text"]
+[[path]]
+glob = "compiler/crates/tero_base/src/text/**"
+categories = ["numbers-text.text", "time.text"]
+[[path]]
+glob = "compiler/crates/tero_base/src/keys.rs"
+categories = ["types.expressions", "constants"]
+[[path]]
+glob = "compiler/crates/tero_base/src/value.rs"
+categories = ["types.expressions", "constants"]
+[[path]]
+glob = "compiler/crates/tero_base/src/diagnostic.rs"
+categories = ["lexer-parser.lexer", "names-modules.project"]
+[[path]]
+glob = "compiler/crates/tero_base/src/source.rs"
+categories = ["lexer-parser.lexer", "names-modules.project"]
+[[path]]
+glob = "compiler/crates/tero_base/src/span.rs"
+categories = ["lexer-parser.lexer"]
+[[path]]
+glob = "compiler/crates/tero_base/src/lib.rs"
+categories = ["lexer-parser.lexer", "types.expressions", "numbers-text.text"]
+[[path]]
+glob = "compiler/crates/tero_base/Cargo.toml"
+categories = ["lexer-parser.lexer", "types.expressions", "numbers-text.text", "time.text"]
+[[path]]
+glob = "compiler/crates/tero_num/src/decimal.rs"
+categories = ["numbers-text.decimal"]
+[[path]]
+glob = "compiler/crates/tero_num/src/decimal/**"
+categories = ["numbers-text.decimal"]
+[[path]]
+glob = "compiler/crates/tero_num/src/text.rs"
+categories = ["numbers-text.text"]
+[[path]]
+glob = "compiler/crates/tero_num/src/text/**"
+categories = ["numbers-text.text"]
+[[path]]
+glob = "compiler/crates/tero_num/src/time.rs"
+categories = ["time.text"]
+[[path]]
+glob = "compiler/crates/tero_num/src/lib.rs"
+categories = ["numbers-text.decimal", "time.text"]
+[[path]]
+glob = "compiler/crates/tero_num/Cargo.toml"
+categories = ["numbers-text.decimal", "time.text"]
+[[path]]
+glob = "compiler/crates/tero_library/src/fields.rs"
+categories = ["time.fields", "library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/internal.rs"
+categories = ["library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/intrinsic.rs"
+categories = ["library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/lib.rs"
+categories = ["library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/prelude/array.tero"
+categories = ["collections-strings.arrays", "library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/prelude/set.tero"
+categories = ["collections-strings.maps-sets", "library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/prelude/map.tero"
+categories = ["collections-strings.maps-sets", "library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/prelude/string.tero"
+categories = ["collections-strings.strings", "library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/prelude/int.tero"
+categories = ["numbers-text.int", "library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/prelude/float.tero"
+categories = ["numbers-text.float", "library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/prelude/decimal.tero"
+categories = ["numbers-text.decimal", "library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/prelude/time.tero"
+categories = ["time.arithmetic", "time.fields", "time.text", "library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/prelude/machines.tero"
+categories = ["machines", "library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/prelude/failures.tero"
+categories = ["failures", "library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/prelude/nonzero.tero"
+categories = ["types.declarations", "library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/prelude/option.tero"
+categories = ["library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/prelude/result.tero"
+categories = ["library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/prelude/core.tero"
+categories = ["library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/host/clock.tero"
+categories = ["tasks-clock.clock", "library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/host/tasks.tero"
+categories = ["tasks-clock.tasks", "library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/host/console.tero"
+categories = ["web-host.emitter", "library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/host/random.tero"
+categories = ["library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/host/http.tero"
+categories = ["library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/host/args.tero"
+categories = ["library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/host/net.tero"
+categories = ["library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/host/fs.tero"
+categories = ["library"]
+[[path]]
+glob = "compiler/crates/tero_library/src/tero/build/build.tero"
+categories = ["names-modules.project", "library"]
+[[path]]
+glob = "compiler/crates/tero_library/Cargo.toml"
+categories = ["library"]
+[[path]]
+glob = "compiler/crates/tero_lower/src/builder.rs"
+categories = ["types.expressions"]
+[[path]]
+glob = "compiler/crates/tero_lower/src/calls.rs"
+categories = ["types.expressions", "failures"]
+[[path]]
+glob = "compiler/crates/tero_lower/src/exprs.rs"
+categories = ["types.expressions", "constants"]
+[[path]]
+glob = "compiler/crates/tero_lower/src/finish.rs"
+categories = ["ownership-reuse.core-facts", "ownership-reuse.validator"]
+[[path]]
+glob = "compiler/crates/tero_lower/src/function.rs"
+categories = ["types.expressions", "ownership-reuse.core-facts"]
+[[path]]
+glob = "compiler/crates/tero_lower/src/program.rs"
+categories = ["types.expressions", "programs"]
+[[path]]
+glob = "compiler/crates/tero_lower/src/state.rs"
+categories = ["types.expressions"]
+[[path]]
+glob = "compiler/crates/tero_lower/src/lib.rs"
+categories = ["types.expressions", "programs"]
+[[path]]
+glob = "compiler/crates/tero_lower/src/closures.rs"
+categories = ["effects-handlers.handlers"]
+[[path]]
+glob = "compiler/crates/tero_lower/src/decision.rs"
+categories = ["matching"]
+[[path]]
+glob = "compiler/crates/tero_lower/src/handlers.rs"
+categories = ["effects-handlers.handlers"]
+[[path]]
+glob = "compiler/crates/tero_lower/src/withs.rs"
+categories = ["effects-handlers.handlers", "failures"]
+[[path]]
+glob = "compiler/crates/tero_lower/src/machines.rs"
+categories = ["machines"]
+[[path]]
+glob = "compiler/crates/tero_lower/src/roots.rs"
+categories = ["types.expressions", "conformance.harness"]
+[[path]]
+glob = "compiler/crates/tero_lower/src/suspension.rs"
+categories = ["tasks-clock.suspension"]
+[[path]]
+glob = "compiler/crates/tero_lower/src/tasks.rs"
+categories = ["tasks-clock.tasks"]
+[[path]]
+glob = "compiler/crates/tero_lower/Cargo.toml"
+categories = ["types.expressions", "matching", "effects-handlers.handlers", "failures", "machines", "tasks-clock.suspension", "tasks-clock.tasks", "ownership-reuse.validator"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/arith.rs"
+categories = ["numbers-text.int"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/closures.rs"
+categories = ["effects-handlers.handlers"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/constants.rs"
+categories = ["constants"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/error.rs"
+categories = ["web-host.emitter"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/failures.rs"
+categories = ["failures"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/frame.rs"
+categories = ["ownership-reuse.frames", "ownership-reuse.reuse-tiers"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/function.rs"
+categories = ["web-host.emitter", "programs"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/handlers.rs"
+categories = ["effects-handlers.handlers"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/handlers/**"
+categories = ["effects-handlers.handlers"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/intrinsics.rs"
+categories = ["numbers-text", "collections-strings", "time"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/intrinsics/**"
+categories = ["numbers-text", "collections-strings", "time"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/layout.rs"
+categories = ["web-host.emitter", "collections-strings.arrays"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/lib.rs"
+categories = ["web-host.emitter", "programs"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/link.rs"
+categories = ["web-host.emitter"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/machines.rs"
+categories = ["machines"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/mappers.rs"
+categories = ["failures", "effects-handlers.handlers"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/module.rs"
+categories = ["web-host.emitter"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/probes.rs"
+categories = ["ownership-reuse.frames"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/program.rs"
+categories = ["web-host.emitter", "programs"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/suspend.rs"
+categories = ["tasks-clock.suspension", "tasks-clock.clock"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/suspend/**"
+categories = ["tasks-clock.suspension", "tasks-clock.clock"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/text.rs"
+categories = ["numbers-text.text", "collections-strings.strings"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/time.rs"
+categories = ["time"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/typefns.rs"
+categories = ["collections-strings.arrays", "types.declarations"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/typefns/**"
+categories = ["collections-strings.arrays", "types.declarations"]
+[[path]]
+glob = "compiler/crates/tero_wasm/src/values.rs"
+categories = ["collections-strings.arrays", "ownership-reuse.frames"]
+[[path]]
+glob = "compiler/crates/tero_wasm/Cargo.toml"
+categories = ["web-host.emitter", "programs"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/decimal.rs"
+categories = ["numbers-text.decimal"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/float.rs"
+categories = ["numbers-text.float"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/int.rs"
+categories = ["numbers-text.int"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/int_text.rs"
+categories = ["numbers-text.text"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/frames.rs"
+categories = ["ownership-reuse.frames"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/machines.rs"
+categories = ["machines"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/map.rs"
+categories = ["collections-strings.maps-sets"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/mappers.rs"
+categories = ["failures", "effects-handlers.handlers"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/ops.rs"
+categories = ["web-host.runtime"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/platform.rs"
+categories = ["web-host.runtime"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/pool.rs"
+categories = ["web-host.runtime"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/run.rs"
+categories = ["web-host.runtime"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/runtime.rs"
+categories = ["web-host.runtime"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/scheduler.rs"
+categories = ["web-host.runtime", "tasks-clock.tasks"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/stack.rs"
+categories = ["web-host.runtime"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/task.rs"
+categories = ["web-host.runtime", "tasks-clock.tasks"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/testing.rs"
+categories = ["web-host.runtime"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/walk.rs"
+categories = ["web-host.runtime"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/lib.rs"
+categories = ["web-host.runtime"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/storage.rs"
+categories = ["collections-strings.arrays", "ownership-reuse.reuse-tiers"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/string.rs"
+categories = ["collections-strings.strings"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/tasks.rs"
+categories = ["tasks-clock.tasks"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/timers.rs"
+categories = ["tasks-clock.tasks", "tasks-clock.clock"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/time.rs"
+categories = ["time"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/time/**"
+categories = ["time"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/time_parse.rs"
+categories = ["time.text"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/wasm.rs"
+categories = ["web-host.runtime"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/wasm_collections.rs"
+categories = ["web-host.runtime", "collections-strings"]
+[[path]]
+glob = "compiler/crates/tero_rt/src/wasm_numbers.rs"
+categories = ["web-host.runtime", "numbers-text"]
+[[path]]
+glob = "compiler/crates/tero_rt/Cargo.toml"
+categories = ["web-host.runtime"]
+[[path]]
+glob = "compiler/web/src/**"
+categories = ["web-host.worker", "web-host.browser"]
+[[path]]
+glob = "spec/reference/00-*.md"
+categories = ["conformance.harness"]
+[[path]]
+glob = "spec/reference/01-*.md"
+categories = ["conformance.harness"]
+[[path]]
+glob = "spec/reference/02-*.md"
+categories = ["conformance.harness"]
+[[path]]
+glob = "spec/reference/A-*.md"
+categories = ["conformance.harness"]
+[[path]]
+glob = "spec/reference/B-*.md"
+categories = ["conformance.harness"]
+[[path]]
+glob = "spec/reference/C-*.md"
+categories = ["conformance.harness"]
+[[path]]
+glob = "spec/reference/D-*.md"
+categories = ["conformance.harness"]
+[[path]]
+glob = "compiler/crates/tero_conformance/**"
+categories = ["conformance.harness", "conformance.chapters"]
