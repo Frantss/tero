@@ -1,0 +1,143 @@
+fails Syntax
+fn marked(ts: Array<Token>, i: Int) -> Node {
+  let intro = token(ts, i);
+  return match intro {
+    "catch" when token(ts, i + 1i) == "\{" => {
+      let body = try block(ts, i + 1i);
+      return node("CatchBlock", i, body.stop, [body]);
+    },
+    "catch" => {
+      let start = try type_args(ts, i + 1i);
+      let call = try named_value(ts, start);
+      return match call.tag == "Call" {
+        true => node("Catch", i, call.stop, [call]),
+        false => fail Syntax.Invalid { rule: "failures.try.marked", index: start },
+      };
+    },
+    _ => {
+      let call = match token(ts, i + 1i) {
+        "catch" => {
+          return try marked(ts, i + 1i);
+        },
+        _ => {
+          return try named_value(ts, i + 1i);
+        },
+      };
+      return match token(ts, call.stop) {
+        _ when call.tag != "Call" and call.tag != "Catch" =>
+          fail Syntax.Invalid { rule: "failures.try.marked", index: i },
+        "else" when token(ts, call.stop + 1i) == "(" => {
+          let otherwise = try lambda(ts, call.stop + 1i);
+          return node("Try", i, otherwise.stop, [call, otherwise]);
+        },
+        _ => node("Try", i, call.stop, [call]),
+      };
+    },
+  };
+}
+
+fails Syntax
+fn handler_start(ts: Array<Token>, i: Int) -> Int {
+  return match token(ts, i + 1i) {
+    "try" => i + 2i,
+    "catch" => fail Syntax.Invalid { rule: "capabilities.with.fails_form", index: i + 1i },
+    _ => i + 1i,
+  };
+}
+
+fails Syntax
+fn install(ts: Array<Token>, i: Int, standalone: Bool) -> Node {
+  let start = try handler_start(ts, i);
+  let call = try named_value(ts, start);
+  let end = match token(ts, call.stop) {
+    "for" => {
+      return try type_ref(ts, call.stop + 1i);
+    },
+    _ => call.stop,
+  };
+  return match token(ts, end) {
+    _ when call.tag != "Call" => fail Syntax.Invalid { rule: "capabilities.with.statement", index: start },
+    ";" when standalone => node("Install", i, end + 1i, call.children),
+    _ => {
+      let body = try block(ts, end);
+      let value = node("With", i, body.stop, Array.append(call.children, body));
+      return match standalone {
+        true => {
+          let stop = try terminator(ts, body.stop);
+          return node("Statement", i, stop, [value]);
+        },
+        false => value,
+      };
+    },
+  };
+}
+
+fails Syntax
+fn effect_decl(ts: Array<Token>, i: Int) -> Node {
+  let brace = try name_end(ts, i + 1i, Kind.PascalName, "capabilities.effect.form");
+  let start = try expect(ts, brace, "\{", "capabilities.effect.form");
+  return try members(ts, i, start, "Effect", []);
+}
+
+fails Syntax
+fn handler_decl(ts: Array<Token>, i: Int, head: Int) -> Node {
+  let open = try name_end(ts, head + 1i, Kind.SnakeName, "capabilities.handler.form");
+  let start = try expect(ts, open, "(", "capabilities.handler.form");
+  let arrow = try parameters(ts, start, ")", "param");
+  return match token(ts, arrow) {
+    "\{" => {
+      return try members(ts, i, arrow + 1i, "HandlerGroup", []);
+    },
+    "->" => {
+      let brace = try type_ref(ts, arrow + 1i);
+      let first = try expect(ts, brace, "\{", "capabilities.handler.form");
+      return try members(ts, i, first, "Handler", []);
+    },
+    _ => fail Syntax.Invalid { rule: "capabilities.handler.form", index: arrow },
+  };
+}
+
+fails Syntax
+fn members(ts: Array<Token>, start: Int, i: Int, tag: String, items: Array<Node>) -> Node {
+  return match token(ts, i) {
+    "<close>" => node(tag, start, i + 1i, items),
+    _ => {
+      let item = try member(ts, i, tag);
+      return try members(ts, start, item.stop, tag, Array.append(items, item));
+    },
+  };
+}
+
+fails Syntax
+fn member(ts: Array<Token>, i: Int, tag: String) -> Node {
+  return match token(ts, i) {
+    _ when tag == "Effect" => {
+      let start = match token(ts, i) {
+        "fails" => {
+          return try annotations(ts, i + 1i);
+        },
+        _ => i,
+      };
+      let end = try signature(ts, start);
+      let stop = try terminator(ts, end);
+      return node("Operation", i, stop, []);
+    },
+    "with" when tag == "HandlerGroup" => {
+      return try install(ts, i, true);
+    },
+    _ when tag == "HandlerGroup" => fail Syntax.Invalid { rule: "capabilities.handler.form", index: i },
+    "cleanup" => {
+      return try block(ts, i + 1i);
+    },
+    "let" => {
+      let setup = try statement(ts, i);
+      return node("Setup", i, setup.stop, setup.children);
+    },
+    _ => {
+      let open = try name_end(ts, i, Kind.SnakeName, "capabilities.handler.form");
+      let start = try expect(ts, open, "(", "capabilities.handler.form");
+      let brace = try parameters(ts, start, ")", "binder");
+      return try block(ts, brace);
+    },
+  };
+}

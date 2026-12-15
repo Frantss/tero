@@ -50,11 +50,15 @@ fails Syntax
 fn prefix(ts: Array<Token>, i: Int) -> Node {
   let text = token(ts, i);
   return match text {
-    "-" | "not" | "try" | "catch" | "fail" => {
+    "try" | "catch" => {
+      return try marked(ts, i);
+    },
+    "with" => {
+      return try install(ts, i, false);
+    },
+    "-" | "not" | "fail" => {
       let child = try binary(ts, i + 1i, 6i);
       let tag = match text {
-        "try" => "Try",
-        "catch" => "Catch",
         "fail" => "Fail",
         _ => "Unary",
       };

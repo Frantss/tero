@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { buildOracle } from "../lexer/oracle.mjs";
@@ -66,3 +67,8 @@ for (const expr of [
 
 test("[matching.match.expression] a bare variant before the arms", () =>
   compare("let result = match kind == Kind.Eof { true => 1i, false => 0i };"));
+
+for (const name of ["hello", "tour_effects", "tour_failures", "tour_matching"]) {
+  test(`[capabilities.handler.form] ${name}`, () =>
+    compare(readFileSync(join(compiler, "programs", name, "app/main.tero"), "utf8")));
+}
