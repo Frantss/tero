@@ -3242,6 +3242,8 @@ No rule says that text which doesn't match Annex A is a compile error. Meanwhile
 
 ### 18. Two rule IDs for one fault: arithmetic across number types
 
+*Closed:* one rule for each fault. 06#3 now cites [expressions.arithmetic.same_type], the most specific rule for an arithmetic operator's operands, and the harness no longer accepts [types.conversion.none] for it.
+
 Rules: [types.conversion.none], [expressions.arithmetic.same_type].
 
 ```tero

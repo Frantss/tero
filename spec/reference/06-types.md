@@ -44,7 +44,7 @@ fn to_dollars(amount: Euros) -> Dollars {
 ```
 
 ```tero
-// Invalid: [types.conversion.none]
+// Invalid: [expressions.arithmetic.same_type]
 fn total(count: Int, price: Decimal) -> Decimal {
   return count * price;
 }
