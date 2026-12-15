@@ -532,7 +532,7 @@ Status: Provisional.
 
 See [memory.defect.definition] and [memory.defect.unhandled].
 
-[failures.defect.list] **Provisional.** The run-time conditions that are defects are: an Int or Decimal operation that overflows, a division by zero, a stack that runs out ([functions.recursion.stack]), a program that waits for ever ([host.run.stalled]), a duration with calendar units where an exact one is needed ([host.clock.exact_duration]), a limit below 1 ([tasks.limit.below_one]), and NaN or infinity reaching text. Chapter 15 lists the rest.
+[failures.defect.list] **Provisional.** The run-time conditions that are defects are: an Int or Decimal operation that overflows, a division by zero, a stack that runs out ([functions.recursion.stack]), a program that waits for ever ([host.run.stalled]), a duration with calendar units where an exact one is needed ([host.clock.exact_duration]), a limit below 1 ([tasks.limit.below_one]), NaN or infinity reaching text, and a call to `Never.unreachable` ([memory.defect.explicit]). Chapter 15 lists the rest.
 
 ```tero
 // Valid

@@ -2793,7 +2793,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [failures.union.fail] | A | Provisional: `fail` of a union value adds every member to the failures of the function. |
 | [failures.generic.union] | A | Provisional: a union or Never filling a failure type parameter is a compile error at the use. |
 | [failures.generic.report] | A | Provisional: reported at the use, naming the type given for `E`. |
-| [failures.defect.list] | O | Only the defects that rules name exist. |
+| [failures.defect.list] | A | Provisional: includes [memory.defect.explicit]. |
 | [machines.decl.generic] | A | Provisional: type parameters on a machine are a compile error (parser). |
 | [machines.initial.unit] | A | Provisional: an `initial` block, or a parameter list, on a machine whose context is `Unit` is a compile error with this rule. |
 | [machines.state.unreachable] | A | Provisional: a state that no walk from the start state through `on`, `after` and work-arm targets reaches is a compile error at the state, naming it; one walk visits each state and target once. |
@@ -2818,7 +2818,7 @@ Current harvest: 214 Valid, 212 Invalid, 19 unmarked; 97 pass, 312 fail, 17 excl
 | [memory.machine.free] | A | Provisional: a final machine's region is freed when its `run()` region ends (about 570 bytes kept for each ended machine until then). |
 | [memory.defect.proven] | N | No diagnostic; the defect happens at run time. |
 | [memory.defect.report] | O | The playground shows the rule ID and the source position (question 15). |
-| [memory.defect.explicit] | — | No such form exists. |
+| [memory.defect.explicit] | A | Provisional: `Never.unreachable` stops with its rule, reason and call site. Constant evaluation reports [bindings.constant.compile_time]. |
 | [host.clock.not_positive] | A | Provisional: `Clock.wait` of zero or less yields once (the task goes to the back of the ready queue) and reads no clock. |
 | [host.wasm] | R | Provisional: a WebAssembly host provides `Console`, `Clock` and `Tasks`. Every other `native_*` handler is a compile error under this rule. |
 | [host.defect.response] | — | Not reached: no server. |

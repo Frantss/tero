@@ -193,7 +193,7 @@ See [expressions.arithmetic.float], [types.decimal.precision] and [expressions.a
 
 See [capabilities.cleanup.defect].
 
-[memory.defect.explicit] **Open.** Whether a program has a form to stop itself with a defect, for a state it knows is impossible.
+[memory.defect.explicit] **Provisional.** A program may call `Never.unreachable(reason: String) -> Never` to mark a state it knows is impossible. Evaluating the call is a defect. The call does not return. An implementation must stop the program and report this rule, the exact value of `reason` and the source position of the call. If the implementation evaluates the call in a constant, it's a compile error ([bindings.constant.compile_time]).
 
 ```tero
 // Valid

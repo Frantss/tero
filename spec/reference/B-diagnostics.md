@@ -4,7 +4,7 @@ Status: Draft.
 
 This annex will catalogue the diagnostics of an implementation. Each diagnostic is keyed by the ID of the rule it reports ([notation.rule.id]). For each rule, the catalogue will give the message, the source span to mark and a suggested fix. That part isn't written yet.
 
-The tables below list the 464 rules that a program can break, so that each one gets a diagnostic: 428 compile errors and 36 defects at run time. By status, 255 are Approved, 132 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
+The tables below list the 465 rules that a program can break, so that each one gets a diagnostic: 428 compile errors and 37 defects at run time. By status, 255 are Approved, 133 Provisional and 77 Draft. Rules with status Open or On hold aren't listed, because they bind nothing yet. Draft rules are listed, because an implementation may follow them.
 
 The Meaning column is a summary. The rule text in its chapter is normative.
 
@@ -479,6 +479,7 @@ The Meaning column is a summary. The rule text in its chapter is normative.
 | [memory.defect.definition] | Approved | defect | Integer overflow, running out of memory and running out of stack are run-time defects |
 | [memory.defect.overflow] | Approved | defect | Int operations (+, -, *, /, unary -) must not produce a result outside the 64-bit signed range, or it is a run-time defect |
 | [memory.defect.memory] | Approved | defect | Running out of memory is a run-time defect |
+| [memory.defect.explicit] | Provisional | defect | Evaluating `Never.unreachable(reason)` stops the program with the supplied reason and the call's source position |
 
 ## Chapter 16. Host interface
 
