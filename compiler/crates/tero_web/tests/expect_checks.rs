@@ -321,6 +321,135 @@ fn main() -> ExitCode {
 }
 
 #[test]
+fn the_equality_checks_on_a_sum_without_fields_write_its_variants_and_pass_when_they_match() {
+    let main = with_report(
+        r#"type Stage =
+  | NotDue
+  | Gentle
+  | Firm;
+
+type Level = brand Stage;
+
+fn Stage.for_days(days: Int) -> Stage {
+  return match days {
+    ..=0i => Stage.NotDue,
+    1i..=14i => Stage.Gentle,
+    15i.. => Stage.Firm,
+  };
+}
+
+needs Console
+fn through_helper(actual: Level, expected: Level) -> Unit {
+  report("helper", catch Expect.equal(actual, expected));
+}
+
+fn compare<T>(actual: T, expected: T) -> Result<Unit, ExpectFailure> {
+  return catch Expect.equal(actual, expected);
+}
+
+fn differ<T>(actual: T, expected: T) -> Result<Unit, ExpectFailure> {
+  return catch Expect.not_equal(actual, expected);
+}
+
+fn differ_again<T>(actual: T, expected: T) -> Result<Unit, ExpectFailure> {
+  return differ(actual, expected);
+}
+
+fn main() -> ExitCode {
+  with native_console();
+  report("new invoice", catch Expect.equal(Stage.for_days(0i), Stage.NotDue));
+  report("late invoice", catch Expect.equal(Stage.for_days(14i), Stage.Firm));
+  report("swapped", catch Expect.equal(Stage.Firm, Stage.for_days(14i)));
+  report("same", catch Expect.equal(Stage.Gentle, Stage.Gentle));
+  report("generic", compare(Stage.NotDue, Stage.Firm));
+  report("not equal different", catch Expect.not_equal(Stage.for_days(0i), Stage.Firm));
+  report("not equal same", catch Expect.not_equal(Stage.for_days(20i), Stage.Firm));
+  report("not equal generic", differ_again(Stage.Gentle, Stage.Gentle));
+  report("brand", catch Expect.equal(Level { value: Stage.Gentle }, Level { value: Stage.Firm }));
+  report("brand same", catch Expect.equal(Level { value: Stage.Gentle }, Level { value: Stage.Gentle }));
+  report("brand not equal", catch Expect.not_equal(Level { value: Stage.Firm }, Level { value: Stage.Firm }));
+  through_helper(Level { value: Stage.NotDue }, Level { value: Stage.Gentle });
+  return ExitCode.Success;
+}
+"#,
+    );
+    let run = run_source("expect-equal-sum", &main);
+    assert_eq!(
+        run.stdout,
+        lines(&[
+            "new invoice: pass",
+            "late invoice: path=<> expected=<Stage.Firm> actual=<Stage.Gentle>",
+            "swapped: path=<> expected=<Stage.Gentle> actual=<Stage.Firm>",
+            "same: pass",
+            "generic: path=<> expected=<Stage.Firm> actual=<Stage.NotDue>",
+            "not equal different: pass",
+            "not equal same: path=<> expected=<Stage.Firm> actual=<Stage.Firm>",
+            "not equal generic: path=<> expected=<Stage.Gentle> actual=<Stage.Gentle>",
+            "brand: path=<> expected=<Level { value: Stage.Firm }> actual=<Level { value: Stage.Gentle }>",
+            "brand same: pass",
+            "brand not equal: path=<> expected=<Level { value: Stage.Firm }> actual=<Level { value: Stage.Firm }>",
+            "helper: path=<> expected=<Level { value: Stage.Gentle }> actual=<Level { value: Stage.NotDue }>",
+        ])
+    );
+    assert_eq!(run.end, exit_line(0));
+}
+
+#[test]
+fn a_sum_with_a_field_in_any_variant_is_refused_at_the_equality_checks() {
+    for (name, declarations, call, feature) in [
+        (
+            "option",
+            "",
+            "Expect.equal(Option.Some { value: 1i }, Option.Some { value: 2i })",
+            "Expect.equal",
+        ),
+        (
+            "not_equal option",
+            "",
+            "Expect.not_equal(Option.Some { value: 1i }, Option.Some { value: 2i })",
+            "Expect.not_equal",
+        ),
+        (
+            "payload sum",
+            "type Shape =\n  | Dot\n  | Disc { radius: Int };",
+            "Expect.equal(Shape.Dot, Shape.Disc { radius: 1i })",
+            "Expect.equal",
+        ),
+        (
+            "not_equal payload sum",
+            "type Shape =\n  | Dot\n  | Disc { radius: Int };",
+            "Expect.not_equal(Shape.Dot, Shape.Disc { radius: 1i })",
+            "Expect.not_equal",
+        ),
+        (
+            "brand of payload sum",
+            "type Shape =\n  | Dot\n  | Disc { radius: Int };\ntype Wrapped = brand Shape;",
+            "Expect.equal(Wrapped { value: Shape.Dot }, Wrapped { value: Shape.Dot })",
+            "Expect.equal",
+        ),
+    ] {
+        let main = format!(
+            "from \"@tero/test\" import {{ Expect, ExpectFailure }};\n{declarations}\nfails ExpectFailure\nfn main() -> ExitCode {{\n  try {call};\n  return ExitCode.Success;\n}}\n"
+        );
+        let lines_before = declarations.matches('\n').count();
+        let diagnostics = diagnostics(&project(&main));
+        assert!(
+            diagnostics.contains(&format!(
+                "{feature} on a type other than Int, Bool, String, Unit, the time types and sums without fields"
+            )),
+            "{name}: {diagnostics}"
+        );
+        assert!(
+            diagnostics.contains(&format!(
+                r#""start":{{"line":{},"column":7"#,
+                5 + lines_before
+            )),
+            "{name}: {diagnostics}"
+        );
+    }
+}
+
+#[test]
 fn a_brand_of_a_type_without_a_lowering_is_refused_at_its_call_like_the_type_itself() {
     for (name, declarations, call) in [
         (
@@ -340,7 +469,7 @@ fn a_brand_of_a_type_without_a_lowering_is_refused_at_its_call_like_the_type_its
         let diagnostics = diagnostics(&project(&main));
         assert!(
             diagnostics.contains(
-                "Expect.equal on a type other than Int, Bool, String, Unit and the time types"
+                "Expect.equal on a type other than Int, Bool, String, Unit, the time types and sums without fields"
             ),
             "{name}: {diagnostics}"
         );
@@ -363,7 +492,7 @@ fn a_check_on_a_type_that_has_no_lowering_yet_is_refused_at_its_call() {
         let diagnostics = diagnostics(&project(&main));
         assert!(
             diagnostics.contains(
-                "Expect.equal on a type other than Int, Bool, String, Unit and the time types"
+                "Expect.equal on a type other than Int, Bool, String, Unit, the time types and sums without fields"
             ),
             "{name}: {diagnostics}"
         );
@@ -852,19 +981,19 @@ fn the_other_checks_on_a_type_without_a_lowering_are_refused_at_their_call() {
             "not_equal float",
             "",
             "Expect.not_equal(1.5f, 2.5f)",
-            "Expect.not_equal on a type other than Int, Bool, String, Unit and the time types",
+            "Expect.not_equal on a type other than Int, Bool, String, Unit, the time types and sums without fields",
         ),
         (
             "not_equal array",
             "",
             "Expect.not_equal([1i], [2i])",
-            "Expect.not_equal on a type other than Int, Bool, String, Unit and the time types",
+            "Expect.not_equal on a type other than Int, Bool, String, Unit, the time types and sums without fields",
         ),
         (
             "not_equal brand of float",
             "type Ratio = brand Float;",
             "Expect.not_equal(Ratio { value: 1.5f }, Ratio { value: 2.5f })",
-            "Expect.not_equal on a type other than Int, Bool, String, Unit and the time types",
+            "Expect.not_equal on a type other than Int, Bool, String, Unit, the time types and sums without fields",
         ),
         (
             "at_most float",

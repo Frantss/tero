@@ -28,10 +28,10 @@ impl Check {
     fn unsupported_type(self) -> &'static str {
         match self {
             Check::Equal => {
-                "Expect.equal on a type other than Int, Bool, String, Unit and the time types"
+                "Expect.equal on a type other than Int, Bool, String, Unit, the time types and sums without fields"
             }
             Check::NotEqual => {
-                "Expect.not_equal on a type other than Int, Bool, String, Unit and the time types"
+                "Expect.not_equal on a type other than Int, Bool, String, Unit, the time types and sums without fields"
             }
             Check::AtMost => {
                 "Expect.at_most on a type other than Int, String and the ordered time types"
@@ -44,14 +44,17 @@ impl Check {
 
     fn accepts(self, kind: &TypeKind) -> bool {
         match self {
-            Check::Equal | Check::NotEqual => matches!(
-                kind,
+            Check::Equal | Check::NotEqual => match kind {
                 TypeKind::Int
-                    | TypeKind::Bool
-                    | TypeKind::String
-                    | TypeKind::Unit
-                    | TypeKind::Time(_)
-            ),
+                | TypeKind::Bool
+                | TypeKind::String
+                | TypeKind::Unit
+                | TypeKind::Time(_) => true,
+                TypeKind::Sum { variants } => {
+                    variants.iter().all(|variant| variant.fields.is_empty())
+                }
+                _ => false,
+            },
             Check::AtMost | Check::AtLeast => match kind {
                 TypeKind::Int | TypeKind::String => true,
                 TypeKind::Time(time) => !matches!(time, TimeKind::MonthDay | TimeKind::TimeZone),

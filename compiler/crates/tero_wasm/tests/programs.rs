@@ -655,12 +655,12 @@ fn a_comparison_check_of_a_type_without_a_lowering_is_reported_with_its_span() {
         (
             Check::ExpectEqual,
             OPTION_STRING,
-            "Expect.equal on a type other than Int, Bool, String, Unit and the time types",
+            "Expect.equal on a type other than Int, Bool, String, Unit, the time types and sums without fields",
         ),
         (
             Check::ExpectNotEqual,
             OPTION_STRING,
-            "Expect.not_equal on a type other than Int, Bool, String, Unit and the time types",
+            "Expect.not_equal on a type other than Int, Bool, String, Unit, the time types and sums without fields",
         ),
         (
             Check::ExpectAtMost,
