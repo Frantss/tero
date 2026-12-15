@@ -99,6 +99,17 @@ fn bodies(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Vec<(DefId, BTreeSet<TyId
                 );
                 facts.push((def, fails));
             }
+            Item::Test(test) => {
+                let mut walker = Walker::new(ctx, diagnostics, Boundary::Body, def);
+                walker.test_body(&test.body);
+                let fails = walker
+                    .take_outcome()
+                    .sites
+                    .iter()
+                    .map(|site| site.ty)
+                    .collect();
+                facts.push((def, fails));
+            }
             _ => {}
         }
     }

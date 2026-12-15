@@ -431,3 +431,55 @@ fn nothing_is_reported_about_calls_the_type_checker_left_out() {
     );
     crate::capabilities::oracle::expect(found, &[]);
 }
+
+const TEST_IMPORT: &str = "from \"@tero/test\" import { Expect, ExpectFailure };\n\n";
+const BROKEN: &str = "type Broken =\n  | Broken;\n\nfails Broken\nfn explode() -> Unit {\n  fail Broken.Broken;\n}\n\n";
+
+fn test_body_failures(source: &str) -> (Vec<String>, usize) {
+    let mut fixture = crate::capabilities::oracle::Fixture::new(&[(
+        "app/example_test.tero",
+        &format!("{TEST_IMPORT}{BROKEN}{source}"),
+    )]);
+    let found = fixture.run(&[crate::failures::check]);
+    let rules = found.into_iter().map(|found| found.rule).collect();
+    let test = fixture.def_id("subject");
+    (rules, fixture.typed.bodies[&test].fails.len())
+}
+
+#[test]
+fn a_test_records_every_failure_its_body_can_end_with() {
+    assert_eq!(
+        test_body_failures("test \"subject\" {\n  try Expect.equal(1i, 1i);\n}\n"),
+        (Vec::new(), 1)
+    );
+    assert_eq!(
+        test_body_failures(
+            "test \"subject\" {\n  try Expect.equal(1i, 1i);\n  try explode();\n  try Expect.equal(2i, 2i);\n}\n"
+        ),
+        (Vec::new(), 2)
+    );
+}
+
+#[test]
+fn a_test_that_cannot_fail_records_no_failure() {
+    assert_eq!(
+        test_body_failures("test \"subject\" {\n  let _ = 1i;\n}\n"),
+        (Vec::new(), 0)
+    );
+}
+
+#[test]
+fn a_failure_a_test_catches_is_not_recorded() {
+    assert_eq!(
+        test_body_failures("test \"subject\" {\n  let _ = catch explode();\n}\n"),
+        (Vec::new(), 0)
+    );
+}
+
+#[test]
+fn a_call_in_a_test_that_can_fail_must_be_marked() {
+    assert_eq!(
+        test_body_failures("test \"subject\" {\n  Expect.equal(1i, 1i);\n}\n"),
+        (vec![MARKED.to_string()], 1)
+    );
+}

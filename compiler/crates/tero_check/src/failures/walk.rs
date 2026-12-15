@@ -1,4 +1,4 @@
-use tero_ast::{Block, Body, Expr, ExprKind, LetStmt, Stmt, WithClause};
+use tero_ast::{Block, Body, Expr, ExprKind, LetStmt, Stmt, TestBody, TestStmt, WithClause};
 use tero_base::{Diagnostic, Diagnostics, Span};
 use tero_resolve::DefId;
 use tero_types::{CallInfo, CallTarget, Ty, TyId};
@@ -77,6 +77,14 @@ impl<'c, 'a> Walker<'c, 'a> {
     pub fn block(&mut self, block: &Block) {
         for stmt in &block.statements {
             self.statement(stmt);
+        }
+    }
+
+    pub fn test_body(&mut self, body: &TestBody) {
+        for statement in &body.statements {
+            if let TestStmt::Stmt(stmt) = statement {
+                self.statement(stmt);
+            }
         }
     }
 
