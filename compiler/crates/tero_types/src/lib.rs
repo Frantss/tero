@@ -250,6 +250,7 @@ pub enum CatchError {
 pub struct BodyFacts {
     pub uses: BTreeSet<CapRef>,
     pub fails: BTreeSet<TyId>,
+    pub cases: Vec<BTreeSet<TyId>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

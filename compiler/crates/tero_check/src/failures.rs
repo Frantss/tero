@@ -21,12 +21,16 @@ pub(crate) fn check(input: &CheckInput, typed: &mut TypedProgram, diagnostics: &
         lines::operation_lines(&ctx, diagnostics);
         facts
     };
-    for (def, fails) in facts {
-        typed.bodies.entry(def).or_default().fails = fails;
+    for (def, fails, cases) in facts {
+        let body = typed.bodies.entry(def).or_default();
+        body.fails = fails;
+        body.cases = cases;
     }
 }
 
-fn bodies(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Vec<(DefId, BTreeSet<TyId>)> {
+type Failures = (DefId, BTreeSet<TyId>, Vec<BTreeSet<TyId>>);
+
+fn bodies(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Vec<Failures> {
     let mut facts = Vec::new();
     for site in ctx.sites() {
         let Some(def) = site.def else { continue };
@@ -49,7 +53,7 @@ fn bodies(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Vec<(DefId, BTreeSet<TyId
                     &outcome,
                     diagnostics,
                 );
-                facts.push((def, fails));
+                facts.push((def, fails, Vec::new()));
             }
             Item::Handler(handler) => {
                 let Some(body) = &handler.body else { continue };
@@ -66,7 +70,7 @@ fn bodies(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Vec<(DefId, BTreeSet<TyId
                     &outcome,
                     diagnostics,
                 );
-                facts.push((def, fails));
+                facts.push((def, fails, Vec::new()));
                 let effect = ctx.resolved_def(handler.capability.id);
                 for operation in &body.operations {
                     let mut walker = Walker::new(ctx, diagnostics, Boundary::Body, def);
@@ -97,18 +101,20 @@ fn bodies(ctx: &Ctx, diagnostics: &mut Diagnostics) -> Vec<(DefId, BTreeSet<TyId
                     &outcome,
                     diagnostics,
                 );
-                facts.push((def, fails));
+                facts.push((def, fails, Vec::new()));
             }
             Item::Test(test) => {
                 let fails = test_body_failures(ctx, diagnostics, def, &test.body);
-                facts.push((def, fails));
+                facts.push((def, fails, Vec::new()));
             }
             Item::Suite(suite) => {
-                let mut fails = BTreeSet::new();
-                for case in &suite.cases {
-                    fails.extend(test_body_failures(ctx, diagnostics, def, &case.body));
-                }
-                facts.push((def, fails));
+                let cases: Vec<BTreeSet<TyId>> = suite
+                    .cases
+                    .iter()
+                    .map(|case| test_body_failures(ctx, diagnostics, def, &case.body))
+                    .collect();
+                let fails = cases.iter().flatten().copied().collect();
+                facts.push((def, fails, cases));
             }
             _ => {}
         }

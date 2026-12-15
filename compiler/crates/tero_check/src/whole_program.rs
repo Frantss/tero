@@ -462,7 +462,7 @@ impl Checker<'_> {
         }
         if matches!(self.input.mode, BuildMode::Tests { .. }) {
             for def in &self.resolved.defs {
-                if def.kind == DefKind::Test {
+                if matches!(def.kind, DefKind::Test | DefKind::Suite) {
                     roots.push(def.id);
                 }
             }
@@ -596,7 +596,11 @@ impl Checker<'_> {
         };
         if !matches!(
             item,
-            Item::Function(_) | Item::Handler(_) | Item::HandlerGroup(_) | Item::Test(_)
+            Item::Function(_)
+                | Item::Handler(_)
+                | Item::HandlerGroup(_)
+                | Item::Test(_)
+                | Item::Suite(_)
         ) {
             return;
         }

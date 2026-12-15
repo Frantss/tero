@@ -251,6 +251,7 @@ impl<'c, 'a> Collector<'c, 'a> {
                     BodyFacts {
                         uses: frame.uses,
                         fails: BTreeSet::new(),
+                        cases: Vec::new(),
                     },
                 ));
             }

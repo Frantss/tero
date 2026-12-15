@@ -278,3 +278,59 @@ fn a_check_in_a_suite_case_records_its_argument_failures_for_the_suite() {
     assert_eq!(outcome.rules, Vec::<String>::new());
     assert_eq!(body_failures(&outcome, "Subject"), 1);
 }
+
+fn case_failures(outcome: &Outcome, name: &str) -> Vec<usize> {
+    let (_, def) = outcome
+        .defs
+        .iter()
+        .find(|(found, _)| found == name)
+        .unwrap_or_else(|| panic!("no definition is named {name}"));
+    outcome.typed.bodies[def]
+        .cases
+        .iter()
+        .map(|failures| failures.len())
+        .collect()
+}
+
+#[test]
+fn a_suite_records_the_failures_of_each_case_apart_in_case_order() {
+    let outcome = failing(
+        "suite Subject {\n  \"first\" {\n    try Expect.equal(1i, 1i);\n  }\n  \"second\" {\n    try Expect.equal(2i, 2i);\n    try explode();\n  }\n  \"third\" {\n    try Expect.equal(3i, 3i);\n    let _ = catch explode();\n  }\n}\n",
+    );
+    assert_eq!(outcome.rules, Vec::<String>::new());
+    assert_eq!(case_failures(&outcome, "Subject"), [1, 2, 1]);
+    assert_eq!(body_failures(&outcome, "Subject"), 2);
+}
+
+fn reaches(outcome: &Outcome, name: &str) -> bool {
+    let (_, def) = outcome
+        .defs
+        .iter()
+        .find(|(found, _)| found == name)
+        .unwrap_or_else(|| panic!("no definition is named {name}"));
+    outcome
+        .typed
+        .reachable
+        .iter()
+        .any(|instance| instance.def == *def)
+}
+
+#[test]
+fn a_helper_called_only_from_a_suite_case_or_a_check_argument_is_reachable() {
+    let outcome = check_tests(
+        "fn from_case() -> Int {\n  return 1i;\n}\n\nfn from_argument() -> Int {\n  return 2i;\n}\n\nfn from_nowhere() -> Int {\n  return 3i;\n}\n\nsuite Outer {\n  \"calls\" {\n    try Expect.equal(from_case(), 1i);\n  }\n}\n\ntest \"checks\" {\n  check Stages(from_argument(), \"two\");\n}\n",
+    );
+    assert_eq!(outcome.rules, Vec::<String>::new());
+    assert!(reaches(&outcome, "from_case"));
+    assert!(reaches(&outcome, "from_argument"));
+    assert!(!reaches(&outcome, "from_nowhere"));
+}
+
+#[test]
+fn a_helper_called_from_a_suite_that_no_test_checks_is_still_reachable() {
+    let outcome = check_tests(
+        "fn from_unchecked() -> Int {\n  return 1i;\n}\n\nsuite Alone {\n  \"calls\" {\n    try Expect.equal(from_unchecked(), 1i);\n  }\n}\n",
+    );
+    assert_eq!(outcome.rules, Vec::<String>::new());
+    assert!(reaches(&outcome, "from_unchecked"));
+}
