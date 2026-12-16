@@ -656,6 +656,8 @@ const EXPECT_CHECKS: [(&str, IntrinsicFunction); 10] = [
     ("none", IntrinsicFunction::ExpectNone),
 ];
 
+const EXPECT_ROUTINES: [&str; 2] = ["every", "some"];
+
 fn expect_user(body: &str) -> Compiled {
     app(&format!("{EXPECT_IMPORT}{body}"))
 }
@@ -666,7 +668,8 @@ fn the_test_module_exports_expect_and_its_failure_type_in_source() {
 }
 
 #[test]
-fn every_check_of_the_test_module_is_a_catalogued_intrinsic_of_the_expect_namespace_in_source() {
+fn ten_checks_of_the_expect_namespace_are_catalogued_intrinsics_and_every_and_some_are_tero_routines_in_source()
+ {
     let compiled =
         expect_user("fails ExpectFailure\nfn one() -> Unit {\n  try Expect.equal(1i, 1i);\n}");
     compiled.clean();
@@ -680,12 +683,19 @@ fn every_check_of_the_test_module_is_a_catalogued_intrinsic_of_the_expect_namesp
         })
         .map(|def| (def.name.as_str(), def.intrinsic))
         .collect();
-    assert_eq!(namespaced.len(), EXPECT_CHECKS.len(), "{namespaced:?}");
+    assert_eq!(
+        namespaced.len(),
+        EXPECT_CHECKS.len() + EXPECT_ROUTINES.len(),
+        "{namespaced:?}"
+    );
     for (name, function) in EXPECT_CHECKS {
         assert!(
             namespaced.contains(&(name, Some(Intrinsic::Function(function)))),
             "{name}"
         );
+    }
+    for name in EXPECT_ROUTINES {
+        assert!(namespaced.contains(&(name, None)), "{name}");
     }
 }
 
