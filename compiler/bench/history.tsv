@@ -611,3 +611,108 @@ cfcbb9e	2026-12-15	wasm bytes tero_rt	184770
 6b59cc90	2026-12-16	compile 2 MB source	2097645	241.09	
 6b59cc90	2026-12-16	wasm bytes tero_web	2096071		
 6b59cc90	2026-12-16	wasm bytes tero_rt	184770		
+0dbc9bde	2026-12-16	Int sum	10000	0.01	0
+0dbc9bde	2026-12-16	Int sum	100000	0.09	0
+0dbc9bde	2026-12-16	Int sum	1000000	0.97	0
+0dbc9bde	2026-12-16	Array<Int> append	10000	0.13	2
+0dbc9bde	2026-12-16	Array<Int> append	100000	1.25	16
+0dbc9bde	2026-12-16	Array<Int> append	1000000	11.89	128
+0dbc9bde	2026-12-16	Array.map Int to Int	10000	0.15	2
+0dbc9bde	2026-12-16	Array.map Int to Int	100000	1.28	14
+0dbc9bde	2026-12-16	Array.map Int to Int	1000000	14.61	194
+0dbc9bde	2026-12-16	Array.filter Int	10000	0.09	1
+0dbc9bde	2026-12-16	Array.filter Int	100000	0.86	8
+0dbc9bde	2026-12-16	Array.filter Int	1000000	9.10	64
+0dbc9bde	2026-12-16	Array.map Int to record	10000	0.38	4
+0dbc9bde	2026-12-16	Array.map Int to record	100000	3.76	49
+0dbc9bde	2026-12-16	Array.map Int to record	1000000	119.57	389
+0dbc9bde	2026-12-16	Array.sort Int	10000	1.66	2
+0dbc9bde	2026-12-16	Array.sort Int	100000	19.18	13
+0dbc9bde	2026-12-16	Array.sort Int	1000000	213.90	123
+0dbc9bde	2026-12-16	Array<Point> append	10000	0.32	4
+0dbc9bde	2026-12-16	Array<Point> append	100000	3.08	49
+0dbc9bde	2026-12-16	Array<Point> append	1000000	31.78	437
+0dbc9bde	2026-12-16	string by interpolation	10000	0.15	1
+0dbc9bde	2026-12-16	string by interpolation	100000	1.54	4
+0dbc9bde	2026-12-16	string by interpolation	1000000	15.96	32
+0dbc9bde	2026-12-16	Map<Int, Int> insert	10000	0.54	5
+0dbc9bde	2026-12-16	Map<Int, Int> insert	100000	6.69	72
+0dbc9bde	2026-12-16	Map<Int, Int> insert	1000000	90.54	576
+0dbc9bde	2026-12-16	record fold	10000	0.02	1
+0dbc9bde	2026-12-16	record fold	100000	0.20	1
+0dbc9bde	2026-12-16	record fold	1000000	1.99	1
+0dbc9bde	2026-12-16	record of Array<String> with history	10000	2.65	4
+0dbc9bde	2026-12-16	record of Array<String> with history	100000	39.52	37
+0dbc9bde	2026-12-16	record of Array<String> with history	1000000	603.73	368
+0dbc9bde	2026-12-16	G<String> list	10000	0.92	7
+0dbc9bde	2026-12-16	G<String> list	100000	9.29	62
+0dbc9bde	2026-12-16	G<String> list	1000000	103.34	611
+0dbc9bde	2026-12-16	list with the recursive field first	10000	0.33	4
+0dbc9bde	2026-12-16	list with the recursive field first	100000	3.27	37
+0dbc9bde	2026-12-16	list with the recursive field first	1000000	35.83	367
+0dbc9bde	2026-12-16	tree	10000	0.94	8
+0dbc9bde	2026-12-16	tree	100000	9.70	74
+0dbc9bde	2026-12-16	tree	1000000	105.36	733
+0dbc9bde	2026-12-16	deep list copy	10000	0.00	1
+0dbc9bde	2026-12-16	deep list copy	100000	0.00	1
+0dbc9bde	2026-12-16	deep list copy	1000000	0.00	1
+0dbc9bde	2026-12-16	deep list equality	10000	0.23	0
+0dbc9bde	2026-12-16	deep list equality	100000	2.30	0
+0dbc9bde	2026-12-16	deep list equality	1000000	25.90	0
+0dbc9bde	2026-12-16	suspension sum	1000	0.41	0
+0dbc9bde	2026-12-16	suspension sum	10000	3.45	0
+0dbc9bde	2026-12-16	suspension sum	100000	34.21	0
+0dbc9bde	2026-12-16	timers	1000	0.65	18
+0dbc9bde	2026-12-16	timers	10000	6.77	180
+0dbc9bde	2026-12-16	timers	100000	85.40	1795
+0dbc9bde	2026-12-16	tasks	1000	0.63	1
+0dbc9bde	2026-12-16	tasks	5000	2.98	3
+0dbc9bde	2026-12-16	tasks	10000	14.69	4
+0dbc9bde	2026-12-16	machines	1000	0.33	0
+0dbc9bde	2026-12-16	machines	10000	3.23	0
+0dbc9bde	2026-12-16	machines	100000	32.41	0
+0dbc9bde	2026-12-16	compile greeter	773	5.60	
+0dbc9bde	2026-12-16	module bytes greeter	4620		
+0dbc9bde	2026-12-16	compile hello	564	3.94	
+0dbc9bde	2026-12-16	module bytes hello	1249		
+0dbc9bde	2026-12-16	compile refunds	1312	3.77	
+0dbc9bde	2026-12-16	module bytes refunds	7573		
+0dbc9bde	2026-12-16	compile stage_tests	1145	3.29	
+0dbc9bde	2026-12-16	module bytes stage_tests	3567		
+0dbc9bde	2026-12-16	compile stages	1080	3.26	
+0dbc9bde	2026-12-16	module bytes stages	9552		
+0dbc9bde	2026-12-16	compile tour_brands	1417	3.11	
+0dbc9bde	2026-12-16	module bytes tour_brands	5909		
+0dbc9bde	2026-12-16	compile tour_clock	693	3.02	
+0dbc9bde	2026-12-16	module bytes tour_clock	4380		
+0dbc9bde	2026-12-16	compile tour_collections	1602	3.59	
+0dbc9bde	2026-12-16	module bytes tour_collections	20439		
+0dbc9bde	2026-12-16	compile tour_defect_exit_code	540	2.94	
+0dbc9bde	2026-12-16	module bytes tour_defect_exit_code	1243		
+0dbc9bde	2026-12-16	compile tour_defect_overflow	841	3.00	
+0dbc9bde	2026-12-16	module bytes tour_defect_overflow	3155		
+0dbc9bde	2026-12-16	compile tour_effects	1954	3.33	
+0dbc9bde	2026-12-16	module bytes tour_effects	14946		
+0dbc9bde	2026-12-16	compile tour_failure_exit	851	3.01	
+0dbc9bde	2026-12-16	module bytes tour_failure_exit	4565		
+0dbc9bde	2026-12-16	compile tour_failures	2844	3.48	
+0dbc9bde	2026-12-16	module bytes tour_failures	16023		
+0dbc9bde	2026-12-16	compile tour_functions	2105	4.01	
+0dbc9bde	2026-12-16	module bytes tour_functions	38667		
+0dbc9bde	2026-12-16	compile tour_generics	1867	3.29	
+0dbc9bde	2026-12-16	module bytes tour_generics	11689		
+0dbc9bde	2026-12-16	compile tour_matching	2312	3.37	
+0dbc9bde	2026-12-16	module bytes tour_matching	11812		
+0dbc9bde	2026-12-16	compile tour_numbers	1089	3.05	
+0dbc9bde	2026-12-16	module bytes tour_numbers	4998		
+0dbc9bde	2026-12-16	compile tour_records	1410	3.07	
+0dbc9bde	2026-12-16	module bytes tour_records	6688		
+0dbc9bde	2026-12-16	compile tour_recursion	917	3.02	
+0dbc9bde	2026-12-16	module bytes tour_recursion	3639		
+0dbc9bde	2026-12-16	compile tour_tasks	1307	3.37	
+0dbc9bde	2026-12-16	module bytes tour_tasks	14501		
+0dbc9bde	2026-12-16	compile tour_unicode	1264	3.11	
+0dbc9bde	2026-12-16	module bytes tour_unicode	7222		
+0dbc9bde	2026-12-16	compile 2 MB source	2097645	244.11	
+0dbc9bde	2026-12-16	wasm bytes tero_web	2096071		
+0dbc9bde	2026-12-16	wasm bytes tero_rt	184923		
