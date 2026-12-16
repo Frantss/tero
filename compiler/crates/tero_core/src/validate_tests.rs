@@ -742,6 +742,62 @@ fn test_and_suite_entries_name_functions_of_their_kind() {
     refused(&program, "SuiteCase");
 }
 
+fn program_with_test(change: impl FnOnce(&mut Function)) -> Program {
+    let mut test = function(
+        "test",
+        FunctionKind::Test,
+        vec![],
+        UNIT,
+        vec![],
+        block(vec![], unit_end()),
+    );
+    change(&mut test);
+    let mut program = program_with(vec![test]);
+    program.tests.push(TestEntry {
+        name: "t".into(),
+        integration: false,
+        function: FunctionId(1),
+        span: span(),
+    });
+    program
+}
+
+#[test]
+fn a_test_entry_takes_nothing_and_returns_unit() {
+    validate(&program_with_test(|_| {})).unwrap();
+    validate(&program_with_test(|test| {
+        test.fails = vec![OOPS];
+        test.suspends = true;
+    }))
+    .unwrap();
+    refused(
+        &program_with_test(|test| {
+            test.locals = vec![scalar("n", INT)];
+            test.params = vec![LocalId(0)];
+        }),
+        "takes parameters",
+    );
+    refused(
+        &program_with_test(|test| {
+            test.locals = vec![scalar("n", INT)];
+            test.captures = vec![LocalId(0)];
+        }),
+        "captures locals",
+    );
+    refused(
+        &program_with_test(|test| test.evidence = vec![CapabilityId(0)]),
+        "takes evidence",
+    );
+    refused(
+        &program_with_test(|test| test.result = INT),
+        "does not return Unit",
+    );
+    refused(
+        &program_with_test(|test| test.result = TypeId(999)),
+        "does not return Unit",
+    );
+}
+
 #[test]
 fn a_closure_cannot_carry_installed_evidence_past_cleanup() {
     let mut callback = closure_function(FunctionKind::FunctionValue);

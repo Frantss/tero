@@ -211,8 +211,28 @@ impl Validator<'_> {
         }
         for test in &program.tests {
             self.function_in_range(test.function, "test")?;
-            if program.function(test.function).kind != FunctionKind::Test {
+            let function = program.function(test.function);
+            if function.kind != FunctionKind::Test {
                 return fail("a test function is not of kind Test");
+            }
+            if !function.params.is_empty() {
+                return fail(format!("test {:?}: the test takes parameters", test.name));
+            }
+            if !function.captures.is_empty() {
+                return fail(format!("test {:?}: the test captures locals", test.name));
+            }
+            if !function.evidence.is_empty() {
+                return fail(format!("test {:?}: the test takes evidence", test.name));
+            }
+            let returns_unit = program
+                .types
+                .get(function.result.0 as usize)
+                .is_some_and(|ty| matches!(ty.kind, TypeKind::Unit));
+            if !returns_unit {
+                return fail(format!(
+                    "test {:?}: the test does not return Unit",
+                    test.name
+                ));
             }
         }
         for suite in &program.suites {
