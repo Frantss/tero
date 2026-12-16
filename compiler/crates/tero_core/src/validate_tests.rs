@@ -1339,6 +1339,76 @@ fn a_suite_case_parameter_local_has_a_type_in_range() {
 }
 
 #[test]
+fn a_suite_case_captures_no_locals() {
+    let mut program = program_with_suite(vec![("n", INT)], vec![int(1)]);
+    program.functions[1].locals.push(scalar("n", INT));
+    program.functions[1].captures = vec![LocalId(1)];
+    refused(&program, "captures locals");
+}
+
+#[test]
+fn a_suite_case_returns_unit() {
+    let mut program = program_with_suite(vec![("n", INT)], vec![int(1)]);
+    program.functions[1].result = INT;
+    refused(&program, "does not return Unit");
+    let mut program = program_with_suite(vec![("n", INT)], vec![int(1)]);
+    program.functions[1].result = TypeId(999);
+    refused(&program, "does not return Unit");
+}
+
+#[test]
+fn a_valid_suite_case_with_parameters_evidence_suspension_and_failures_is_accepted() {
+    let mut case = function(
+        "case",
+        FunctionKind::SuiteCase,
+        vec![("n", INT)],
+        UNIT,
+        vec![],
+        block(vec![], unit_end()),
+    );
+    case.evidence = vec![CapabilityId(0)];
+    case.suspends = true;
+    case.fails = vec![OOPS];
+    let mut check = function(
+        "test",
+        FunctionKind::Test,
+        vec![],
+        UNIT,
+        vec![scalar("r", INT)],
+        block(vec![], unit_end()),
+    );
+    check.suspends = true;
+    let mut with = with_expr(0, 0, ScopeKind::Source, false);
+    with.body.statements.push(Stmt::Do {
+        value: Expr::Check {
+            suite: SuiteId(0),
+            args: vec![int(1)],
+            evidence: vec![EvidenceRef::Installed(RegionId(0))],
+            span: span(),
+        },
+        span: span(),
+    });
+    check.body = block(vec![let_(0, Expr::With(with))], unit_end());
+    let mut program = with_console(program_with(vec![case, check]));
+    program.tests.push(TestEntry {
+        name: "t".into(),
+        integration: false,
+        function: FunctionId(2),
+        span: span(),
+    });
+    program.suites.push(SuiteDef {
+        name: "Same".into(),
+        params: vec![INT],
+        needs: vec![CapabilityId(0)],
+        cases: vec![SuiteCase {
+            name: "c".into(),
+            function: FunctionId(1),
+        }],
+    });
+    validate(&program).unwrap();
+}
+
+#[test]
 fn a_check_of_a_suspending_suite_suspends_the_test() {
     let mut program = program_with_suite(vec![("n", INT)], vec![int(1)]);
     program.functions[1].suspends = true;

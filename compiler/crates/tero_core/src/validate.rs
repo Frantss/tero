@@ -130,6 +130,13 @@ impl Validator<'_> {
         &self.program.types[ty.0 as usize].kind
     }
 
+    fn returns_unit(&self, function: &Function) -> bool {
+        self.program
+            .types
+            .get(function.result.0 as usize)
+            .is_some_and(|ty| matches!(ty.kind, TypeKind::Unit))
+    }
+
     fn find_type(&self, wanted: impl Fn(&TypeKind) -> bool) -> Option<TypeId> {
         self.primitive.iter().find_map(|(id, kind)| {
             work!(VALIDATION, 1);
@@ -224,11 +231,7 @@ impl Validator<'_> {
             if !function.evidence.is_empty() {
                 return fail(format!("test {:?}: the test takes evidence", test.name));
             }
-            let returns_unit = program
-                .types
-                .get(function.result.0 as usize)
-                .is_some_and(|ty| matches!(ty.kind, TypeKind::Unit));
-            if !returns_unit {
+            if !self.returns_unit(function) {
                 return fail(format!(
                     "test {:?}: the test does not return Unit",
                     test.name
@@ -252,6 +255,18 @@ impl Validator<'_> {
                 let function = program.function(case.function);
                 if function.kind != FunctionKind::SuiteCase {
                     return fail("a suite case function is not of kind SuiteCase");
+                }
+                if !function.captures.is_empty() {
+                    return fail(format!(
+                        "suite {}: the case {:?} captures locals",
+                        suite.name, case.name
+                    ));
+                }
+                if !self.returns_unit(function) {
+                    return fail(format!(
+                        "suite {}: the case {:?} does not return Unit",
+                        suite.name, case.name
+                    ));
                 }
                 if function.evidence != suite.needs {
                     return fail(format!(
