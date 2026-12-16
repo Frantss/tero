@@ -2073,6 +2073,7 @@ pub struct Function {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct InstanceKey {
     pub source: String,
+    pub definition: Option<u32>,
     pub type_args: Vec<TypeId>,
     pub callback_suspends: Vec<bool>,
 }
@@ -2643,7 +2644,7 @@ These obligations apply to every backend. Tests named below exercise parts of an
 
 `Call.suspends`, `With.suspends` and `Map.suspends` are set from these edges, and `Function.suspends` is true when any of them in the function is true. `true` is always safe; `false` is a promise that no suspension happens while the frame is on the stack.
 
-`InstanceKey` is the specialisation key: `source` (the declaration), `type_args`, and `callback_suspends`, one bit per parameter of function type in order. A false bit promises that no function value passed there may wait; a true bit, or a parameter whose incoming closures lowering can't see, means it may.
+`InstanceKey` is the specialisation key: `source` (the printed name of the declaration), `definition` (the `DefId` of a declared function, `None` for every other function; two declarations with the same printed name stay apart), `type_args`, and `callback_suspends`, one bit per parameter of function type in order. A false bit promises that no function value passed there may wait; a true bit, or a parameter whose incoming closures lowering can't see, means it may.
 
 ### 6.8 Cancellation
 

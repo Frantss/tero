@@ -830,6 +830,7 @@ impl<'a> Lowering<'a> {
 
         let instance = InstanceKey {
             source: "$forward_failure".into(),
+            definition: None,
             type_args: vec![ty],
             callback_suspends: Vec::new(),
         };

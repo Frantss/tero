@@ -70,6 +70,7 @@ fn lower_once(input: &LowerInput, oracle: &Oracle) -> Lowered<Outcome> {
     l.instances.insert(
         InstanceKey {
             source: l.qualified_name(main),
+            definition: Some(main.0),
             type_args: Vec::new(),
             callback_suspends: Vec::new(),
         },
@@ -157,6 +158,7 @@ fn lower_declared(
         },
         instance: InstanceKey {
             source,
+            definition: Some(def.0),
             type_args,
             callback_suspends: bits,
         },
@@ -206,6 +208,7 @@ fn lower_test(l: &mut Lowering, id: FunctionId, def: tero_resolve::DefId) -> Low
         name: format!("test {:?}", decl.name),
         instance: InstanceKey {
             source,
+            definition: None,
             type_args: Vec::new(),
             callback_suspends: Vec::new(),
         },

@@ -172,3 +172,22 @@ fn a_predicate_that_suspends_is_called_in_order_and_still_stops() {
     assert_eq!(run.stderr, "");
     assert_eq!(run.end, exit_line(0));
 }
+
+#[test]
+fn program_functions_named_like_the_helpers_run_their_own_bodies() {
+    let main = format!(
+        "{REPORT}fails ExpectFailure\nfn expect_every_loop<T>(_: Array<T>, _: (T) => Bool, predicate: String, index: Int) -> Unit {{\n  fail ExpectFailure.Mismatch {{ path: \"program\", expected: predicate, actual: \"{{index}}\" }};\n}}\n\nfails ExpectFailure\nfn expect_some_rest<T>(_: Array<T>, _: (T) => Bool, predicate: String, _: T) -> Unit {{\n  fail ExpectFailure.Mismatch {{ path: \"program\", expected: predicate, actual: \"some\" }};\n}}\n\nfn main() -> ExitCode {{\n  with native_console();\n  report(\"program every\", catch expect_every_loop([1i], (n) => n > 0i, \"p\", 7i));\n  report(\"program some\", catch expect_some_rest([1i], (n) => n > 0i, \"p\", 1i));\n  report(\"every\", catch Expect.every([1i, 2i], (n) => n < 2i));\n  report(\"some\", catch Expect.some([1i, 2i], (n) => n > 5i));\n  return ExitCode.Success;\n}}\n"
+    );
+    let run = run_everywhere("expect-helper-names", &compile_valid(&project(&main)));
+    assert_eq!(
+        run.stdout,
+        lines(&[
+            "program every: path=<program> expected=<p> actual=<7>",
+            "program some: path=<program> expected=<p> actual=<some>",
+            "every: path=<[1]> expected=<(n) => n < 2i> actual=<2i>",
+            "some: path=<[0]> expected=<(n) => n > 5i> actual=<1i>",
+        ])
+    );
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.end, exit_line(0));
+}

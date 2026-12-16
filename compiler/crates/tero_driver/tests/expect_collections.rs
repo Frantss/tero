@@ -220,3 +220,58 @@ fn the_private_helpers_are_unknown_names_to_a_program() {
         assert_eq!(rendered(name), expected, "{name}");
     }
 }
+
+fn functions_named<'p>(program: &'p Program, name: &str) -> Vec<&'p tero_core::Function> {
+    program
+        .functions
+        .iter()
+        .filter(|function| function.name == name)
+        .collect()
+}
+
+#[test]
+fn a_program_function_named_like_the_every_helper_stays_a_function_of_its_own() {
+    let source = format!(
+        "{EXPECT_FAILURE}fails ExpectFailure\nfn expect_every_loop<T>(item: T, predicate: (T) => Bool) -> Unit {{\n  try Expect.equal(predicate(item), true);\n}}\n\ntest \"collision\" {{\n  try expect_every_loop(1i, (n) => n > 0i);\n  try Expect.every([1i], (n) => n > 0i);\n}}\n"
+    );
+    let compilation = lowered(&source);
+    let program = core(&compilation);
+    assert_eq!(tero_core::validate(program), Ok(()));
+    let mut arities: Vec<usize> = functions_named(program, "expect_every_loop<Int>")
+        .iter()
+        .map(|function| function.params.len())
+        .collect();
+    arities.sort();
+    assert_eq!(arities, [2, 4]);
+}
+
+#[test]
+fn a_program_function_named_like_the_some_helper_stays_a_function_of_its_own() {
+    let source = format!(
+        "{EXPECT_FAILURE}fails ExpectFailure\nfn expect_some_rest<T>(item: T, predicate: (T) => Bool) -> Unit {{\n  try Expect.equal(predicate(item), true);\n}}\n\ntest \"collision\" {{\n  try expect_some_rest(1i, (n) => n > 0i);\n  try Expect.some([0i, 1i], (n) => n > 0i);\n}}\n"
+    );
+    let compilation = lowered(&source);
+    let program = core(&compilation);
+    assert_eq!(tero_core::validate(program), Ok(()));
+    let mut arities: Vec<usize> = functions_named(program, "expect_some_rest<Int>")
+        .iter()
+        .map(|function| function.params.len())
+        .collect();
+    arities.sort();
+    assert_eq!(arities, [2, 4]);
+}
+
+#[test]
+fn program_functions_with_the_signature_of_a_helper_keep_their_own_bodies() {
+    let source = format!(
+        "{EXPECT_FAILURE}fails ExpectFailure\nfn expect_every_loop<T>(_: Array<T>, _: (T) => Bool, predicate: String, index: Int) -> Unit {{\n  fail ExpectFailure.Mismatch {{ path: \"program\", expected: predicate, actual: \"{{index}}\" }};\n}}\n\nfails ExpectFailure\nfn expect_some_rest<T>(_: Array<T>, _: (T) => Bool, predicate: String, _: T) -> Unit {{\n  fail ExpectFailure.Mismatch {{ path: \"program\", expected: predicate, actual: \"some\" }};\n}}\n\ntest \"collision\" {{\n  try expect_every_loop([1i], (n) => n > 0i, \"p\", 0i);\n  try expect_some_rest([1i], (n) => n > 0i, \"p\", 0i);\n  try Expect.every([1i], (n) => n > 0i);\n  try Expect.some([1i], (n) => n > 0i);\n}}\n"
+    );
+    let compilation = lowered(&source);
+    let program = core(&compilation);
+    assert_eq!(tero_core::validate(program), Ok(()));
+    for name in ["expect_every_loop<Int>", "expect_some_rest<Int>"] {
+        let instances = functions_named(program, name);
+        assert_eq!(instances.len(), 2, "{name}");
+        assert_ne!(instances[0].body, instances[1].body, "{name}");
+    }
+}

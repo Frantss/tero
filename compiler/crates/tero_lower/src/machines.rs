@@ -89,6 +89,7 @@ fn callback<'l, 'a>(
         name: spec.name.clone(),
         instance: InstanceKey {
             source: spec.name,
+            definition: None,
             type_args: Vec::new(),
             callback_suspends: Vec::new(),
         },

@@ -55,6 +55,7 @@ impl FnLower<'_, '_> {
         }
         let key = InstanceKey {
             source: self.l.qualified_name(def),
+            definition: Some(def.0),
             type_args: type_args.clone(),
             callback_suspends: bits.clone(),
         };

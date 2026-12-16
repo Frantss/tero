@@ -208,6 +208,7 @@ impl FnLower<'_, '_> {
             name,
             instance: InstanceKey {
                 source,
+                definition: None,
                 type_args: Vec::new(),
                 callback_suspends: vec![true; function_typed],
             },

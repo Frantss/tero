@@ -328,6 +328,7 @@ pub fn function(spec: FunctionSpec<'_>, body: Block) -> Function {
         name: spec.name.to_string(),
         instance: InstanceKey {
             source: spec.name.to_string(),
+            definition: None,
             type_args: Vec::new(),
             callback_suspends: Vec::new(),
         },

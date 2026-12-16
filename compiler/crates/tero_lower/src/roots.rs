@@ -63,6 +63,7 @@ fn root_function(l: &mut Lowering, instance: &Instance) -> Lowered<()> {
     });
     let key = InstanceKey {
         source: l.qualified_name(instance.def),
+        definition: Some(instance.def.0),
         type_args: type_args.clone(),
         callback_suspends: vec![false; callbacks],
     };

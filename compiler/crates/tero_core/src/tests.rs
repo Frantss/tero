@@ -154,6 +154,7 @@ pub fn function(
         name: name.to_string(),
         instance: InstanceKey {
             source: name.to_string(),
+            definition: None,
             type_args: vec![],
             callback_suspends: vec![],
         },
@@ -876,7 +877,12 @@ fn instance_keys_are_unique_and_callback_bits_match_the_function_typed_parameter
     validate(&program_with(vec![fixed.clone()])).unwrap();
     let mut twin = fixed.clone();
     twin.name = "twin".into();
-    refused(&program_with(vec![fixed, twin]), "same instance key");
+    refused(
+        &program_with(vec![fixed.clone(), twin.clone()]),
+        "same instance key",
+    );
+    twin.instance.definition = Some(7);
+    validate(&program_with(vec![fixed, twin])).unwrap();
 }
 
 #[test]

@@ -107,6 +107,7 @@ pub fn lower_handler_setup(l: &mut Lowering, handler: HandlerId) -> Lowered<()> 
         name: source.clone(),
         instance: InstanceKey {
             source,
+            definition: None,
             type_args: Vec::new(),
             callback_suspends: vec![true; function_typed],
         },
@@ -258,6 +259,7 @@ fn lower_cleanup(
         name: source.clone(),
         instance: InstanceKey {
             source,
+            definition: None,
             type_args: Vec::new(),
             callback_suspends: Vec::new(),
         },
@@ -416,6 +418,7 @@ fn lower_operation(l: &mut Lowering, handler: HandlerId, slot: usize) -> Lowered
         name: display,
         instance: InstanceKey {
             source,
+            definition: None,
             type_args: signature.type_args.clone(),
             callback_suspends: Vec::new(),
         },

@@ -1409,6 +1409,7 @@ fn copy_function(ty: TypeId, types: &[TypeDef], span: tero_base::Span) -> Functi
         name: format!("copy<{}>", types[ty.0 as usize].name),
         instance: InstanceKey {
             source: "$copy".to_string(),
+            definition: None,
             type_args: vec![ty],
             callback_suspends: vec![true; function_typed],
         },

@@ -251,6 +251,7 @@ pub struct Function {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct InstanceKey {
     pub source: String,
+    pub definition: Option<u32>,
     pub type_args: Vec<TypeId>,
     pub callback_suspends: Vec<bool>,
 }

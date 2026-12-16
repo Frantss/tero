@@ -104,6 +104,7 @@ pub fn lower_suite_case(l: &mut Lowering, id: FunctionId, def: DefId, index: usi
         name: format!("suite {} case {:?}", decl.name.text, case.name),
         instance: InstanceKey {
             source,
+            definition: None,
             type_args: Vec::new(),
             callback_suspends: bits,
         },
