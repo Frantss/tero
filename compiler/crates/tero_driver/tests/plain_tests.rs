@@ -1,6 +1,7 @@
 use tero_base::{BuildMode, Code, Pass, VirtualProject};
-use tero_core::{FunctionKind, Program};
+use tero_core::{BlockEnd, Call, Callee, Expr, FunctionKind, Operand, Program, Stmt};
 use tero_driver::{Compilation, Phase, Stop, compile};
+use tero_library::IntrinsicFunction as Check;
 
 const PROJECT: &str = "from \"@tero/build\" import { Project };\n\ntype Layer =\n  | App;\n\nfn project() -> Project<Layer> {\n  return Project { name: \"plain\", layers: [Layer.App], packages: [] };\n}\n";
 const MODULE: &str = "from \"@tero/build\" import { Module };\nfrom \"project\" import { Layer };\n\nfn module() -> Module<Layer> {\n  return Module { layer: Layer.App, uses: [\"@tero/test\"], exports: [] };\n}\n";
@@ -108,6 +109,97 @@ fn an_equality_check_carries_the_type_it_compares_whatever_its_operands_are() {
         "{text}"
     );
     assert!(!text.contains("ExpectEqual<Int>"), "{text}");
+}
+
+fn calls_of<'p>(program: &'p Program, name: &str) -> Vec<(Option<tero_core::LocalId>, &'p Call)> {
+    let mut calls = Vec::new();
+    let body = &function_named(program, name).body;
+    for statement in &body.statements {
+        match statement {
+            Stmt::Let {
+                local,
+                value: Expr::Call(call),
+                ..
+            } => calls.push((Some(*local), call)),
+            Stmt::Do {
+                value: Expr::Call(call),
+                ..
+            } => calls.push((None, call)),
+            _ => {}
+        }
+    }
+    if let BlockEnd::Yield(last) = &body.end
+        && let Expr::Call(call) = &**last
+    {
+        calls.push((None, call));
+    }
+    calls
+}
+
+#[test]
+fn every_non_callback_check_carries_its_own_type_arguments_result_and_failure_route() {
+    let source = format!(
+        "{EXPECT}fn found() -> Result<Int, String> {{\n  return Result.Ok {{ value: 7i }};\n}}\n\nfn lost() -> Result<Int, String> {{\n  return Result.Err {{ error: \"no\" }};\n}}\n\nfn price() -> Option<Decimal> {{\n  return Option.Some {{ value: 2.5d }};\n}}\n\nfn nothing() -> Option<Bool> {{\n  return Option.None;\n}}\n\ntest \"checks\" {{\n  try Expect.not_equal(true, false);\n  try Expect.at_most(1i, 2i);\n  try Expect.at_least(1.5d, 1.0d);\n  try Expect.contains([\"a\", \"b\"], \"b\");\n  let value = try Expect.ok(found());\n  try Expect.equal(value, 7i);\n  let error = try Expect.err(lost());\n  try Expect.equal(error, \"no\");\n  try Expect.fails(lost(), \"no\");\n  let amount = try Expect.some_value(price());\n  try Expect.equal(amount, 2.5d);\n  try Expect.none(nothing());\n}}\n"
+    );
+    let compilation = lowered(&source, PLAIN);
+    let program = core(&compilation);
+    assert_eq!(tero_core::validate(program), Ok(()));
+    let named = |types: &[tero_core::TypeId]| -> Vec<&str> {
+        types
+            .iter()
+            .map(|ty| program.types[ty.0 as usize].name.as_str())
+            .collect()
+    };
+    let calls = calls_of(program, "test \"checks\"");
+    let checks: Vec<_> = calls
+        .iter()
+        .filter_map(|(local, call)| match call.callee {
+            Callee::Intrinsic(check) => Some((*local, check, *call)),
+            _ => None,
+        })
+        .collect();
+    let shape: Vec<_> = checks
+        .iter()
+        .map(|(_, check, call)| (*check, named(&call.type_args), named(&[call.result])))
+        .collect();
+    assert_eq!(
+        shape,
+        [
+            (Check::ExpectNotEqual, vec!["Bool"], vec!["Unit"]),
+            (Check::ExpectAtMost, vec!["Int"], vec!["Unit"]),
+            (Check::ExpectAtLeast, vec!["Decimal"], vec!["Unit"]),
+            (Check::ExpectContains, vec!["String"], vec!["Unit"]),
+            (Check::ExpectOk, vec!["Int", "String"], vec!["Int"]),
+            (Check::ExpectEqual, vec!["Int"], vec!["Unit"]),
+            (Check::ExpectErr, vec!["Int", "String"], vec!["String"]),
+            (Check::ExpectEqual, vec!["String"], vec!["Unit"]),
+            (Check::ExpectFails, vec!["Int", "String"], vec!["Unit"]),
+            (Check::ExpectSomeValue, vec!["Decimal"], vec!["Decimal"]),
+            (Check::ExpectEqual, vec!["Decimal"], vec!["Unit"]),
+            (Check::ExpectNone, vec!["Bool"], vec!["Unit"]),
+        ]
+    );
+    for (_, _, call) in &checks {
+        let routes: Vec<_> = call
+            .on_failure
+            .iter()
+            .map(|route| (named(&[route.failure]), &route.action))
+            .collect();
+        assert_eq!(
+            routes,
+            [(
+                vec!["ExpectFailure"],
+                &tero_core::FailAction::Exit(tero_core::FailExit::Function)
+            )]
+        );
+    }
+    for (unwrapped, comparison) in [(4, 5), (6, 7), (9, 10)] {
+        let bound = checks[unwrapped].0.expect("an unwrapped value is bound");
+        assert!(matches!(
+            checks[comparison].2.args[0],
+            Operand::Local { local, .. } if local == bound
+        ));
+    }
 }
 
 #[test]
