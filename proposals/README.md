@@ -16,6 +16,7 @@ Use a proposal for a change that spans several Reference chapters, compiler subs
 | 0008 | [A schema-driven configuration manager in Tero](0008-configuration-manager/README.md) | Draft |
 | 0009 | [Self-hosting Tero](0009-self-hosting/README.md) | Draft |
 | 0010 | [Live diagnostics and type hints in the Playground](0010-playground-analysis/README.md) | Draft |
+| 0011 | [Refinement types](0011-refinement-types/README.md) | Accepted |
 
 ## Writing a proposal
 
