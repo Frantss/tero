@@ -52,6 +52,7 @@ impl FunctionEmitter<'_, '_> {
             F::ExpectNotEqual => self.expect_check(call, Check::NotEqual),
             F::ExpectAtMost => self.expect_check(call, Check::AtMost),
             F::ExpectAtLeast => self.expect_check(call, Check::AtLeast),
+            F::ExpectLiteral => self.expect_literal(call).map(Some),
             F::ArrayGet => self.array_get(call, site).map(Some),
             F::ArrayRange => {
                 self.operand(&args[0])?;

@@ -169,6 +169,29 @@ impl FunctionEmitter<'_, '_> {
         Ok(Some(Repr::Empty))
     }
 
+    pub(crate) fn expect_literal(&mut self, call: &Call) -> Result<Repr, EmitError> {
+        let [ty] = call.type_args.as_slice() else {
+            return Err(EmitError::Internal(
+                "expect_literal has one type argument".to_string(),
+            ));
+        };
+        if !Check::Equal.accepts(&self.emitter.program.type_def(*ty).kind) {
+            return Err(EmitError::NotImplemented {
+                feature: "Expect.every and Expect.some on items of a type other than Int, Bool, String, Unit, the time types and sums without fields",
+                span: Some(call.span),
+            });
+        }
+        let [item] = call.args.as_slice() else {
+            return Err(EmitError::Internal(
+                "expect_literal takes one argument".to_string(),
+            ));
+        };
+        let render = self.emitter.literal_text_function(*ty, call.span);
+        self.operand(item)?;
+        self.ins().call(render);
+        Ok(Repr::View)
+    }
+
     fn compared_type(&self, call: &Call, check: Check) -> Result<TypeId, EmitError> {
         let [ty] = call.type_args.as_slice() else {
             return Err(EmitError::Internal(format!(

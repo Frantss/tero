@@ -649,6 +649,34 @@ fn the_expect_checks_are_reported_as_not_lowered_yet_with_their_span() {
 }
 
 #[test]
+fn an_item_of_a_type_without_a_literal_lowering_is_reported_with_its_span() {
+    let writing = Expr::Call(Call {
+        callee: tero_core::Callee::Intrinsic(tero_library::IntrinsicFunction::ExpectLiteral),
+        args: vec![Operand::Literal(Literal::Unit)],
+        evidence: vec![],
+        type_args: vec![OPTION_STRING],
+        result: STRING,
+        on_failure: vec![],
+        suspends: false,
+        defects: vec![],
+        span: main_span(),
+    });
+    let main = console_main(
+        &[("written", STRING)],
+        vec![let_(1, writing)],
+        exit_success(),
+    );
+    let error = tero_wasm::emit(&program(vec![main], 0), &sources()).expect_err("not lowered yet");
+    assert_eq!(
+        error,
+        EmitError::NotImplemented {
+            feature: "Expect.every and Expect.some on items of a type other than Int, Bool, String, Unit, the time types and sums without fields",
+            span: Some(main_span()),
+        }
+    );
+}
+
+#[test]
 fn a_comparison_check_of_a_type_without_a_lowering_is_reported_with_its_span() {
     use tero_library::IntrinsicFunction as Check;
     for (check, ty, feature) in [

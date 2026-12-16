@@ -800,6 +800,10 @@ target = "tero_web/expect_checks"
 categories = ["failures"]
 
 [[unit]]
+target = "tero_web/expect_collections"
+categories = ["failures"]
+
+[[unit]]
 target = "tero_web/constants"
 categories = ["constants"]
 
@@ -1565,6 +1569,9 @@ target = "tero_web/failures"
 tags = ["correctness"]
 [[kind]]
 target = "tero_web/expect_checks"
+tags = ["correctness"]
+[[kind]]
+target = "tero_web/expect_collections"
 tags = ["correctness"]
 [[kind]]
 target = "tero_web/machines"
