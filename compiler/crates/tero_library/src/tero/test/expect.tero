@@ -19,6 +19,48 @@ fails ExpectFailure
 fn Expect.contains<T>(items: Array<T>, item: T) -> Unit;
 
 fails ExpectFailure
+fn Expect.every<T>(items: Array<T>, test: (T) => Bool) -> Unit {
+  try expect_every_loop(items, test, expect_call_source(), 0i);
+}
+
+fails ExpectFailure
+fn expect_every_loop<T>(items: Array<T>, test: (T) => Bool, predicate: String, index: Int) -> Unit {
+  match items {
+    [first, ...rest] => match test(first) {
+      true => try expect_every_loop(rest, test, predicate, index + 1i),
+      false => fail ExpectFailure.Mismatch { path: "[{index}]", expected: predicate, actual: expect_literal(first) },
+    },
+    [] => (),
+  };
+}
+
+fails ExpectFailure
+fn Expect.some<T>(items: Array<T>, test: (T) => Bool) -> Unit {
+  match items {
+    [first, ...rest] => match test(first) {
+      true => (),
+      false => try expect_some_rest(rest, test, expect_call_source(), first),
+    },
+    [] => fail ExpectFailure.Mismatch { path: "", expected: expect_call_source(), actual: "[]" },
+  };
+}
+
+fails ExpectFailure
+fn expect_some_rest<T>(items: Array<T>, test: (T) => Bool, predicate: String, first: T) -> Unit {
+  match items {
+    [head, ...tail] => match test(head) {
+      true => (),
+      false => try expect_some_rest(tail, test, predicate, first),
+    },
+    [] => fail ExpectFailure.Mismatch { path: "[0]", expected: predicate, actual: expect_literal(first) },
+  };
+}
+
+fn expect_call_source() -> String;
+
+fn expect_literal<T>(value: T) -> String;
+
+fails ExpectFailure
 fn Expect.ok<T, E>(result: Result<T, E>) -> T;
 
 fails ExpectFailure

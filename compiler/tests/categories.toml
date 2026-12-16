@@ -728,6 +728,10 @@ target = "tero_driver/plain_suites"
 categories = ["programs", "failures"]
 
 [[unit]]
+target = "tero_driver/expect_collections"
+categories = ["programs", "failures"]
+
+[[unit]]
 target = "tero_driver/suite_evidence"
 categories = ["programs", "failures"]
 
@@ -1518,6 +1522,10 @@ tags = ["correctness", "diagnostics"]
 
 [[kind]]
 target = "tero_driver/plain_suites"
+tags = ["correctness", "regression"]
+
+[[kind]]
+target = "tero_driver/expect_collections"
 tags = ["correctness", "regression"]
 
 [[kind]]

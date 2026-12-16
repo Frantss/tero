@@ -1,7 +1,7 @@
 use tero_ast::{Call as AstCall, Expr, ExprKind};
 use tero_core::{
     Call, Callee, EvidenceRef, Expr as CoreExpr, FailAction, FailExit, FailRoute, GrowOp,
-    InstanceKey, Operand, RegionId, TypeId, TypeKind,
+    InstanceKey, Literal, Operand, RegionId, TypeId, TypeKind,
 };
 use tero_library::{Intrinsic, IntrinsicFunction, host_defects};
 use tero_resolve::DefId;
@@ -129,6 +129,13 @@ impl FnLower<'_, '_> {
                         let operand = args[position].clone();
                         bits.push(self.suspends_bit(&operand));
                     }
+                }
+                if let Some(position) = self.l.call_site_text_argument(def) {
+                    let Some(argument) = call.args.get(position) else {
+                        return internal(format!("{} has no argument to quote", call.name.text));
+                    };
+                    let text = self.l.source_text(argument.span);
+                    args.push(self.l.literal_operand(Literal::String(text)));
                 }
                 let id = self.function_instance(def, type_args, bits)?;
                 let mut evidence = Vec::new();
@@ -286,6 +293,12 @@ impl FnLower<'_, '_> {
         };
         if let Some(Intrinsic::Function(function)) = definition.intrinsic {
             match function {
+                IntrinsicFunction::ExpectCallSource => {
+                    return match &self.call_source {
+                        Some(source) => Ok(CoreExpr::Operand(source.clone())),
+                        None => internal("expect_call_source is called outside a quoting check"),
+                    };
+                }
                 IntrinsicFunction::ArrayEmpty => {
                     return Ok(CoreExpr::Array {
                         ty: result,

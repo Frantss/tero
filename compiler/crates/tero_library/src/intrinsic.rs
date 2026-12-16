@@ -198,6 +198,8 @@ pub enum IntrinsicFunction {
     ExpectFails,
     ExpectSomeValue,
     ExpectNone,
+    ExpectCallSource,
+    ExpectLiteral,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -657,6 +659,8 @@ pub static INTRINSICS: &[IntrinsicEntry] = &[
     entry(Test, "Expect.fails", Function(Fun::ExpectFails)),
     entry(Test, "Expect.some_value", Function(Fun::ExpectSomeValue)),
     entry(Test, "Expect.none", Function(Fun::ExpectNone)),
+    entry(Test, "expect_call_source", Function(Fun::ExpectCallSource)),
+    entry(Test, "expect_literal", Function(Fun::ExpectLiteral)),
     entry(HostModule, "native_console", NativeHandler(Host::Console)),
     entry(HostModule, "native_random", NativeHandler(Host::Random)),
     entry(HostModule, "native_http", NativeHandler(Host::Http)),

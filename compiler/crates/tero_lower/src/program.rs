@@ -133,7 +133,16 @@ fn lower_declared(
         .enumerate()
         .map(|(position, capability)| (*capability, tero_core::EvidenceRef::Param(position as u32)))
         .collect();
-    let params = f.declare_params(&decl.params, &signature.params, &subst)?;
+    let mut params = f.declare_params(&decl.params, &signature.params, &subst)?;
+    if f.l.call_site_text_argument(def).is_some() {
+        let text = f.l.string_type();
+        let local = f.declare("call_source", text, decl.span);
+        f.call_source = Some(tero_core::Operand::Local {
+            local,
+            last_use: false,
+        });
+        params.push(local);
+    }
     let result = f.l.ty(signature.result, &subst)?;
     let fails = f.l.failures_in_order(&signature.fails, &subst)?;
     f.tail_failures = Some(fails.clone());

@@ -3,7 +3,7 @@ mod common;
 use std::collections::BTreeSet;
 
 use common::*;
-use tero_library::{INTRINSICS, Intrinsic, StdModule};
+use tero_library::{INTRINSICS, Intrinsic, StdModule, call_site_text_argument, is_internal};
 
 const NEEDS_A_FUNCTION_VALUE: [&str; 2] = ["Expect.every", "Expect.some"];
 
@@ -14,7 +14,16 @@ fn chapter() -> String {
 fn declared() -> BTreeSet<String> {
     library_functions(StdModule::Test)
         .into_iter()
+        .filter(|(name, _)| !is_internal(StdModule::Test, name))
         .map(|(_, signature)| signature)
+        .collect()
+}
+
+fn public_names() -> BTreeSet<String> {
+    library_functions(StdModule::Test)
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| !is_internal(StdModule::Test, name))
         .collect()
 }
 
@@ -30,17 +39,11 @@ fn row_name(row: &Row) -> String {
 }
 
 #[test]
-fn every_check_of_the_table_in_18_9_but_the_two_that_take_a_function_value_has_the_same_declaration()
- {
+fn every_check_of_the_table_in_18_9_has_the_same_declaration() {
     let rows = reference_rows();
     assert_eq!(rows.len(), 12);
     let declared = declared();
-    let (deferred, due): (Vec<&Row>, Vec<&Row>) = rows
-        .iter()
-        .partition(|row| NEEDS_A_FUNCTION_VALUE.contains(&row_name(row).as_str()));
-    assert_eq!(deferred.len(), 2);
-    assert_eq!(due.len(), 10);
-    let missing: Vec<&str> = due
+    let missing: Vec<&str> = rows
         .iter()
         .filter(|row| !declared.contains(&row.signature))
         .map(|row| row.signature.as_str())
@@ -49,9 +52,9 @@ fn every_check_of_the_table_in_18_9_but_the_two_that_take_a_function_value_has_t
         missing.is_empty(),
         "rows without the same declaration: {missing:#?}"
     );
-    for row in deferred {
+    for name in NEEDS_A_FUNCTION_VALUE {
+        let row = rows.iter().find(|row| row_name(row) == name).expect(name);
         assert!(row.signature.contains("=>"), "{}", row.signature);
-        assert!(!declared.contains(&row.signature), "{}", row.signature);
     }
 }
 
@@ -69,23 +72,74 @@ fn the_test_module_declares_no_function_that_the_table_does_not_list() {
 }
 
 #[test]
-fn the_checks_are_declared_without_a_body_and_every_one_fails_with_the_expect_failure() {
+fn every_public_check_fails_with_the_expect_failure() {
     for (name, signature) in library_functions(StdModule::Test) {
+        if is_internal(StdModule::Test, &name) {
+            continue;
+        }
         assert!(name.starts_with("Expect."), "{signature}");
         assert!(
             signature.starts_with("fails ExpectFailure fn "),
             "{signature}"
         );
     }
+}
+
+#[test]
+fn only_the_two_checks_that_take_a_function_value_have_a_body_in_tero() {
     let bodiless: BTreeSet<String> = module_declarations(StdModule::Test)
         .iter()
         .filter_map(|declaration| bodiless_name(declaration))
+        .filter(|name| !is_internal(StdModule::Test, name))
         .collect();
-    let functions: BTreeSet<String> = library_functions(StdModule::Test)
+    let with_body: BTreeSet<String> = public_names().difference(&bodiless).cloned().collect();
+    let expected: BTreeSet<String> = NEEDS_A_FUNCTION_VALUE
+        .iter()
+        .map(|name| name.to_string())
+        .collect();
+    assert_eq!(with_body, expected);
+}
+
+#[test]
+fn the_two_checks_quote_the_predicate_argument_of_their_call() {
+    for name in NEEDS_A_FUNCTION_VALUE {
+        assert_eq!(call_site_text_argument(StdModule::Test, name), Some(1));
+    }
+    for name in public_names() {
+        if !NEEDS_A_FUNCTION_VALUE.contains(&name.as_str()) {
+            assert_eq!(call_site_text_argument(StdModule::Test, &name), None);
+        }
+    }
+}
+
+#[test]
+fn the_helpers_of_the_two_checks_are_internal_and_only_two_of_them_have_no_body() {
+    let private: BTreeSet<String> = library_functions(StdModule::Test)
         .into_iter()
         .map(|(name, _)| name)
+        .filter(|name| is_internal(StdModule::Test, name))
         .collect();
-    assert_eq!(bodiless, functions);
+    assert_eq!(
+        private,
+        BTreeSet::from([
+            "expect_call_source".to_string(),
+            "expect_every_loop".to_string(),
+            "expect_literal".to_string(),
+            "expect_some_rest".to_string(),
+        ])
+    );
+    let bodiless: BTreeSet<String> = module_declarations(StdModule::Test)
+        .iter()
+        .filter_map(|declaration| bodiless_name(declaration))
+        .filter(|name| is_internal(StdModule::Test, name))
+        .collect();
+    assert_eq!(
+        bodiless,
+        BTreeSet::from([
+            "expect_call_source".to_string(),
+            "expect_literal".to_string()
+        ])
+    );
 }
 
 #[test]
@@ -120,18 +174,18 @@ fn no_check_takes_or_gives_a_value_of_expect() {
 }
 
 #[test]
-fn the_test_module_has_one_intrinsic_per_declared_check_and_no_defect() {
+fn the_test_module_has_one_intrinsic_per_bodiless_function_and_no_defect() {
     let keys: BTreeSet<String> = INTRINSICS
         .iter()
         .filter(|entry| entry.module == StdModule::Test)
         .map(|entry| entry.key.to_string())
         .collect();
-    let functions: BTreeSet<String> = library_functions(StdModule::Test)
-        .into_iter()
-        .map(|(name, _)| name)
+    let bodiless: BTreeSet<String> = module_declarations(StdModule::Test)
+        .iter()
+        .filter_map(|declaration| bodiless_name(declaration))
         .collect();
-    assert_eq!(keys, functions);
-    assert_eq!(keys.len(), 10);
+    assert_eq!(keys, bodiless);
+    assert_eq!(keys.len(), 12);
     for entry in INTRINSICS
         .iter()
         .filter(|entry| entry.module == StdModule::Test)

@@ -8,6 +8,7 @@ use tero_core::{
     TypeDef, TypeId, TypeKind, UndecidedUse, VariantDef,
 };
 use tero_library::{HostCapability, Intrinsic, IntrinsicType};
+use tero_project::ModuleKind;
 use tero_resolve::{Def, DefId, DefKind};
 use tero_types::{CapRef, Ty, TyId, TypeDefKind};
 
@@ -200,6 +201,19 @@ impl<'a> Lowering<'a> {
                 self.def(def).name
             )),
         }
+    }
+
+    pub fn call_site_text_argument(&self, def: DefId) -> Option<usize> {
+        let ModuleKind::Standard(module) = self.input.graph.module(self.def(def).module).kind
+        else {
+            return None;
+        };
+        tero_library::call_site_text_argument(module, &self.qualified_name(def))
+    }
+
+    pub fn source_text(&self, span: Span) -> String {
+        let file = self.input.sources.get(span.file);
+        file.text[span.start as usize..span.end as usize].to_string()
     }
 
     pub fn qualified_name(&self, def: DefId) -> String {

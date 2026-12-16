@@ -3,7 +3,9 @@ mod internal;
 mod intrinsic;
 
 pub use fields::{FieldKind, TimeField, time_fields};
-pub use internal::{INTERNAL_FUNCTIONS, is_internal};
+pub use internal::{
+    CALL_SITE_TEXT_ARGUMENTS, INTERNAL_FUNCTIONS, call_site_text_argument, is_internal,
+};
 
 pub use intrinsic::{
     HostCapability, INTRINSICS, Intrinsic, IntrinsicEntry, IntrinsicFunction, IntrinsicType,
