@@ -17,6 +17,7 @@ Use a proposal for a change that spans several Reference chapters, compiler subs
 | 0009 | [Self-hosting Tero](0009-self-hosting/README.md) | Draft |
 | 0010 | [Live diagnostics and type hints in the Playground](0010-playground-analysis/README.md) | Draft |
 | 0011 | [Refinement types](0011-refinement-types/README.md) | Accepted |
+| 0012 | [Incremental compiler checks and validation](0012-incremental-checks/README.md) | Draft |
 
 ## Writing a proposal
 
