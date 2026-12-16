@@ -53,6 +53,7 @@ No shared type that T3, T4, T9 or T11 consume changed.
 After M4 plain tests:
 
 19. `Call.type_args: Vec<TypeId>` holds the instantiated type arguments of a call to an intrinsic, in declaration order, and is empty for every other callee. A backend that needs the type an intrinsic works on, such as `Expect.equal<T>` for a brand over `Int`, reads it here and does not guess it from the operands, which a literal or a brand construction erases. `tero_core::validate` checks that the types exist and that no other callee has any.
+20. A function in `CALL_SITE_TEXT_ARGUMENTS` has one parameter more than its declaration, and each call to it passes one more argument, a string literal with the text of the argument it quotes. `tero_core::validate` sees an ordinary function with an ordinary call.
 
 ### Rule assignments
 
@@ -1702,6 +1703,7 @@ pub struct IntrinsicEntry {
 - These rules don't apply inside library files: [names.unused.binding], [names.unused.parameter], [prelude.name_clash], [host.entry.real_handlers], [modules.layer.downward].
 - Prelude names are in scope everywhere ([prelude.no_import]); standard modules are imported by path ([modules.path.standard]) and listed in `uses` ([modules.uses.list]).
 - **Internal functions.** A library function that the Reference does not list, such as the accumulator loop of `Array.map`, is a free function named in `tero_library::INTERNAL_FUNCTIONS` (module and name). The resolver keeps such a function out of the module's top-level names: only library source files can resolve it, so a user program, a user import and a qualified call get the diagnostic of an unknown name, a user may declare the same name, and [prelude.name_clash] doesn't see it. Its body is checked like any library body, and the test `tests/reference.rs` requires every unlisted library function to be in the table and no Reference text to name one. The names of internal functions appear in Core and in library source positions only; a defect inside one is reported with its rule and the library source position, as a defect inside a public library function is.
+- **Call-site text.** A library function listed in `tero_library::CALL_SITE_TEXT_ARGUMENTS` (module, qualified name, argument position) takes one more `String` parameter in Core than it declares, after the declared ones. A call to it passes the source text of the argument at that position, exactly as written between the first and last character of the argument, as a `Literal::String`; the body reads the value with the internal intrinsic `expect_call_source()`, which lowers to that parameter. `Expect.every` and `Expect.some` use it for the predicate that [host.test.expect_failure] requires in `expected`. They are written in Tero because their callback may suspend; `expect_literal<T>(value: T) -> String` is the internal intrinsic that writes an item as Tero literal text ([host.test.report]), and `Call.type_args` holds `T`.
 
 The signatures stay in Tero syntax, so a reviewer compares them with the Reference line by line; library and user code share one checker; the intrinsic table is the only place where Rust gives meaning to a name.
 
